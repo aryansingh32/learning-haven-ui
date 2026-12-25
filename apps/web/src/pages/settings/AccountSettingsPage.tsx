@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { toast } from 'sonner';
 import {
-  BadgeCheck, History, KeyRound, Loader2, LogOut, Mail, Monitor, ShieldCheck, Smartphone, AlertTriangle,
+  BadgeCheck, Check, History, KeyRound, Loader2, LogOut, Mail, Monitor, ShieldCheck, Smartphone, AlertTriangle,
   LogIn, CreditCard, Globe, UserPlus, Send, MonitorX,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -10,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/shared';
+import { MOTION_DURATION, MOTION_EASE, SCALE_IN_PROPS } from '@/lib/motion';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
   AlertDialogHeader, AlertDialogTitle,
@@ -68,7 +70,7 @@ function EmailSection() {
             invoices and certificates are tied to it. Open the link we emailed you, or send a new one.
           </p>
           <Button size="sm" onClick={() => send.mutate()} disabled={send.isPending}>
-            {send.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />} Resend verification email
+            {send.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" /> : <Send className="mr-2 h-4 w-4" />} Resend verification email
           </Button>
         </div>
       )}
@@ -82,16 +84,20 @@ function EmailSection() {
 
 function PasswordSection() {
   const qc = useQueryClient();
+  const reduce = useReducedMotion();
   const info = useQuery({ queryKey: ['account-info'], queryFn: accountApi.info, retry: false });
   const [current, setCurrent] = useState('');
   const [next, setNext] = useState('');
   const [confirm, setConfirm] = useState('');
   const [signOutOthers, setSignOutOthers] = useState(true);
+  const [savedPw, setSavedPw] = useState(false);
   const change = useMutation({
     mutationFn: accountApi.changePassword,
     onSuccess: (r) => {
       toast.success(r.signed_out_sessions ? `Password changed. ${r.signed_out_sessions} other device${r.signed_out_sessions === 1 ? '' : 's'} signed out.` : 'Password changed.');
       setCurrent(''); setNext(''); setConfirm('');
+      setSavedPw(true);
+      setTimeout(() => setSavedPw(false), 2500);
       qc.invalidateQueries({ queryKey: ['account-sessions'] });
       qc.invalidateQueries({ queryKey: ['account-activity'] });
     },
@@ -127,7 +133,20 @@ function PasswordSection() {
         <div className="space-y-1.5">
           <Label htmlFor="pw-confirm">Repeat new password</Label>
           <Input id="pw-confirm" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-invalid={mismatch} required />
-          {mismatch && <p className="text-xs text-destructive">The passwords don't match.</p>}
+          <AnimatePresence initial={false}>
+            {mismatch && (
+              <motion.p
+                key="pw-mismatch"
+                initial={reduce ? false : { opacity: 0, y: -2 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={reduce ? undefined : { opacity: 0, y: -2 }}
+                transition={{ duration: reduce ? 0 : MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+                className="text-xs text-destructive"
+              >
+                The passwords don&apos;t match.
+              </motion.p>
+            )}
+          </AnimatePresence>
         </div>
         <label className="flex min-h-11 items-center gap-2.5 text-sm text-foreground cursor-pointer">
           <input
@@ -138,10 +157,25 @@ function PasswordSection() {
           />
           Sign out my other devices
         </label>
-        <div>
-          <Button type="submit" size="sm" disabled={change.isPending || !current || weak || mismatch || !next || !confirm}>
-            {change.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Change password
+        <div className="flex items-center gap-3">
+          <Button type="submit" size="sm" className="forge-press" disabled={change.isPending || !current || weak || mismatch || !next || !confirm}>
+            {change.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />} Change password
           </Button>
+          <AnimatePresence initial={false}>
+            {savedPw && (
+              <motion.span
+                key="pw-saved"
+                role="status"
+                initial={reduce ? false : SCALE_IN_PROPS.initial}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={reduce ? undefined : SCALE_IN_PROPS.exit}
+                transition={{ duration: reduce ? 0 : MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+                className="inline-flex items-center gap-1 text-sm font-semibold text-success-text"
+              >
+                <Check className="h-4 w-4" aria-hidden="true" /> Updated
+              </motion.span>
+            )}
+          </AnimatePresence>
         </div>
       </form>
     </section>
@@ -150,6 +184,7 @@ function PasswordSection() {
 
 function SessionsSection() {
   const qc = useQueryClient();
+  const reduce = useReducedMotion();
   const sessions = useQuery({ queryKey: ['account-sessions'], queryFn: accountApi.sessions, retry: false });
   const [confirm, setConfirm] = useState<{ kind: 'one'; session: SessionRow } | { kind: 'others' } | null>(null);
   const done = (msg: string) => {
@@ -179,7 +214,12 @@ function SessionsSection() {
       <p className="text-sm text-muted-foreground">
         Signing a device out ends that session: it can't renew its sign-in, and Forge stops accepting it straight away. Don't recognise one? Sign it out and change your password.
       </p>
-      {sessions.isLoading && <Loader2 className="h-5 w-5 animate-spin text-primary" />}
+      {sessions.isLoading && (
+        <div className="space-y-2.5" aria-busy="true" aria-label="Loading sessions">
+          <Skeleton className="h-14 w-full rounded-xl" />
+          <Skeleton className="h-14 w-full rounded-xl" />
+        </div>
+      )}
       {sessions.isError && <p className="text-sm text-muted-foreground">Your sessions can't be loaded right now.</p>}
       {sessions.data && !sessions.data.supported && <p className="text-sm text-muted-foreground">The list of devices isn't available yet.</p>}
       {sessions.data?.supported && !sessions.data.current_session_id && (
@@ -187,32 +227,42 @@ function SessionsSection() {
       )}
       {list.length > 0 && (
         <ul className="divide-y divide-border/40" aria-label="Signed-in devices">
-          {list.map((s) => {
-            const Icon = s.mobile ? Smartphone : Monitor;
-            return (
-              <li key={s.id} className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between" data-testid="session-row">
-                <div className="flex min-w-0 items-start gap-3">
-                  <Icon className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
-                  <div className="min-w-0 text-sm">
-                    <p className="font-medium text-foreground">
-                      {s.device}
-                      {s.current && <span className="ml-2 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary">This device</span>}
-                    </p>
-                    <p className="text-xs text-muted-foreground break-words">
-                      {[s.ip, s.method, `signed in ${formatWhen(s.signed_in_at)}`].filter(Boolean).join(' · ')}
-                    </p>
-                    <p className="text-xs text-muted-foreground">Last active {timeAgo(s.last_active_at)}</p>
+          <AnimatePresence initial={false}>
+            {list.map((s) => {
+              const Icon = s.mobile ? Smartphone : Monitor;
+              return (
+                <motion.li
+                  key={s.id}
+                  initial={reduce ? false : { opacity: 0, y: 4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={reduce ? undefined : { opacity: 0, y: -4 }}
+                  transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+                  className="flex flex-col gap-2 py-3 sm:flex-row sm:items-center sm:justify-between"
+                  data-testid="session-row"
+                >
+                  <div className="flex min-w-0 items-start gap-3">
+                    <Icon className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" aria-hidden />
+                    <div className="min-w-0 text-sm">
+                      <p className="font-medium text-foreground">
+                        {s.device}
+                        {s.current && <span className="ml-2 rounded-full bg-primary/15 px-2 py-0.5 text-xs font-semibold text-primary">This device</span>}
+                      </p>
+                      <p className="text-xs text-muted-foreground break-words">
+                        {[s.ip, s.method, `signed in ${formatWhen(s.signed_in_at)}`].filter(Boolean).join(' · ')}
+                      </p>
+                      <p className="text-xs text-muted-foreground">Last active {timeAgo(s.last_active_at)}</p>
+                    </div>
                   </div>
-                </div>
-                {!s.current && (
-                  <Button size="sm" variant="ghost" className="self-start text-destructive hover:text-destructive sm:self-center"
-                    onClick={() => setConfirm({ kind: 'one', session: s })} aria-label={`Sign out ${s.device}`}>
-                    Sign out
-                  </Button>
-                )}
-              </li>
-            );
-          })}
+                  {!s.current && (
+                    <Button size="sm" variant="ghost" className="forge-press self-start text-destructive hover:text-destructive sm:self-center"
+                      onClick={() => setConfirm({ kind: 'one', session: s })} aria-label={`Sign out ${s.device}`}>
+                      Sign out
+                    </Button>
+                  )}
+                </motion.li>
+              );
+            })}
+          </AnimatePresence>
         </ul>
       )}
       <AlertDialog open={confirm !== null} onOpenChange={(o) => !o && setConfirm(null)}>
@@ -253,7 +303,13 @@ function ActivitySection() {
   return (
     <section className={section} aria-labelledby="activity-h">
       <h2 id="activity-h" className="font-display text-lg font-semibold flex items-center gap-2 text-foreground"><History className="h-4 w-4 text-primary" /> Account activity</h2>
-      {q.isLoading && <Loader2 className="h-5 w-5 animate-spin text-primary" />}
+      {q.isLoading && (
+        <div className="space-y-2.5" aria-busy="true" aria-label="Loading account activity">
+          <Skeleton className="h-10 w-full rounded-lg" />
+          <Skeleton className="h-10 w-full rounded-lg" />
+          <Skeleton className="h-10 w-full rounded-lg" />
+        </div>
+      )}
       {q.isError && <p className="text-sm text-muted-foreground">Activity can't be loaded right now.</p>}
       {!q.isLoading && !q.isError && items.length === 0 && <p className="text-sm text-muted-foreground">Nothing recorded yet.</p>}
       {items.length > 0 && (
@@ -280,7 +336,7 @@ function ActivitySection() {
       )}
       {q.hasNextPage && (
         <Button size="sm" variant="outline" onClick={() => q.fetchNextPage()} disabled={q.isFetchingNextPage}>
-          {q.isFetchingNextPage && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Show older
+          {q.isFetchingNextPage && <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />} Show older
         </Button>
       )}
       <p className="text-xs text-muted-foreground">

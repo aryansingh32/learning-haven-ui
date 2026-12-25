@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useId, useState, type CSSProperties } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Target, Clock, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
@@ -6,16 +7,18 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogD
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
 import { fetchInsights, saveGoals, minutesLabel, INSIGHTS_KEY, type Insights } from './insights.service';
 
 /** Goals (weekly problems, daily minutes) and a 14-day study-time chart with the daily goal line. */
 export function GoalsAndStudy() {
+  const headingId = useId();
   const { data, isError, refetch } = useQuery({ queryKey: INSIGHTS_KEY, queryFn: fetchInsights, staleTime: 60_000, retry: false });
   const [editing, setEditing] = useState(false);
   if (isError) {
     return (
-      <section aria-labelledby="goals-heading" className="space-y-3 border-t border-border pt-6">
-        <h2 id="goals-heading" className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground flex items-center gap-2">
+      <section aria-labelledby={headingId} className="space-y-3 border-t border-border pt-6">
+        <h2 id={headingId} className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground flex items-center gap-2">
           <Target className="w-5 h-5 text-muted-foreground" aria-hidden="true" /> Goals and study time
         </h2>
         <p className="text-sm text-muted-foreground">Could not load your goals right now.</p>
@@ -29,10 +32,10 @@ export function GoalsAndStudy() {
   const todayPct = study.goal_minutes ? Math.min(100, Math.round((study.today_minutes / study.goal_minutes) * 100)) : null;
 
   return (
-    <section aria-labelledby="goals-heading" className="space-y-5">
-      <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-border pb-3">
+    <section aria-labelledby={headingId} className="space-y-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">
         <div className="min-w-0">
-          <h2 id="goals-heading" className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground">
+          <h2 id={headingId} className="font-display text-[20px] leading-[26px] sm:text-[22px] sm:leading-[28px] font-semibold tracking-[-0.015em] text-foreground">
             Goals and study time
           </h2>
           {goals.learning_goal && <p className="text-sm text-muted-foreground mt-0.5 max-w-[65ch]">“{goals.learning_goal}”</p>}
@@ -40,32 +43,33 @@ export function GoalsAndStudy() {
         <button
           type="button"
           onClick={() => setEditing(true)}
-          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 text-sm font-semibold text-primary hover:underline underline-offset-4"
+          className="forge-press inline-flex min-h-11 shrink-0 items-center gap-1.5 text-sm font-semibold text-primary hover:underline underline-offset-4"
         >
           <Pencil className="w-4 h-4" aria-hidden="true" /> {goals.weekly_problems || goals.daily_minutes ? 'Edit goals' : 'Set goals'}
         </button>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-5 sm:gap-0 sm:divide-x sm:divide-border">
+      <div className="grid grid-cols-3 divide-x divide-border">
         <GoalTile
           label="This week"
           value={goals.weekly_problems ? `${goals.solved_this_week}/${goals.weekly_problems}` : `${goals.solved_this_week}`}
-          hint={goals.weekly_problems ? (goals.solved_this_week >= goals.weekly_problems ? 'Goal reached' : `${goals.weekly_problems - goals.solved_this_week} left`) : 'No goal'}
+          hint={goals.weekly_problems ? (goals.solved_this_week >= goals.weekly_problems ? 'Goal hit' : `${goals.weekly_problems - goals.solved_this_week} left`) : 'No goal'}
           pct={weekPct}
+          className="pr-3 sm:pr-5"
         />
         <GoalTile
           label="Today"
           value={minutesLabel(study.today_minutes)}
-          hint={study.goal_minutes ? `Goal ${minutesLabel(study.goal_minutes)}` : 'No goal'}
+          hint={study.goal_minutes ? `of ${minutesLabel(study.goal_minutes)}` : 'No goal'}
           pct={todayPct}
-          className="sm:px-5"
+          className="px-3 sm:px-5"
         />
         <GoalTile
           label="Goal days"
           value={study.goal_minutes ? `${study.goal_days_met}/${study.week_days_so_far}` : '—'}
-          hint={`${minutesLabel(study.week_minutes)} this week`}
+          hint={`${minutesLabel(study.week_minutes)} wk`}
           pct={study.goal_minutes ? Math.round((study.goal_days_met / Math.max(1, study.week_days_so_far)) * 100) : null}
-          className="sm:pl-5"
+          className="pl-3 sm:pl-5"
         />
       </div>
 
@@ -77,20 +81,24 @@ export function GoalsAndStudy() {
 
 function GoalTile({ label, value, hint, pct, className = '' }: { label: string; value: string; hint: string; pct: number | null; className?: string }) {
   return (
-    <div className={`min-w-0 sm:pr-5 ${className}`}>
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <p className="text-xl font-semibold text-foreground tabular-nums mt-0.5">{value}</p>
+    <div className={`min-w-0 ${className}`}>
+      <p className="text-[13px] leading-4 text-muted-foreground">{label}</p>
+      <p className="text-lg sm:text-xl font-bold text-foreground tabular-nums mt-1 leading-tight">{value}</p>
       {pct !== null && (
         <div className="h-1.5 bg-secondary rounded-full overflow-hidden mt-2" role="progressbar" aria-label={label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-          <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
+          <div
+            className="forge-bar-fill h-full w-full rounded-full bg-primary motion-reduce:animate-none motion-reduce:transition-none"
+            style={{ '--bar-scale': Math.max(0, Math.min(100, pct)) / 100 } as CSSProperties}
+          />
         </div>
       )}
-      <p className="text-sm text-muted-foreground mt-1.5">{hint}</p>
+      <p className="text-[13px] leading-4 text-muted-foreground mt-1.5 tabular-nums">{hint}</p>
     </div>
   );
 }
 
 function StudyChart({ study }: { study: Insights['study'] }) {
+  const reduce = useReducedMotion();
   if (!study.days?.length) {
     return (
       <p className="border-t border-border pt-4 text-sm text-muted-foreground">
@@ -110,14 +118,20 @@ function StudyChart({ study }: { study: Insights['study'] }) {
       <div className="relative h-24" aria-hidden="true">
         {goalTop !== null && <div className="absolute inset-x-0 border-t border-dashed border-muted-foreground/70" style={{ top: `${goalTop}%` }} />}
         <div className="absolute inset-0 flex items-end gap-1.5">
-          {study.days.map((d) => (
-            <div key={d.date} className="flex-1 max-w-10 h-full flex items-end" title={`${day(d.date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}: ${minutesLabel(d.minutes)}`}>
-              <div
-                className={d.minutes > 0 ? 'w-full rounded-t-sm bg-primary' : 'w-full rounded-t-sm bg-secondary'}
-                style={{ height: d.minutes > 0 ? `${Math.max(4, (d.minutes / max) * 100)}%` : '3px' }}
-              />
-            </div>
-          ))}
+          {study.days.map((d, i) => {
+            const pct = d.minutes > 0 ? Math.max(4, (d.minutes / max) * 100) : 3;
+            return (
+              <div key={d.date} className="flex-1 max-w-10 h-full flex items-end" title={`${day(d.date).toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short' })}: ${minutesLabel(d.minutes)}`}>
+                <motion.div
+                  initial={reduce ? false : { scaleY: 0 }}
+                  animate={{ scaleY: 1 }}
+                  transition={{ duration: MOTION_DURATION.overlay, delay: reduce ? 0 : Math.min(i * 0.014, 0.16), ease: MOTION_EASE.out }}
+                  className={d.minutes > 0 ? 'w-full origin-bottom rounded-t-sm bg-primary' : 'w-full origin-bottom rounded-t-sm bg-secondary'}
+                  style={{ height: d.minutes > 0 ? `${pct}%` : '3px' }}
+                />
+              </div>
+            );
+          })}
         </div>
       </div>
       <div className="flex justify-between text-[13px] text-muted-foreground mt-2" aria-hidden="true">

@@ -4,7 +4,8 @@ import {
   Code2, TrendingUp, CheckCircle, HelpCircle, RotateCcw, PlusCircle, Lock,
   Grid3X3, GitFork, Layers, Type, ListOrdered, ArrowLeftRight, Repeat, Target, Flame,
 } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { FADE_UP_PROPS, MOTION_DURATION, MOTION_EASE } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { PageHeader, ProgressBar } from "@/components/shared";
 import { ProgressRing } from "@/components/ProgressRing";
@@ -68,6 +69,7 @@ const TopicsPage = () => {
   const [debounced, setDebounced] = useState("");
   const [expanded, setExpanded] = useState<string | null>(null);
   const [hasInitialized, setHasInitialized] = useState(false);
+  const reduce = useReducedMotion();
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(search), 250);
@@ -230,7 +232,13 @@ const TopicsPage = () => {
               <Skeleton className="h-16 w-full rounded-2xl" />
             </div>
           ) : progressError ? (
-            <div role="alert" className="border-y border-border py-6 flex flex-wrap items-center justify-between gap-4">
+            <motion.div
+              role="alert"
+              initial={reduce ? false : FADE_UP_PROPS.initial}
+              animate={FADE_UP_PROPS.animate}
+              transition={FADE_UP_PROPS.transition}
+              className="border-y border-border py-6 flex flex-wrap items-center justify-between gap-4"
+            >
               <p className="text-base text-foreground">Could not load practice topics right now.</p>
               <button
                 type="button"
@@ -239,9 +247,14 @@ const TopicsPage = () => {
               >
                 Retry
               </button>
-            </div>
+            </motion.div>
           ) : filteredTopics.length === 0 ? (
-            <div className="border-y border-border py-12 text-center space-y-3">
+            <motion.div
+              initial={reduce ? false : FADE_UP_PROPS.initial}
+              animate={FADE_UP_PROPS.animate}
+              transition={FADE_UP_PROPS.transition}
+              className="border-y border-border py-12 text-center space-y-3"
+            >
               <AlertCircle className="h-7 w-7 text-muted-foreground mx-auto" aria-hidden="true" />
               <p className="text-base text-muted-foreground">
                 {search ? `No topics match “${search}”.` : "No practice topics published yet."}
@@ -255,7 +268,7 @@ const TopicsPage = () => {
                   Clear search
                 </button>
               )}
-            </div>
+            </motion.div>
           ) : (
             <div className="space-y-3">
               {filteredTopics.map((topic, ti) => (
@@ -390,6 +403,7 @@ const TopicsPage = () => {
 };
 
 function TopicRow({ topic, ti, expanded, onToggle, onOpenNotes }: any) {
+  const reduce = useReducedMotion();
   const { Icon, bg } = topicVisual(topic.topic);
   const diffParts = [
     topic.easy_total > 0 ? `${topic.easy_total} Easy` : null,
@@ -399,9 +413,9 @@ function TopicRow({ topic, ti, expanded, onToggle, onOpenNotes }: any) {
 
   return (
     <motion.div
-      initial={{ opacity: 0.94, y: 6 }}
+      initial={reduce ? false : { opacity: 0.94, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.16, delay: Math.min(ti, 6) * 0.02, ease: "easeOut" }}
+      transition={{ duration: MOTION_DURATION.ui, delay: Math.min(ti, 6) * 0.02, ease: MOTION_EASE.out }}
       className={cn(
         "rounded-2xl border overflow-hidden transition-colors",
         expanded ? "border-primary/40 bg-card/95" : "border-border bg-card/75 hover:border-input"
@@ -452,7 +466,7 @@ function TopicRow({ topic, ti, expanded, onToggle, onOpenNotes }: any) {
           </span>
           <motion.span
             animate={{ rotate: expanded ? 90 : 0 }}
-            transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+            transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
             className="shrink-0"
           >
             <ChevronRight className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
@@ -468,6 +482,7 @@ function TopicRow({ topic, ti, expanded, onToggle, onOpenNotes }: any) {
 }
 
 function TopicProblems({ topicName, onOpenNotes }: { topicName: string; onOpenNotes: (id: string, title: string) => void }) {
+  const reduce = useReducedMotion();
   const { data, isLoading, isError, refetch } = useApiQuery<any>(
     ['problems', topicName],
     `/problems?topic=${encodeURIComponent(topicName)}&limit=100`
@@ -525,11 +540,10 @@ function TopicProblems({ topicName, onOpenNotes }: { topicName: string; onOpenNo
 
   return (
     <motion.div
-      initial={{ height: 0, opacity: 0.7 }}
-      animate={{ height: "auto", opacity: 1 }}
-      exit={{ height: 0, opacity: 0 }}
-      transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-      className="overflow-hidden"
+      initial={reduce ? false : { opacity: 0, y: -6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={reduce ? undefined : { opacity: 0, y: -4 }}
+      transition={{ duration: MOTION_DURATION.ui, ease: MOTION_EASE.out }}
     >
       <div className="border-t border-border">
         <div className="hidden sm:grid grid-cols-12 gap-2 px-5 py-2 text-[13px] font-semibold text-muted-foreground bg-secondary/40">

@@ -64,11 +64,11 @@ export function PageHeader({ title, description, tone = 'neutral', icon, actions
       <div className="min-w-0 space-y-1.5">
         <div className="flex items-center gap-2.5">
           {icon ? (
-            <span className={cn('forge-header-icon flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', accent.bgSoft)}>
+            <span className={cn('forge-header-icon motion-reduce:animate-none flex h-8 w-8 shrink-0 items-center justify-center rounded-lg', accent.bgSoft)}>
               {icon}
             </span>
           ) : tone !== 'neutral' ? (
-            <span aria-hidden="true" className={cn('forge-header-icon h-2.5 w-2.5 shrink-0 rounded-full', accent.dot)} />
+            <span aria-hidden="true" className={cn('forge-header-icon motion-reduce:animate-none h-2.5 w-2.5 shrink-0 rounded-full', accent.dot)} />
           ) : null}
           <h1 className="font-display text-[26px] leading-[32px] md:text-[32px] md:leading-[38px] font-bold tracking-[-0.02em] text-foreground text-balance">
             {title}

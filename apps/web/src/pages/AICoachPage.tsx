@@ -2,7 +2,8 @@ import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
 import { Send, Mic, Bot, User, Lightbulb, Bug, HelpCircle, FileText, Sparkles, Trash2, ArrowRight, AlertTriangle, Briefcase, TrendingUp } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { FADE_UP_PROPS, MOTION_DURATION, MOTION_EASE } from "@/lib/motion";
 import { useApiQuery, useApiMutation } from "@/hooks/useApi";
 import { api } from "@/services/api.svc";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -23,6 +24,7 @@ interface Message {
 const AICoachPage = () => {
   const navigate = useNavigate();
   const checkout = useCheckout();
+  const reduce = useReducedMotion();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   // Voice input (the browser's speech recognition; the button is hidden where unsupported).
@@ -244,7 +246,7 @@ const AICoachPage = () => {
         </div>
         <button
           onClick={handleClearChat}
-          className="p-2 rounded-xl hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors border border-border/40 shrink-0"
+          className="forge-press p-2 rounded-xl hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors border border-border/40 shrink-0"
           title="Clear History"
           aria-label="Clear chat history"
         >
@@ -260,14 +262,14 @@ const AICoachPage = () => {
               key={action.label}
               onClick={() => handleMentorAction(action)}
               className={cn(
-                "flex items-center justify-between gap-2 px-4 py-3 rounded-xl text-sm font-semibold transition-colors border text-left",
+                "forge-press group flex items-center justify-between gap-2 px-4 py-3 rounded-xl text-sm font-semibold transition-colors border text-left",
                 i === 0
                   ? "bg-reward text-reward-foreground border-reward/30 shadow-[0_0_16px_hsl(32_100%_50%/0.25)] hover:bg-reward/90"
                   : "card-glass text-foreground border-border/50 hover:bg-secondary/60"
               )}
             >
               <span className="min-w-0 truncate">{action.label}</span>
-              <ArrowRight className="w-4 h-4 shrink-0" />
+              <ArrowRight className="w-4 h-4 shrink-0 transition-transform duration-150 ease-out group-hover:translate-x-0.5 motion-reduce:transition-none" />
             </button>
           ))}
         </div>
@@ -287,16 +289,14 @@ const AICoachPage = () => {
           return (
             <motion.button
               key={action.label}
-              initial={{ opacity: 0, y: 8 }}
+              initial={reduce ? false : { opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.05 }}
-              whileHover={{ scale: 1.04, y: -2 }}
-              whileTap={{ scale: 0.97 }}
+              transition={{ duration: MOTION_DURATION.ui, delay: Math.min(i, 5) * 0.025, ease: MOTION_EASE.out }}
               onClick={() => {
                 setInput(`${action.label} this: `);
                 inputRef.current?.focus();
               }}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl card-glass text-xs font-semibold text-foreground hover:bg-secondary/60 transition-all border border-border/50"
+              className="forge-press flex items-center gap-1.5 px-4 py-2 rounded-xl card-glass text-xs font-semibold text-foreground hover:bg-secondary/60 transition-colors border border-border/50"
             >
               <IconElement className={cn("h-3.5 w-3.5", action.color)} />
               {action.label}
@@ -314,7 +314,7 @@ const AICoachPage = () => {
             <Skeleton className="h-24 w-3/4 rounded-2xl rounded-bl-none" />
           </div>
         ) : (
-          <AnimatePresence>
+          <AnimatePresence initial={false}>
             {messages.length === 0 && !mentorLoading && (
               <div className="text-center py-10 opacity-60">
                 <Bot className="h-12 w-12 mx-auto mb-3" aria-hidden="true" />
@@ -324,8 +324,9 @@ const AICoachPage = () => {
             {messages.map((msg, i) => (
               <motion.div
                 key={i}
-                initial={{ opacity: 0, y: 12, scale: 0.97 }}
+                initial={reduce ? false : { opacity: 0, y: 8, scale: 0.98 }}
                 animate={{ opacity: 1, y: 0, scale: 1 }}
+                transition={{ duration: MOTION_DURATION.ui, ease: MOTION_EASE.out }}
                 className={cn("flex gap-3", msg.role === "user" ? "justify-end" : "justify-start")}
               >
                 {msg.role === "assistant" && (
@@ -360,67 +361,76 @@ const AICoachPage = () => {
         )}
 
         {/* Typing indicator */}
-        {isTyping && (
-          <motion.div
-            initial={{ opacity: 0, y: 8 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="flex gap-3 items-start"
-          >
-            <div className="h-8 w-8 rounded-xl bg-primary flex-shrink-0 flex items-center justify-center shadow-md">
-              <Bot className="h-4 w-4 text-primary-foreground" />
-            </div>
-            <div className="card-glass rounded-2xl rounded-bl-lg px-5 py-3 border border-border/50 flex items-center h-[44px]">
-              <motion.span
-                className="text-sm font-medium text-muted-foreground"
-                animate={{ opacity: [0.4, 1, 0.4] }}
-                transition={{ duration: 1.5, repeat: Infinity, ease: "easeInOut" }}
-              >
-                Thinking...
-              </motion.span>
-            </div>
-          </motion.div>
-        )}
+        <AnimatePresence initial={false}>
+          {isTyping && (
+            <motion.div
+              key="ai-typing-indicator"
+              initial={reduce ? false : FADE_UP_PROPS.initial}
+              animate={FADE_UP_PROPS.animate}
+              exit={reduce ? undefined : FADE_UP_PROPS.exit}
+              transition={{ duration: MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+              className="flex gap-3 items-start"
+            >
+              <div className="h-8 w-8 rounded-xl bg-primary flex-shrink-0 flex items-center justify-center shadow-md">
+                <Bot className="h-4 w-4 text-primary-foreground" />
+              </div>
+              <div className="card-glass rounded-2xl rounded-bl-lg px-5 py-3 border border-border/50 flex items-center h-[44px]">
+                <motion.span
+                  className="text-sm font-medium text-muted-foreground"
+                  animate={reduce ? { opacity: 1 } : { opacity: [0.4, 1, 0.4] }}
+                  transition={reduce ? undefined : { duration: 1.5, repeat: Infinity, ease: "easeInOut" }}
+                >
+                  Thinking...
+                </motion.span>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
         <div ref={chatEndRef} />
       </div>
 
       {/* Upgrade CTA */}
-      {usage?.remaining === 0 && (
-        <motion.div
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mt-4 p-4 rounded-xl border border-reward/30 bg-reward/5 text-center flex flex-col items-center gap-3"
-        >
-          <div className="w-10 h-10 rounded-full bg-reward/10 flex items-center justify-center text-reward-text mb-1">
-            <Sparkles className="w-5 h-5" aria-hidden="true" />
-          </div>
-          <div>
-            <h3 className="text-sm font-bold text-foreground">You've reached your daily AI limit</h3>
-            <p className="text-xs text-muted-foreground mt-1">Upgrade to Pro for unlimited AI mentoring and faster responses.</p>
-          </div>
-          <button
-            onClick={() => checkout.open({ reason: "You've reached today's AI mentor limit. Upgrade for unlimited help." })}
-            className="px-6 py-2 rounded-lg bg-reward text-reward-foreground font-bold text-xs hover:bg-reward/90 transition-all shadow-sm"
+      <AnimatePresence initial={false}>
+        {usage?.remaining === 0 && (
+          <motion.div
+            key="ai-upgrade-cta"
+            initial={reduce ? false : FADE_UP_PROPS.initial}
+            animate={FADE_UP_PROPS.animate}
+            exit={reduce ? undefined : FADE_UP_PROPS.exit}
+            transition={FADE_UP_PROPS.transition}
+            className="mt-4 p-4 rounded-xl border border-reward/30 bg-reward/5 text-center flex flex-col items-center gap-3"
           >
-            Unlock Unlimited AI
-          </button>
-        </motion.div>
-      )}
+            <div className="w-10 h-10 rounded-full bg-reward/10 flex items-center justify-center text-reward-text mb-1">
+              <Sparkles className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-foreground">You've reached your daily AI limit</h3>
+              <p className="text-xs text-muted-foreground mt-1">Upgrade to Pro for unlimited AI mentoring and faster responses.</p>
+            </div>
+            <button
+              onClick={() => checkout.open({ reason: "You've reached today's AI mentor limit. Upgrade for unlimited help." })}
+              className="forge-press px-6 py-2 rounded-lg bg-reward text-reward-foreground font-bold text-xs hover:bg-reward/90 transition-colors shadow-sm"
+            >
+              Unlock Unlimited AI
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Input */}
       <div className="mt-4 flex gap-2">
         {speechSupported && (
-          <motion.button
+          <button
             type="button"
-            whileTap={{ scale: 0.9 }}
             disabled={usage?.remaining === 0}
             onClick={toggleDictation}
             aria-label={listening ? 'Stop dictation' : 'Speak your question'}
             aria-pressed={listening}
             title={listening ? 'Listening… click to stop' : 'Speak your question'}
-            className={`h-11 w-11 rounded-xl card-glass flex items-center justify-center transition-all flex-shrink-0 border ${listening ? 'border-primary text-primary animate-pulse' : 'border-border/50 text-muted-foreground hover:text-primary'}`}
+            className={`forge-press h-11 w-11 rounded-xl card-glass flex items-center justify-center transition-colors flex-shrink-0 border ${listening ? 'border-primary text-primary animate-pulse motion-reduce:animate-none' : 'border-border/50 text-muted-foreground hover:text-primary'}`}
           >
             <Mic className="h-5 w-5" />
-          </motion.button>
+          </button>
         )}
         <div className="flex-1 relative">
           <input
@@ -432,27 +442,27 @@ const AICoachPage = () => {
             disabled={isTyping || usage?.remaining === 0}
             placeholder={isTyping ? "Mentor is thinking..." : "Ask about your current topic..."}
             aria-label="Message AI mentor"
-            className="w-full px-4 py-3 pr-12 rounded-xl card-glass text-body text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all border border-border/50 disabled:opacity-50"
+            className="w-full px-4 py-3 pr-12 rounded-xl card-glass text-body text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 transition-colors border border-border/50 disabled:opacity-50"
           />
           {isTyping ? (
-            <motion.button
-              whileTap={{ scale: 0.85 }}
+            <button
+              type="button"
               onClick={handleStop}
               aria-label="Stop generating"
-              className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-lg bg-destructive/90 text-destructive-foreground flex items-center justify-center transition-all shadow-sm hover:bg-destructive"
+              className="forge-press absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-lg bg-destructive/90 text-destructive-foreground flex items-center justify-center transition-colors shadow-sm hover:bg-destructive"
             >
               <div className="h-3 w-3 rounded-sm bg-current" />
-            </motion.button>
+            </button>
           ) : (
-            <motion.button
-              whileTap={{ scale: 0.85 }}
+            <button
+              type="button"
               onClick={() => handleSend()}
               disabled={!input.trim() || usage?.remaining === 0}
-              className="absolute right-2 top-1/2 -translate-y-1/2 h-9 w-9 rounded-lg bg-reward text-reward-foreground flex items-center justify-center transition-colors shadow-sm hover:bg-reward/90 disabled:opacity-40 disabled:grayscale focus-visible:ring-2 focus-visible:ring-reward"
+              className="forge-press absolute right-2 top-1/2 -translate-y-1/2 h-9 w-9 rounded-lg bg-reward text-reward-foreground flex items-center justify-center transition-colors shadow-sm hover:bg-reward/90 disabled:opacity-40 disabled:grayscale focus-visible:ring-2 focus-visible:ring-reward"
               aria-label="Send message"
             >
               <Send className="h-4 w-4" />
-            </motion.button>
+            </button>
           )}
         </div>
       </div>
@@ -487,7 +497,10 @@ function KnowledgeContextPanel({ onAskTopic }: { onAskTopic: (topic: string) => 
                   <p className="text-xs font-semibold text-foreground truncate">{area.topic}</p>
                   <div className="flex items-center gap-1.5 mt-0.5">
                     <div className="w-12 h-1 bg-secondary rounded-full overflow-hidden shrink-0">
-                      <div className="h-full bg-reward rounded-full" style={{ width: `${area.proficiency}%` }} />
+                      <div
+                        className="forge-bar-fill h-full w-full bg-reward rounded-full"
+                        style={{ '--bar-scale': Math.max(0, Math.min(100, area.proficiency)) / 100 } as React.CSSProperties}
+                      />
                     </div>
                     <span className="text-[11px] font-bold text-reward-text tabular-nums">{area.proficiency}%</span>
                   </div>
@@ -522,7 +535,10 @@ function KnowledgeContextPanel({ onAskTopic }: { onAskTopic: (topic: string) => 
             </div>
           </div>
           <div className="h-1.5 bg-secondary rounded-full overflow-hidden mb-2">
-            <div className="h-full bg-primary rounded-full" style={{ width: `${careerReadiness.readinessPercent}%` }} />
+            <div
+              className="forge-bar-fill h-full w-full bg-primary rounded-full"
+              style={{ '--bar-scale': Math.max(0, Math.min(100, careerReadiness.readinessPercent)) / 100 } as React.CSSProperties}
+            />
           </div>
           {careerReadiness.skillsMissing.length > 0 && (
             <div className="flex flex-wrap gap-1.5">

@@ -1,15 +1,18 @@
 import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   AlertTriangle,
   Award,
+  Check,
   ExternalLink,
   Flame,
   Share2,
   Sparkles,
   Trophy,
 } from 'lucide-react';
+import { MOTION_DURATION, MOTION_EASE, SCALE_IN_PROPS } from '@/lib/motion';
 import { ReadinessCard } from '@/features/dashboard/ReadinessCard';
 import { AnimatedNumber } from '@/components/forge-motion/KineticControls';
 import { StreakGraph } from '@/components/StreakGraph';
@@ -52,6 +55,7 @@ const ProfilePage = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const activeTab = parseTab(searchParams.get('tab'));
   const [copiedProfile, setCopiedProfile] = useState(false);
+  const reduce = useReducedMotion();
 
   const setActiveTab = (next: ProfileTab) => {
     setSearchParams((prev) => {
@@ -102,11 +106,17 @@ const ProfilePage = () => {
 
   if (isLoading) {
     return (
-      <div className="w-full max-w-[1560px] mx-auto space-y-6 pb-12" aria-busy="true">
+      <motion.div
+        initial={reduce ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: reduce ? 0 : MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+        className="w-full max-w-[1560px] mx-auto space-y-6 pb-12"
+        aria-busy="true"
+      >
         <Skeleton className="h-32 w-full rounded-2xl" />
         <Skeleton className="h-11 w-80 rounded-lg" />
         <Skeleton className="h-44 w-full rounded-2xl" />
-      </div>
+      </motion.div>
     );
   }
 
@@ -122,7 +132,7 @@ const ProfilePage = () => {
             type="button"
             onClick={() => refetch()}
             disabled={isFetching}
-            className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-semibold text-foreground hover:bg-secondary disabled:opacity-60"
+            className="forge-press inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-semibold text-foreground hover:bg-secondary disabled:opacity-60"
           >
             Try again
           </button>
@@ -141,7 +151,12 @@ const ProfilePage = () => {
   return (
     <div className="w-full max-w-[1560px] mx-auto space-y-6 pb-14 lg:pb-10">
       {/* Elevated Profile Command Header */}
-      <header className="rounded-2xl border border-primary/20 bg-gradient-to-br from-card via-card to-primary/[0.05] p-5 sm:p-6">
+      <motion.header
+        initial={reduce ? false : { opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+        className="rounded-2xl border border-primary/20 bg-gradient-to-br from-card via-card to-primary/[0.05] p-5 sm:p-6"
+      >
         <div className="flex flex-wrap items-start justify-between gap-5">
           <div className="flex items-start gap-4 min-w-0">
             <div className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl bg-ink text-ink-foreground flex items-center justify-center font-display font-bold text-2xl sm:text-3xl overflow-hidden shrink-0 ring-2 ring-border">
@@ -203,16 +218,41 @@ const ProfilePage = () => {
                       window.prompt('Copy your portfolio link:', url);
                     }
                   }}
-                  className="forge-press inline-flex min-h-11 items-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-ink-foreground hover:opacity-90"
+                  className={cn(
+                    'forge-press inline-flex min-h-11 items-center gap-2 rounded-full px-5 text-sm font-semibold transition-colors',
+                    copiedProfile
+                      ? 'bg-success text-success-foreground'
+                      : 'bg-ink text-ink-foreground hover:opacity-90'
+                  )}
                 >
-                  <Share2 className="w-4 h-4" aria-hidden="true" />
-                  {copiedProfile ? 'Link copied' : 'Copy portfolio link'}
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.span
+                      key={copiedProfile ? 'copied' : 'copy'}
+                      initial={reduce ? false : SCALE_IN_PROPS.initial}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={reduce ? undefined : SCALE_IN_PROPS.exit}
+                      transition={{ duration: reduce ? 0 : MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+                      className="inline-flex items-center gap-2"
+                    >
+                      {copiedProfile ? (
+                        <>
+                          <Check className="w-4 h-4" aria-hidden="true" />
+                          Link copied
+                        </>
+                      ) : (
+                        <>
+                          <Share2 className="w-4 h-4" aria-hidden="true" />
+                          Copy portfolio link
+                        </>
+                      )}
+                    </motion.span>
+                  </AnimatePresence>
                 </button>
                 <a
                   href={`/u/${portfolio.portfolio.handle}`}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border px-4 text-sm font-semibold text-foreground hover:bg-secondary"
+                  className="forge-press inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border px-4 text-sm font-semibold text-foreground hover:bg-secondary"
                 >
                   View public <ExternalLink className="w-4 h-4" aria-hidden="true" />
                 </a>
@@ -228,7 +268,7 @@ const ProfilePage = () => {
             )}
           </div>
         </div>
-      </header>
+      </motion.header>
 
       {/* Open underline tabs — Achievements lives directly inside Profile */}
       <div className="forge-sticky-bar forge-sticky-surface z-10 flex overflow-x-auto hide-scrollbar border-b border-border gap-1 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0" role="tablist" aria-label="Profile sections">
@@ -274,9 +314,12 @@ const ProfilePage = () => {
                 </span>
               )}
               {activeTab === tab.id && (
-                <span
+                <motion.span
                   aria-hidden="true"
-                  className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-primary"
+                  initial={reduce ? false : { opacity: 0, scaleX: 0.85 }}
+                  animate={{ opacity: 1, scaleX: 1 }}
+                  transition={{ duration: reduce ? 0 : MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+                  className="absolute inset-x-2 bottom-0 h-0.5 origin-center rounded-full bg-primary"
                 />
               )}
             </button>
@@ -284,8 +327,19 @@ const ProfilePage = () => {
         })}
       </div>
 
+      <AnimatePresence mode="wait" initial={false}>
       {activeTab === 'overview' && (
-        <div role="tabpanel" id="profile-panel-overview" aria-labelledby="profile-tab-overview" className="space-y-8">
+        <motion.div
+          key="overview"
+          role="tabpanel"
+          id="profile-panel-overview"
+          aria-labelledby="profile-tab-overview"
+          initial={reduce ? false : { opacity: 0, y: 5 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={reduce ? undefined : { opacity: 0, y: -3 }}
+          transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+          className="space-y-8"
+        >
           <dl className="grid grid-cols-2 sm:grid-cols-4 border-b border-border pb-6 gap-y-4 sm:divide-x sm:divide-border">
             {[
               { label: 'Total XP', node: <AnimatedNumber value={xp} locale /> },
@@ -350,11 +404,21 @@ const ProfilePage = () => {
           )}
 
           <ReadinessCard />
-        </div>
+        </motion.div>
       )}
 
       {activeTab === 'achievements' && (
-        <div role="tabpanel" id="profile-panel-achievements" aria-labelledby="profile-tab-achievements" className="space-y-8">
+        <motion.div
+          key="achievements"
+          role="tabpanel"
+          id="profile-panel-achievements"
+          aria-labelledby="profile-tab-achievements"
+          initial={reduce ? false : { opacity: 0, y: 5 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={reduce ? undefined : { opacity: 0, y: -3 }}
+          transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+          className="space-y-8"
+        >
           {achLoading && (
             <div className="space-y-6" aria-busy="true">
               <Skeleton className="h-32 w-full rounded-2xl" />
@@ -369,7 +433,7 @@ const ProfilePage = () => {
                 type="button"
                 onClick={() => void refetchAch()}
                 disabled={achFetching}
-                className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-semibold text-foreground hover:bg-secondary disabled:opacity-60"
+                className="forge-press inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-semibold text-foreground hover:bg-secondary disabled:opacity-60"
               >
                 Try again
               </button>
@@ -388,17 +452,36 @@ const ProfilePage = () => {
               </aside>
             </div>
           )}
-        </div>
+        </motion.div>
       )}
 
       {activeTab === 'skills' && (
-        <div role="tabpanel" id="profile-panel-skills" aria-labelledby="profile-tab-skills">
+        <motion.div
+          key="skills"
+          role="tabpanel"
+          id="profile-panel-skills"
+          aria-labelledby="profile-tab-skills"
+          initial={reduce ? false : { opacity: 0, y: 5 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={reduce ? undefined : { opacity: 0, y: -3 }}
+          transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+        >
           <SkillsProfileCard />
-        </div>
+        </motion.div>
       )}
 
       {activeTab === 'activity' && (
-        <div role="tabpanel" id="profile-panel-activity" aria-labelledby="profile-tab-activity" className="space-y-10">
+        <motion.div
+          key="activity"
+          role="tabpanel"
+          id="profile-panel-activity"
+          aria-labelledby="profile-tab-activity"
+          initial={reduce ? false : { opacity: 0, y: 5 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={reduce ? undefined : { opacity: 0, y: -3 }}
+          transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+          className="space-y-10"
+        >
           <section className="space-y-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">
               <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground">
@@ -472,8 +555,9 @@ const ProfilePage = () => {
               />
             )}
           </section>
-        </div>
+        </motion.div>
       )}
+      </AnimatePresence>
     </div>
   );
 };
@@ -500,8 +584,8 @@ function ProfileKnowledgeWidget() {
             </div>
             <div className="h-1.5 bg-secondary rounded-full overflow-hidden">
               <div
-                className={cn('h-full rounded-full transition-[width] duration-200', scoreBarClass(topic.proficiency))}
-                style={{ width: `${Math.max(0, Math.min(100, topic.proficiency))}%` }}
+                className={cn('forge-bar-fill h-full w-full rounded-full', scoreBarClass(topic.proficiency))}
+                style={{ '--bar-scale': Math.max(0, Math.min(100, topic.proficiency)) / 100 } as React.CSSProperties}
               />
             </div>
           </li>

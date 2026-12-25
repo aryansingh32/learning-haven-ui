@@ -1,11 +1,12 @@
 import { Copy, Check, Gift, Trophy, Crown, AlertCircle, Medal, Shield } from "lucide-react";
 import { useState } from "react";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
-import { useAnimatedCounter } from "@/hooks/useAnimatedCounter";
 import { useApiQuery, useApiMutation } from "@/hooks/useApi";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getPublicAppUrl } from "@/lib/publicUrl";
+import { MOTION_DURATION, MOTION_EASE, SCALE_IN_PROPS } from "@/lib/motion";
 import { EmptyState, PageHeader } from "@/components/shared";
 import { AnimatedNumber, useMagnetic } from "@/components/forge-motion/KineticControls";
 
@@ -13,6 +14,7 @@ const ReferralsPage = () => {
   const [copied, setCopied] = useState(false);
   const [upiId, setUpiId] = useState("");
   const copyBtnRef = useMagnetic<HTMLButtonElement>(0.18, 5);
+  const reduce = useReducedMotion();
 
   const { data: refInfo, isLoading: refLoading, isError: refError, isFetching: refFetching, refetch: refetchInfo } = useApiQuery<any>(
     ['referral-info'],
@@ -35,7 +37,6 @@ const ReferralsPage = () => {
   const walletBalancePaise = refInfo?.stats?.wallet_balance || 0;
   const totalEarnedRupees = Math.round((refInfo?.stats?.total_earned || 0) / 100);
   const currentBalance = Math.round(walletBalancePaise / 100);
-  const totalEarned = useAnimatedCounter(0, totalEarnedRupees, 600);
 
   const apiTiers = refInfo?.tiers?.length ? refInfo.tiers : [
     { name: "Bronze", min: 0, max: 4 },
@@ -99,7 +100,7 @@ const ReferralsPage = () => {
             type="button"
             onClick={() => refetchInfo()}
             disabled={refFetching}
-            className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-semibold text-foreground hover:bg-secondary disabled:opacity-60"
+            className="forge-press inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-semibold text-foreground hover:bg-secondary disabled:opacity-60"
           >
             Try again
           </button>
@@ -120,7 +121,12 @@ const ReferralsPage = () => {
       />
 
       {/* Single filled highlight block */}
-      <section className="rounded-2xl border border-primary/20 bg-gradient-to-br from-card via-card to-primary/[0.05] p-5 sm:p-6 space-y-5">
+      <motion.section
+        initial={reduce ? false : { opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+        className="rounded-2xl border border-primary/20 bg-gradient-to-br from-card via-card to-primary/[0.05] p-5 sm:p-6 space-y-5"
+      >
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground">
             Your code: <span className="font-mono">{refInfo?.referral_code || '—'}</span>
@@ -144,7 +150,18 @@ const ReferralsPage = () => {
               copied ? "bg-success text-success-foreground" : "bg-ink text-ink-foreground hover:opacity-90"
             )}
           >
-            {copied ? <><Check className="h-4 w-4 animate-forge-pop" aria-hidden="true" /> Copied</> : <><Copy className="h-4 w-4" aria-hidden="true" /> Copy link</>}
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span
+                key={copied ? "copied" : "copy"}
+                initial={reduce ? false : SCALE_IN_PROPS.initial}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={reduce ? undefined : SCALE_IN_PROPS.exit}
+                transition={{ duration: reduce ? 0 : MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+                className="inline-flex items-center gap-2"
+              >
+                {copied ? <><Check className="h-4 w-4" aria-hidden="true" /> Copied</> : <><Copy className="h-4 w-4" aria-hidden="true" /> Copy link</>}
+              </motion.span>
+            </AnimatePresence>
           </button>
         </div>
         <ol className="grid gap-3 sm:grid-cols-3 border-t border-border/70 pt-4 text-sm text-muted-foreground">
@@ -152,13 +169,13 @@ const ReferralsPage = () => {
           <li><strong className="text-foreground font-semibold">2. Friend upgrades</strong> — they sign up and pick Pro.</li>
           <li><strong className="text-foreground font-semibold">3. Earn ₹100</strong> — withdraw via UPI from ₹100.</li>
         </ol>
-      </section>
+      </motion.section>
 
       {/* Open hairline stat strip */}
       <dl className="grid grid-cols-2 sm:grid-cols-4 border-y border-border py-4 gap-y-4 sm:divide-x sm:divide-border">
         {[
           { label: "Total referrals", node: <AnimatedNumber value={refInfo?.stats?.total_referrals || 0} /> },
-          { label: "Total earned", node: <AnimatedNumber value={totalEarned} prefix="₹" locale /> },
+          { label: "Total earned", node: <AnimatedNumber value={totalEarnedRupees} prefix="₹" locale /> },
           { label: "Available", node: <AnimatedNumber value={currentBalance} prefix="₹" locale /> },
           { label: "Current tier", node: currentTier.name },
         ].map((stat, idx) => (
@@ -256,7 +273,7 @@ const ReferralsPage = () => {
                 type="button"
                 onClick={handleWithdraw}
                 disabled={withdrawMutation.isPending || currentBalance < 100}
-                className="w-full min-h-11 rounded-full bg-ink text-ink-foreground font-semibold text-sm hover:opacity-90 disabled:bg-secondary disabled:text-muted-foreground transition-colors"
+                className="forge-press w-full min-h-11 rounded-full bg-ink text-ink-foreground font-semibold text-sm hover:opacity-90 disabled:bg-secondary disabled:text-muted-foreground transition-colors"
               >
                 {withdrawMutation.isPending ? "Processing…" : `Withdraw ₹${currentBalance}`}
               </button>
@@ -273,7 +290,7 @@ const ReferralsPage = () => {
               Top referrers
             </h2>
             {lbLoading ? (
-              <div className="space-y-2"><Skeleton className="h-11 w-full" /><Skeleton className="h-11 w-full" /></div>
+              <div className="space-y-2" aria-busy="true"><Skeleton className="h-11 w-full rounded-lg" /><Skeleton className="h-11 w-full rounded-lg" /></div>
             ) : leaderboard && leaderboard.length > 0 ? (
               <ol className="divide-y divide-border">
                 {leaderboard.map((u, i) => (

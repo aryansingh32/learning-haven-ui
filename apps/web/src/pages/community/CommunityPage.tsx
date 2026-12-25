@@ -1,14 +1,17 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { toast } from 'sonner';
-import { CheckCircle2, Github, Linkedin, Loader2, MessageCircle, MessageSquarePlus, Pin, Plus, Search, Users, UserPlus } from 'lucide-react';
+import { CheckCircle2, Github, Linkedin, MessageCircle, MessageSquarePlus, Pin, Plus, Search, Users, UserPlus } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
+import { Skeleton } from '@/components/ui/skeleton';
+import { MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
 import { CollegeTag } from '@/components/college/FromYourCollege';
 import { Avatar, Chip, NewTeamDialog, NewThreadDialog, TEAM_STATUS, ago, splitList, useCommunityCollege } from '@/features/community/common';
 import {
@@ -27,10 +30,26 @@ const TABS: { id: Tab; label: string; icon: typeof Users }[] = [
 export default function CommunityPage() {
   const { college, colleges, isLoading, choose } = useCommunityCollege();
   const [params, setParams] = useSearchParams();
+  const reduce = useReducedMotion();
   const tab = (TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'doubts') as Tab;
   const setTab = (t: Tab) => { const n = new URLSearchParams(params); n.set('tab', t); setParams(n, { replace: true }); };
 
-  if (isLoading) return <div className="flex justify-center py-24" role="status"><h1 className="sr-only">Community</h1><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-hidden="true" /></div>;
+  if (isLoading) {
+    return (
+      <div className="mx-auto max-w-5xl space-y-6 px-4 py-8" aria-busy="true">
+        <h1 className="sr-only">Community</h1>
+        <div className="space-y-2">
+          <Skeleton className="h-8 w-44 rounded-lg" />
+          <Skeleton className="h-5 w-72 max-w-full rounded" />
+        </div>
+        <Skeleton className="h-12 w-full rounded-xl" />
+        <div className="space-y-3">
+          <Skeleton className="h-24 w-full rounded-2xl" />
+          <Skeleton className="h-24 w-full rounded-2xl" />
+        </div>
+      </div>
+    );
+  }
   if (!college) {
     return (
       <div className="mx-auto max-w-lg px-4 py-24 text-center">
@@ -61,16 +80,27 @@ export default function CommunityPage() {
       <nav className="flex gap-1 overflow-x-auto rounded-xl border border-border/50 bg-secondary/30 p-1" role="tablist">
         {TABS.map((t) => (
           <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => setTab(t.id)}
-            className={cn('inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition',
+            className={cn('forge-press inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-150',
               tab === t.id ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground')}>
             <t.icon className="h-4 w-4" />{t.label}
           </button>
         ))}
       </nav>
 
-      {tab === 'doubts' && <Doubts orgId={college.orgId} />}
-      {tab === 'people' && <People orgId={college.orgId} />}
-      {tab === 'teams' && <Teams orgId={college.orgId} />}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={tab}
+          role="tabpanel"
+          initial={reduce ? false : { opacity: 0, y: 5 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={reduce ? undefined : { opacity: 0, y: -3 }}
+          transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+        >
+          {tab === 'doubts' && <Doubts orgId={college.orgId} />}
+          {tab === 'people' && <People orgId={college.orgId} />}
+          {tab === 'teams' && <Teams orgId={college.orgId} />}
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 }
@@ -111,23 +141,38 @@ function Doubts({ orgId }: { orgId: string }) {
           Showing doubts about <span className="font-medium">{problem.title}</span>. <Link to={`/community?college=${orgId}`} className="text-primary underline">Show everything</Link>
         </p>
       )}
-      {isLoading && <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />}
+      {isLoading && (
+        <div className="space-y-2" aria-busy="true" aria-label="Loading doubts">
+          <Skeleton className="h-24 w-full rounded-2xl" />
+          <Skeleton className="h-24 w-full rounded-2xl" />
+          <Skeleton className="h-24 w-full rounded-2xl" />
+        </div>
+      )}
       {error && <p className="text-sm text-destructive">{(error as Error).message}</p>}
       {data && data.length === 0 && (
         <div className="rounded-2xl border border-dashed border-border/60 p-10 text-center text-sm text-muted-foreground">
           {filter === 'all' && !search ? 'No doubts yet. Stuck on something? Ask — someone in your college has probably solved it.' : 'Nothing matches.'}
         </div>
       )}
-      <ul className="space-y-2">{data?.map((t) => <ThreadRow key={t.id} orgId={orgId} t={t} />)}</ul>
+      <ul className="space-y-2">{data?.map((t, idx) => <ThreadRow key={t.id} orgId={orgId} t={t} idx={idx} />)}</ul>
       <NewThreadDialog orgId={orgId} open={asking} onOpenChange={setAsking} problem={problem} />
     </section>
   );
 }
 
-function ThreadRow({ orgId, t }: { orgId: string; t: ThreadSummary }) {
+function ThreadRow({ orgId, t, idx }: { orgId: string; t: ThreadSummary; idx: number }) {
+  const reduce = useReducedMotion();
   return (
-    <li>
-      <Link to={`/community/${orgId}/threads/${t.id}`} className="card-glass block rounded-2xl border border-border/40 p-4 transition hover:border-primary/40">
+    <motion.li
+      initial={reduce ? false : { opacity: 0, y: 5 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{
+        duration: reduce ? 0 : MOTION_DURATION.ui,
+        ease: MOTION_EASE.out,
+        delay: reduce ? 0 : Math.min(idx, 5) * 0.02,
+      }}
+    >
+      <Link to={`/community/${orgId}/threads/${t.id}`} className="card-glass block rounded-2xl border border-border/40 p-4 transition-colors duration-150 hover:border-primary/40">
         <div className="flex items-start gap-3">
           <Avatar person={t.author} />
           <div className="min-w-0 flex-1">
@@ -149,7 +194,7 @@ function ThreadRow({ orgId, t }: { orgId: string; t: ThreadSummary }) {
           </div>
         </div>
       </Link>
-    </li>
+    </motion.li>
   );
 }
 
@@ -176,16 +221,31 @@ function People({ orgId }: { orgId: string }) {
         <label className="flex items-center gap-2 text-sm"><Switch checked={looking} onCheckedChange={setLooking} aria-label="Only people looking for a team" />Looking for a team</label>
         {mine && !editing && <Button size="sm" variant="outline" onClick={() => setEditing(true)}>Edit my card</Button>}
       </div>
-      {isLoading && <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />}
+      {isLoading && (
+        <div className="grid gap-3 sm:grid-cols-2" aria-busy="true" aria-label="Loading people directory">
+          <Skeleton className="h-36 w-full rounded-2xl" />
+          <Skeleton className="h-36 w-full rounded-2xl" />
+        </div>
+      )}
       {data && shown.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">{data.length === 0 ? 'Nobody has joined the directory yet.' : 'Nobody matches.'}</p>}
-      <div className="grid gap-3 sm:grid-cols-2">{shown.map((c) => <PersonCard key={c.person.id} c={c} />)}</div>
+      <div className="grid gap-3 sm:grid-cols-2">{shown.map((c, idx) => <PersonCard key={c.person.id} c={c} idx={idx} />)}</div>
     </section>
   );
 }
 
-function PersonCard({ c }: { c: DirectoryCard }) {
+function PersonCard({ c, idx }: { c: DirectoryCard; idx: number }) {
+  const reduce = useReducedMotion();
   return (
-    <article className="card-glass rounded-2xl border border-border/40 p-4">
+    <motion.article
+      initial={reduce ? false : { opacity: 0, y: 5 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{
+        duration: reduce ? 0 : MOTION_DURATION.ui,
+        ease: MOTION_EASE.out,
+        delay: reduce ? 0 : Math.min(idx, 5) * 0.02,
+      }}
+      className="card-glass rounded-2xl border border-border/40 p-4"
+    >
       <div className="flex items-start gap-3">
         <Avatar person={c.person} size={10} />
         <div className="min-w-0 flex-1">
@@ -203,12 +263,13 @@ function PersonCard({ c }: { c: DirectoryCard }) {
         {c.githubUrl && <a href={c.githubUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 hover:text-foreground"><Github className="h-3.5 w-3.5" />GitHub</a>}
         {c.linkedinUrl && <a href={c.linkedinUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 hover:text-foreground"><Linkedin className="h-3.5 w-3.5" />LinkedIn</a>}
       </div>
-    </article>
+    </motion.article>
   );
 }
 
 function MyCardForm({ orgId, startOpen, onDone }: { orgId: string; startOpen: boolean; onDone: () => void }) {
   const qc = useQueryClient();
+  const reduce = useReducedMotion();
   const [open, setOpen] = useState(startOpen);
   const { data: card, isLoading } = useQuery({ queryKey: ['community-my-card', orgId], queryFn: () => fetchMyCard(orgId), enabled: open });
   const [f, setF] = useState({ headline: '', bio: '', skills: '', lookingForTeam: false, githubUrl: '', linkedinUrl: '' });
@@ -230,39 +291,65 @@ function MyCardForm({ orgId, startOpen, onDone }: { orgId: string; startOpen: bo
     onError: (e: Error) => toast.error(e.message),
   });
 
-  if (!open) {
-    return (
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/20 bg-primary/5 p-4">
-        <p className="text-sm text-foreground">Add your card so classmates can find you for projects and study groups. Only your college sees it.</p>
-        <Button size="sm" onClick={() => setOpen(true)}><Plus className="mr-1.5 h-4 w-4" />Join the directory</Button>
-      </div>
-    );
-  }
-  if (isLoading) return <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />;
   return (
-    <form className="card-glass space-y-3 rounded-2xl border border-border/40 p-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
-      <h2 className="font-semibold">Your card</h2>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="space-y-1.5"><Label htmlFor="pc-headline">Headline</Label>
-          <Input id="pc-headline" maxLength={120} placeholder="3rd year CSE · backend and DSA" value={f.headline} onChange={(e) => setF({ ...f, headline: e.target.value })} /></div>
-        <div className="space-y-1.5"><Label htmlFor="pc-skills">Skills</Label>
-          <Input id="pc-skills" placeholder="Java, Spring, SQL" value={f.skills} onChange={(e) => setF({ ...f, skills: e.target.value })} /></div>
-        <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="pc-bio">About you</Label>
-          <Textarea id="pc-bio" rows={3} maxLength={1000} value={f.bio} onChange={(e) => setF({ ...f, bio: e.target.value })} /></div>
-        <div className="space-y-1.5"><Label htmlFor="pc-gh">GitHub</Label>
-          <Input id="pc-gh" type="url" placeholder="https://github.com/you" value={f.githubUrl} onChange={(e) => setF({ ...f, githubUrl: e.target.value })} /></div>
-        <div className="space-y-1.5"><Label htmlFor="pc-li">LinkedIn</Label>
-          <Input id="pc-li" type="url" placeholder="https://linkedin.com/in/you" value={f.linkedinUrl} onChange={(e) => setF({ ...f, linkedinUrl: e.target.value })} /></div>
-      </div>
-      <label className="flex items-center gap-2 text-sm"><Switch checked={f.lookingForTeam} onCheckedChange={(v) => setF({ ...f, lookingForTeam: v })} aria-label="I'm looking for a team" />I'm looking for a team</label>
-      <div className="flex flex-wrap justify-between gap-2">
-        {card ? <Button type="button" variant="ghost" className="text-destructive" onClick={() => leave.mutate()}>Leave the directory</Button> : <span />}
-        <div className="flex gap-2">
-          <Button type="button" variant="ghost" onClick={() => { setOpen(false); onDone(); }}>Cancel</Button>
-          <Button type="submit" disabled={save.isPending}>Save card</Button>
-        </div>
-      </div>
-    </form>
+    <AnimatePresence mode="wait" initial={false}>
+      {!open ? (
+        <motion.div
+          key="join-banner"
+          initial={reduce ? false : { opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={reduce ? undefined : { opacity: 0, y: -3 }}
+          transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/20 bg-primary/5 p-4"
+        >
+          <p className="text-sm text-foreground">Add your card so classmates can find you for projects and study groups. Only your college sees it.</p>
+          <Button size="sm" className="forge-press" onClick={() => setOpen(true)}><Plus className="mr-1.5 h-4 w-4" />Join the directory</Button>
+        </motion.div>
+      ) : isLoading ? (
+        <motion.div
+          key="join-loading"
+          initial={reduce ? false : { opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={reduce ? undefined : { opacity: 0 }}
+          transition={{ duration: reduce ? 0 : MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+          aria-busy="true"
+        >
+          <Skeleton className="h-52 w-full rounded-2xl" />
+        </motion.div>
+      ) : (
+        <motion.form
+          key="join-form"
+          initial={reduce ? false : { opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={reduce ? undefined : { opacity: 0, y: -3 }}
+          transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+          className="card-glass space-y-3 rounded-2xl border border-border/40 p-4"
+          onSubmit={(e) => { e.preventDefault(); save.mutate(); }}
+        >
+          <h2 className="font-semibold">Your card</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5"><Label htmlFor="pc-headline">Headline</Label>
+              <Input id="pc-headline" maxLength={120} placeholder="3rd year CSE · backend and DSA" value={f.headline} onChange={(e) => setF({ ...f, headline: e.target.value })} /></div>
+            <div className="space-y-1.5"><Label htmlFor="pc-skills">Skills</Label>
+              <Input id="pc-skills" placeholder="Java, Spring, SQL" value={f.skills} onChange={(e) => setF({ ...f, skills: e.target.value })} /></div>
+            <div className="space-y-1.5 sm:col-span-2"><Label htmlFor="pc-bio">About you</Label>
+              <Textarea id="pc-bio" rows={3} maxLength={1000} value={f.bio} onChange={(e) => setF({ ...f, bio: e.target.value })} /></div>
+            <div className="space-y-1.5"><Label htmlFor="pc-gh">GitHub</Label>
+              <Input id="pc-gh" type="url" placeholder="https://github.com/you" value={f.githubUrl} onChange={(e) => setF({ ...f, githubUrl: e.target.value })} /></div>
+            <div className="space-y-1.5"><Label htmlFor="pc-li">LinkedIn</Label>
+              <Input id="pc-li" type="url" placeholder="https://linkedin.com/in/you" value={f.linkedinUrl} onChange={(e) => setF({ ...f, linkedinUrl: e.target.value })} /></div>
+          </div>
+          <label className="flex items-center gap-2 text-sm"><Switch checked={f.lookingForTeam} onCheckedChange={(v) => setF({ ...f, lookingForTeam: v })} aria-label="I'm looking for a team" />I'm looking for a team</label>
+          <div className="flex flex-wrap justify-between gap-2">
+            {card ? <Button type="button" variant="ghost" className="forge-press text-destructive" onClick={() => leave.mutate()}>Leave the directory</Button> : <span />}
+            <div className="flex gap-2">
+              <Button type="button" variant="ghost" className="forge-press" onClick={() => { setOpen(false); onDone(); }}>Cancel</Button>
+              <Button type="submit" className="forge-press" disabled={save.isPending}>Save card</Button>
+            </div>
+          </div>
+        </motion.form>
+      )}
+    </AnimatePresence>
   );
 }
 
@@ -272,6 +359,7 @@ function MyCardForm({ orgId, startOpen, onDone }: { orgId: string; startOpen: bo
 function Teams({ orgId }: { orgId: string }) {
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const reduce = useReducedMotion();
   const [mine, setMine] = useState(false);
   const [creating, setCreating] = useState(false);
   const { data, isLoading } = useQuery({ queryKey: ['community-teams', orgId, mine], queryFn: () => fetchTeams(orgId, { mine }) });
@@ -284,20 +372,35 @@ function Teams({ orgId }: { orgId: string }) {
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex gap-2">
-          <Button size="sm" variant={!mine ? 'default' : 'outline'} onClick={() => setMine(false)}>All teams</Button>
-          <Button size="sm" variant={mine ? 'default' : 'outline'} onClick={() => setMine(true)}>My teams</Button>
+          <Button size="sm" className="forge-press" variant={!mine ? 'default' : 'outline'} onClick={() => setMine(false)}>All teams</Button>
+          <Button size="sm" className="forge-press" variant={mine ? 'default' : 'outline'} onClick={() => setMine(true)}>My teams</Button>
         </div>
-        <Button size="sm" onClick={() => setCreating(true)}><Plus className="mr-1.5 h-4 w-4" />Start a team</Button>
+        <Button size="sm" className="forge-press" onClick={() => setCreating(true)}><Plus className="mr-1.5 h-4 w-4" />Start a team</Button>
       </div>
-      {isLoading && <Loader2 className="mx-auto h-5 w-5 animate-spin text-muted-foreground" />}
+      {isLoading && (
+        <div className="grid gap-3 sm:grid-cols-2" aria-busy="true" aria-label="Loading teams">
+          <Skeleton className="h-36 w-full rounded-2xl" />
+          <Skeleton className="h-36 w-full rounded-2xl" />
+        </div>
+      )}
       {data && data.length === 0 && (
         <div className="rounded-2xl border border-dashed border-border/60 p-10 text-center text-sm text-muted-foreground">
           {mine ? "You're not on a team yet." : 'No teams yet. Have an idea? Start one and find people to build it with.'}
         </div>
       )}
       <div className="grid gap-3 sm:grid-cols-2">
-        {data?.map((t) => (
-          <article key={t.id} className="card-glass flex flex-col rounded-2xl border border-border/40 p-4">
+        {data?.map((t, idx) => (
+          <motion.article
+            key={t.id}
+            initial={reduce ? false : { opacity: 0, y: 5 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{
+              duration: reduce ? 0 : MOTION_DURATION.ui,
+              ease: MOTION_EASE.out,
+              delay: reduce ? 0 : Math.min(idx, 5) * 0.02,
+            }}
+            className="card-glass flex flex-col rounded-2xl border border-border/40 p-4"
+          >
             <div className="flex flex-wrap items-start justify-between gap-2">
               <button className="text-left font-semibold text-foreground hover:underline" onClick={() => navigate(`/community/${orgId}/teams/${t.id}`)}>{t.name}</button>
               <span className={cn('rounded-full px-2 py-0.5 text-xs font-semibold', TEAM_STATUS[t.status].tone)}>{TEAM_STATUS[t.status].label}</span>
@@ -306,13 +409,13 @@ function Teams({ orgId }: { orgId: string }) {
             {t.skillsNeeded.length > 0 && <div className="mt-2 flex flex-wrap gap-1">{t.skillsNeeded.map((s) => <Chip key={s}>{s}</Chip>)}</div>}
             <div className="mt-auto flex flex-wrap items-center justify-between gap-2 pt-3 text-xs text-muted-foreground">
               <span className="inline-flex items-center gap-1.5">{t.lead && <Avatar person={t.lead} size={6} />}{t.lead?.name ?? '—'} · {t.members}/{t.maxMembers} members</span>
-              {t.myStatus === 'active' ? <Button size="sm" variant="outline" onClick={() => navigate(`/community/${orgId}/teams/${t.id}`)}>Open</Button>
+              {t.myStatus === 'active' ? <Button size="sm" variant="outline" className="forge-press" onClick={() => navigate(`/community/${orgId}/teams/${t.id}`)}>Open</Button>
                 : t.myStatus === 'requested' ? <span className="font-medium">Request sent</span>
                 : t.status === 'forming' || t.status === 'building'
-                  ? <Button size="sm" disabled={t.members >= t.maxMembers || join.isPending} onClick={() => join.mutate(t.id)}>{t.members >= t.maxMembers ? 'Full' : 'Ask to join'}</Button>
+                  ? <Button size="sm" className="forge-press" disabled={t.members >= t.maxMembers || join.isPending} onClick={() => join.mutate(t.id)}>{t.members >= t.maxMembers ? 'Full' : 'Ask to join'}</Button>
                   : null}
             </div>
-          </article>
+          </motion.article>
         ))}
       </div>
       <NewTeamDialog orgId={orgId} open={creating} onOpenChange={setCreating} />

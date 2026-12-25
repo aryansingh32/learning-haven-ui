@@ -1,8 +1,11 @@
+import type { CSSProperties } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
+import { motion, useReducedMotion } from 'framer-motion';
 import { BarChart3 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { scoreBarClass, scoreTextClass } from '@/lib/scoreTone';
+import { MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
 import { useCampusMe, useMyAssignments } from '@/hooks/useCampus';
 import { assignmentStatus } from '@/features/campus/assignmentStatus';
 import { fetchInsights, ago, INSIGHTS_KEY } from './insights.service';
@@ -11,6 +14,7 @@ interface Row { key: string; source: string; title: string; percent: number; at:
 
 /** Recent scored assessments in one place: college tests (released results), test series and course mock tests. */
 export function AssessmentPerformance() {
+  const reduce = useReducedMotion();
   const { data, isError, refetch } = useQuery({ queryKey: INSIGHTS_KEY, queryFn: fetchInsights, staleTime: 60_000, retry: false });
   const { isStudent } = useCampusMe();
   const { data: college } = useMyAssignments(isStudent);
@@ -51,7 +55,7 @@ export function AssessmentPerformance() {
         </p>
       </div>
       <ul className="divide-y divide-border">
-        {rows.map((r) => {
+        {rows.map((r, i) => {
           const body = (
             <>
               <div className="min-w-0 flex-1">
@@ -59,17 +63,25 @@ export function AssessmentPerformance() {
                 <p className="text-sm text-muted-foreground">{r.source} · {ago(r.at)}</p>
               </div>
               <div className="hidden sm:block w-28 h-1.5 bg-secondary rounded-full overflow-hidden shrink-0" aria-hidden="true">
-                <div className={cn('h-full rounded-full', scoreBarClass(r.percent))} style={{ width: `${r.percent}%` }} />
+                <div
+                  className={cn('forge-bar-fill h-full w-full rounded-full motion-reduce:animate-none motion-reduce:transition-none', scoreBarClass(r.percent))}
+                  style={{ '--bar-scale': Math.max(0, Math.min(100, r.percent)) / 100 } as CSSProperties}
+                />
               </div>
               <span className={cn('w-12 text-right text-sm font-semibold tabular-nums shrink-0', scoreTextClass(r.percent))}>{r.percent}%</span>
             </>
           );
           return (
-            <li key={r.key}>
+            <motion.li
+              key={r.key}
+              initial={reduce ? false : { opacity: 0, y: 5 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ duration: MOTION_DURATION.ui, delay: reduce ? 0 : Math.min(i * 0.025, 0.12), ease: MOTION_EASE.out }}
+            >
               {r.link
-                ? <Link to={r.link} className="flex min-h-11 items-center gap-4 py-3 hover:text-primary transition-colors">{body}</Link>
+                ? <Link to={r.link} className="forge-press flex min-h-12 items-center gap-4 py-3 hover:text-primary transition-colors motion-reduce:transition-none">{body}</Link>
                 : <div className="flex items-center gap-4 py-3">{body}</div>}
-            </li>
+            </motion.li>
           );
         })}
       </ul>

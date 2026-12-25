@@ -1,10 +1,12 @@
 import { useCallback, useMemo } from 'react';
+import { motion, useReducedMotion } from 'framer-motion';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import confetti from 'canvas-confetti';
 import { toast } from 'sonner';
 import { ArrowLeft, CheckCircle2, Loader2, RotateCcw, ShieldCheck, AlertTriangle, Bookmark, MessageCircleQuestion } from 'lucide-react';
 import { useCampusMe } from '@/hooks/useCampus';
+import { SCALE_IN_PROPS } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { CodeWorkspace, type CustomRunInput, type EditorPrefsSync, type ExecutionResult, type RunContext, type SupportedLanguage } from '@/modules/CodeExecutor';
@@ -27,6 +29,7 @@ export default function ProblemPage() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { colleges } = useCampusMe();
+  const reduce = useReducedMotion();
 
   const { data: problem, isLoading, isError, error } = useQuery({
     queryKey: ['problem', slug],
@@ -84,11 +87,16 @@ export default function ProblemPage() {
   if (isError || !problem || !question) {
     return (
       <div className="h-screen flex items-center justify-center bg-zinc-950 p-4">
-        <div className="max-w-sm text-center space-y-3">
+        <motion.div
+          initial={reduce ? false : SCALE_IN_PROPS.initial}
+          animate={SCALE_IN_PROPS.animate}
+          transition={SCALE_IN_PROPS.transition}
+          className="max-w-sm text-center space-y-3"
+        >
           <AlertTriangle className="w-8 h-8 mx-auto text-amber-400" />
           <p className="font-semibold text-zinc-100">{(error as Error & { status?: number })?.status === 404 ? 'This problem does not exist.' : "We couldn't load this problem."}</p>
-          <Button variant="outline" onClick={() => navigate('/topics')}><ArrowLeft className="w-4 h-4 mr-2" /> Back to Practice</Button>
-        </div>
+          <Button variant="outline" className="forge-press" onClick={() => navigate('/topics')}><ArrowLeft className="w-4 h-4 mr-2" /> Back to Practice</Button>
+        </motion.div>
       </div>
     );
   }
@@ -106,7 +114,7 @@ export default function ProblemPage() {
       <h1 className="text-sm font-bold text-zinc-100 truncate">{problem.title}</h1>
       <span className={cn('text-[11px] font-bold px-2 py-0.5 rounded-full capitalize shrink-0', DIFF_STYLE[problem.difficulty])}>{problem.difficulty}</span>
       {problem.solved && (
-        <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 items-center gap-1 shrink-0 hidden sm:inline-flex">
+        <span className="animate-forge-pop text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 items-center gap-1 shrink-0 hidden sm:inline-flex">
           <CheckCircle2 className="w-3 h-3" /> Solved
         </span>
       )}

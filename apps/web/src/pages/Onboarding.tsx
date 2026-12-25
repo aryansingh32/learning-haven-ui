@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   ArrowLeft,
   ArrowRight,
@@ -30,7 +31,9 @@ import { api } from '@/services/api.svc';
 import { toast } from 'sonner';
 import { consumePendingRedirect, readPendingRedirect, safeRedirectFrom } from '@/lib/authRedirect';
 import { cn } from '@/lib/utils';
-import { gsap, MOTION_QUERIES, PUBLIC_EASE, PUBLIC_SOFT_EASE, useGSAP } from '@/lib/gsap';
+import { gsap, PUBLIC_EASE } from '@/lib/gsap';
+import { FADE_UP_PROPS, MOTION_DURATION, MOTION_EASE, MOTION_SPRING, SCALE_IN_PROPS } from '@/lib/motion';
+import { prefersReducedMotion } from '@/lib/viewTransition';
 import { fireForgeConfetti, recoilShake, useMagnetic } from '@/components/forge-motion/KineticControls';
 
 const DRAFT_KEY = 'forge_onboarding_draft';
@@ -186,7 +189,8 @@ const Onboarding: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [skipping, setSkipping] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
-  const directionRef = useRef<1 | -1>(1);
+  const [direction, setDirection] = useState<1 | -1>(1);
+  const shouldReduceMotion = Boolean(useReducedMotion());
   const nextBtnRef = useMagnetic<HTMLButtonElement>(0.2, 6);
   const startBtnRef = useMagnetic<HTMLButtonElement>(0.24, 7);
   const weeksCountRef = useRef<HTMLParagraphElement>(null);
@@ -240,7 +244,7 @@ const Onboarding: React.FC = () => {
   const handleNext = async () => {
     if (!currentSelection) return;
     if (currentStep < steps.length - 1) {
-      directionRef.current = 1;
+      setDirection(1);
       setCurrentStep((prev) => prev + 1);
       return;
     }
@@ -297,7 +301,7 @@ const Onboarding: React.FC = () => {
   };
 
   const handleBack = () => {
-    directionRef.current = -1;
+    setDirection(-1);
     if (showResult) {
       setShowResult(false);
     } else if (currentStep > 0) {
@@ -308,89 +312,47 @@ const Onboarding: React.FC = () => {
   const progressPercentage = showResult ? 100 : ((currentStep + 1) / steps.length) * 100;
   const recommendation = getRecommendation(answers);
   const cardRef = useRef<HTMLDivElement>(null);
-  const progressFillRef = useRef<HTMLDivElement>(null);
-  const stepContentRef = useRef<HTMLDivElement>(null);
 
-  useGSAP(
-    () => {
-      const mm = gsap.matchMedia();
-      mm.add(
-        {
-          canAnimate: '(prefers-reduced-motion: no-preference)',
-          reduceMotion: MOTION_QUERIES.reduceMotion,
-        },
-        (context) => {
-          const fill = progressFillRef.current;
-          const content = stepContentRef.current;
-          if (context.conditions?.reduceMotion) {
-            if (fill) gsap.set(fill, { scaleX: progressPercentage / 100 });
-            return;
-          }
-          if (fill) {
-            gsap.to(fill, {
-              scaleX: progressPercentage / 100,
-              duration: 0.32,
-              ease: PUBLIC_EASE,
-              transformOrigin: 'left center',
-            });
-          }
-          if (content) {
-            const dir = directionRef.current;
-            gsap.fromTo(
-              content,
-              {
-                x: showResult ? 0 : dir * 18,
-                y: showResult ? 10 : 0,
-                scale: showResult ? 0.98 : 1,
-                autoAlpha: 0.85,
-              },
-              {
-                x: 0,
-                y: 0,
-                scale: 1,
-                autoAlpha: 1,
-                duration: showResult ? 0.36 : 0.22,
-                ease: PUBLIC_EASE,
-                clearProps: 'transform,opacity,visibility',
-              },
-            );
-            const items = content.querySelectorAll('[data-onb-item]');
-            if (items.length) {
-              gsap.fromTo(
-                items,
-                { y: 8, autoAlpha: 0.82 },
-                {
-                  y: 0,
-                  autoAlpha: 1,
-                  duration: 0.22,
-                  stagger: { each: 0.028, amount: 0.14 },
-                  ease: PUBLIC_SOFT_EASE,
-                  clearProps: 'transform,opacity,visibility',
-                },
-              );
-            }
-          }
-          if (showResult) {
-            const targetSkills = recommendation.careerTrack.skills.length;
-            const targetWeeks = recommendation.weeks;
-            const counter = { s: 0, w: 0 };
-            gsap.to(counter, {
-              s: targetSkills,
-              w: targetWeeks,
-              duration: 0.48,
-              ease: PUBLIC_EASE,
-              onUpdate: () => {
-                if (skillsCountRef.current) skillsCountRef.current.textContent = String(Math.round(counter.s));
-                if (weeksCountRef.current) weeksCountRef.current.textContent = `~${Math.round(counter.w)} wks`;
-              },
-            });
-          }
-        },
-      );
-      return () => mm.revert();
-    },
-    { scope: cardRef, dependencies: [currentStep, showResult, progressPercentage] },
-  );
+  useEffect(() => {
+    if (!showResult) return;
+    const skillsEl = skillsCountRef.current;
+    const weeksEl = weeksCountRef.current;
+    const targetSkills = recommendation.careerTrack.skills.length;
+    const targetWeeks = recommendation.weeks;
+
+    if (shouldReduceMotion || prefersReducedMotion()) {
+      if (skillsEl) skillsEl.textContent = String(targetSkills);
+      if (weeksEl) weeksEl.textContent = `~${targetWeeks} wks`;
+      return;
+    }
+
+    const counter = { s: 0, w: 0 };
+    const tween = gsap.to(counter, {
+      s: targetSkills,
+      w: targetWeeks,
+      duration: 0.36,
+      ease: PUBLIC_EASE,
+      onUpdate: () => {
+        if (skillsCountRef.current) skillsCountRef.current.textContent = String(Math.round(counter.s));
+        if (weeksCountRef.current) weeksCountRef.current.textContent = `~${Math.round(counter.w)} wks`;
+      },
+      onComplete: () => {
+        if (skillsCountRef.current) skillsCountRef.current.textContent = String(targetSkills);
+        if (weeksCountRef.current) weeksCountRef.current.textContent = `~${targetWeeks} wks`;
+      },
+    });
+    return () => {
+      tween.kill();
+    };
+  }, [showResult, shouldReduceMotion, recommendation.careerTrack.skills.length, recommendation.weeks]);
+
+  const stepVariants = {
+    enter: (dir: 1 | -1) =>
+      shouldReduceMotion ? { opacity: 1, x: 0 } : { opacity: 0, x: dir * 16 },
+    center: { opacity: 1, x: 0 },
+    exit: (dir: 1 | -1) =>
+      shouldReduceMotion ? { opacity: 0, x: 0 } : { opacity: 0, x: dir * -12 },
+  };
 
   if (isLoading && !isError) {
     return (
@@ -406,16 +368,27 @@ const Onboarding: React.FC = () => {
       <div className="px-6 pt-5">
         <div className="mb-4 grid h-10 grid-cols-[84px_1fr_84px] items-center gap-2">
           <div className="flex justify-start">
-            {currentStep > 0 || showResult ? (
-              <button
-                type="button"
-                aria-label="Previous step"
-                onClick={handleBack}
-                className="-ml-2 inline-flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-              </button>
-            ) : null}
+            <AnimatePresence initial={false}>
+              {(currentStep > 0 || showResult) && (
+                <motion.button
+                  key="back-btn"
+                  type="button"
+                  aria-label="Previous step"
+                  onClick={handleBack}
+                  initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.95 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  exit={shouldReduceMotion ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, scale: 0.95 }}
+                  transition={
+                    shouldReduceMotion
+                      ? { duration: 0 }
+                      : { duration: MOTION_DURATION.micro, ease: MOTION_EASE.out }
+                  }
+                  className="forge-press active:scale-[0.97] -ml-2 inline-flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-[color,background-color,transform] duration-150 [transition-timing-function:ease] hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none"
+                >
+                  <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+                </motion.button>
+              )}
+            </AnimatePresence>
           </div>
 
           <span className="text-center text-[13px] font-semibold text-muted-foreground tabular-nums">
@@ -423,16 +396,27 @@ const Onboarding: React.FC = () => {
           </span>
 
           <div className="flex justify-end">
-            {!showResult ? (
-              <button
-                type="button"
-                disabled={skipping || saving}
-                onClick={() => void handleSkip()}
-                className="inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-50"
-              >
-                {skipping ? 'Skipping…' : 'Skip'}
-              </button>
-            ) : null}
+            <AnimatePresence initial={false}>
+              {!showResult && (
+                <motion.button
+                  key="skip-btn"
+                  type="button"
+                  disabled={skipping || saving}
+                  onClick={() => void handleSkip()}
+                  initial={shouldReduceMotion ? false : { opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={shouldReduceMotion ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0 }}
+                  transition={
+                    shouldReduceMotion
+                      ? { duration: 0 }
+                      : { duration: MOTION_DURATION.micro, ease: MOTION_EASE.out }
+                  }
+                  className="forge-press active:scale-[0.97] disabled:active:scale-100 inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-muted-foreground transition-[color,background-color,transform] duration-150 [transition-timing-function:ease] hover:bg-secondary hover:text-foreground disabled:opacity-50 motion-reduce:transition-none"
+                >
+                  {skipping ? 'Skipping…' : 'Skip'}
+                </motion.button>
+              )}
+            </AnimatePresence>
           </div>
         </div>
 
@@ -444,22 +428,46 @@ const Onboarding: React.FC = () => {
           aria-label="Onboarding progress"
           className="h-2 w-full overflow-hidden rounded-full bg-secondary"
         >
-          <div
-            ref={progressFillRef}
+          <motion.div
             className="forge-heat-rail-live h-full w-full origin-left rounded-full"
-            style={{ transform: `scaleX(${progressPercentage / 100})` }}
+            initial={false}
+            animate={{ scaleX: progressPercentage / 100 }}
+            transition={
+              shouldReduceMotion
+                ? { duration: 0 }
+                : { duration: MOTION_DURATION.overlay, ease: MOTION_EASE.inOut }
+            }
+            style={{ willChange: 'transform' }}
           />
         </div>
       </div>
 
       {/* Content */}
-      <div className="px-6 py-7">
-        <div ref={stepContentRef}>
+      <div className="px-6 py-7 overflow-x-clip">
+        <AnimatePresence mode="wait" initial={false} custom={direction}>
           {showResult ? (
-            <div key="result" className="text-center">
-              <div className={cn('mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl shadow-sm', recommendation.careerTrack.tone)}>
+            <motion.div
+              key="result"
+              className="text-center"
+              initial={shouldReduceMotion ? false : SCALE_IN_PROPS.initial}
+              animate={SCALE_IN_PROPS.animate}
+              exit={shouldReduceMotion ? { opacity: 0, transition: { duration: 0 } } : SCALE_IN_PROPS.exit}
+              transition={
+                shouldReduceMotion
+                  ? { duration: 0 }
+                  : { duration: MOTION_DURATION.overlay, ease: MOTION_EASE.out }
+              }
+            >
+              <motion.div
+                initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                transition={
+                  shouldReduceMotion ? { duration: 0 } : MOTION_SPRING.gentle
+                }
+                className={cn('mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl shadow-sm', recommendation.careerTrack.tone)}
+              >
                 <Rocket className="h-7 w-7" aria-hidden="true" />
-              </div>
+              </motion.div>
               <h1 className="mb-2 font-display text-2xl font-extrabold text-foreground sm:text-3xl text-balance">
                 Your {recommendation.careerTrack.label} plan is ready
               </h1>
@@ -485,14 +493,20 @@ const Onboarding: React.FC = () => {
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
-                  {recommendation.careerTrack.skills.map((skill) => (
-                    <span
+                  {recommendation.careerTrack.skills.map((skill, idx) => (
+                    <motion.span
                       key={skill}
-                      data-onb-item
+                      initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={
+                        shouldReduceMotion
+                          ? { duration: 0 }
+                          : { duration: MOTION_DURATION.ui, delay: Math.min(idx * 0.03, 0.15), ease: MOTION_EASE.out }
+                      }
                       className="rounded-full bg-primary/10 px-3 py-1 text-[13px] font-semibold text-primary"
                     >
                       {skill}
-                    </span>
+                    </motion.span>
                   ))}
                 </div>
               </div>
@@ -504,13 +518,25 @@ const Onboarding: React.FC = () => {
                   const target = consumePendingRedirect() ?? from ?? '/dashboard?first_time=true';
                   navigate(target, { replace: true });
                 }}
-                className="forge-press inline-flex w-full min-h-12 items-center justify-center gap-2 rounded-full bg-build px-8 py-3.5 text-base font-bold text-build-foreground transition-opacity duration-150 hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-auto"
+                className="forge-press active:scale-[0.97] inline-flex w-full min-h-12 items-center justify-center gap-2 rounded-full bg-build px-8 py-3.5 text-base font-bold text-build-foreground transition-opacity duration-150 [transition-timing-function:ease] hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none sm:w-auto"
               >
                 Start My Journey <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
-            </div>
+            </motion.div>
           ) : (
-            <div key={currentStep}>
+            <motion.div
+              key={currentStep}
+              custom={direction}
+              variants={stepVariants}
+              initial="enter"
+              animate="center"
+              exit="exit"
+              transition={
+                shouldReduceMotion
+                  ? { duration: 0 }
+                  : { duration: MOTION_DURATION.ui, ease: MOTION_EASE.out }
+              }
+            >
               <h1 className="mb-1 font-display text-xl font-extrabold text-foreground sm:text-2xl">
                 {steps[currentStep].question}
               </h1>
@@ -526,20 +552,26 @@ const Onboarding: React.FC = () => {
                   steps[currentStep].isCareerStep ? 'grid-cols-1 sm:grid-cols-2' : 'grid-cols-1'
                 )}
               >
-                {(steps[currentStep].options || []).map((option: any) => {
+                {(steps[currentStep].options || []).map((option: any, idx: number) => {
                   const value = option.value || option.label;
                   const isSelected = currentSelection === value;
                   const Icon = ICON_MAP[value] || Target;
                   return (
-                    <button
+                    <motion.button
                       type="button"
                       key={value}
-                      data-onb-item
                       role="radio"
                       aria-checked={isSelected}
                       onClick={() => handleSelect(value)}
+                      initial={shouldReduceMotion ? false : { opacity: 0, y: 6 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={
+                        shouldReduceMotion
+                          ? { duration: 0 }
+                          : { duration: MOTION_DURATION.ui, delay: Math.min(idx * 0.025, 0.1), ease: MOTION_EASE.out }
+                      }
                       className={cn(
-                        'forge-press flex w-full min-h-[68px] items-start gap-3 rounded-xl border p-4 text-left transition-[border-color,background-color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                        'forge-press active:scale-[0.97] motion-reduce:transition-none flex w-full min-h-[68px] items-start gap-3 rounded-xl border p-4 text-left transition-[border-color,background-color,box-shadow,transform] duration-150 [transition-timing-function:ease] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                         isSelected
                           ? 'border-primary bg-primary/[0.08] ring-1 ring-primary'
                           : 'border-border bg-card hover:border-primary/50 hover:bg-secondary/40'
@@ -547,7 +579,7 @@ const Onboarding: React.FC = () => {
                     >
                       <span
                         className={cn(
-                          'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-transform duration-150',
+                          'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-[transform,background-color,color] duration-150 [transition-timing-function:ease] motion-reduce:transform-none motion-reduce:transition-none',
                           isSelected ? 'bg-primary text-primary-foreground scale-105' : 'bg-secondary text-muted-foreground'
                         )}
                       >
@@ -563,30 +595,61 @@ const Onboarding: React.FC = () => {
                       </div>
                       <span
                         className={cn(
-                          'mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-all duration-150',
-                          isSelected ? 'border-primary bg-primary text-primary-foreground scale-110' : 'border-border scale-100'
+                          'mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-[transform,background-color,border-color,color] duration-150 [transition-timing-function:ease] motion-reduce:transform-none motion-reduce:transition-none',
+                          isSelected ? 'border-primary bg-primary text-primary-foreground scale-105' : 'border-border scale-100'
                         )}
                         aria-hidden="true"
                       >
-                        {isSelected && <Check className="h-3 w-3 animate-forge-pop" strokeWidth={3} />}
+                        <AnimatePresence initial={false}>
+                          {isSelected && (
+                            <motion.span
+                              key="check"
+                              initial={shouldReduceMotion ? false : { opacity: 0, scale: 0.95 }}
+                              animate={{ opacity: 1, scale: 1 }}
+                              exit={shouldReduceMotion ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, scale: 0.95 }}
+                              transition={
+                                shouldReduceMotion
+                                  ? { duration: 0 }
+                                  : { duration: MOTION_DURATION.micro, ease: MOTION_EASE.out }
+                              }
+                              className="inline-flex items-center justify-center"
+                            >
+                              <Check className="h-3 w-3" strokeWidth={3} />
+                            </motion.span>
+                          )}
+                        </AnimatePresence>
                       </span>
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
-            </div>
+            </motion.div>
           )}
-        </div>
+        </AnimatePresence>
       </div>
 
       {/* Bottom CTA — kept mounted so layout never jumps */}
       {!showResult && (
         <div className="space-y-3 border-t border-border/50 px-6 py-5">
-          {saveError && (
-            <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-              {saveError}
-            </p>
-          )}
+          <AnimatePresence initial={false}>
+            {saveError && (
+              <motion.p
+                key="save-error"
+                role="alert"
+                initial={shouldReduceMotion ? false : FADE_UP_PROPS.initial}
+                animate={FADE_UP_PROPS.animate}
+                exit={shouldReduceMotion ? { opacity: 0, transition: { duration: 0 } } : FADE_UP_PROPS.exit}
+                transition={
+                  shouldReduceMotion
+                    ? { duration: 0 }
+                    : { duration: MOTION_DURATION.ui, ease: MOTION_EASE.out }
+                }
+                className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
+              >
+                {saveError}
+              </motion.p>
+            )}
+          </AnimatePresence>
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-[13px] text-muted-foreground">
               {currentSelection ? 'You can update these preferences anytime in Account settings.' : 'Select an option to continue.'}
@@ -596,7 +659,7 @@ const Onboarding: React.FC = () => {
               type="button"
               disabled={!currentSelection || saving || skipping}
               onClick={() => void handleNext()}
-              className="forge-press inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-ink px-7 py-2.5 text-sm font-semibold text-ink-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+              className="forge-press active:scale-[0.97] disabled:active:scale-100 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-ink px-7 py-2.5 text-sm font-semibold text-ink-foreground transition-opacity duration-150 [transition-timing-function:ease] hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 motion-reduce:transition-none sm:w-auto"
             >
               {saving ? (
                 <>

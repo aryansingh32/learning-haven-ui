@@ -2,13 +2,15 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { MarkdownContent } from '@/features/build-haven/components/MarkdownContent';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   GraduationCap, ClipboardCheck, CalendarClock, CheckCircle2, Target, Clock, ShieldCheck,
   ArrowRight, RotateCw, Hourglass, Trophy, Mail, Loader2, AlertTriangle, Users, CircleSlash, BookMarked, FileText, ExternalLink
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
 import { useAuth } from '@/context/AuthContext';
 import { useCampusMe, useMyAssignments } from '@/hooks/useCampus';
 import type { CampusMembership, MyAssignment } from '@/services/campus.service';
@@ -28,10 +30,12 @@ const TONE: Record<AssignmentStatus['tone'], string> = {
 };
 
 function StatTile({ icon: Icon, label, value, color }: { icon: React.ElementType; label: string; value: string | number; color: string }) {
+  const reduce = useReducedMotion();
   return (
     <motion.div
-      initial={{ opacity: 0, y: 8 }}
+      initial={reduce ? false : { opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
       className="card-glass rounded-2xl p-4 flex items-center gap-4 border border-border/40"
     >
       <div className={cn('w-10 h-10 rounded-xl flex items-center justify-center shrink-0', color)}>
@@ -83,15 +87,20 @@ function ActionButton({ a, status, size = 'sm' }: { a: MyAssignment; status: Ass
 }
 
 function AssignmentCard({ a, index }: { a: MyAssignment; index: number }) {
+  const reduce = useReducedMotion();
   const status = assignmentStatus(a);
   const closingSoon = a.state === 'open' && new Date(a.closesAt).getTime() - Date.now() < 24 * 3600 * 1000;
   const missed = status.action.kind === 'missed';
   return (
     <motion.div
-      initial={{ opacity: 0, y: 8 }}
+      initial={reduce ? false : { opacity: 0, y: 5 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ delay: Math.min(index, 8) * 0.04 }}
-      className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 rounded-xl border border-border/50 bg-background/50 hover:border-primary/40 hover:bg-primary/5 transition-all"
+      transition={{
+        duration: reduce ? 0 : MOTION_DURATION.ui,
+        ease: MOTION_EASE.out,
+        delay: reduce ? 0 : Math.min(index, 5) * 0.025,
+      }}
+      className="flex flex-col sm:flex-row sm:items-center gap-4 p-4 rounded-xl border border-border/50 bg-background/50 hover:border-primary/40 hover:bg-primary/5 transition-colors duration-150"
     >
       <div className={cn(
         'w-11 h-11 rounded-xl flex items-center justify-center shrink-0 hidden sm:flex',
@@ -140,11 +149,13 @@ function AssignmentCard({ a, index }: { a: MyAssignment; index: number }) {
 }
 
 function NextUpCard({ a }: { a: MyAssignment }) {
+  const reduce = useReducedMotion();
   const status = assignmentStatus(a);
   return (
     <motion.section
-      initial={{ opacity: 0, y: 12 }}
+      initial={reduce ? false : { opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
       className="card-glass rounded-2xl p-5 sm:p-6 border border-primary/20 bg-primary/5"
     >
       <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider mb-2">
@@ -201,7 +212,7 @@ function NotEnrolled({ email, onRecheck, checking }: { email?: string; onRecheck
           ))}
         </div>
         <Button className="mt-6" variant="outline" onClick={onRecheck} disabled={checking}>
-          {checking ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RotateCw className="mr-2 h-4 w-4" />} Check again
+          {checking ? <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" /> : <RotateCw className="mr-2 h-4 w-4" />} Check again
         </Button>
       </div>
     </div>
@@ -225,6 +236,7 @@ export default function MyCollegePage() {
   const me = useCampusMe();
   const assignments = useMyAssignments(me.isStudent);
   const [tab, setTab] = useState<AssignmentBucket>('todo');
+  const reduce = useReducedMotion();
 
   const grouped = useMemo(() => {
     const out: Record<AssignmentBucket, MyAssignment[]> = { todo: [], upcoming: [], past: [] };
@@ -237,10 +249,19 @@ export default function MyCollegePage() {
 
   if (me.isLoading) {
     return (
-      <div className="max-w-5xl mx-auto py-16 text-center space-y-3">
+      <div className="max-w-5xl mx-auto space-y-6" aria-busy="true">
         <h1 className="sr-only">My College</h1>
-        <Loader2 className="mx-auto h-6 w-6 animate-spin text-primary" aria-label="Loading college workspace" />
-        <p className="text-sm text-muted-foreground">Loading your college workspace…</p>
+        <div className="flex items-center gap-4">
+          <Skeleton className="h-14 w-14 rounded-2xl shrink-0" />
+          <div className="space-y-2 flex-1">
+            <Skeleton className="h-3 w-24 rounded" />
+            <Skeleton className="h-8 w-64 max-w-full rounded-lg" />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+          {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-20 rounded-2xl" />)}
+        </div>
+        <Skeleton className="h-56 w-full rounded-2xl" />
       </div>
     );
   }
@@ -288,7 +309,12 @@ export default function MyCollegePage() {
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       {/* College header */}
-      <motion.header initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="flex items-center gap-4">
+      <motion.header
+        initial={reduce ? false : { opacity: 0, y: 5 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+        className="flex items-center gap-4"
+      >
         <CollegeBadge college={college} />
         <div className="min-w-0">
           <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">My College</p>
@@ -324,7 +350,7 @@ export default function MyCollegePage() {
                 aria-selected={tab === t.key}
                 onClick={() => setTab(t.key)}
                 className={cn(
-                  'px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors',
+                  'forge-press px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors',
                   tab === t.key ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
                 )}
               >
@@ -335,20 +361,58 @@ export default function MyCollegePage() {
           </div>
         </div>
 
+        <AnimatePresence mode="wait" initial={false}>
         {assignments.isLoading ? (
-          <div className="flex justify-center py-12"><Loader2 className="h-5 w-5 animate-spin text-primary" /></div>
+          <motion.div
+            key="assignments-loading"
+            initial={reduce ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={reduce ? undefined : { opacity: 0 }}
+            transition={{ duration: reduce ? 0 : MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+            className="space-y-3"
+            aria-busy="true"
+            aria-label="Loading assignments"
+          >
+            <Skeleton className="h-20 w-full rounded-xl" />
+            <Skeleton className="h-20 w-full rounded-xl" />
+            <Skeleton className="h-20 w-full rounded-xl" />
+          </motion.div>
         ) : assignments.isError ? (
-          <div className="text-center py-10 space-y-3">
+          <motion.div
+            key="assignments-error"
+            initial={reduce ? false : { opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduce ? undefined : { opacity: 0 }}
+            transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+            className="text-center py-10 space-y-3"
+          >
             <p className="text-sm text-muted-foreground">{assignments.error?.message || 'Could not load your tests.'}</p>
-            <Button size="sm" variant="outline" onClick={() => assignments.refetch()}>Try again</Button>
-          </div>
+            <Button size="sm" variant="outline" className="forge-press" onClick={() => assignments.refetch()}>Try again</Button>
+          </motion.div>
         ) : grouped[tab].length === 0 ? (
-          <p className="text-sm text-muted-foreground text-center py-10">{EMPTY[tab]}</p>
+          <motion.p
+            key={`empty-${tab}`}
+            initial={reduce ? false : { opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduce ? undefined : { opacity: 0 }}
+            transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+            className="text-sm text-muted-foreground text-center py-10"
+          >
+            {EMPTY[tab]}
+          </motion.p>
         ) : (
-          <div className="space-y-3">
+          <motion.div
+            key={`list-${tab}`}
+            initial={reduce ? false : { opacity: 0, y: 5 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduce ? undefined : { opacity: 0, y: -3 }}
+            transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+            className="space-y-3"
+          >
             {grouped[tab].map((a, i) => <AssignmentCard key={a.id} a={a} index={i} />)}
-          </div>
+          </motion.div>
         )}
+        </AnimatePresence>
       </section>
 
       <CollegeCoursesSection />
@@ -363,6 +427,7 @@ export default function MyCollegePage() {
 function StudyMaterialsSection() {
   const q = useQuery({ queryKey: ['campus-materials'], queryFn: fetchMyMaterials, staleTime: 60_000 });
   const [open, setOpen] = useState<string | null>(null);
+  const reduce = useReducedMotion();
   if (!q.data?.length) return null;
   return (
     <section className="card-glass rounded-2xl p-5 sm:p-6 border border-border/40" aria-labelledby="materials-h">
@@ -388,9 +453,20 @@ function StudyMaterialsSection() {
             <p className="mt-0.5 text-xs text-muted-foreground">
               {m.batchName ? `For ${m.batchName}` : 'For the whole college'}{m.tags.length ? ` · ${m.tags.join(', ')}` : ''}
             </p>
-            {m.kind === 'note' && open === m.id && m.body && (
-              <div className="mt-3 rounded-xl border border-border/40 bg-background/60 p-4"><MarkdownContent content={m.body} /></div>
-            )}
+            <AnimatePresence initial={false}>
+              {m.kind === 'note' && open === m.id && m.body && (
+                <motion.div
+                  key="note-body"
+                  initial={reduce ? false : { opacity: 0, y: -4 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={reduce ? undefined : { opacity: 0, y: -4 }}
+                  transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+                  className="mt-3 rounded-xl border border-border/40 bg-background/60 p-4"
+                >
+                  <MarkdownContent content={m.body} />
+                </motion.div>
+              )}
+            </AnimatePresence>
           </li>
         ))}
       </ul>

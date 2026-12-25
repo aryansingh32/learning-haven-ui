@@ -1,10 +1,12 @@
 import { FromYourCollegeSeries } from '@/components/college/FromYourCollege';
+import { motion, useReducedMotion } from 'framer-motion';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { Clock, Lock, ArrowRight, AlertCircle, ClipboardList } from 'lucide-react';
 import { fetchCatalog } from '@/data/testSeries';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader, EmptyState } from '@/components/shared';
+import { FADE_UP_PROPS, MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
 import { useCheckout } from '@/features/checkout/CheckoutProvider';
 
 function formatDuration(seconds: number) {
@@ -15,6 +17,7 @@ function formatDuration(seconds: number) {
 export default function TestSeriesCatalogPage() {
   const navigate = useNavigate();
   const checkout = useCheckout();
+  const reduce = useReducedMotion();
   const { data: categories, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['test-series-catalog'],
     queryFn: fetchCatalog,
@@ -39,7 +42,13 @@ export default function TestSeriesCatalogPage() {
           <Skeleton className="h-14 w-full" />
         </div>
       ) : isError ? (
-        <div role="alert" className="border-y border-border py-8 flex flex-wrap items-center justify-between gap-4">
+        <motion.div
+          role="alert"
+          initial={reduce ? false : FADE_UP_PROPS.initial}
+          animate={FADE_UP_PROPS.animate}
+          transition={FADE_UP_PROPS.transition}
+          className="border-y border-border py-8 flex flex-wrap items-center justify-between gap-4"
+        >
           <div className="flex items-center gap-3">
             <AlertCircle className="h-5 w-5 text-error shrink-0" aria-hidden="true" />
             <p className="text-base text-foreground">Could not load test series right now.</p>
@@ -48,23 +57,37 @@ export default function TestSeriesCatalogPage() {
             type="button"
             onClick={() => void refetch()}
             disabled={isFetching}
-            className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-semibold text-foreground hover:bg-secondary disabled:opacity-60"
+            className="forge-press inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-semibold text-foreground hover:bg-secondary disabled:opacity-60"
           >
             Try again
           </button>
-        </div>
+        </motion.div>
       ) : !categories?.length ? (
-        <EmptyState
-          icon={<ClipboardList className="h-5 w-5" aria-hidden="true" />}
-          title="No test series published yet"
-          description="New timed mock tests appear here when published. In the meantime, practice coding problems in the judge."
-          actionLabel="Open practice"
-          actionTo="/topics"
-        />
+        <motion.div
+          initial={reduce ? false : FADE_UP_PROPS.initial}
+          animate={FADE_UP_PROPS.animate}
+          transition={FADE_UP_PROPS.transition}
+        >
+          <EmptyState
+            icon={<ClipboardList className="h-5 w-5" aria-hidden="true" />}
+            title="No test series published yet"
+            description="New timed mock tests appear here when published. In the meantime, practice coding problems in the judge."
+            actionLabel="Open practice"
+            actionTo="/topics"
+          />
+        </motion.div>
       ) : (
         <div className="space-y-10">
-          {categories.map((category) => (
-            <section key={category.id} aria-label={category.name} className="space-y-6">
+          {categories.map((category, idx) => (
+            <motion.section
+              key={category.id}
+              aria-label={category.name}
+              initial={reduce || idx === 0 ? false : { opacity: 0, y: 10 }}
+              whileInView={idx === 0 ? undefined : { opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.15 }}
+              transition={{ duration: MOTION_DURATION.overlay, ease: MOTION_EASE.out }}
+              className="space-y-6"
+            >
               <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">
                 <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground">
                   {category.name}
@@ -112,7 +135,7 @@ export default function TestSeriesCatalogPage() {
                               <button
                                 type="button"
                                 onClick={() => checkout.open()}
-                                className="inline-flex min-h-11 w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-full border border-border px-5 text-sm font-semibold text-primary hover:bg-secondary transition-colors"
+                                className="forge-press inline-flex min-h-11 w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-full border border-border px-5 text-sm font-semibold text-primary hover:bg-secondary transition-colors"
                               >
                                 <Lock className="h-3.5 w-3.5" aria-hidden="true" /> Unlock series
                               </button>
@@ -120,9 +143,9 @@ export default function TestSeriesCatalogPage() {
                               <button
                                 type="button"
                                 onClick={() => navigate(`/test-series/tests/${test.id}`)}
-                                className="inline-flex min-h-11 w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-full bg-ink px-5 text-sm font-semibold text-ink-foreground hover:opacity-90 transition-opacity"
+                                className="forge-press group inline-flex min-h-11 w-full sm:w-auto shrink-0 items-center justify-center gap-1.5 rounded-full bg-ink px-5 text-sm font-semibold text-ink-foreground hover:opacity-90 transition-opacity"
                               >
-                                Start <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                                Start <ArrowRight className="h-4 w-4 transition-transform duration-150 ease-out group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" />
                               </button>
                             )}
                           </li>
@@ -132,7 +155,7 @@ export default function TestSeriesCatalogPage() {
                   </div>
                 ))}
               </div>
-            </section>
+            </motion.section>
           ))}
         </div>
       )}

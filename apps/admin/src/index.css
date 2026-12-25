@@ -173,19 +173,26 @@ h1, h2, h3, h4 {
 }
 
 .animate-fade-in {
-  animation: fade-in 0.4s ease-out forwards;
+  animation: fade-in 200ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
 }
 
 .animate-slide-in-left {
-  animation: slide-in-left 0.3s ease-out forwards;
+  animation: slide-in-left 220ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
 }
 
 .animate-scale-in {
-  animation: scale-in 0.2s ease-out forwards;
+  animation: scale-in 180ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
 }
 
 .animate-count-up {
-  animation: count-up 0.5s ease-out forwards;
+  animation: count-up 240ms cubic-bezier(0.23, 1, 0.32, 1) forwards;
+}
+
+button:not(:disabled):active {
+  transform: scale(0.97);
+}
+button {
+  transition: transform 120ms cubic-bezier(0.23, 1, 0.32, 1), background-color 150ms ease, border-color 150ms ease, color 150ms ease, opacity 150ms ease;
 }
 
 /* ═══════════════════════════════════════════════════

@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { motion, useReducedMotion } from "framer-motion";
 import {
   ArrowRight, ArrowLeft, CheckCircle2, Clock, Flame, Lock,
   Brain, Timer, Grid, Type, LayoutGrid, GitMerge, Maximize2, RefreshCw, Search, ArrowDownUp,
@@ -6,6 +7,7 @@ import {
 } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
 import { cn } from "@/lib/utils";
+import { FADE_UP_PROPS, MOTION_DURATION, MOTION_EASE, SCALE_IN_PROPS } from "@/lib/motion";
 import { useLearnCourse } from "@/hooks/useLearnCourse";
 import { PremiumLockBadge } from "@/components/PremiumLockBadge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -36,6 +38,7 @@ function normalizeDifficulty(d?: string) {
 export default function ChaptersOverviewPage() {
   const navigate = useNavigate();
   const checkout = useCheckout();
+  const reduce = useReducedMotion();
   const { courseId } = useParams();
   const { course, chapters, isLoading, completedCount, progressPercent, gate } = useLearnCourse(courseId);
   const prereqBlocked = Boolean(gate?.prerequisites_blocked);
@@ -154,7 +157,7 @@ export default function ChaptersOverviewPage() {
         <div className="w-12 shrink-0 hidden sm:flex items-start justify-center pt-8" aria-hidden="true">
           <div
             className={cn(
-              "h-4 w-4 rounded-full border-2 z-10 transition-transform duration-200",
+              "h-4 w-4 rounded-full border-2 z-10 transition-transform duration-200 ease-out motion-reduce:transition-none",
               isComplete
                 ? "bg-success border-success ring-4 ring-success/15"
                 : isActuallyActive
@@ -180,15 +183,15 @@ export default function ChaptersOverviewPage() {
             }
           }}
           className={cn(
-            "group flex-1 min-w-0 rounded-2xl border p-5 sm:p-6 transition-[transform,box-shadow,border-color,background-color] duration-200 relative overflow-hidden",
-            isInteractive && "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2",
+            "group flex-1 min-w-0 rounded-2xl border p-5 sm:p-6 transition-[transform,box-shadow,border-color,background-color] duration-200 ease-out motion-reduce:transition-none relative overflow-hidden",
+            isInteractive && "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 active:scale-[0.99] motion-reduce:active:scale-100",
             isActuallyActive
-              ? "bg-[#171A35] text-[#EEF0F6] border-2 border-learn cursor-pointer shadow-[0_14px_34px_-18px_rgba(23,26,53,0.55)] hover:-translate-y-0.5 dark:bg-[#191E3C]"
+              ? "bg-[#171A35] text-[#EEF0F6] border-2 border-learn cursor-pointer shadow-[0_14px_34px_-18px_rgba(23,26,53,0.55)] hover:-translate-y-0.5 motion-reduce:hover:translate-y-0 dark:bg-[#191E3C]"
               : mission.paywalled
-                ? "bg-card border-border hover:border-primary hover:-translate-y-0.5 cursor-pointer"
+                ? "bg-card border-border hover:border-primary hover:-translate-y-0.5 motion-reduce:hover:translate-y-0 cursor-pointer"
                 : mission.locked
                   ? "bg-secondary/35 border-dashed border-border text-foreground cursor-not-allowed"
-                  : "bg-card/90 border-border hover:border-primary hover:-translate-y-0.5 cursor-pointer"
+                  : "bg-card/90 border-border hover:border-primary hover:-translate-y-0.5 motion-reduce:hover:translate-y-0 cursor-pointer"
           )}
         >
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 relative z-10">
@@ -323,7 +326,7 @@ export default function ChaptersOverviewPage() {
                 )}
               >
                 {isComplete ? "Review Chapter" : mission.completedSteps > 0 ? "Continue" : "Start"}
-                <ArrowRight className="h-4 w-4 transition-transform duration-150 group-hover:translate-x-0.5" aria-hidden="true" />
+                <ArrowRight className="h-4 w-4 transition-transform duration-150 ease-out group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" />
               </span>
             </div>
           )}
@@ -373,7 +376,7 @@ export default function ChaptersOverviewPage() {
           <button
             type="button"
             onClick={() => navigate('/courses')}
-            className="inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-primary hover:underline underline-offset-4"
+            className="forge-press inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-primary hover:underline underline-offset-4"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to courses
           </button>
@@ -467,9 +470,12 @@ export default function ChaptersOverviewPage() {
           </section>
 
           {prerequisites.length > 0 && (
-            <section
+            <motion.section
               aria-labelledby="prereq-heading"
               data-testid="prerequisites"
+              initial={reduce ? false : FADE_UP_PROPS.initial}
+              animate={FADE_UP_PROPS.animate}
+              transition={FADE_UP_PROPS.transition}
               className={cn(
                 "rounded-2xl border p-4 bg-card",
                 prereqBlocked ? "border-learn/60 bg-learn/10" : "border-border/75"
@@ -495,7 +501,7 @@ export default function ChaptersOverviewPage() {
                     <button
                       type="button"
                       onClick={() => navigate(`/course/${p.course_id}/chapters`)}
-                      className="flex w-full items-center justify-between gap-3 rounded-xl border border-border/60 bg-background px-3 py-2 text-left hover:bg-secondary/60 transition-colors"
+                      className="forge-press flex w-full items-center justify-between gap-3 rounded-xl border border-border/60 bg-background px-3 py-2 text-left hover:bg-secondary/60 transition-colors"
                     >
                       <span className="flex min-w-0 items-center gap-2">
                         {p.completed ? (
@@ -510,7 +516,7 @@ export default function ChaptersOverviewPage() {
                   </li>
                 ))}
               </ul>
-            </section>
+            </motion.section>
           )}
         </div>
 
@@ -526,7 +532,7 @@ export default function ChaptersOverviewPage() {
             {/* Vertical roadmap track */}
             <div className="absolute left-[22px] top-10 bottom-16 w-1 bg-border/80 rounded-full hidden sm:block" aria-hidden="true" />
             <div
-              className="absolute left-[22px] top-10 bottom-16 w-1 bg-learn origin-top rounded-full z-[5] hidden sm:block transition-transform duration-300 ease-out"
+              className="absolute left-[22px] top-10 bottom-16 w-1 bg-learn origin-top rounded-full z-[5] hidden sm:block transition-transform duration-300 ease-out motion-reduce:transition-none"
               style={{ transform: `scaleY(${progressRatio})` }}
               aria-hidden="true"
             />
@@ -536,7 +542,13 @@ export default function ChaptersOverviewPage() {
             {blurredMissions.length > 0 && (
               <div className="relative mt-6 min-h-[260px]">
                 <div className="absolute inset-0 z-20 flex flex-col items-center justify-center rounded-2xl border border-learn/40 bg-background/35 p-4 backdrop-blur-[2px]">
-                  <div className="max-w-sm w-full rounded-2xl border border-border bg-card/95 p-6 sm:p-7 text-center shadow-[var(--shadow-card-hover)] space-y-4">
+                  <motion.div
+                    initial={reduce ? false : SCALE_IN_PROPS.initial}
+                    whileInView={SCALE_IN_PROPS.animate}
+                    viewport={{ once: true, amount: 0.15 }}
+                    transition={{ duration: MOTION_DURATION.overlay, ease: MOTION_EASE.out }}
+                    className="max-w-sm w-full rounded-2xl border border-border bg-card/95 p-6 sm:p-7 text-center shadow-[var(--shadow-card-hover)] space-y-4"
+                  >
                     <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-learn/15 border border-learn/35">
                       <Lock className="h-6 w-6 text-reward-text" aria-hidden="true" />
                     </div>
@@ -549,11 +561,11 @@ export default function ChaptersOverviewPage() {
                     <button
                       type="button"
                       onClick={openCheckout}
-                      className="w-full inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-learn px-5 py-2.5 text-sm font-bold text-learn-foreground hover:bg-learn/90 transition-colors"
+                      className="forge-press w-full inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-learn px-5 py-2.5 text-sm font-bold text-learn-foreground hover:bg-learn/90 transition-colors"
                     >
                       Unlock the course <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </button>
-                  </div>
+                  </motion.div>
                 </div>
                 <div className="space-y-3.5 sm:space-y-4">
                   {blurredMissions.map((mission, index) => renderMissionCard(mission, visibleCount + index, true))}

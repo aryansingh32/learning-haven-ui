@@ -12,6 +12,14 @@
     --border-divider: #C5CADB;
     --border-input: #7C829E;
 
+    /* Shared 2D motion tokens (web-animation-design) */
+    --ease-out-quart: cubic-bezier(0.165, 0.84, 0.44, 1);
+    --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+    --ease-in-out-cubic: cubic-bezier(0.645, 0.045, 0.355, 1);
+    --dur-micro: 120ms;
+    --dur-ui: 180ms;
+    --dur-overlay: 240ms;
+
     --learn-hex: #F2C14E;
     --practise-hex: #E8954A;
     --build-hex: #6B3FA0;
@@ -345,24 +353,23 @@
     background: radial-gradient(circle, rgba(110, 168, 254, 0.12), rgba(86, 211, 154, 0.06) 46%, rgba(11, 13, 16, 0) 72%);
   }
 
-  /* Tactile spring-press feedback on buttons, chips, and selectable options */
+  /* Tactile press feedback on buttons, chips, and selectable options */
   .forge-press {
-    transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), opacity 140ms ease, background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+    transition: transform var(--dur-micro) var(--ease-out-quint), opacity var(--dur-micro) ease, background-color 150ms ease, border-color 150ms ease, color 150ms ease;
   }
 
   .forge-press:active:not(:disabled) {
-    transform: scale(0.975);
+    transform: scale(0.97);
   }
 
-  /* Crisp one-shot pop for checkmarks, valid icons, and completion badges */
+  /* Crisp one-shot pop for checkmarks, valid icons, and completion badges (never start at scale 0) */
   @keyframes forge-pop {
-    0% { transform: scale(0.72); opacity: 0.5; }
-    60% { transform: scale(1.1); opacity: 1; }
+    0% { transform: scale(0.95); opacity: 0; }
     100% { transform: scale(1); opacity: 1; }
   }
 
   .animate-forge-pop {
-    animation: forge-pop 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    animation: forge-pop var(--dur-ui) var(--ease-out-quint) both;
   }
 
   /* GPU-composited progress bar & ring entrance animations */
@@ -374,8 +381,8 @@
   .forge-bar-fill {
     transform-origin: left center;
     transform: scaleX(var(--bar-scale, 0));
-    animation: forge-bar-fill 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
-    transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+    animation: forge-bar-fill 280ms var(--ease-out-quart) both;
+    transition: transform 220ms var(--ease-in-out-cubic);
   }
 
   @keyframes forge-ring-draw {
@@ -384,8 +391,8 @@
   }
 
   .forge-ring-draw {
-    animation: forge-ring-draw 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
-    transition: stroke-dashoffset 280ms cubic-bezier(0.16, 1, 0.3, 1);
+    animation: forge-ring-draw 300ms var(--ease-out-quart) both;
+    transition: stroke-dashoffset 240ms var(--ease-in-out-cubic);
   }
 
   /* Subtle 2px scroll-position hairline on desktop app header (progressive enhancement) */
@@ -490,13 +497,15 @@
   }
 
   .card-hover {
-    transition: transform 160ms ease-out, box-shadow 160ms ease-out, border-color 160ms ease-out;
+    transition: transform var(--dur-ui) var(--ease-out-quint), box-shadow var(--dur-ui) ease, border-color 150ms ease;
   }
 
-  .card-hover:hover {
-    transform: translateY(-2px);
-    box-shadow: var(--shadow-card-hover);
-    border-color: hsl(var(--primary) / 0.35);
+  @media (hover: hover) and (pointer: fine) {
+    .card-hover:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow-card-hover);
+      border-color: hsl(var(--primary) / 0.35);
+    }
   }
 
   .bg-depth {
@@ -553,21 +562,28 @@
     background: hsl(var(--learn));
     color: hsl(var(--reward-foreground));
     box-shadow: 0 8px 20px -8px hsl(var(--learn) / 0.45);
-    transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease;
+    transition: transform var(--dur-micro) var(--ease-out-quint), box-shadow 150ms ease, filter 150ms ease;
   }
-  .btn-reward:hover {
-    filter: brightness(0.95);
-    transform: translateY(-1px);
-    box-shadow: 0 12px 24px -8px hsl(var(--learn) / 0.55);
+  @media (hover: hover) and (pointer: fine) {
+    .btn-reward:hover {
+      filter: brightness(0.95);
+      transform: translateY(-1px);
+      box-shadow: 0 12px 24px -8px hsl(var(--learn) / 0.55);
+    }
+  }
+  .btn-reward:active:not(:disabled) {
+    transform: scale(0.97);
   }
 
   /* Compact course card */
   .course-card-compact {
-    @apply flex flex-col overflow-hidden rounded-xl border border-border/70 bg-card cursor-pointer transition-all duration-150;
+    @apply flex flex-col overflow-hidden rounded-xl border border-border/70 bg-card cursor-pointer transition-colors duration-150;
     height: 180px;
   }
-  .course-card-compact:hover {
-    @apply border-primary/40 shadow-md -translate-y-0.5;
+  @media (hover: hover) and (pointer: fine) {
+    .course-card-compact:hover {
+      @apply border-primary/40 shadow-md -translate-y-0.5;
+    }
   }
 
   @keyframes marquee {
@@ -598,9 +614,11 @@
     pointer-events: none;
   }
 
-  .shine-sweep:hover::after {
-    transform: translateX(260%);
-    transition: transform 0.6s ease-out;
+  @media (hover: hover) and (pointer: fine) {
+    .shine-sweep:hover::after {
+      transform: translateX(260%);
+      transition: transform 420ms var(--ease-out-quart);
+    }
   }
 
   .btn-ripple {
@@ -649,16 +667,9 @@
     animation-fill-mode: forwards;
   }
 
-  @keyframes locked-pulse {
-    0%, 100% { opacity: 0.4; }
-    50% { opacity: 0.6; }
-  }
-
+  /* Static subtle muted state (no unnecessary constant pulsing) */
   .animate-locked-pulse {
-    animation-name: locked-pulse;
-    animation-duration: 3s;
-    animation-iteration-count: infinite;
-    animation-timing-function: ease-in-out;
+    opacity: 0.55;
   }
 }
 

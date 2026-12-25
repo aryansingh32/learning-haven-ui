@@ -69,6 +69,12 @@
   --success-fg: #FFFFFF;
   --error: #B3362F;
   --error-fg: #FFFFFF;
+
+  --ease-out-quint: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out-cubic: cubic-bezier(0.645, 0.045, 0.355, 1);
+  --dur-micro: 120ms;
+  --dur-ui: 180ms;
+  --dur-overlay: 220ms;
 }
 
 .dark {
@@ -137,11 +143,19 @@ h1, h2, h3, h4 {
 
 .animate-in,
 [data-state="open"].data-\[state\=open\]\:animate-in {
-  animation: fc-enter 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: fc-enter var(--dur-ui, 180ms) var(--ease-out-quint, cubic-bezier(0.23, 1, 0.32, 1));
 }
 
 [data-state="closed"].data-\[state\=closed\]\:animate-out {
-  animation: fc-exit 120ms cubic-bezier(0.4, 0, 1, 1);
+  animation: fc-exit 140ms var(--ease-out-quint, cubic-bezier(0.23, 1, 0.32, 1));
+}
+
+/* Tactile button press feedback without hover glitches on touch devices */
+button:not(:disabled):active {
+  transform: scale(0.97);
+}
+button {
+  transition: transform var(--dur-micro, 120ms) var(--ease-out-quint, cubic-bezier(0.23, 1, 0.32, 1)), background-color 150ms ease, border-color 150ms ease, color 150ms ease, opacity 150ms ease;
 }
 
 .fade-in-0,

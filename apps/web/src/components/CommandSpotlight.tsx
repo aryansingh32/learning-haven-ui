@@ -42,6 +42,10 @@ import type { Identity } from "@/lib/gamification";
 import { useCampusMe } from "@/hooks/useCampus";
 import { useAuth } from "@/context/AuthContext";
 import { useTheme } from "@/hooks/useTheme";
+import { MOTION_EASE } from "@/lib/motion";
+
+const SPOTLIGHT_ENTER_S = 0.16;
+const SPOTLIGHT_EXIT_S = 0.13;
 
 export interface SpotlightDest {
   to: string;
@@ -488,10 +492,15 @@ export function CommandSpotlight({
         <>
           <motion.div
             aria-hidden="true"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.14 }}
+            initial={prefersReduced ? false : { opacity: 0 }}
+            animate={{
+              opacity: 1,
+              transition: { duration: prefersReduced ? 0 : SPOTLIGHT_ENTER_S, ease: MOTION_EASE.out },
+            }}
+            exit={{
+              opacity: 0,
+              transition: { duration: prefersReduced ? 0 : SPOTLIGHT_EXIT_S, ease: MOTION_EASE.out },
+            }}
             onClick={() => close(true)}
             className="fixed inset-0 z-50 bg-foreground/25 backdrop-blur-[3px]"
           />
@@ -502,25 +511,24 @@ export function CommandSpotlight({
               aria-label="Find any page"
               initial={
                 prefersReduced
-                  ? { opacity: 0 }
-                  : { opacity: 0, scale: 0.96, y: -8, clipPath: "inset(0 0 10% 0 round 20px)" }
+                  ? false
+                  : { opacity: 0, transform: "translate3d(0, -6px, 0) scale(0.96)" }
               }
-              animate={
-                prefersReduced
-                  ? { opacity: 1 }
-                  : { opacity: 1, scale: 1, y: 0, clipPath: "inset(0 0 0% 0 round 20px)" }
-              }
+              animate={{
+                opacity: 1,
+                transform: "translate3d(0, 0px, 0) scale(1)",
+                transition: { duration: prefersReduced ? 0 : SPOTLIGHT_ENTER_S, ease: MOTION_EASE.out },
+              }}
               exit={
                 prefersReduced
-                  ? { opacity: 0 }
-                  : { opacity: 0, scale: 0.97, y: -6 }
+                  ? { opacity: 0, transition: { duration: 0 } }
+                  : {
+                      opacity: 0,
+                      transform: "translate3d(0, -4px, 0) scale(0.97)",
+                      transition: { duration: SPOTLIGHT_EXIT_S, ease: MOTION_EASE.out },
+                    }
               }
-              transition={
-                prefersReduced
-                  ? { duration: 0.12 }
-                  : { duration: 0.2, ease: [0.16, 1, 0.3, 1] }
-              }
-              className="pointer-events-auto w-full max-w-[580px] overflow-hidden rounded-[20px] border border-border bg-card text-foreground shadow-[0_28px_72px_-20px_rgba(23,26,53,0.36)]"
+              className="pointer-events-auto w-full max-w-[580px] overflow-hidden rounded-[20px] border border-border bg-card text-foreground shadow-[0_28px_72px_-20px_rgba(23,26,53,0.36)] will-change-transform"
             >
               <div className="flex items-center gap-3 px-4 py-3 border-b border-border/80">
                 <Search className="h-5 w-5 text-muted-foreground shrink-0" aria-hidden="true" />
@@ -594,7 +602,7 @@ export function CommandSpotlight({
                                   }}
                                   key={`${section.title}-${entry.action.id}`}
                                   data-active={focused ? "true" : "false"}
-                                  className={cn("relative rounded-xl transition-colors duration-100", focused && "bg-secondary")}
+                                  className={cn("relative rounded-xl", focused && "bg-secondary")}
                                   onMouseMove={() => {
                                     if (activeIdx !== flatIdx) setActiveIdx(flatIdx);
                                   }}
@@ -633,7 +641,7 @@ export function CommandSpotlight({
                                 }}
                                 key={`${section.title}-${dest.to}`}
                                 data-active={focused ? "true" : "false"}
-                                className={cn("relative rounded-xl transition-colors duration-100", focused && "bg-secondary")}
+                                className={cn("relative rounded-xl", focused && "bg-secondary")}
                                 onMouseMove={() => {
                                   if (activeIdx !== flatIdx) setActiveIdx(flatIdx);
                                 }}

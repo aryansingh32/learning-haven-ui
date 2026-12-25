@@ -1,17 +1,25 @@
-import { Download, Share2, Award, Calendar, ExternalLink, BadgeCheck, Trophy, AlertCircle } from "lucide-react";
+import { useState } from "react";
+import { Download, Share2, Award, Calendar, ExternalLink, BadgeCheck, Trophy, AlertCircle, Check, Copy, Loader2 } from "lucide-react";
 import { Link } from "react-router-dom";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { useApiQuery } from "@/hooks/useApi";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader, EmptyState } from "@/components/shared";
 import { useAuth } from "@/context/AuthContext";
+import { MOTION_DURATION, MOTION_EASE, SCALE_IN_PROPS } from "@/lib/motion";
 import { toast } from "sonner";
 import { api } from "@/services/api.svc";
+import { cn } from "@/lib/utils";
 
 const CertificatesPage = () => {
   const { user } = useAuth();
+  const reduce = useReducedMotion();
+  const [copiedVerify, setCopiedVerify] = useState(false);
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
   const downloadCertificate = async (cert: any) => {
     if (!cert?.id) return;
+    setDownloadingId(cert.id);
     try {
       const blob = (await api.get(`/certificates/${cert.id}/pdf`, { responseType: 'blob' })) as unknown as Blob;
       const url = URL.createObjectURL(blob);
@@ -24,6 +32,8 @@ const CertificatesPage = () => {
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch {
       toast.error("Could not download the certificate. Please try again.");
+    } finally {
+      setDownloadingId(null);
     }
   };
 
@@ -62,7 +72,7 @@ const CertificatesPage = () => {
             type="button"
             onClick={() => refetchCerts()}
             disabled={certsFetching}
-            className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-semibold text-foreground hover:bg-secondary disabled:opacity-60"
+            className="forge-press inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-semibold text-foreground hover:bg-secondary disabled:opacity-60"
           >
             Try again
           </button>
@@ -96,7 +106,13 @@ const CertificatesPage = () => {
       {activeCert ? (
         <>
           {/* Single filled highlight block — credential frame with gentle gold wash */}
-          <section aria-label="Latest certificate" className="rounded-2xl border border-learn/40 bg-gradient-to-br from-card via-card to-learn/[0.07] p-6 sm:p-8 space-y-5">
+          <motion.section
+            aria-label="Latest certificate"
+            initial={reduce ? false : SCALE_IN_PROPS.initial}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+            className="rounded-2xl border border-learn/40 bg-gradient-to-br from-card via-card to-learn/[0.07] p-6 sm:p-8 space-y-5"
+          >
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div className="flex items-start gap-4 min-w-0">
                 <span className="w-12 h-12 rounded-xl bg-learn text-learn-foreground flex items-center justify-center shrink-0">
@@ -125,20 +141,26 @@ const CertificatesPage = () => {
               <button
                 type="button"
                 onClick={() => downloadCertificate(activeCert)}
-                className="inline-flex min-h-11 items-center justify-center gap-2 px-6 rounded-full bg-ink text-ink-foreground text-sm font-semibold hover:opacity-90 transition-opacity"
+                disabled={downloadingId === activeCert.id}
+                className="forge-press inline-flex min-h-11 items-center justify-center gap-2 px-6 rounded-full bg-ink text-ink-foreground text-sm font-semibold hover:opacity-90 transition-opacity disabled:opacity-60"
               >
-                <Download className="w-4 h-4" aria-hidden="true" /> Download PDF
+                {downloadingId === activeCert.id ? (
+                  <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                ) : (
+                  <Download className="w-4 h-4" aria-hidden="true" />
+                )}
+                {downloadingId === activeCert.id ? 'Preparing…' : 'Download PDF'}
               </button>
               <a
                 href={`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(verifyUrl)}`}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex min-h-11 items-center justify-center gap-2 px-5 rounded-full border border-border text-sm font-semibold text-primary hover:bg-secondary transition-colors"
+                className="forge-press inline-flex min-h-11 items-center justify-center gap-2 px-5 rounded-full border border-border text-sm font-semibold text-primary hover:bg-secondary transition-colors"
               >
                 <Share2 className="w-4 h-4" aria-hidden="true" /> Share on LinkedIn
               </a>
             </div>
-          </section>
+          </motion.section>
 
           {/* Open share section (no duplicate card preview) */}
           <section className="space-y-3">
@@ -149,8 +171,49 @@ const CertificatesPage = () => {
               {getShareText(activeCert.topic || 'DSA Mastery')}
             </p>
             <div className="flex flex-wrap gap-3 pt-1">
+              <button
+                type="button"
+                onClick={() =>
+                  navigator.clipboard.writeText(verifyUrl).then(
+                    () => {
+                      setCopiedVerify(true);
+                      toast.success('Verification link copied');
+                      setTimeout(() => setCopiedVerify(false), 2000);
+                    },
+                    () => toast.error('Could not copy link.')
+                  )
+                }
+                className={cn(
+                  "forge-press inline-flex min-h-11 items-center gap-1.5 rounded-full border px-4 text-sm font-semibold transition-colors",
+                  copiedVerify
+                    ? "border-success/40 bg-success/15 text-success-text"
+                    : "border-border text-foreground hover:bg-secondary"
+                )}
+              >
+                <AnimatePresence mode="wait" initial={false}>
+                  <motion.span
+                    key={copiedVerify ? "copied" : "copy"}
+                    initial={reduce ? false : SCALE_IN_PROPS.initial}
+                    animate={{ opacity: 1, scale: 1 }}
+                    exit={reduce ? undefined : SCALE_IN_PROPS.exit}
+                    transition={{ duration: reduce ? 0 : MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+                    className="inline-flex items-center gap-1.5"
+                  >
+                    {copiedVerify ? (
+                      <>
+                        <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                        Link copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
+                        Copy link
+                      </>
+                    )}
+                  </motion.span>
+                </AnimatePresence>
+              </button>
               {[
-                { label: 'Copy link', onClick: () => navigator.clipboard.writeText(verifyUrl).then(() => toast.success('Verification link copied'), () => toast.error('Could not copy link.')) },
                 { label: 'Twitter / X', onClick: () => window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(getShareText(activeCert.topic || 'DSA Mastery') + '\n' + verifyUrl)}`, '_blank') },
                 { label: 'WhatsApp', onClick: () => window.open(`https://wa.me/?text=${encodeURIComponent(getShareText(activeCert.topic || 'DSA Mastery') + '\n' + verifyUrl)}`, '_blank') },
               ].map((action) => (
@@ -158,7 +221,7 @@ const CertificatesPage = () => {
                   key={action.label}
                   type="button"
                   onClick={action.onClick}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border px-4 text-sm font-semibold text-foreground hover:bg-secondary transition-colors"
+                  className="forge-press inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border px-4 text-sm font-semibold text-foreground hover:bg-secondary transition-colors"
                 >
                   <ExternalLink className="w-3.5 h-3.5 text-primary" aria-hidden="true" />
                   {action.label}
@@ -174,7 +237,17 @@ const CertificatesPage = () => {
             </h2>
             <ul className="divide-y divide-border">
               {certificates.map((cert, i) => (
-                <li key={cert.id || cert.verification_code || i} className="flex flex-wrap sm:flex-nowrap items-center gap-4 py-3.5">
+                <motion.li
+                  key={cert.id || cert.verification_code || i}
+                  initial={reduce ? false : { opacity: 0, y: 5 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{
+                    duration: reduce ? 0 : MOTION_DURATION.ui,
+                    ease: MOTION_EASE.out,
+                    delay: reduce ? 0 : Math.min(i, 5) * 0.02,
+                  }}
+                  className="flex flex-wrap sm:flex-nowrap items-center gap-4 py-3.5"
+                >
                   <span className="w-9 h-9 rounded-lg bg-learn text-learn-foreground flex items-center justify-center shrink-0">
                     <BadgeCheck className="w-4 h-4" aria-hidden="true" />
                   </span>
@@ -188,12 +261,18 @@ const CertificatesPage = () => {
                   <button
                     type="button"
                     onClick={() => downloadCertificate(cert)}
+                    disabled={downloadingId === cert.id}
                     aria-label={`Download certificate: ${cert.topic || 'certificate'}`}
-                    className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border px-4 text-sm font-semibold text-foreground hover:bg-secondary shrink-0"
+                    className="forge-press inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border px-4 text-sm font-semibold text-foreground hover:bg-secondary disabled:opacity-60 shrink-0"
                   >
-                    <Download className="w-4 h-4" aria-hidden="true" /> PDF
+                    {downloadingId === cert.id ? (
+                      <Loader2 className="w-4 h-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
+                    ) : (
+                      <Download className="w-4 h-4" aria-hidden="true" />
+                    )}
+                    PDF
                   </button>
-                </li>
+                </motion.li>
               ))}
             </ul>
           </section>

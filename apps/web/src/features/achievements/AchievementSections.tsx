@@ -1,10 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState, type CSSProperties } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Award, BookOpen, Check, Clock, Code2, Flame, Lock, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
+import { Skeleton } from '@/components/ui/skeleton';
 import { useApiQuery } from '@/hooks/useApi';
+import { MOTION_DURATION, MOTION_EASE, SCALE_IN_PROPS } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 import {
   claimMission, fetchLeaderboard, setLeaderboardHidden, weekLabel, missionUnit, leaderboardKey, ACHIEVEMENTS_KEY,
@@ -35,7 +38,10 @@ export function useAnnounceMilestones(data: Achievements | undefined) {
 function Bar({ pct, label, className }: { pct: number; label: string; className?: string }) {
   return (
     <div className="h-1.5 bg-secondary rounded-full overflow-hidden" role="progressbar" aria-label={label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-      <div className={cn('h-full rounded-full bg-primary', className)} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
+      <div
+        className={cn('forge-bar-fill h-full w-full rounded-full bg-primary', className)}
+        style={{ '--bar-scale': Math.max(0, Math.min(100, pct)) / 100 } as CSSProperties}
+      />
     </div>
   );
 }
@@ -43,6 +49,7 @@ function Bar({ pct, label, className }: { pct: number; label: string; className?
 // ─── Weekly missions ────────────────────────────────────────────────────────
 
 export function WeeklyMissions({ data, compact = false }: { data: Achievements; compact?: boolean }) {
+  const headingId = useId();
   const qc = useQueryClient();
   const claim = useMutation({
     mutationFn: claimMission,
@@ -59,10 +66,10 @@ export function WeeklyMissions({ data, compact = false }: { data: Achievements; 
   const done = missions.filter((m) => m.state === 'paid' || m.state === 'pending').length;
 
   return (
-    <section aria-labelledby="missions-heading" className="space-y-3">
+    <section aria-labelledby={headingId} className="space-y-3">
       <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">
         <div className="min-w-0">
-          <h2 id="missions-heading" className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground">
+          <h2 id={headingId} className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground">
             Weekly missions
           </h2>
           {data?.week && (
@@ -99,6 +106,7 @@ export function WeeklyMissions({ data, compact = false }: { data: Achievements; 
 
 function MissionRow({ m, compact, disabled, busy, onClaim }: { m: Mission; compact: boolean; disabled: boolean; busy: boolean; onClaim: () => void }) {
   const pct = Math.round((m.progress / m.target) * 100);
+  const reduce = useReducedMotion();
   return (
     <li className="py-3.5 space-y-2">
       <div className="flex flex-wrap sm:flex-nowrap items-center gap-3">
@@ -106,27 +114,48 @@ function MissionRow({ m, compact, disabled, busy, onClaim }: { m: Mission; compa
           <p className="text-base leading-6 font-semibold text-foreground">{m.label}</p>
           <p className="text-sm text-muted-foreground tabular-nums">{m.progress} / {m.target} {missionUnit(m)} · +{m.xp} XP</p>
         </div>
-        {m.state === 'claimable' && (
-          <button
-            type="button"
-            className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-ink px-5 text-sm font-semibold text-ink-foreground hover:opacity-90 disabled:opacity-60"
-            onClick={onClaim}
-            disabled={disabled}
-            aria-label={`Claim ${m.xp} XP for ${m.label}`}
-          >
-            {busy ? 'Claiming…' : `Claim +${m.xp} XP`}
-          </button>
-        )}
-        {m.state === 'paid' && (
-          <span className="shrink-0 inline-flex items-center gap-1.5 text-sm font-semibold text-success-text">
-            <Check className="w-4 h-4" aria-hidden="true" /> Claimed
-          </span>
-        )}
-        {m.state === 'pending' && (
-          <span className="shrink-0 inline-flex items-center gap-1.5 text-sm font-semibold text-reward-text">
-            <Clock className="w-4 h-4" aria-hidden="true" /> XP tomorrow
-          </span>
-        )}
+        <AnimatePresence mode="wait" initial={false}>
+          {m.state === 'claimable' && (
+            <motion.button
+              key="claimable"
+              type="button"
+              initial={reduce ? false : SCALE_IN_PROPS.initial}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={reduce ? undefined : SCALE_IN_PROPS.exit}
+              transition={{ duration: reduce ? 0 : MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+              className="forge-press inline-flex min-h-11 shrink-0 items-center rounded-full bg-ink px-5 text-sm font-semibold text-ink-foreground hover:opacity-90 disabled:opacity-60"
+              onClick={onClaim}
+              disabled={disabled}
+              aria-label={`Claim ${m.xp} XP for ${m.label}`}
+            >
+              {busy ? 'Claiming…' : `Claim +${m.xp} XP`}
+            </motion.button>
+          )}
+          {m.state === 'paid' && (
+            <motion.span
+              key="paid"
+              initial={reduce ? false : SCALE_IN_PROPS.initial}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={reduce ? undefined : SCALE_IN_PROPS.exit}
+              transition={{ duration: reduce ? 0 : MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+              className="shrink-0 inline-flex items-center gap-1.5 text-sm font-semibold text-success-text"
+            >
+              <Check className="w-4 h-4" aria-hidden="true" /> Claimed
+            </motion.span>
+          )}
+          {m.state === 'pending' && (
+            <motion.span
+              key="pending"
+              initial={reduce ? false : SCALE_IN_PROPS.initial}
+              animate={{ opacity: 1, scale: 1 }}
+              exit={reduce ? undefined : SCALE_IN_PROPS.exit}
+              transition={{ duration: reduce ? 0 : MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+              className="shrink-0 inline-flex items-center gap-1.5 text-sm font-semibold text-reward-text"
+            >
+              <Clock className="w-4 h-4" aria-hidden="true" /> XP tomorrow
+            </motion.span>
+          )}
+        </AnimatePresence>
       </div>
       {(!compact || m.state === 'locked') && (
         <Bar pct={pct} label={`${m.label} progress`} className={m.state === 'paid' ? 'bg-success' : 'bg-learn'} />
@@ -139,6 +168,7 @@ function MissionRow({ m, compact, disabled, busy, onClaim }: { m: Mission; compa
 
 export function CodingStreakCard({ data }: { data: Achievements }) {
   const s = data?.coding_streak ?? { current: 0, longest: 0, today_done: false, last_day: null };
+  const reduce = useReducedMotion();
   const { data: activity } = useApiQuery<Array<{ date: string; count: number }>>(
     ['heatmap-activity'],
     '/users/analytics/activity'
@@ -212,7 +242,16 @@ export function CodingStreakCard({ data }: { data: Achievements }) {
                   d.isToday && 'ring-1 ring-primary ring-offset-1 ring-offset-background'
                 )}
               >
-                {d.active && <Check className="h-3.5 w-3.5 stroke-[2.75]" aria-hidden="true" />}
+                {d.active && (
+                  <motion.span
+                    initial={reduce ? false : { opacity: 0, scale: 0.95 }}
+                    animate={{ opacity: 1, scale: 1 }}
+                    transition={{ duration: reduce ? 0 : MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+                    className="inline-flex"
+                  >
+                    <Check className="h-3.5 w-3.5 stroke-[2.75]" aria-hidden="true" />
+                  </motion.span>
+                )}
               </span>
               <span className={cn('text-[11px] leading-none', d.isToday ? 'font-bold text-foreground' : 'text-muted-foreground')}>
                 {d.short}
@@ -230,6 +269,7 @@ export function CodingStreakCard({ data }: { data: Achievements }) {
 // ─── Milestones ─────────────────────────────────────────────────────────────
 
 export function Milestones({ data }: { data: Achievements }) {
+  const reduce = useReducedMotion();
   return (
     <section aria-labelledby="milestones-heading" className="space-y-3">
       <div className="border-b border-border pb-3">
@@ -254,7 +294,16 @@ export function Milestones({ data }: { data: Achievements }) {
                   {m.earned
                     ? (m.reward === 'pending'
                         ? <span className="text-reward-text">XP tomorrow</span>
-                        : <span className="text-success-text inline-flex items-center gap-1"><Check className="w-4 h-4" aria-hidden="true" /> Earned</span>)
+                        : (
+                          <motion.span
+                            initial={reduce ? false : { opacity: 0, scale: 0.95 }}
+                            animate={{ opacity: 1, scale: 1 }}
+                            transition={{ duration: reduce ? 0 : MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+                            className="text-success-text inline-flex items-center gap-1"
+                          >
+                            <Check className="w-4 h-4" aria-hidden="true" /> Earned
+                          </motion.span>
+                        ))
                     : `${m.progress}/${m.target}`}
                 </span>
               </div>
@@ -315,6 +364,7 @@ export function Collections({ data }: { data: Achievements }) {
 export function LeaderboardPanel() {
   const qc = useQueryClient();
   const [period, setPeriod] = useState<'all' | 'week'>('week');
+  const reduce = useReducedMotion();
   const { data, isLoading } = useQuery({ queryKey: leaderboardKey(period), queryFn: () => fetchLeaderboard(period), staleTime: 30_000, retry: false });
   const hide = useMutation({
     mutationFn: setLeaderboardHidden,
@@ -344,53 +394,80 @@ export function LeaderboardPanel() {
               aria-selected={period === t.id}
               onClick={() => setPeriod(t.id)}
               className={cn(
-                'min-h-11 px-3 text-sm font-semibold border-b-2 transition-colors',
-                period === t.id ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'
+                'forge-press relative min-h-11 px-3 text-sm font-semibold transition-colors -mb-px',
+                period === t.id ? 'text-primary' : 'text-muted-foreground hover:text-foreground'
               )}
             >
               {t.label}
+              {period === t.id && (
+                <motion.span
+                  aria-hidden="true"
+                  initial={reduce ? false : { opacity: 0, scaleX: 0.85 }}
+                  animate={{ opacity: 1, scaleX: 1 }}
+                  transition={{ duration: reduce ? 0 : MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+                  className="absolute inset-x-1 bottom-0 h-0.5 origin-center rounded-full bg-primary"
+                />
+              )}
             </button>
           ))}
         </div>
       </div>
 
-      {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
-      {data && !data.available && <p className="text-sm text-muted-foreground">The leaderboard is being switched on. Check back soon.</p>}
-      {data?.available && (
-        <>
-          {/* Achievements page's single filled highlight block */}
-          <div className="rounded-2xl border border-border bg-card px-4 py-3.5 flex items-center justify-between gap-3">
-            <p className="text-sm text-foreground">
-              {data.me.hidden
-                ? <span className="inline-flex items-center gap-1.5"><EyeOff className="w-4 h-4" aria-hidden="true" /> Hidden from leaderboard</span>
-                : data.me.rank ? <>Your rank: <strong className="font-bold tabular-nums">#{data.me.rank}</strong> of {data.total}</> : <>Earn XP {period === 'week' ? 'this week ' : ''}to get a rank</>}
-            </p>
-            <span className="text-sm font-semibold text-reward-text tabular-nums shrink-0">{data.me.xp} XP</span>
-          </div>
-          {data.entries.length === 0
-            ? <p className="text-sm text-muted-foreground py-4">No one has earned XP {period === 'week' ? 'this week' : ''} yet.</p>
-            : (
-              <ol className="divide-y divide-border" aria-label={period === 'week' ? 'XP earned this week' : 'All-time XP'}>
-                {data.entries.map((e) => (
-                  <li key={`${e.rank}-${e.name}-${e.xp}`} className="flex min-h-11 items-center gap-3 py-2.5" aria-current={e.is_me ? 'true' : undefined}>
-                    <span className={cn('w-7 text-sm font-semibold tabular-nums', e.rank <= 3 ? 'text-reward-text' : 'text-muted-foreground')}>{e.rank}</span>
-                    <span className={cn('flex-1 min-w-0 text-sm', e.is_me ? 'font-semibold text-foreground' : 'text-foreground')}>
-                      {e.name}{e.is_me && <span className="text-muted-foreground font-normal"> (you)</span>}
-                    </span>
-                    <span className="text-sm font-semibold tabular-nums text-foreground">{e.xp} XP</span>
-                  </li>
-                ))}
-              </ol>
-            )}
-          <div className="flex items-center justify-between gap-3 pt-4 border-t border-border">
-            <Label htmlFor="leaderboard-visible" className="flex-1 min-w-0 text-sm font-normal text-foreground leading-5 cursor-pointer">
-              Show me on the leaderboard
-              <span className="block text-[13px] text-muted-foreground mt-0.5">Others see your first name, initial, and XP only.</span>
-            </Label>
-            <Switch id="leaderboard-visible" className="shrink-0" checked={!hidden} disabled={hide.isPending} onCheckedChange={(on) => hide.mutate(!on)} />
-          </div>
-        </>
-      )}
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={isLoading ? `loading-${period}` : period}
+          initial={reduce ? false : { opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={reduce ? undefined : { opacity: 0, y: -3 }}
+          transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+          className="space-y-4"
+        >
+          {isLoading && (
+            <div className="space-y-2.5" aria-busy="true" aria-label="Loading leaderboard">
+              <Skeleton className="h-12 w-full rounded-2xl" />
+              <Skeleton className="h-11 w-full rounded-lg" />
+              <Skeleton className="h-11 w-full rounded-lg" />
+              <Skeleton className="h-11 w-full rounded-lg" />
+            </div>
+          )}
+          {data && !data.available && <p className="text-sm text-muted-foreground">The leaderboard is being switched on. Check back soon.</p>}
+          {data?.available && (
+            <>
+              {/* Achievements page's single filled highlight block */}
+              <div className="rounded-2xl border border-border bg-card px-4 py-3.5 flex items-center justify-between gap-3">
+                <p className="text-sm text-foreground">
+                  {data.me.hidden
+                    ? <span className="inline-flex items-center gap-1.5"><EyeOff className="w-4 h-4" aria-hidden="true" /> Hidden from leaderboard</span>
+                    : data.me.rank ? <>Your rank: <strong className="font-bold tabular-nums">#{data.me.rank}</strong> of {data.total}</> : <>Earn XP {period === 'week' ? 'this week ' : ''}to get a rank</>}
+                </p>
+                <span className="text-sm font-semibold text-reward-text tabular-nums shrink-0">{data.me.xp} XP</span>
+              </div>
+              {data.entries.length === 0
+                ? <p className="text-sm text-muted-foreground py-4">No one has earned XP {period === 'week' ? 'this week' : ''} yet.</p>
+                : (
+                  <ol className="divide-y divide-border" aria-label={period === 'week' ? 'XP earned this week' : 'All-time XP'}>
+                    {data.entries.map((e) => (
+                      <li key={`${e.rank}-${e.name}-${e.xp}`} className="flex min-h-11 items-center gap-3 py-2.5" aria-current={e.is_me ? 'true' : undefined}>
+                        <span className={cn('w-7 text-sm font-semibold tabular-nums', e.rank <= 3 ? 'text-reward-text' : 'text-muted-foreground')}>{e.rank}</span>
+                        <span className={cn('flex-1 min-w-0 text-sm', e.is_me ? 'font-semibold text-foreground' : 'text-foreground')}>
+                          {e.name}{e.is_me && <span className="text-muted-foreground font-normal"> (you)</span>}
+                        </span>
+                        <span className="text-sm font-semibold tabular-nums text-foreground">{e.xp} XP</span>
+                      </li>
+                    ))}
+                  </ol>
+                )}
+              <div className="flex items-center justify-between gap-3 pt-4 border-t border-border">
+                <Label htmlFor="leaderboard-visible" className="flex-1 min-w-0 text-sm font-normal text-foreground leading-5 cursor-pointer">
+                  Show me on the leaderboard
+                  <span className="block text-[13px] text-muted-foreground mt-0.5">Others see your first name, initial, and XP only.</span>
+                </Label>
+                <Switch id="leaderboard-visible" className="shrink-0" checked={!hidden} disabled={hide.isPending} onCheckedChange={(on) => hide.mutate(!on)} />
+              </div>
+            </>
+          )}
+        </motion.div>
+      </AnimatePresence>
     </section>
   );
 }

@@ -2,10 +2,25 @@ import '@/components/forge-landing/ForgeLanding.css';
 
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import {
+  Award,
+  BookOpen,
+  Bot,
+  Briefcase,
+  CheckCircle2,
+  ChevronRight,
+  ClipboardList,
+  FileText,
+  Hammer,
+  ListChecks,
+} from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { trackPageView } from '@/lib/analytics';
 import { gsap, MOTION_QUERIES, PUBLIC_EASE, PUBLIC_SOFT_EASE, ScrollTrigger, SplitText, useGSAP } from '@/lib/gsap';
+import { MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
 import { useMagnetic, usePointerGlow } from '@/components/forge-motion/KineticControls';
+import { BuildShowcaseSection } from '@/components/forge-landing/BuildShowcaseSection';
 
 const SPARK_COLORS = ['#F2C14E', '#E8954A', '#6B3FA0', '#2A63BC', '#A9D3EF'] as const;
 const GOALS = [
@@ -14,11 +29,32 @@ const GOALS = [
   'crack a mock test',
   'land an internship',
 ] as const;
+const LEARN_CHAPTERS = ['Variables', 'Loops', 'Arrays', 'Strings'] as const;
+const PALETTE_NUMS = [1, 2, 3, 4, 5] as const;
 const REPLY_LABELS = [
   'Ask for a hint',
   'Answer the Mentor',
   'See the reply',
   'Start over',
+] as const;
+
+const ECOSYSTEM_MODULES = [
+  { icon: BookOpen, label: 'Learn' },
+  { icon: ListChecks, label: 'Practice' },
+  { icon: Hammer, label: 'Build' },
+  { icon: ClipboardList, label: 'Test Series' },
+  { icon: Bot, label: 'AI Mentor' },
+  { icon: Award, label: 'Certificates' },
+  { icon: FileText, label: 'Resume' },
+  { icon: Briefcase, label: 'Jobs' },
+] as const;
+
+const JOURNEY_STEPS = [
+  { num: '01', color: '#F2C14E', title: 'Learn', body: 'Story-led chapters, Deep Dive study guides, highlights, and quizzes.' },
+  { num: '02', color: '#E8954A', title: 'Practice', body: 'Solve coding problems with an in-app judge and track a 52-week streak.' },
+  { num: '03', color: '#6B3FA0', title: 'Build', body: 'Ship multi-stage projects via GitHub push with automated stage checks.' },
+  { num: '04', color: '#2A63BC', title: 'Test Series', body: 'Sit timed exam-style mock tests with question palettes and instant review.' },
+  { num: '05', color: '#A9D3EF', title: 'Get hired', body: 'Earn certificates, publish a portfolio, build an ATS resume, and browse jobs.' },
 ] as const;
 
 export default function LandingPage() {
@@ -35,49 +71,50 @@ export default function LandingPage() {
 
   usePointerGlow(pageRef, glowRef);
 
+  const shouldReduceMotion = Boolean(useReducedMotion());
   const [goalIdx, setGoalIdx] = useState(0);
+  const [activeChapter, setActiveChapter] = useState(2);
   const [ran, setRan] = useState(false);
   const [stored, setStored] = useState(false);
+  const [activeQ, setActiveQ] = useState(3);
   const [chat, setChat] = useState(0);
 
   useGSAP(
     () => {
       const mm = gsap.matchMedia();
 
-      // Kinetic SplitText hero entrance (starts readable — never traps headline invisible).
       mm.add('(prefers-reduced-motion: no-preference)', () => {
         const heading = heroTitleRef.current;
         let split: SplitText | null = null;
         if (heading) {
           split = SplitText.create(heading, { type: 'words' });
           gsap.from(split.words, {
-            yPercent: 26,
+            yPercent: 22,
             autoAlpha: 0.72,
-            duration: 0.56,
-            stagger: 0.045,
+            duration: 0.46,
+            stagger: 0.04,
             ease: PUBLIC_EASE,
             clearProps: 'transform,opacity,visibility',
           });
         }
 
         gsap.from('[data-fl-hero-sub]', {
-          y: 12,
+          y: 10,
           autoAlpha: 0.78,
-          duration: 0.44,
-          stagger: 0.06,
-          delay: 0.08,
+          duration: MOTION_DURATION.marketing,
+          stagger: 0.05,
+          delay: 0.06,
           ease: PUBLIC_SOFT_EASE,
           clearProps: 'transform,opacity,visibility',
         });
 
-        // Mentor & close section clean scroll arrivals
         const mentorEl = mentorSectionRef.current;
         if (mentorEl) {
           gsap.from(mentorEl.querySelectorAll('[data-fl-reveal]'), {
-            y: 18,
+            y: 16,
             autoAlpha: 0.72,
-            duration: 0.46,
-            stagger: 0.07,
+            duration: 0.4,
+            stagger: 0.06,
             ease: PUBLIC_EASE,
             clearProps: 'transform,opacity,visibility',
             scrollTrigger: {
@@ -89,9 +126,9 @@ export default function LandingPage() {
         }
 
         gsap.from('[data-fl-close]', {
-          y: 18,
+          y: 16,
           autoAlpha: 0.78,
-          duration: 0.48,
+          duration: MOTION_DURATION.marketing,
           ease: PUBLIC_EASE,
           clearProps: 'transform,opacity,visibility',
           scrollTrigger: {
@@ -106,15 +143,14 @@ export default function LandingPage() {
         };
       });
 
-      // Desktop-only scroll velocity pendulum + pointer cord physics on hanging pieces.
-      mm.add(MOTION_QUERIES.desktop, () => {
+      mm.add(`${MOTION_QUERIES.desktop} and (hover: hover) and (pointer: fine)`, () => {
         const grid = piecesGridRef.current;
         if (!grid) return;
 
         const pieces = Array.from(grid.querySelectorAll<HTMLElement>('.fl-piece'));
         const drops = Array.from(grid.querySelectorAll<HTMLElement>('.fl-drop'));
-        const rotQuick = pieces.map((el) => gsap.quickTo(el, 'rotation', { duration: 0.55, ease: 'elastic.out(0.9, 0.45)' }));
-        const yQuick = pieces.map((el) => gsap.quickTo(el, 'y', { duration: 0.35, ease: PUBLIC_SOFT_EASE }));
+        const rotQuick = pieces.map((el) => gsap.quickTo(el, 'rotation', { duration: 0.36, ease: PUBLIC_SOFT_EASE }));
+        const yQuick = pieces.map((el) => gsap.quickTo(el, 'y', { duration: 0.28, ease: PUBLIC_SOFT_EASE }));
 
         let resetTimer: number | null = null;
         const st = ScrollTrigger.create({
@@ -123,7 +159,7 @@ export default function LandingPage() {
           end: 'bottom top',
           onUpdate: (self) => {
             const v = self.getVelocity();
-            const tilt = Math.max(-3.6, Math.min(3.6, v * 0.0014));
+            const tilt = Math.max(-3.2, Math.min(3.2, v * 0.0012));
             rotQuick.forEach((fn, i) => fn(tilt * (i % 2 === 0 ? 1 : -0.85)));
             if (resetTimer) window.clearTimeout(resetTimer);
             resetTimer = window.setTimeout(() => {
@@ -137,9 +173,9 @@ export default function LandingPage() {
           const onMove = (e: PointerEvent) => {
             const rect = drop.getBoundingClientRect();
             const relX = (e.clientX - (rect.left + rect.width / 2)) / Math.max(1, rect.width / 2);
-            const angle = Math.max(-4.5, Math.min(4.5, relX * -3.8));
+            const angle = Math.max(-3.6, Math.min(3.6, relX * -3.2));
             rotQuick[idx](angle);
-            yQuick[idx](7);
+            yQuick[idx](6);
           };
           const onLeave = () => {
             rotQuick[idx](0);
@@ -201,6 +237,8 @@ export default function LandingPage() {
     if (!page || !e.clientX || window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       return;
     }
+    const target = e.target as HTMLElement;
+    if (target.closest('button, a, #build-challenges')) return;
     const [x, y] = getCoords(e);
     SPARK_COLORS.forEach((color, i) => {
       const spark = document.createElement('i');
@@ -209,388 +247,415 @@ export default function LandingPage() {
       page.append(spark);
       const timer = window.setTimeout(() => {
         spark.remove();
-      }, 700);
+      }, 450);
       sparkTimersRef.current.push(timer);
     });
   };
 
   return (
-    <div
-      ref={pageRef}
-      id="page"
-      className="fl-spec-root"
-      onClick={handlePageClick}
-    >
+    <div ref={pageRef} id="page" className="fl-spec-root" onClick={handlePageClick}>
       <div aria-hidden="true" className="fl-scroll-rail" />
-      <div
-        ref={glowRef}
-        id="glow"
-        className="fl-glow"
-        aria-hidden="true"
-      />
+      <div ref={glowRef} id="glow" className="fl-glow" aria-hidden="true" />
 
-      <div
-        style={{
-          maxWidth: 1184,
-          margin: '0 auto',
-          padding: '24px 32px',
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-        }}
-      >
-        <b style={{ font: "800 28px 'Bricolage Grotesque', sans-serif" }}>Forge</b>
-        <Link to="/signin" style={{ fontWeight: 600, padding: 12 }}>
-          Sign in
-        </Link>
-      </div>
+      {/* Band 1: Unified Frosted Hero (shares monogram, frosted wash & ink buttons with Sign In / Sign Up) */}
+      <div className="fl-hero-wash">
+        <header className="fl-nav">
+          <Link to="/" className="fl-brand">
+            <span className="fl-monogram" aria-hidden="true">F</span>
+            <span>Forge</span>
+          </Link>
 
-      <div
-        style={{
-          maxWidth: 1184,
-          margin: '0 auto',
-          padding: '16px 32px 40px',
-          display: 'flex',
-          flexWrap: 'wrap',
-          gap: 32,
-          alignItems: 'flex-end',
-        }}
-      >
-        <h1
-          ref={heroTitleRef}
-          style={{
-            flex: '2 1 560px',
-            fontSize: 'clamp(44px, 7vw, 88px)',
-            lineHeight: 0.92,
-            fontWeight: 800,
-          }}
-        >
-          Come in raw.
-          <br />
-          Leave job&#8209;ready.
-        </h1>
+          <nav aria-label="Primary" className="fl-nav-links">
+            <a href="#features">Features</a>
+            <a href="#build-challenges">Build your own</a>
+            <a href="#workflow">Workflow</a>
+            <Link to="/pricing">Pricing</Link>
+          </nav>
 
-        <p
-          data-fl-hero-sub
-          style={{
-            flexBasis: '100%',
-            order: 3,
-            font: "500 28px 'Bricolage Grotesque', sans-serif",
-          }}
-        >
-          Today I want to{' '}
-          <span
-            id="goalLine"
-            aria-live="off"
-            style={{
-              display: 'inline-block',
-              borderBottom: `5px solid ${SPARK_COLORS[goalIdx]}`,
-            }}
-          >
-            <span key={goalIdx} id="goal" className="fl-word" style={{ display: 'inline-block' }}>
-              {GOALS[goalIdx]}
-            </span>
-          </span>
-        </p>
+          <div className="fl-nav-actions">
+            <Link to="/signin" className="fl-nav-signin">
+              Sign in
+            </Link>
+            <Link to="/signup" className="fl-nav-cta">
+              <span>Start free</span>
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </Link>
+          </div>
+        </header>
 
         <div
-          data-fl-hero-sub
           style={{
-            flex: '1 1 300px',
+            maxWidth: 1184,
+            margin: '0 auto',
+            padding: '28px 24px 36px',
             display: 'flex',
-            flexDirection: 'column',
-            gap: 20,
+            flexWrap: 'wrap',
+            gap: 32,
+            alignItems: 'flex-end',
           }}
         >
-          <p style={{ fontSize: 19, lineHeight: 1.5 }}>
-            Courses, coding practice, real projects, mock tests and job tools in one place, with an
-            AI Mentor beside you.
-          </p>
-          <button
-            ref={heroCtaRef}
-            type="button"
-            className="fl-cta-magnetic"
+          <h1
+            ref={heroTitleRef}
             style={{
-              background: '#171A35',
-              color: '#fff',
-              border: 0,
-              borderRadius: 99,
-              padding: '0 32px',
-              alignSelf: 'flex-start',
+              flex: '2 1 540px',
+              fontSize: 'clamp(44px, 7vw, 86px)',
+              lineHeight: 0.94,
+              fontWeight: 800,
             }}
-            onClick={() => navigate('/signup')}
           >
-            Start free
-          </button>
-          <p style={{ fontSize: 14 }}>Chapter 1 of every course is free to try.</p>
+            Come in raw.
+            <br />
+            Leave job&#8209;ready.
+          </h1>
+
+          <p
+            data-fl-hero-sub
+            className="fl-goal-line"
+            style={{
+              flexBasis: '100%',
+              order: 3,
+              font: "500 clamp(21px, 3vw, 28px) 'Bricolage Grotesque', sans-serif",
+            }}
+          >
+            <span>Today I want to </span>
+            <br />
+            <span
+              id="goalLine"
+              aria-live="off"
+              className="fl-goal-slot"
+              style={{
+                borderBottomColor: SPARK_COLORS[goalIdx],
+              }}
+            >
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={goalIdx}
+                  id="goal"
+                  initial={shouldReduceMotion ? false : { opacity: 0, y: 7 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={shouldReduceMotion ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, y: -5, transition: { duration: MOTION_DURATION.micro, ease: MOTION_EASE.out } }}
+                  transition={{ duration: MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+                  style={{ display: 'inline-block' }}
+                >
+                  {GOALS[goalIdx]}
+                </motion.span>
+              </AnimatePresence>
+            </span>
+          </p>
+
+          <div
+            data-fl-hero-sub
+            style={{
+              flex: '1 1 320px',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 16,
+            }}
+          >
+            <p style={{ fontSize: 18, lineHeight: 1.55, color: '#393E59' }}>
+              Courses, coding practice, multi-stage build challenges, mock tests, and job tools in
+              one calm workspace — with an AI Mentor beside you.
+            </p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+              <button
+                ref={heroCtaRef}
+                type="button"
+                className="fl-cta-magnetic fl-btn-ink"
+                onClick={() => navigate('/signup')}
+              >
+                <span>Start free</span>
+                <ChevronRight className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <Link to="/signin" className="fl-btn-outline">
+                Sign in
+              </Link>
+            </div>
+            <p style={{ fontSize: 13, color: '#5A5F7A' }}>
+              Chapter 1 of every course is free to try. No card required.
+            </p>
+          </div>
+        </div>
+
+        {/* Monochrome ecosystem strip matching the Sign In / Sign Up right panel */}
+        <div className="fl-ecosystem-strip" data-fl-hero-sub>
+          <span className="fl-ecosystem-label">
+            <CheckCircle2 className="h-3.5 w-3.5" style={{ color: '#1F7A55' }} aria-hidden="true" />
+            Everything inside Forge
+          </span>
+          <div className="fl-ecosystem-row">
+            {ECOSYSTEM_MODULES.map(({ icon: Icon, label }) => (
+              <span key={label} className="fl-ecosystem-item">
+                <Icon className="h-3.5 w-3.5" style={{ opacity: 0.75 }} aria-hidden="true" />
+                <span>{label}</span>
+              </span>
+            ))}
+          </div>
         </div>
       </div>
 
-      <div className="fl-heat" style={{ height: 16 }} />
+      {/* Band 2: Signature Spectrum Rail & Interactive Five Hanging Pieces */}
+      <div className="fl-heat" style={{ height: 14 }} />
 
-      <p style={{ textAlign: 'center', padding: '4px 32px 0', fontSize: 15 }}>
-        Take a closer look. Some of these pieces work.
-      </p>
+      <section id="features" aria-label="Forge features">
+        <p style={{ textAlign: 'center', padding: '16px 24px 12px', fontSize: 15, color: '#5A5F7A' }}>
+          Take a closer look. Some of these pieces work.
+        </p>
 
-      <div ref={piecesGridRef} className="fl-pieces-grid">
-        {/* Learn */}
-        <div className="fl-drop fl-drop-1">
-          <div className="fl-cord" style={{ background: '#F2C14E' }} />
-          <div
-            className="fl-piece"
-            style={{
-              background: '#F2C14E',
-              color: '#171A35',
-              borderRadius: '4px 4px 28px 28px',
-              padding: '22px 16px 16px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-              minHeight: 330,
-              boxSizing: 'border-box',
-            }}
+        <div ref={piecesGridRef} className="fl-pieces-grid">
+          {/* Learn */}
+          <motion.div
+            className="fl-drop fl-drop-1"
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.12 }}
+            transition={{ duration: MOTION_DURATION.overlay, ease: MOTION_EASE.out }}
           >
-            <h3 style={{ fontSize: 30 }}>Learn</h3>
-            <p style={{ fontSize: 15, lineHeight: 1.45 }}>Story-led chapters with quizzes.</p>
-            <div
-              style={{
-                marginTop: 'auto',
-                background: '#fff',
-                color: '#171A35',
-                borderRadius: '4px 4px 18px 18px',
-                padding: 14,
-                fontSize: 13,
-                lineHeight: 2,
-              }}
-            >
-              ✓ Variables
-              <br />
-              ✓ Loops
-              <br />
-              <b>● Arrays</b>
-              <br />○ Strings
-            </div>
-          </div>
-        </div>
-
-        {/* Practise */}
-        <div className="fl-drop fl-drop-2">
-          <div className="fl-cord" style={{ background: '#E8954A' }} />
-          <div
-            className="fl-piece"
-            style={{
-              background: '#E8954A',
-              color: '#171A35',
-              borderRadius: '4px 4px 28px 28px',
-              padding: '22px 16px 16px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-              minHeight: 330,
-              boxSizing: 'border-box',
-            }}
-          >
-            <h3 style={{ fontSize: 30 }}>Practise</h3>
-            <p style={{ fontSize: 15, lineHeight: 1.45 }}>
-              Write code. The judge runs it right here.
-            </p>
-            <div
-              style={{
-                marginTop: 'auto',
-                background: '#fff',
-                color: '#171A35',
-                borderRadius: '4px 4px 18px 18px',
-                padding: 14,
-                fontSize: 13,
-                lineHeight: 2,
-              }}
-            >
-              <span style={{ fontFamily: 'monospace' }}>twoSum(nums, 9)</span>
-              <br />
-              ✓ Case 1 passed
-              <br />
-              ✓ Case 2 passed
-              <br />
-              <span key={ran ? 'p' : 'w'} id="case3" className={ran ? 'fl-pop' : undefined} style={{ display: 'inline-block', fontWeight: ran ? 600 : 400, color: ran ? '#1F7A55' : 'inherit' }}>
-                {ran ? '✓ Case 3 passed' : '○ Case 3 waiting'}
-              </span>
-              <br />
-              <button
-                id="run"
-                type="button"
-                style={{
-                  background: '#171A35',
-                  color: '#fff',
-                  border: 0,
-                  borderRadius: 99,
-                  padding: '0 18px',
-                  minHeight: 44,
-                  fontSize: 13,
-                }}
-                onClick={() => setRan((prev) => !prev)}
-              >
-                {ran ? 'Run again' : 'Run tests'}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Build */}
-        <div className="fl-drop fl-drop-3">
-          <div className="fl-cord" style={{ background: '#6B3FA0' }} />
-          <div
-            className="fl-piece"
-            style={{
-              background: '#6B3FA0',
-              color: '#fff',
-              borderRadius: '4px 4px 28px 28px',
-              padding: '22px 16px 16px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-              minHeight: 330,
-              boxSizing: 'border-box',
-            }}
-          >
-            <h3 style={{ fontSize: 30 }}>Build</h3>
-            <p style={{ fontSize: 15, lineHeight: 1.45 }}>
-              Build a Calculator CLI or Habit Tracker App.
-            </p>
-            <div
-              style={{
-                marginTop: 'auto',
-                background: '#fff',
-                color: '#171A35',
-                borderRadius: '4px 4px 18px 18px',
-                padding: 14,
-                fontSize: 13,
-                lineHeight: 2,
-              }}
-            >
-              <b>Your Calculator CLI</b>
-              <br />
-              ✓ Parse arithmetic
-              <br />
-              ✓ Handle precedence
-              <br />
-              <button
-                id="store"
-                type="button"
-                aria-pressed={stored}
-                className={stored ? 'fl-pop' : undefined}
-                style={{
-                  background: 'none',
-                  border: 0,
-                  padding: 0,
-                  minHeight: 44,
-                  fontSize: 13,
-                  color: stored ? '#1F7A55' : '#171A35',
-                  fontWeight: stored ? 600 : 400,
-                }}
-                onClick={() => setStored((prev) => !prev)}
-              >
-                {stored ? '✓ Handle edge cases' : '○ Edge cases (tap)'}
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Test */}
-        <div className="fl-drop fl-drop-4">
-          <div className="fl-cord" style={{ background: '#2A63BC' }} />
-          <div
-            className="fl-piece"
-            style={{
-              background: '#2A63BC',
-              color: '#fff',
-              borderRadius: '4px 4px 28px 28px',
-              padding: '22px 16px 16px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-              minHeight: 330,
-              boxSizing: 'border-box',
-            }}
-          >
-            <h3 style={{ fontSize: 30 }}>Test</h3>
-            <p style={{ fontSize: 15, lineHeight: 1.45 }}>
-              Timed test series, like the real exam.
-            </p>
-            <div
-              style={{
-                marginTop: 'auto',
-                background: '#fff',
-                color: '#171A35',
-                borderRadius: '4px 4px 18px 18px',
-                padding: 14,
-                fontSize: 13,
-                lineHeight: 2,
-              }}
-            >
-              <b>Question palette</b>
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(5, 1fr)',
-                  gap: 4,
-                  textAlign: 'center',
-                }}
-              >
-                <span style={{ background: '#BDE8D0' }}>1</span>
-                <span style={{ background: '#BDE8D0' }}>2</span>
-                <span style={{ background: '#F2C14E' }}>3</span>
-                <span style={{ background: '#E6E9F0' }}>4</span>
-                <span style={{ background: '#E6E9F0' }}>5</span>
+            <div className="fl-cord" style={{ background: '#F2C14E', color: '#C89212' }} />
+            <div className="fl-piece" style={{ background: '#F2C14E', color: '#171A35' }}>
+              <div className="fl-piece-head">
+                <h3 style={{ fontSize: 26 }}>Learn</h3>
+                <p style={{ fontSize: 14, lineHeight: 1.45 }}>Story-led chapters with quizzes.</p>
+              </div>
+              <div className="fl-piece-inset">
+                {LEARN_CHAPTERS.map((name, idx) => {
+                  const done = idx < activeChapter;
+                  const current = idx === activeChapter;
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      onClick={() => setActiveChapter(idx)}
+                      aria-pressed={current}
+                      className={`fl-piece-row-btn${current ? ' is-active' : ''}`}
+                    >
+                      <span aria-hidden="true">{done ? '✓' : current ? '●' : '○'}</span>
+                      <span>{name}</span>
+                    </button>
+                  );
+                })}
               </div>
             </div>
-          </div>
-        </div>
+          </motion.div>
 
-        {/* Get hired */}
-        <div className="fl-drop fl-drop-5">
-          <div className="fl-cord" style={{ background: '#A9D3EF' }} />
-          <div
-            className="fl-piece"
-            style={{
-              background: '#A9D3EF',
-              color: '#171A35',
-              borderRadius: '4px 4px 28px 28px',
-              padding: '22px 16px 16px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 12,
-              minHeight: 330,
-              boxSizing: 'border-box',
-            }}
+          {/* Practise */}
+          <motion.div
+            className="fl-drop fl-drop-2"
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.12 }}
+            transition={{ duration: MOTION_DURATION.overlay, delay: shouldReduceMotion ? 0 : 0.04, ease: MOTION_EASE.out }}
           >
-            <h3 style={{ fontSize: 30 }}>Get hired</h3>
-            <p style={{ fontSize: 15, lineHeight: 1.45 }}>
-              Certificates, portfolio, resume and jobs.
-            </p>
-            <div
-              style={{
-                marginTop: 'auto',
-                background: '#fff',
-                color: '#171A35',
-                borderRadius: '4px 4px 18px 18px',
-                padding: 14,
-                fontSize: 13,
-                lineHeight: 2,
-              }}
-            >
-              <b>Your profile</b>
-              <br />
-              ✓ Certificate
-              <br />
-              ✓ Portfolio link
-              <br />✓ ATS resume builder
+            <div className="fl-cord" style={{ background: '#E8954A', color: '#BD6920' }} />
+            <div className="fl-piece" style={{ background: '#E8954A', color: '#171A35' }}>
+              <div className="fl-piece-head">
+                <h3 style={{ fontSize: 26 }}>Practise</h3>
+                <p style={{ fontSize: 14, lineHeight: 1.45 }}>
+                  Write code. The judge runs it right here.
+                </p>
+              </div>
+              <div className="fl-piece-inset">
+                <span style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 12 }}>
+                  twoSum(nums, 9)
+                </span>
+                <br />
+                ✓ Case 1 passed
+                <br />
+                ✓ Case 2 passed
+                <br />
+                <span
+                  key={ran ? 'p' : 'w'}
+                  id="case3"
+                  className={ran ? 'fl-pop' : undefined}
+                  style={{
+                    display: 'inline-block',
+                    fontWeight: ran ? 700 : 400,
+                    color: ran ? '#1F7A55' : 'inherit',
+                  }}
+                >
+                  {ran ? '✓ Case 3 passed' : '○ Case 3 waiting'}
+                </span>
+                <div style={{ marginTop: 8 }}>
+                  <button
+                    id="run"
+                    type="button"
+                    style={{
+                      background: '#171A35',
+                      color: '#fff',
+                      border: 0,
+                      borderRadius: 99,
+                      padding: '0 16px',
+                      minHeight: 40,
+                      fontSize: 13,
+                      width: '100%',
+                    }}
+                    onClick={() => setRan((prev) => !prev)}
+                  >
+                    {ran ? 'Run again' : 'Run tests'}
+                  </button>
+                </div>
+              </div>
             </div>
+          </motion.div>
+
+          {/* Build */}
+          <motion.div
+            className="fl-drop fl-drop-3"
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.12 }}
+            transition={{ duration: MOTION_DURATION.overlay, delay: shouldReduceMotion ? 0 : 0.08, ease: MOTION_EASE.out }}
+          >
+            <div className="fl-cord" style={{ background: '#6B3FA0', color: '#4B2A73' }} />
+            <div className="fl-piece" style={{ background: '#6B3FA0', color: '#fff' }}>
+              <div className="fl-piece-head">
+                <h3 style={{ fontSize: 26 }}>Build</h3>
+                <p style={{ fontSize: 14, lineHeight: 1.45 }}>
+                  Build a Calculator CLI or Habit Tracker App.
+                </p>
+              </div>
+              <div className="fl-piece-inset">
+                <b>Your Calculator CLI</b>
+                <br />
+                ✓ Parse arithmetic
+                <br />
+                ✓ Handle precedence
+                <br />
+                <button
+                  id="store"
+                  type="button"
+                  aria-pressed={stored}
+                  className={`fl-piece-row-btn${stored ? ' fl-pop' : ''}`}
+                  style={{
+                    marginTop: 4,
+                    color: stored ? '#1F7A55' : '#171A35',
+                    fontWeight: stored ? 700 : 500,
+                    background: stored ? 'rgba(31, 122, 85, 0.10)' : 'rgba(23, 26, 53, 0.04)',
+                  }}
+                  onClick={() => setStored((prev) => !prev)}
+                >
+                  <span>{stored ? '✓ Handle edge cases' : '○ Edge cases (tap)'}</span>
+                </button>
+              </div>
+            </div>
+          </motion.div>
+
+          {/* Test */}
+          <motion.div
+            className="fl-drop fl-drop-4"
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.12 }}
+            transition={{ duration: MOTION_DURATION.overlay, delay: shouldReduceMotion ? 0 : 0.12, ease: MOTION_EASE.out }}
+          >
+            <div className="fl-cord" style={{ background: '#2A63BC', color: '#1E4686' }} />
+            <div className="fl-piece" style={{ background: '#2A63BC', color: '#fff' }}>
+              <div className="fl-piece-head">
+                <h3 style={{ fontSize: 26 }}>Test</h3>
+                <p style={{ fontSize: 14, lineHeight: 1.45 }}>
+                  Timed test series, like the real exam.
+                </p>
+              </div>
+              <div className="fl-piece-inset">
+                <b style={{ display: 'block', marginBottom: 6 }}>Question palette</b>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(5, 1fr)',
+                    gap: 5,
+                  }}
+                >
+                  {PALETTE_NUMS.map((n) => {
+                    const bg =
+                      n === activeQ
+                        ? '#F2C14E'
+                        : n < activeQ
+                          ? '#BDE8D0'
+                          : '#E6E9F0';
+                    return (
+                      <button
+                        key={n}
+                        type="button"
+                        onClick={() => setActiveQ(n)}
+                        aria-label={`Question ${n}`}
+                        aria-pressed={n === activeQ}
+                        className="fl-palette-btn"
+                        style={{ background: bg }}
+                      >
+                        {n}
+                      </button>
+                    );
+                  })}
+                </div>
+                <span style={{ display: 'block', marginTop: 8, fontSize: 12, color: '#5A5F7A' }}>
+                  Viewing Q{activeQ} · {activeQ - 1} answered
+                </span>
+              </div>
+            </div>
+          </motion.div>
+
+          {/* Get hired */}
+          <motion.div
+            className="fl-drop fl-drop-5"
+            initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.12 }}
+            transition={{ duration: MOTION_DURATION.overlay, delay: shouldReduceMotion ? 0 : 0.16, ease: MOTION_EASE.out }}
+          >
+            <div className="fl-cord" style={{ background: '#A9D3EF', color: '#4E8FB8' }} />
+            <div className="fl-piece" style={{ background: '#A9D3EF', color: '#171A35' }}>
+              <div className="fl-piece-head">
+                <h3 style={{ fontSize: 26 }}>Get hired</h3>
+                <p style={{ fontSize: 14, lineHeight: 1.45 }}>
+                  Certificates, portfolio, resume and jobs.
+                </p>
+              </div>
+              <div className="fl-piece-inset">
+                <b>Your profile</b>
+                <br />
+                ✓ Verified certificate
+                <br />
+                ✓ Public portfolio link
+                <br />✓ ATS resume builder
+              </div>
+            </div>
+          </motion.div>
+        </div>
+      </section>
+
+      {/* Band 3 & 4: CodeCrafters-inspired dark terminal showcase + frosted modes/callout section */}
+      <BuildShowcaseSection />
+
+      {/* Band 5: Complete Platform Journey Spine */}
+      <section className="fl-journey-section" aria-labelledby="journey-heading">
+        <div className="fl-container">
+          <h2 id="journey-heading" className="fl-journey-title">
+            One path from first line to job application.
+          </h2>
+          <p className="fl-journey-sub">
+            No scattered tabs. Progress carries across chapters, practice, projects, mocks, and your resume.
+          </p>
+          <div className="fl-journey-grid">
+            {JOURNEY_STEPS.map((s, i) => (
+              <motion.div
+                key={s.num}
+                initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, amount: 0.15 }}
+                transition={{ duration: MOTION_DURATION.ui, delay: shouldReduceMotion ? 0 : i * 0.04, ease: MOTION_EASE.out }}
+                className="fl-journey-step"
+                style={{ '--j-color': s.color } as React.CSSProperties}
+              >
+                <span className="fl-journey-num">{s.num}</span>
+                <h3>{s.title}</h3>
+                <p>{s.body}</p>
+              </motion.div>
+            ))}
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* Mentor */}
-      <div ref={mentorSectionRef} style={{ background: '#171A35', color: '#fff', padding: '88px 32px' }}>
+      {/* Band 6: Interactive Mentor Section */}
+      <div ref={mentorSectionRef} style={{ background: '#171A35', color: '#fff', padding: '88px 24px' }}>
         <div
           style={{
             maxWidth: 1120,
@@ -601,8 +666,10 @@ export default function LandingPage() {
             alignItems: 'center',
           }}
         >
-          <div data-fl-reveal style={{ flex: '1 1 380px' }}>
-            <h2 style={{ fontSize: 52, lineHeight: 1 }}>Stuck at 2 AM? Ask the Mentor.</h2>
+          <div data-fl-reveal style={{ flex: '1 1 360px' }}>
+            <h2 style={{ fontSize: 'clamp(36px, 5vw, 52px)', lineHeight: 1 }}>
+              Stuck at 2 AM? Ask the Mentor.
+            </h2>
             <p style={{ marginTop: 20, fontSize: 18, lineHeight: 1.6, color: '#C9CDE4' }}>
               It nudges you to the next step, so the solution is still yours.
             </p>
@@ -610,11 +677,11 @@ export default function LandingPage() {
           <div
             data-fl-reveal
             style={{
-              flex: '1 1 440px',
+              flex: '1 1 420px',
               display: 'flex',
               flexDirection: 'column',
               gap: 14,
-              fontSize: 17,
+              fontSize: 16,
               lineHeight: 1.5,
             }}
           >
@@ -623,7 +690,7 @@ export default function LandingPage() {
                 alignSelf: 'flex-end',
                 background: '#2A63BC',
                 padding: '14px 20px',
-                borderRadius: '22px 22px 4px 22px',
+                borderRadius: '20px 20px 4px 20px',
               }}
             >
               My two sum is too slow.
@@ -635,7 +702,7 @@ export default function LandingPage() {
                 background: '#fff',
                 color: '#171A35',
                 padding: '14px 20px',
-                borderRadius: '22px 22px 22px 4px',
+                borderRadius: '20px 20px 20px 4px',
                 maxWidth: 420,
               }}
             >
@@ -648,7 +715,7 @@ export default function LandingPage() {
                 alignSelf: 'flex-end',
                 background: '#2A63BC',
                 padding: '14px 20px',
-                borderRadius: '22px 22px 4px 22px',
+                borderRadius: '20px 20px 4px 20px',
               }}
             >
               The numbers I’ve seen… a hash map?
@@ -660,7 +727,7 @@ export default function LandingPage() {
                 background: '#F2C14E',
                 color: '#171A35',
                 padding: '14px 20px',
-                borderRadius: '22px 22px 22px 4px',
+                borderRadius: '20px 20px 20px 4px',
                 alignSelf: 'flex-start',
               }}
             >
@@ -673,9 +740,9 @@ export default function LandingPage() {
                 alignSelf: 'center',
                 background: 'none',
                 color: '#fff',
-                border: '2px solid #5C6390',
-                borderRadius: 99,
-                padding: '0 24px',
+                border: '1.5px solid #5C6390',
+                borderRadius: 10,
+                padding: '0 22px',
               }}
               onClick={() => setChat((prev) => (prev + 1) % 4)}
             >
@@ -685,26 +752,50 @@ export default function LandingPage() {
         </div>
       </div>
 
-      {/* Close */}
-      <div data-fl-close style={{ textAlign: 'center', padding: '96px 32px' }}>
-        <h2 style={{ fontSize: 64, lineHeight: 1 }}>Your first chapter is waiting.</h2>
-        <button
-          ref={closeCtaRef}
-          type="button"
-          className="fl-cta-magnetic"
-          style={{
-            marginTop: 32,
-            background: '#6B3FA0',
-            color: '#fff',
-            border: 0,
-            borderRadius: 99,
-            padding: '0 40px',
-          }}
-          onClick={() => navigate('/signup')}
-        >
-          Start free
-        </button>
-      </div>
+      {/* Band 7: Closing CTA inside Auth-Matched Frosted Wash */}
+      <section data-fl-close className="fl-close-band">
+        <div style={{ maxWidth: 680, margin: '0 auto' }}>
+          <h2 style={{ fontSize: 'clamp(36px, 5.5vw, 58px)', lineHeight: 1.02, fontWeight: 800 }}>
+            Your first chapter is waiting.
+          </h2>
+          <p style={{ marginTop: 14, fontSize: 16, lineHeight: 1.6, color: '#5A5F7A' }}>
+            Start with Chapter 1 free preview, explore the workspace, and build at your own pace.
+          </p>
+          <div style={{ marginTop: 28, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 12 }}>
+            <button
+              ref={closeCtaRef}
+              type="button"
+              className="fl-cta-magnetic fl-btn-ink"
+              onClick={() => navigate('/signup')}
+            >
+              <span>Start free</span>
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <Link to="/signin" className="fl-btn-outline">
+              Sign in
+            </Link>
+          </div>
+        </div>
+      </section>
+
+      {/* Clean Footer — live routes only */}
+      <footer className="fl-footer">
+        <div className="fl-container fl-footer-inner">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <span className="fl-monogram" style={{ width: 26, height: 26, fontSize: 13 }} aria-hidden="true">
+              F
+            </span>
+            <span>© {new Date().getFullYear()} Forge</span>
+          </div>
+          <div className="fl-footer-links">
+            <a href="#features">Features</a>
+            <a href="#build-challenges">Build Challenges</a>
+            <Link to="/pricing">Pricing</Link>
+            <Link to="/signin">Sign in</Link>
+            <Link to="/signup">Start free</Link>
+          </div>
+        </div>
+      </footer>
     </div>
   );
 }

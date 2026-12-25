@@ -247,7 +247,7 @@ export function BuildChallengeCard({
           'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
         )}
       >
-        <div className="relative h-[160px] shrink-0 overflow-hidden bg-secondary">
+        <div className="relative h-[128px] sm:h-[160px] shrink-0 overflow-hidden bg-secondary">
           <ChallengeCover challenge={challenge} className="h-full w-full" />
 
           <div className="absolute left-2.5 top-2.5 flex flex-wrap gap-1.5">

@@ -22,7 +22,8 @@ export function EmailVerifyBanner() {
       className="mb-6 flex flex-col gap-3 border-b border-learn/60 pb-4 text-sm sm:flex-row sm:items-center">
       <MailWarning className="hidden h-5 w-5 shrink-0 text-reward-text sm:block" aria-hidden />
       <p className="flex-1 text-foreground leading-5">
-        <strong>Confirm your email</strong> <span className="break-all">({info.data.email})</span> to pay for plans, earn certificates and publish your portfolio.
+        <strong>Confirm your email</strong>{' '}
+        {info.data.email ? <span className="break-all">({info.data.email})</span> : null} to pay for plans, earn certificates and publish your portfolio.
       </p>
       <div className="flex items-center gap-3 shrink-0">
         <button type="button" onClick={() => send.mutate()} disabled={send.isPending}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Check, Loader2, X, ChevronDown, Shield, Ticket, Sparkles, BookOpen, AlertTriangle } from "lucide-react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/services/api.svc";
 import { useApiQuery } from "@/hooks/useApi";
@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
 import { useEntitlements } from "@/services/entitlement.service";
 import { orderOf, PaymentPendingError, payOrder } from "@/features/checkout/razorpay";
 import { PublicHeader } from "@/components/PublicHeader";
+import { Skeleton } from "@/components/ui/skeleton";
+import { MOTION_DURATION, MOTION_EASE, SCALE_IN_PROPS } from "@/lib/motion";
 import { gsap, MOTION_QUERIES, PUBLIC_SOFT_EASE, useGSAP } from "@/lib/gsap";
 
 const faqs = [
@@ -57,6 +59,7 @@ export default function Pricing() {
   const [couponApplied, setCouponApplied] = useState<any>(null);
   const [couponLoading, setCouponLoading] = useState(false);
   const { isPaid, entitlements } = useEntitlements();
+  const reduce = useReducedMotion();
   const pageRef = useRef<HTMLDivElement>(null);
 
   // Notice no slow GSAP entrance hides on Pricing — instant legibility and crisp interaction.
@@ -306,10 +309,9 @@ export default function Pricing() {
         >
           <motion.div
             className="h-6 w-6 rounded-full bg-white shadow-md"
-            layout
-            transition={{ duration: 0.14, ease: [0.2, 0.8, 0.2, 1] }}
             initial={false}
-            animate={{ x: isAnnual ? 32 : 0 }}
+            animate={{ transform: isAnnual ? "translateX(32px)" : "translateX(0px)" }}
+            transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.inOut }}
           />
         </button>
         <div className="flex items-center gap-2">
@@ -326,24 +328,35 @@ export default function Pricing() {
 
       {/* Coupon */}
       <div className="relative z-10 mx-auto mb-12 max-w-md sm:mb-16">
+        <AnimatePresence mode="wait" initial={false}>
         {couponApplied ? (
           <motion.div
-            initial={{ opacity: 0, scale: 0.95 }}
+            key="coupon-applied"
+            initial={reduce ? false : SCALE_IN_PROPS.initial}
             animate={{ opacity: 1, scale: 1 }}
+            exit={reduce ? undefined : SCALE_IN_PROPS.exit}
+            transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
             className="flex items-center justify-between rounded-xl border border-success/20 bg-success/10 px-5 py-4"
           >
             <div className="flex min-w-0 items-center gap-3">
-              <Ticket className="h-5 w-5 shrink-0 text-success-text" />
+              <Check className="h-5 w-5 shrink-0 text-success-text" aria-hidden="true" />
               <span className="truncate text-sm font-semibold text-success-text">
                 {couponApplied.coupon.code} applied
               </span>
             </div>
-            <button onClick={removeCoupon} aria-label="Remove coupon" className="shrink-0 text-success-text transition-opacity hover:opacity-70">
+            <button onClick={removeCoupon} aria-label="Remove coupon" className="forge-press shrink-0 text-success-text transition-opacity hover:opacity-70">
               <X className="h-5 w-5" />
             </button>
           </motion.div>
         ) : (
-          <div className="flex gap-2 sm:gap-3">
+          <motion.div
+            key="coupon-input"
+            initial={reduce ? false : { opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduce ? undefined : { opacity: 0, y: -3 }}
+            transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+            className="flex gap-2 sm:gap-3"
+          >
             <div className="relative flex-1">
               <Ticket className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-muted-foreground" />
               <input
@@ -353,18 +366,19 @@ export default function Pricing() {
                 onKeyDown={(e) => e.key === "Enter" && handleApplyCoupon()}
                 placeholder="Promo code"
                 aria-label="Promo code"
-                className="w-full rounded-xl border border-border bg-card py-3.5 pl-12 pr-4 text-sm transition-all placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
+                className="w-full rounded-xl border border-border bg-card py-3.5 pl-12 pr-4 text-sm transition-colors duration-150 placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
               />
             </div>
             <button
               onClick={handleApplyCoupon}
               disabled={couponLoading || !couponCode.trim()}
-              className="shrink-0 rounded-xl border border-border bg-card px-5 py-3.5 text-sm font-semibold transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 sm:px-6"
+              className="forge-press shrink-0 rounded-xl border border-border bg-card px-5 py-3.5 text-sm font-semibold transition-colors hover:bg-secondary disabled:cursor-not-allowed disabled:opacity-50 sm:px-6"
             >
-              {couponLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : "Apply"}
+              {couponLoading ? <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" /> : "Apply"}
             </button>
-          </div>
+          </motion.div>
         )}
+        </AnimatePresence>
       </div>
 
       {pendingOrder && (
@@ -376,7 +390,7 @@ export default function Pricing() {
           <button
             type="button"
             onClick={() => navigate("/subscription")}
-            className="shrink-0 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground"
+            className="forge-press shrink-0 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground"
           >
             Go to Billing
           </button>
@@ -385,8 +399,10 @@ export default function Pricing() {
 
       {/* Plans */}
       {plansLoading ? (
-        <div className="my-32 flex justify-center">
-          <Loader2 className="h-12 w-12 animate-spin text-primary" />
+        <div className="relative z-10 mx-auto grid max-w-6xl gap-6 sm:grid-cols-2 lg:grid-cols-3 lg:gap-8" aria-busy="true" aria-label="Loading plans">
+          {[1, 2, 3].map((i) => (
+            <Skeleton key={i} className="h-[460px] w-full rounded-2xl" />
+          ))}
         </div>
       ) : plansError ? (
         <div role="alert" className="relative z-10 mx-auto max-w-md rounded-2xl border border-destructive/40 bg-destructive/10 p-8 text-center space-y-3">
@@ -394,7 +410,7 @@ export default function Pricing() {
           <button
             type="button"
             onClick={() => void refetchPlans()}
-            className="rounded-xl border border-border bg-card px-5 py-2 text-sm font-semibold text-foreground hover:bg-secondary"
+            className="forge-press rounded-xl border border-border bg-card px-5 py-2 text-sm font-semibold text-foreground hover:bg-secondary"
           >
             Retry
           </button>
@@ -496,7 +512,7 @@ export default function Pricing() {
                   onClick={() => void handleCheckout(plan)}
                   disabled={!!loadingPlan || isCurrentPlan || !cycleAvailable || Boolean(pendingOrder)}
                   className={cn(
-                    "mb-7 w-full min-h-12 rounded-full py-3 text-[15px] font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60",
+                    "forge-press mb-7 w-full min-h-12 rounded-full py-3 text-[15px] font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60",
                     isCurrentPlan
                       ? "border border-success/30 bg-success/15 text-success-text"
                       : isHighlighted
@@ -506,11 +522,11 @@ export default function Pricing() {
                 >
                   {verifyingPlan === plan.id ? (
                     <span className="flex items-center justify-center gap-2">
-                      <Loader2 className="h-5 w-5 animate-spin" /> Confirming payment…
+                      <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" /> Confirming payment…
                     </span>
                   ) : loadingPlan === plan.id ? (
                     <span className="flex items-center justify-center gap-2">
-                      <Loader2 className="h-5 w-5 animate-spin" /> Processing…
+                      <Loader2 className="h-5 w-5 animate-spin motion-reduce:animate-none" /> Processing…
                     </span>
                   ) : isCurrentPlan ? (
                     "Current plan"
@@ -558,7 +574,7 @@ export default function Pricing() {
           </div>
           <button
             onClick={() => navigate("/courses")}
-            className="w-full shrink-0 rounded-xl border border-primary/30 bg-primary/5 px-6 py-2.5 text-sm font-bold text-primary transition-colors hover:bg-primary/10 sm:w-auto"
+            className="forge-press w-full shrink-0 rounded-xl border border-primary/30 bg-primary/5 px-6 py-2.5 text-sm font-bold text-primary transition-colors hover:bg-primary/10 sm:w-auto"
           >
             Browse courses
           </button>
@@ -592,7 +608,7 @@ export default function Pricing() {
                 <span className="font-semibold">{faq.q}</span>
                 <ChevronDown
                   className={cn(
-                    "h-5 w-5 shrink-0 text-muted-foreground transition-transform duration-150",
+                    "h-5 w-5 shrink-0 text-muted-foreground transition-transform duration-[180ms] ease-[cubic-bezier(0.645,0.045,0.355,1)] motion-reduce:transition-none",
                     openFaq === idx && "rotate-180"
                   )}
                 />
@@ -600,10 +616,10 @@ export default function Pricing() {
               <AnimatePresence initial={false}>
                 {openFaq === idx && (
                   <motion.div
-                    initial={{ height: 0, opacity: 0 }}
-                    animate={{ height: "auto", opacity: 1 }}
-                    exit={{ height: 0, opacity: 0 }}
-                    transition={{ duration: 0.2 }}
+                    initial={reduce ? false : { opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={reduce ? undefined : { opacity: 0, y: -4 }}
+                    transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
                     className="overflow-hidden"
                   >
                     <p className="px-5 pb-5 text-sm leading-relaxed text-muted-foreground sm:px-6 sm:pb-6">

@@ -2,6 +2,7 @@ import { BillingDetailsCard } from '@/features/billing/BillingDetailsCard';
 import { unwrap } from '@/features/billing/billing.service';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
   Shield, Crown, Zap, CreditCard, Calendar, ArrowRight,
   AlertTriangle, Check, Loader2, Clock,
@@ -15,6 +16,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader, EmptyState } from '@/components/shared';
 import { useCheckout } from '@/features/checkout/CheckoutProvider';
 import { useMagnetic } from '@/components/forge-motion/KineticControls';
+import { MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -27,6 +29,7 @@ export default function SubscriptionPage() {
   const { tier, isPaid, entitlements } = useEntitlements();
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const upgradeBtnRef = useMagnetic<HTMLButtonElement>(0.18, 5);
+  const reduce = useReducedMotion();
 
   const { data: subscription, refetch: refetchSub } = useApiQuery<any>(
     ['current-subscription-v2'],
@@ -87,7 +90,13 @@ export default function SubscriptionPage() {
       )}
 
       {/* Single filled highlight block */}
-      <section aria-label="Current plan" className="rounded-2xl border border-primary/25 bg-gradient-to-br from-card via-card to-primary/[0.05] p-5 sm:p-6 space-y-6">
+      <motion.section
+        aria-label="Current plan"
+        initial={reduce ? false : { opacity: 0, y: 6 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+        className="rounded-2xl border border-primary/25 bg-gradient-to-br from-card via-card to-primary/[0.05] p-5 sm:p-6 space-y-6"
+      >
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <span className="w-11 h-11 rounded-xl bg-secondary flex items-center justify-center shrink-0">
@@ -141,14 +150,14 @@ export default function SubscriptionPage() {
               <button
                 type="button"
                 onClick={() => checkout.open()}
-                className="inline-flex min-h-11 items-center justify-center rounded-full border border-border px-6 text-sm font-semibold text-foreground hover:bg-secondary transition-colors"
+                className="forge-press inline-flex min-h-11 items-center justify-center rounded-full border border-border px-6 text-sm font-semibold text-foreground hover:bg-secondary transition-colors"
               >
                 Change plan
               </button>
               <button
                 type="button"
                 onClick={() => setShowCancelConfirm(true)}
-                className="inline-flex min-h-11 items-center justify-center rounded-full px-5 text-sm font-semibold text-error hover:bg-error/10 transition-colors"
+                className="forge-press inline-flex min-h-11 items-center justify-center rounded-full px-5 text-sm font-semibold text-error hover:bg-error/10 transition-colors"
               >
                 Cancel plan
               </button>
@@ -165,7 +174,7 @@ export default function SubscriptionPage() {
             )}
           </p>
         )}
-      </section>
+      </motion.section>
 
       <AlertDialog open={showCancelConfirm} onOpenChange={setShowCancelConfirm}>
         <AlertDialogContent>
@@ -186,7 +195,7 @@ export default function SubscriptionPage() {
               }}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              {cancelMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {cancelMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" />}
               Cancel plan
             </AlertDialogAction>
           </AlertDialogFooter>
@@ -201,21 +210,55 @@ export default function SubscriptionPage() {
           Order history
         </h2>
 
+        <AnimatePresence mode="wait" initial={false}>
         {ordersLoading ? (
-          <div className="space-y-2"><Skeleton className="h-14 w-full" /><Skeleton className="h-14 w-full" /></div>
+          <motion.div
+            key="orders-loading"
+            initial={reduce ? false : { opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={reduce ? undefined : { opacity: 0 }}
+            transition={{ duration: reduce ? 0 : MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+            className="space-y-2"
+            aria-busy="true"
+          >
+            <Skeleton className="h-14 w-full rounded-lg" />
+            <Skeleton className="h-14 w-full rounded-lg" />
+          </motion.div>
         ) : !Array.isArray(orders) || orders.length === 0 ? (
-          <EmptyState
-            icon={<CreditCard className="w-5 h-5" aria-hidden="true" />}
-            title="No orders yet"
-            description="Your invoices and receipts appear here after a plan or course purchase."
-            actionLabel="View plans"
-            onAction={() => checkout.open()}
-          />
+          <motion.div
+            key="orders-empty"
+            initial={reduce ? false : { opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduce ? undefined : { opacity: 0 }}
+            transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+          >
+            <EmptyState
+              icon={<CreditCard className="w-5 h-5" aria-hidden="true" />}
+              title="No orders yet"
+              description="Your invoices and receipts appear here after a plan or course purchase."
+              actionLabel="View plans"
+              onAction={() => checkout.open()}
+            />
+          </motion.div>
         ) : (
-          <ul className="divide-y divide-border">
-            {orders.map((order: any) => (
-              <li
+          <motion.ul
+            key="orders-list"
+            initial={reduce ? false : { opacity: 0, y: 4 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={reduce ? undefined : { opacity: 0 }}
+            transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+            className="divide-y divide-border"
+          >
+            {orders.map((order: any, idx: number) => (
+              <motion.li
                 key={order.id}
+                initial={reduce ? false : { opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{
+                  duration: reduce ? 0 : MOTION_DURATION.ui,
+                  ease: MOTION_EASE.out,
+                  delay: reduce ? 0 : Math.min(idx, 5) * 0.02,
+                }}
                 className="flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-3 py-4"
               >
                 <div className="flex items-start gap-3 min-w-0 flex-1">
@@ -257,10 +300,11 @@ export default function SubscriptionPage() {
                     </Link>
                   )}
                 </div>
-              </li>
+              </motion.li>
             ))}
-          </ul>
+          </motion.ul>
         )}
+        </AnimatePresence>
       </section>
     </div>
   );

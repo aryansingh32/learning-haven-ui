@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { FADE_UP_PROPS, MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
 import { buildHavenService } from '@/features/build-haven/api/build-haven.service';
 import {
   BuildChallengeCard,
@@ -47,6 +48,7 @@ export default function ProjectsPage() {
   const [language, setLanguage] = useState('');
   const [layout, setLayout] = useState<BuildLayoutMode>(readSavedLayout);
   const pageRef = useRef<HTMLDivElement>(null);
+  const reduce = useReducedMotion();
   useCalmEntrance(pageRef, { y: 4, duration: 0.18, stagger: 0.02 });
 
   const chooseLayout = (next: BuildLayoutMode) => {
@@ -186,7 +188,13 @@ export default function ProjectsPage() {
           ))}
         </div>
       ) : isError ? (
-        <div role="alert" className="border-y border-border py-8 flex flex-wrap items-center justify-between gap-4">
+        <motion.div
+          role="alert"
+          initial={reduce ? false : FADE_UP_PROPS.initial}
+          animate={FADE_UP_PROPS.animate}
+          transition={FADE_UP_PROPS.transition}
+          className="border-y border-border py-8 flex flex-wrap items-center justify-between gap-4"
+        >
           <div className="flex items-center gap-3">
             <AlertTriangle className="h-5 w-5 text-error shrink-0" aria-hidden="true" />
             <p className="text-base text-foreground">Could not load build challenges right now.</p>
@@ -198,29 +206,34 @@ export default function ProjectsPage() {
           >
             Retry
           </button>
-        </div>
+        </motion.div>
       ) : challenges.length === 0 ? (
-        <EmptyState
-          icon={<Hammer className="h-5 w-5" aria-hidden="true" />}
-          title={hasFilters ? 'No matching build challenges' : 'No build challenges available right now'}
-          description={
-            hasFilters
-              ? 'Try clearing your search or choosing another language or level.'
-              : 'New projects appear here when published. Start with a guided course in the meantime.'
-          }
-          actionLabel={hasFilters ? 'Clear filters' : 'Browse courses'}
-          onAction={hasFilters ? () => { setQuery(''); setDifficulty(''); setLanguage(''); } : undefined}
-          actionTo={hasFilters ? undefined : '/courses'}
-        />
+        <motion.div
+          initial={reduce ? false : FADE_UP_PROPS.initial}
+          animate={FADE_UP_PROPS.animate}
+          transition={FADE_UP_PROPS.transition}
+        >
+          <EmptyState
+            icon={<Hammer className="h-5 w-5" aria-hidden="true" />}
+            title={hasFilters ? 'No matching build challenges' : 'No build challenges available right now'}
+            description={
+              hasFilters
+                ? 'Try clearing your search or choosing another language or level.'
+                : 'New projects appear here when published. Start with a guided course in the meantime.'
+            }
+            actionLabel={hasFilters ? 'Clear filters' : 'Browse courses'}
+            onAction={hasFilters ? () => { setQuery(''); setDifficulty(''); setLanguage(''); } : undefined}
+            actionTo={hasFilters ? undefined : '/courses'}
+          />
+        </motion.div>
       ) : (
         <AnimatePresence mode="wait" initial={false}>
           {layout === 'grid' && (
             <motion.div
               key="layout-grid"
-              initial={{ opacity: 0.9, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0.85, y: -4 }}
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              initial={reduce ? false : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0, transition: { duration: MOTION_DURATION.ui, ease: MOTION_EASE.out } }}
+              exit={reduce ? undefined : { opacity: 0, y: -4, transition: { duration: MOTION_DURATION.micro, ease: MOTION_EASE.out } }}
               className="grid gap-5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
             >
               {(challenges as BuildChallengeCardData[]).map((challenge, i) => (
@@ -232,10 +245,9 @@ export default function ProjectsPage() {
           {layout === 'list' && (
             <motion.div
               key="layout-list"
-              initial={{ opacity: 0.9, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0.85, y: -4 }}
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              initial={reduce ? false : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0, transition: { duration: MOTION_DURATION.ui, ease: MOTION_EASE.out } }}
+              exit={reduce ? undefined : { opacity: 0, y: -4, transition: { duration: MOTION_DURATION.micro, ease: MOTION_EASE.out } }}
               className="divide-y divide-border"
             >
               {(challenges as BuildChallengeCardData[]).map((challenge, i) => (
@@ -247,10 +259,9 @@ export default function ProjectsPage() {
           {layout === 'showcase' && (
             <motion.div
               key="layout-showcase"
-              initial={{ opacity: 0.9, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0.85, y: -4 }}
-              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              initial={reduce ? false : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0, transition: { duration: MOTION_DURATION.ui, ease: MOTION_EASE.out } }}
+              exit={reduce ? undefined : { opacity: 0, y: -4, transition: { duration: MOTION_DURATION.micro, ease: MOTION_EASE.out } }}
               className="space-y-6"
             >
               {(challenges as BuildChallengeCardData[]).map((challenge, i) => (

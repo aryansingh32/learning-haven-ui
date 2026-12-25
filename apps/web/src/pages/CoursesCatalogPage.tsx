@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import Fuse from 'fuse.js';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { FADE_UP_PROPS, MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
 import { useCalmEntrance } from '@/lib/gsap';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -38,6 +39,7 @@ export default function CoursesCatalogPage() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const navigate = useNavigate();
+  const reduce = useReducedMotion();
   const catalogRef = useRef<HTMLDivElement>(null);
   useCalmEntrance(catalogRef, { y: 6, duration: 0.22, stagger: 0.025 });
 
@@ -222,14 +224,24 @@ export default function CoursesCatalogPage() {
         </div>
       </div>
 
-      {enrollmentsError && (
-        <div role="alert" className="rounded-xl border border-reward/40 bg-reward/10 px-4 py-2.5 text-sm text-foreground flex items-center justify-between gap-3">
-          <span>Couldn&apos;t load your enrolled courses right now. Showing the full catalog.</span>
-          <button type="button" onClick={() => refetchEnrollments()} className="min-h-11 px-2 text-sm font-semibold text-primary hover:underline shrink-0">
-            Retry
-          </button>
-        </div>
-      )}
+      <AnimatePresence initial={false}>
+        {enrollmentsError && (
+          <motion.div
+            key="enrollments-error"
+            role="alert"
+            initial={reduce ? false : FADE_UP_PROPS.initial}
+            animate={FADE_UP_PROPS.animate}
+            exit={reduce ? undefined : FADE_UP_PROPS.exit}
+            transition={FADE_UP_PROPS.transition}
+            className="rounded-xl border border-reward/40 bg-reward/10 px-4 py-2.5 text-sm text-foreground flex items-center justify-between gap-3"
+          >
+            <span>Couldn&apos;t load your enrolled courses right now. Showing the full catalog.</span>
+            <button type="button" onClick={() => refetchEnrollments()} className="forge-press min-h-11 px-2 text-sm font-semibold text-primary hover:underline shrink-0">
+              Retry
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Primary anchor: Ink Journey Spotlight (contextual recommendation) */}
       {!isFiltering && (
@@ -273,7 +285,13 @@ export default function CoursesCatalogPage() {
       <FromYourCollegeCourses />
 
       {isError && (
-        <section role="alert" className="border-y border-border py-8 flex flex-wrap items-center justify-between gap-4">
+        <motion.section
+          role="alert"
+          initial={reduce ? false : FADE_UP_PROPS.initial}
+          animate={FADE_UP_PROPS.animate}
+          transition={FADE_UP_PROPS.transition}
+          className="border-y border-border py-8 flex flex-wrap items-center justify-between gap-4"
+        >
           <div className="flex items-center gap-3">
             <AlertTriangle className="w-5 h-5 text-error shrink-0" aria-hidden="true" />
             <div>
@@ -282,7 +300,7 @@ export default function CoursesCatalogPage() {
             </div>
           </div>
           <button type="button" onClick={() => refetch()} className="forge-press min-h-11 rounded-full border border-border px-5 text-sm font-semibold text-foreground hover:bg-secondary">Retry</button>
-        </section>
+        </motion.section>
       )}
 
       {!isFiltering && <BundlesStrip />}
@@ -320,51 +338,75 @@ export default function CoursesCatalogPage() {
             )}
           </div>
 
-          {visibleCourses.length === 0 ? (
-            <EmptyState
-              icon={<Compass className="w-5 h-5" aria-hidden="true" />}
-              title={allCourses.length === 0 ? 'No courses published yet' : 'No paths match your filters'}
-              description={
-                allCourses.length === 0
-                  ? 'New learning paths appear here as soon as they are published.'
-                  : 'Try a different keyword or clear the filters.'
-              }
-              actionLabel={allCourses.length > 0 ? 'Show all paths' : undefined}
-              onAction={allCourses.length > 0 ? () => { setQuery(''); setFilter('all'); } : undefined}
-            />
-          ) : (
-            <div className="space-y-6">
-              <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4">
-                {displayedCourses.map((course, i) => (
-                  <PremiumCourseCard
-                    key={course.id}
-                    course={course}
-                    index={i}
-                    onClick={() => goToCourse(course.id)}
-                    className="min-w-0 max-w-none"
-                    isEnrolled={enrolledCourseIds.has(course.id)}
-                  />
-                ))}
-              </div>
-              {shouldPaginate && visibleCourses.length > 12 && (
-                <div className="flex justify-center pt-2">
-                  <button
-                    type="button"
-                    className="forge-press inline-flex min-h-11 items-center rounded-full border border-border px-6 text-sm font-semibold text-foreground hover:bg-secondary"
-                    onClick={() => navigate('/courses/all')}
-                  >
-                    View all {visibleCourses.length} paths <ArrowRight className="ml-2 w-4 h-4" aria-hidden="true" />
-                  </button>
+          <AnimatePresence mode="wait" initial={false}>
+            {visibleCourses.length === 0 ? (
+              <motion.div
+                key={`empty-${filter}`}
+                initial={reduce ? false : FADE_UP_PROPS.initial}
+                animate={FADE_UP_PROPS.animate}
+                exit={reduce ? undefined : FADE_UP_PROPS.exit}
+                transition={{ duration: MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+              >
+                <EmptyState
+                  icon={<Compass className="w-5 h-5" aria-hidden="true" />}
+                  title={allCourses.length === 0 ? 'No courses published yet' : 'No paths match your filters'}
+                  description={
+                    allCourses.length === 0
+                      ? 'New learning paths appear here as soon as they are published.'
+                      : 'Try a different keyword or clear the filters.'
+                  }
+                  actionLabel={allCourses.length > 0 ? 'Show all paths' : undefined}
+                  onAction={allCourses.length > 0 ? () => { setQuery(''); setFilter('all'); } : undefined}
+                />
+              </motion.div>
+            ) : (
+              <motion.div
+                key={`list-${filter}`}
+                initial={reduce ? false : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={reduce ? undefined : { opacity: 0, y: -4 }}
+                transition={{ duration: MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+                className="space-y-6"
+              >
+                <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4">
+                  {displayedCourses.map((course, i) => (
+                    <PremiumCourseCard
+                      key={course.id}
+                      course={course}
+                      index={i}
+                      onClick={() => goToCourse(course.id)}
+                      className="min-w-0 max-w-none"
+                      isEnrolled={enrolledCourseIds.has(course.id)}
+                    />
+                  ))}
                 </div>
-              )}
-            </div>
-          )}
+                {shouldPaginate && visibleCourses.length > 12 && (
+                  <div className="flex justify-center pt-2">
+                    <button
+                      type="button"
+                      className="forge-press inline-flex min-h-11 items-center rounded-full border border-border px-6 text-sm font-semibold text-foreground hover:bg-secondary"
+                      onClick={() => navigate('/courses/all')}
+                    >
+                      View all {visibleCourses.length} paths <ArrowRight className="ml-2 w-4 h-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                )}
+              </motion.div>
+            )}
+          </AnimatePresence>
         </section>
       )}
 
       {/* Build Challenges Marketplace right after All paths */}
       {!isFiltering && liveChallenges.length > 0 && (
-        <section aria-label="Build challenges marketplace" className="space-y-4 pt-2">
+        <motion.section
+          aria-label="Build challenges marketplace"
+          initial={reduce ? false : { opacity: 0, y: 12 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration: MOTION_DURATION.overlay, ease: MOTION_EASE.out }}
+          className="space-y-4 pt-2"
+        >
           <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-3">
             <div className="space-y-0.5">
               <p className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-build dark:text-career">
@@ -392,7 +434,7 @@ export default function CoursesCatalogPage() {
               <BuildChallengeCard key={challenge.id} challenge={challenge} index={i} variant="grid" />
             ))}
           </div>
-        </section>
+        </motion.section>
       )}
 
       {careers.length > 0 && layout?.sections?.careers?.active !== false && (
@@ -411,7 +453,13 @@ export default function CoursesCatalogPage() {
 
       {morePaths.length > 0 && recommendedShelf.length < 2 && <AIRecommendations recommendations={morePaths} />}
 
-      <section className="border-t border-border pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <motion.section
+        initial={reduce ? false : { opacity: 0, y: 10 }}
+        whileInView={{ opacity: 1, y: 0 }}
+        viewport={{ once: true, amount: 0.15 }}
+        transition={{ duration: MOTION_DURATION.overlay, ease: MOTION_EASE.out }}
+        className="border-t border-border pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+      >
         <div className="space-y-1">
           <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground">Not sure where to start?</h2>
           <p className="text-base leading-[26px] text-muted-foreground max-w-[65ch]">
@@ -425,7 +473,7 @@ export default function CoursesCatalogPage() {
         >
           Get recommendations <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </button>
-      </section>
+      </motion.section>
     </div>
   );
 }

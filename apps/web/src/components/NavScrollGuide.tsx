@@ -151,7 +151,7 @@ export function NavScrollGuide({
   const scrollByDirection = (dir: 'up' | 'down') => {
     const el = navRef.current;
     if (!el) return;
-    setGuideVisible(false);
+    setGuideVisibleSafe(false);
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
     el.scrollBy({
       top: dir === 'up' ? -180 : 180,
@@ -161,12 +161,13 @@ export function NavScrollGuide({
 
   return (
     <div className="relative flex-1 min-h-0 flex flex-col">
-      {canUp && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-7 z-10 bg-gradient-to-b from-background via-background/80 to-transparent"
-        />
-      )}
+      <div
+        aria-hidden="true"
+        className={cn(
+          'pointer-events-none absolute inset-x-0 top-0 h-7 z-10 bg-gradient-to-b from-background via-background/80 to-transparent transition-opacity duration-[180ms] ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none',
+          canUp ? 'opacity-100' : 'opacity-0'
+        )}
+      />
 
       <nav
         ref={navRef}
@@ -176,12 +177,13 @@ export function NavScrollGuide({
         {children}
       </nav>
 
-      {canDown && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-8 z-10 bg-gradient-to-t from-background via-background/80 to-transparent"
-        />
-      )}
+      <div
+        aria-hidden="true"
+        className={cn(
+          'pointer-events-none absolute inset-x-0 bottom-0 h-8 z-10 bg-gradient-to-t from-background via-background/80 to-transparent transition-opacity duration-[180ms] ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none',
+          canDown ? 'opacity-100' : 'opacity-0'
+        )}
+      />
 
       {/* Single delayed guide button (never shows Up and Down together) */}
       {activeGuide === 'up' && (
@@ -191,12 +193,14 @@ export function NavScrollGuide({
           data-testid="nav-scroll-up-guide"
           aria-label="Scroll navigation up"
           className={cn(
-            'absolute left-1/2 -translate-x-1/2 top-1.5 z-20 inline-flex items-center justify-center gap-1 rounded-full border shadow-sm transition-[opacity,background-color,color,border-color,box-shadow] duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            'absolute left-1/2 -translate-x-1/2 top-1.5 z-20 inline-flex items-center justify-center gap-1 rounded-full border shadow-sm transition-[opacity,transform,background-color,color,border-color,box-shadow] ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:translate-y-0 motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             atEdge
               ? 'border-primary/60 bg-primary text-primary-foreground shadow-md hover:bg-primary/90 hover:text-primary-foreground'
               : 'border-border bg-white text-[#171A35] hover:bg-[#F3F5FA]',
             compact ? 'h-6 w-6 p-0' : 'h-6 px-2.5 text-[11px] font-semibold',
-            guideVisible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+            guideVisible
+              ? 'opacity-100 translate-y-0 duration-[180ms] pointer-events-auto'
+              : 'opacity-0 -translate-y-1 duration-[144ms] pointer-events-none'
           )}
         >
           <ChevronUp className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -211,12 +215,14 @@ export function NavScrollGuide({
           data-testid="nav-scroll-down-guide"
           aria-label="Scroll navigation down"
           className={cn(
-            'absolute left-1/2 -translate-x-1/2 bottom-1.5 z-20 inline-flex items-center justify-center gap-1 rounded-full border shadow-sm transition-[opacity,background-color,color,border-color,box-shadow] duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            'absolute left-1/2 -translate-x-1/2 bottom-1.5 z-20 inline-flex items-center justify-center gap-1 rounded-full border shadow-sm transition-[opacity,transform,background-color,color,border-color,box-shadow] ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:translate-y-0 motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             atEdge
               ? 'border-primary/60 bg-primary text-primary-foreground shadow-md hover:bg-primary/90 hover:text-primary-foreground'
               : 'border-border bg-white text-[#171A35] hover:bg-[#F3F5FA]',
             compact ? 'h-6 w-6 p-0' : 'h-6 px-2.5 text-[11px] font-semibold',
-            guideVisible ? 'opacity-100 pointer-events-auto' : 'opacity-0 pointer-events-none'
+            guideVisible
+              ? 'opacity-100 translate-y-0 duration-[180ms] pointer-events-auto'
+              : 'opacity-0 translate-y-1 duration-[144ms] pointer-events-none'
           )}
         >
           {!compact && <span>More</span>}

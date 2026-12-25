@@ -1,6 +1,8 @@
 import { useEffect, useRef, type CSSProperties, type RefObject } from 'react';
 import confetti from 'canvas-confetti';
-import { gsap, PUBLIC_EASE } from '@/lib/gsap';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { gsap, PUBLIC_EASE, PUBLIC_SOFT_EASE } from '@/lib/gsap';
+import { MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
 import { prefersReducedMotion } from '@/lib/viewTransition';
 import { cn } from '@/lib/utils';
 
@@ -16,10 +18,11 @@ export function useMagnetic<T extends HTMLElement = HTMLButtonElement>(strength 
   useEffect(() => {
     const el = ref.current;
     if (!el || prefersReducedMotion()) return;
-    if (!window.matchMedia('(pointer: fine)').matches) return;
+    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
 
-    const xTo = gsap.quickTo(el, 'x', { duration: 0.35, ease: PUBLIC_EASE });
-    const yTo = gsap.quickTo(el, 'y', { duration: 0.35, ease: PUBLIC_EASE });
+    const xTo = gsap.quickTo(el, 'x', { duration: MOTION_DURATION.overlay, ease: PUBLIC_EASE });
+    const yTo = gsap.quickTo(el, 'y', { duration: MOTION_DURATION.overlay, ease: PUBLIC_EASE });
+    const scaleTo = gsap.quickTo(el, 'scale', { duration: MOTION_DURATION.micro, ease: PUBLIC_SOFT_EASE });
 
     const clamp = (v: number) => Math.max(-maxPx, Math.min(maxPx, v));
 
@@ -31,17 +34,31 @@ export function useMagnetic<T extends HTMLElement = HTMLButtonElement>(strength 
       yTo(clamp(dy * strength));
     };
 
+    const onDown = () => {
+      if (el.matches(':disabled')) return;
+      scaleTo(0.97);
+    };
+
+    const onUp = () => {
+      scaleTo(1);
+    };
+
     const onLeave = () => {
       xTo(0);
       yTo(0);
+      scaleTo(1);
     };
 
     el.addEventListener('pointermove', onMove, { passive: true });
+    el.addEventListener('pointerdown', onDown, { passive: true });
+    el.addEventListener('pointerup', onUp, { passive: true });
     el.addEventListener('pointerleave', onLeave, { passive: true });
     el.addEventListener('pointercancel', onLeave, { passive: true });
 
     return () => {
       el.removeEventListener('pointermove', onMove);
+      el.removeEventListener('pointerdown', onDown);
+      el.removeEventListener('pointerup', onUp);
       el.removeEventListener('pointerleave', onLeave);
       el.removeEventListener('pointercancel', onLeave);
       gsap.set(el, { clearProps: 'transform' });
@@ -60,10 +77,10 @@ export function usePointerGlow(scopeRef: RefObject<HTMLElement | null>, glowRef:
     const scope = scopeRef.current;
     const glow = glowRef.current;
     if (!scope || !glow || prefersReducedMotion()) return;
-    if (!window.matchMedia('(pointer: fine)').matches) return;
+    if (!window.matchMedia('(hover: hover) and (pointer: fine)').matches) return;
 
-    const xTo = gsap.quickTo(glow, 'x', { duration: 0.45, ease: 'power3.out' });
-    const yTo = gsap.quickTo(glow, 'y', { duration: 0.45, ease: 'power3.out' });
+    const xTo = gsap.quickTo(glow, 'x', { duration: 0.35, ease: PUBLIC_SOFT_EASE });
+    const yTo = gsap.quickTo(glow, 'y', { duration: 0.35, ease: PUBLIC_SOFT_EASE });
     let visible = false;
 
     const onMove = (e: PointerEvent) => {
@@ -71,13 +88,13 @@ export function usePointerGlow(scopeRef: RefObject<HTMLElement | null>, glowRef:
       yTo(e.clientY);
       if (!visible) {
         visible = true;
-        gsap.to(glow, { opacity: 1, duration: 0.24, ease: 'power2.out' });
+        gsap.to(glow, { opacity: 1, duration: 0.2, ease: PUBLIC_SOFT_EASE });
       }
     };
 
     const onLeave = () => {
       visible = false;
-      gsap.to(glow, { opacity: 0, duration: 0.28, ease: 'power2.out' });
+      gsap.to(glow, { opacity: 0, duration: MOTION_DURATION.overlay, ease: PUBLIC_SOFT_EASE });
     };
 
     scope.addEventListener('pointermove', onMove, { passive: true });
@@ -93,16 +110,17 @@ export function usePointerGlow(scopeRef: RefObject<HTMLElement | null>, glowRef:
 /** Crisp horizontal recoil shake for real form validation/submit errors (respects reduced motion). */
 export function recoilShake(el: HTMLElement | null | undefined): void {
   if (!el || prefersReducedMotion()) return;
-  gsap.fromTo(
-    el,
-    { x: -6 },
-    {
-      x: 0,
-      duration: 0.28,
-      ease: 'elastic.out(1.2, 0.35)',
-      clearProps: 'transform',
-    },
-  );
+  gsap.killTweensOf(el, 'x');
+  gsap.to(el, {
+    keyframes: [
+      { x: -6, duration: 0.055 },
+      { x: 5, duration: 0.06 },
+      { x: -3, duration: 0.06 },
+      { x: 0, duration: 0.065 },
+    ],
+    ease: 'power2.out',
+    clearProps: 'transform',
+  });
 }
 
 /** One-shot celebration burst in Forge's 5 exact stage colors (no-op under reduced motion). */
@@ -162,38 +180,58 @@ const STRENGTH_TEXT: Record<1 | 2 | 3 | 4, string> = {
 };
 
 export function PasswordStrengthMeter({ password, id }: { password: string; id?: string }) {
+  const shouldReduceMotion = Boolean(useReducedMotion());
   const { score, label } = scorePasswordStrength(password);
-  if (score === 0) return null;
 
   return (
-    <div id={id} className="space-y-1.5 pt-1" aria-live="polite">
-      <div className="grid grid-cols-4 gap-1.5" aria-hidden="true">
-        {([1, 2, 3, 4] as const).map((step) => {
-          const active = score >= step;
-          return (
-            <span
-              key={step}
-              className="h-1.5 overflow-hidden rounded-full bg-secondary"
-            >
-              <span
-                className={cn(
-                  'block h-full origin-left rounded-full transition-transform duration-200 ease-out',
-                  active ? STRENGTH_COLOR[score] : 'bg-transparent',
-                )}
-                style={
-                  {
-                    transform: active ? 'scaleX(1)' : 'scaleX(0)',
-                  } satisfies CSSProperties
-                }
-              />
-            </span>
-          );
-        })}
-      </div>
-      <p className={cn('text-[13px] leading-4 font-semibold', STRENGTH_TEXT[score])}>
-        {label}
-      </p>
-    </div>
+    <AnimatePresence initial={false}>
+      {score > 0 && (
+        <motion.div
+          key="strength-meter"
+          id={id}
+          className="space-y-1.5 pt-1"
+          aria-live="polite"
+          initial={shouldReduceMotion ? false : { opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={shouldReduceMotion ? { opacity: 0, transition: { duration: 0 } } : { opacity: 0, y: -4 }}
+          transition={
+            shouldReduceMotion
+              ? { duration: 0 }
+              : { duration: MOTION_DURATION.ui, ease: MOTION_EASE.out }
+          }
+        >
+          <div className="grid grid-cols-4 gap-1.5" aria-hidden="true">
+            {([1, 2, 3, 4] as const).map((step) => {
+              const active = score >= step;
+              return (
+                <span
+                  key={step}
+                  className="h-1.5 overflow-hidden rounded-full bg-secondary"
+                >
+                  <motion.span
+                    className={cn(
+                      'block h-full origin-left rounded-full transition-colors duration-150 [transition-timing-function:ease] motion-reduce:transition-none',
+                      active ? STRENGTH_COLOR[score] : 'bg-transparent',
+                    )}
+                    initial={false}
+                    animate={{ scaleX: active ? 1 : 0 }}
+                    transition={
+                      shouldReduceMotion
+                        ? { duration: 0 }
+                        : { duration: MOTION_DURATION.ui, ease: MOTION_EASE.inOut }
+                    }
+                    style={{ willChange: 'transform' } satisfies CSSProperties}
+                  />
+                </span>
+              );
+            })}
+          </div>
+          <p className={cn('text-[13px] leading-4 font-semibold transition-colors duration-150 [transition-timing-function:ease]', STRENGTH_TEXT[score])}>
+            {label}
+          </p>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }
 

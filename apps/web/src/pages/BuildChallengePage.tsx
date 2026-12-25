@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { MOTION_DURATION, MOTION_EASE, SCALE_IN_PROPS } from '@/lib/motion';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { buildHavenService } from '@/features/build-haven/api/build-haven.service';
@@ -33,7 +34,7 @@ function LanguageButton({
       type="button"
       onClick={onClick}
       className={cn(
-        'flex items-center gap-2 rounded-xl border-2 px-4 py-2.5 text-sm font-medium transition-all duration-200',
+        'forge-press flex items-center gap-2 rounded-xl border-2 px-4 py-2.5 text-sm font-medium transition-colors duration-150',
         selected
           ? 'border-primary bg-primary/10 text-primary shadow-sm shadow-primary/10'
           : 'border-border/60 bg-card/60 text-muted-foreground hover:border-primary/40 hover:text-foreground'
@@ -116,8 +117,8 @@ function RecentAttempts({
               </div>
               <div className="mt-1 h-1 w-full overflow-hidden rounded-full bg-border">
                 <div
-                  className="h-full rounded-full bg-primary transition-all duration-200"
-                  style={{ width: `${pct}%` }}
+                  className="h-full w-full origin-left rounded-full bg-primary transition-transform duration-200 ease-out motion-reduce:transition-none"
+                  style={{ transform: `scaleX(${Math.max(0, Math.min(100, pct)) / 100})` }}
                 />
               </div>
             </div>
@@ -157,6 +158,7 @@ function initialsOf(name?: string): string {
 }
 
 function TestimonialsArea({ config }: { config?: any }) {
+  const reduce = useReducedMotion();
   const items: any[] = useMemo(() => {
     const sourceItems = Array.isArray(config?.items) ? config.items : [];
     return sourceItems.filter((item: any) => item && item.verified !== false && item.text && item.author_name);
@@ -184,13 +186,12 @@ function TestimonialsArea({ config }: { config?: any }) {
 
   return (
     <div className="mt-12 min-h-[200px]">
-      <AnimatePresence mode="wait">
+      <AnimatePresence mode="wait" initial={false}>
         <motion.div
           key={currentIndex}
-          initial={{ opacity: 0, y: 10 }}
-          animate={{ opacity: 1, y: 0 }}
-          exit={{ opacity: 0, y: -10 }}
-          transition={{ duration: 0.4, ease: 'easeInOut' }}
+          initial={reduce ? false : { opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0, transition: { duration: MOTION_DURATION.overlay, ease: MOTION_EASE.out } }}
+          exit={reduce ? undefined : { opacity: 0, y: -6, transition: { duration: MOTION_DURATION.ui, ease: MOTION_EASE.out } }}
           className="grid gap-x-8 gap-y-12 md:grid-cols-2 h-full"
         >
           {visibleItems.map((t: any, idx: number) => {
@@ -262,6 +263,7 @@ export default function BuildChallengePage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
+  const reduce = useReducedMotion();
   const [language, setLanguage] = useState('');
   const [buildMode, setBuildMode] = useState<'traditional' | 'vibe'>('traditional');
   const [showModePicker, setShowModePicker] = useState(false);
@@ -360,11 +362,16 @@ export default function BuildChallengePage() {
   // A challenge that can't be loaded (or doesn't exist) used to leave the spinner up forever.
   if (!isLoading && (isError || !challenge)) {
     return (
-      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
+      <motion.div
+        initial={reduce ? false : SCALE_IN_PROPS.initial}
+        animate={SCALE_IN_PROPS.animate}
+        transition={SCALE_IN_PROPS.transition}
+        className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center"
+      >
         <h1 className="text-xl font-semibold text-foreground">Challenge not found</h1>
         <p className="max-w-sm text-sm text-muted-foreground">It may have been moved or unpublished. Pick another challenge to build.</p>
-        <Button variant="outline" onClick={() => navigate('/projects')}><ArrowLeft className="mr-2 h-4 w-4" />All challenges</Button>
-      </div>
+        <Button variant="outline" className="forge-press" onClick={() => navigate('/projects')}><ArrowLeft className="mr-2 h-4 w-4" />All challenges</Button>
+      </motion.div>
     );
   }
 
@@ -521,7 +528,13 @@ export default function BuildChallengePage() {
         <div className="space-y-6">
           {/* How it works explainer */}
           {!existingEnrollment && (
-            <div className="rounded-xl border border-primary/20 bg-primary/5 p-6 mb-8">
+            <motion.div
+              initial={reduce ? false : { opacity: 0, y: 10 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.15 }}
+              transition={{ duration: MOTION_DURATION.overlay, ease: MOTION_EASE.out }}
+              className="rounded-xl border border-primary/20 bg-primary/5 p-6 mb-8"
+            >
               <h3 className="font-semibold text-primary mb-5 flex items-center gap-2">
                 <Code2 className="w-5 h-5" />
                 How it works
@@ -565,11 +578,17 @@ export default function BuildChallengePage() {
                   </div>
                 </div>
               )}
-            </div>
+            </motion.div>
           )}
 
           {typeof challenge.product_contract === 'string' && challenge.product_contract.trim() && (
-            <section className="rounded-xl border border-primary/20 bg-card/60 p-5 space-y-3">
+            <motion.section
+              initial={reduce ? false : { opacity: 0, y: 10 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.15 }}
+              transition={{ duration: MOTION_DURATION.overlay, ease: MOTION_EASE.out }}
+              className="rounded-xl border border-primary/20 bg-card/60 p-5 space-y-3"
+            >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="font-display text-lg font-semibold text-foreground flex items-center gap-2">
                   <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
@@ -589,7 +608,7 @@ export default function BuildChallengePage() {
               <div className="text-sm text-muted-foreground prose prose-sm dark:prose-invert max-w-none">
                 <MarkdownContent content={challenge.product_contract} />
               </div>
-            </section>
+            </motion.section>
           )}
 
           <div>
@@ -624,7 +643,7 @@ export default function BuildChallengePage() {
                     );
                   }}
                   className={cn(
-                    'group flex w-full items-center gap-3 sm:gap-4 rounded-xl border border-border/50 bg-card/60 px-4 sm:px-5 py-3.5 sm:py-4 text-left transition-all',
+                    'forge-press group flex w-full items-center gap-3 sm:gap-4 rounded-xl border border-border/50 bg-card/60 px-4 sm:px-5 py-3.5 sm:py-4 text-left transition-[border-color,background-color,opacity] duration-150',
                     enrolled
                       ? 'hover:border-primary/30 hover:bg-card/80 cursor-pointer'
                       : 'opacity-80 hover:border-border cursor-pointer'
@@ -666,9 +685,9 @@ export default function BuildChallengePage() {
             <div className="grid gap-4">
               {challenge.what_you_build && (
                 <Collapsible>
-                  <CollapsibleTrigger className="flex w-full items-center justify-between rounded-t-xl border border-border/50 bg-card/60 p-4 font-display text-sm font-semibold text-foreground hover:bg-card/80 transition-colors">
+                  <CollapsibleTrigger className="flex w-full items-center justify-between rounded-t-xl border border-border/50 bg-card/60 p-4 font-display text-sm font-semibold text-foreground hover:bg-card/80 transition-colors [&[data-state=open]>svg]:rotate-180">
                     What you'll build
-                    <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform duration-200" />
+                    <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform duration-150 ease-out motion-reduce:transition-none" />
                   </CollapsibleTrigger>
                   <CollapsibleContent className="rounded-b-xl border border-t-0 border-border/50 bg-card/20 p-5">
                     <div className="text-sm text-muted-foreground prose prose-sm dark:prose-invert max-w-none">
@@ -679,9 +698,9 @@ export default function BuildChallengePage() {
               )}
               {challenge.what_you_learn && (
                 <Collapsible>
-                  <CollapsibleTrigger className="flex w-full items-center justify-between rounded-t-xl border border-border/50 bg-card/60 p-4 font-display text-sm font-semibold text-foreground hover:bg-card/80 transition-colors">
+                  <CollapsibleTrigger className="flex w-full items-center justify-between rounded-t-xl border border-border/50 bg-card/60 p-4 font-display text-sm font-semibold text-foreground hover:bg-card/80 transition-colors [&[data-state=open]>svg]:rotate-180">
                     What you'll learn
-                    <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform duration-200" />
+                    <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform duration-150 ease-out motion-reduce:transition-none" />
                   </CollapsibleTrigger>
                   <CollapsibleContent className="rounded-b-xl border border-t-0 border-border/50 bg-card/20 p-5">
                     <div className="text-sm text-muted-foreground prose prose-sm dark:prose-invert max-w-none">

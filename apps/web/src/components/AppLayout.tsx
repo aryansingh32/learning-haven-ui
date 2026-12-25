@@ -38,6 +38,7 @@ import { cn } from "@/lib/utils";
 import { useIsMobile, SHELL_BREAKPOINT } from "@/hooks/use-mobile";
 import { useTheme } from "@/hooks/useTheme";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { MOTION_EASE, MOTION_DURATION } from "@/lib/motion";
 import { startForgeViewTransition } from "@/lib/viewTransition";
 import { useAuth } from "@/context/AuthContext";
 import { useApiQuery } from "@/hooks/useApi";
@@ -59,6 +60,10 @@ const SIDEBAR_AUTO_COLLAPSE_KEY = "forge_sidebar_auto_collapse";
 const SIDEBAR_TIP_COUNT_KEY = "forge_sidebar_collapse_tip_count";
 const MAX_COLLAPSE_TIPS = 3;
 const LONG_PRESS_MS = 550;
+const EASE_OUT_CSS = `cubic-bezier(${MOTION_EASE.out.join(",")})`;
+const EASE_OUT_STRONG_CSS = `cubic-bezier(${MOTION_EASE.outStrong.join(",")})`;
+const OVERLAY_EXIT_S = 0.19; // ~20% faster than MOTION_DURATION.overlay (0.24s)
+const UI_EXIT_S = 0.144; // ~20% faster than MOTION_DURATION.ui (0.18s)
 
 function readPins(): string[] {
   try {
@@ -184,7 +189,7 @@ const MobileAssistantTrigger = () => {
       onClick={() => setAssistantOpen(true)}
       aria-label="Open AI Mentor"
       title="AI Mentor"
-      className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl text-primary hover:bg-primary/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+      className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl text-primary hover:bg-primary/10 transition-[color,background-color,transform] duration-[120ms] ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
     >
       <Sparkles className="h-[18px] w-[18px]" aria-hidden="true" />
     </button>
@@ -510,17 +515,32 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
       title={theme === "light" ? "Dark mode" : "Light mode"}
       className={cn(
-        "min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+        "min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground transition-[color,background-color,transform] duration-[120ms] ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
         className
       )}
     >
       <AnimatePresence mode="wait" initial={false}>
         <motion.span
           key={theme}
-          initial={{ rotate: -20, opacity: 0 }}
-          animate={{ rotate: 0, opacity: 1 }}
-          exit={{ rotate: 20, opacity: 0 }}
-          transition={{ duration: 0.14 }}
+          initial={
+            prefersReduced
+              ? false
+              : { opacity: 0, transform: "rotate(-20deg) scale(0.95)" }
+          }
+          animate={{
+            opacity: 1,
+            transform: "rotate(0deg) scale(1)",
+            transition: { duration: prefersReduced ? 0 : MOTION_DURATION.micro, ease: MOTION_EASE.out },
+          }}
+          exit={
+            prefersReduced
+              ? { opacity: 0, transition: { duration: 0 } }
+              : {
+                  opacity: 0,
+                  transform: "rotate(20deg) scale(0.95)",
+                  transition: { duration: MOTION_DURATION.micro, ease: MOTION_EASE.out },
+                }
+          }
           className="block"
         >
           {theme === "light" ? (
@@ -546,7 +566,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           aria-label="Account menu"
           title="Account menu"
           className={cn(
-            "flex min-h-11 min-w-11 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            "flex min-h-11 min-w-11 items-center justify-center rounded-full transition-[color,background-color,transform] duration-[120ms] ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             isMobile ? "gap-1.5 p-1 hover:bg-secondary" : "text-muted-foreground hover:text-foreground hover:bg-secondary"
           )}
         >
@@ -634,7 +654,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                   width: sidebarWidth,
                   transition: prefersReduced
                     ? "none"
-                    : "width 220ms cubic-bezier(0.16, 1, 0.3, 1)",
+                    : `width ${MOTION_DURATION.overlay * 1000}ms ${EASE_OUT_STRONG_CSS}`,
                   viewTransitionName: "forge-sidebar",
                 }}
                 className="fixed left-0 top-0 bottom-0 bg-background text-foreground z-40 flex flex-col border-r border-border overflow-x-hidden"
@@ -677,7 +697,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                       data-testid="sidebar-collapse-btn"
                       aria-label="Collapse sidebar (hold to toggle auto-collapse)"
                       title={`Collapse sidebar ([) · Hold to turn auto-collapse ${sidebarAutoCollapse ? "off" : "on"}`}
-                      className="relative min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground active:scale-95 active:ring-2 active:ring-primary/60 active:bg-secondary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring select-none touch-none"
+                      className="relative min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground active:scale-[0.97] active:ring-2 active:ring-primary/60 active:bg-secondary transition-[color,background-color,box-shadow,transform] duration-[120ms] ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring select-none touch-none"
                     >
                       <PanelLeftClose className="h-[18px] w-[18px]" aria-hidden="true" />
                       {sidebarAutoCollapse && (
@@ -698,7 +718,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                     aria-label="Find any page"
                     title="Find any page ( Ctrl+K )"
                     className={cn(
-                      "flex min-h-11 w-full items-center rounded-xl border border-border bg-secondary/50 text-muted-foreground hover:border-input hover:bg-secondary hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      "flex min-h-11 w-full items-center rounded-xl border border-border bg-secondary/50 text-muted-foreground hover:border-input hover:bg-secondary hover:text-foreground transition-[color,background-color,border-color,transform] duration-[120ms] ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                       sidebarCollapsed ? "justify-center px-0" : "justify-between px-3 gap-2"
                     )}
                   >
@@ -815,7 +835,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                       data-testid="sidebar-expand-btn"
                       aria-label="Expand sidebar (hold to toggle auto-collapse)"
                       title={`Expand sidebar (]) · Hold to turn auto-collapse ${sidebarAutoCollapse ? "off" : "on"}`}
-                      className="relative min-h-11 w-full inline-flex items-center justify-center rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground active:scale-95 active:ring-2 active:ring-primary/60 active:bg-secondary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring select-none touch-none"
+                      className="relative min-h-11 w-full inline-flex items-center justify-center rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground active:scale-[0.97] active:ring-2 active:ring-primary/60 active:bg-secondary transition-[color,background-color,box-shadow,transform] duration-[120ms] ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring select-none touch-none"
                     >
                       <PanelLeftOpen className="h-[18px] w-[18px]" aria-hidden="true" />
                       {sidebarAutoCollapse && (
@@ -865,26 +885,50 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               </aside>
 
               {/* Desktop-only tip shown on the 1st, 2nd, and 3rd time the sidebar collapses */}
-              {sidebarCollapsed && collapseTipNumber !== null && (
-                <div
-                  role="status"
-                  data-testid="sidebar-autocollapse-tip"
-                  className="fixed left-[84px] bottom-[72px] z-50 flex items-start gap-2.5 max-w-[264px] rounded-xl border border-border bg-card px-3.5 py-2.5 text-[13px] leading-5 text-foreground shadow-card-hover animate-forge-pop"
-                >
-                  <p className="min-w-0 flex-1">
-                    <span className="font-semibold">Tip ({collapseTipNumber}/{MAX_COLLAPSE_TIPS}):</span>{" "}
-                    Hold the expand or collapse button to turn auto-collapse off.
-                  </p>
-                  <button
-                    type="button"
-                    aria-label="Dismiss tip"
-                    onClick={() => setCollapseTipNumber(null)}
-                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
+              <AnimatePresence>
+                {sidebarCollapsed && collapseTipNumber !== null && (
+                  <motion.div
+                    role="status"
+                    data-testid="sidebar-autocollapse-tip"
+                    initial={
+                      prefersReduced
+                        ? false
+                        : { opacity: 0, transform: "translate3d(-4px, 0, 0) scale(0.96)" }
+                    }
+                    animate={{
+                      opacity: 1,
+                      transform: "translate3d(0, 0, 0) scale(1)",
+                      transition: {
+                        duration: prefersReduced ? 0 : MOTION_DURATION.ui,
+                        ease: MOTION_EASE.out,
+                      },
+                    }}
+                    exit={
+                      prefersReduced
+                        ? { opacity: 0, transition: { duration: 0 } }
+                        : {
+                            opacity: 0,
+                            transform: "translate3d(-4px, 0, 0) scale(0.96)",
+                            transition: { duration: UI_EXIT_S, ease: MOTION_EASE.out },
+                          }
+                    }
+                    className="fixed left-[84px] bottom-[72px] z-50 flex items-start gap-2.5 max-w-[264px] rounded-xl border border-border bg-card px-3.5 py-2.5 text-[13px] leading-5 text-foreground shadow-card-hover will-change-transform"
                   >
-                    <X className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              )}
+                    <p className="min-w-0 flex-1">
+                      <span className="font-semibold">Tip ({collapseTipNumber}/{MAX_COLLAPSE_TIPS}):</span>{" "}
+                      Hold the expand or collapse button to turn auto-collapse off.
+                    </p>
+                    <button
+                      type="button"
+                      aria-label="Dismiss tip"
+                      onClick={() => setCollapseTipNumber(null)}
+                      className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors duration-[120ms] motion-reduce:transition-none"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </motion.div>
+                )}
+              </AnimatePresence>
 
               <CommandSpotlight
                 open={spotlightOpen}
@@ -901,7 +945,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
             <header
               onFocusCapture={() => setHeaderHidden(false)}
               className={cn(
-                "fixed top-0 left-0 right-0 h-14 surface-chrome z-30 flex items-center justify-between px-3 border-b border-border/60 transition-transform duration-200 ease-out will-change-transform",
+                "fixed top-0 left-0 right-0 h-14 surface-chrome z-30 flex items-center justify-between px-3 border-b border-border/60 transition-transform duration-[180ms] ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none will-change-transform",
                 headerHidden ? "-translate-y-full pointer-events-none" : "translate-y-0"
               )}
             >
@@ -912,7 +956,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                   onClick={() => setSidebarOpen(!sidebarOpen)}
                   aria-label={sidebarOpen ? "Close menu" : "Open menu"}
                   aria-expanded={sidebarOpen}
-                  className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl hover:bg-secondary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl hover:bg-secondary transition-[background-color,transform] duration-[120ms] ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
                   {sidebarOpen ? (
                     <X className="h-5 w-5 text-foreground" aria-hidden="true" />
@@ -942,9 +986,21 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               <>
                 <motion.div
                   aria-hidden="true"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
+                  initial={prefersReduced ? false : { opacity: 0 }}
+                  animate={{
+                    opacity: 1,
+                    transition: {
+                      duration: prefersReduced ? 0 : MOTION_DURATION.overlay,
+                      ease: MOTION_EASE.out,
+                    },
+                  }}
+                  exit={{
+                    opacity: 0,
+                    transition: {
+                      duration: prefersReduced ? 0 : OVERLAY_EXIT_S,
+                      ease: MOTION_EASE.out,
+                    },
+                  }}
                   className="fixed inset-0 bg-foreground/20 backdrop-blur-sm z-40"
                   onClick={() => setSidebarOpen(false)}
                 />
@@ -952,11 +1008,23 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                   role="dialog"
                   aria-modal="true"
                   aria-label="Navigation menu"
-                  initial={{ x: -280 }}
-                  animate={{ x: 0 }}
-                  exit={{ x: -280 }}
-                  transition={{ duration: 0.16, ease: "easeOut" }}
-                  className="fixed left-0 top-0 bottom-0 w-72 max-w-[85vw] bg-card z-50 shadow-card-hover flex flex-col border-r border-border/70"
+                  initial={prefersReduced ? false : { transform: "translate3d(-100%, 0, 0)" }}
+                  animate={{
+                    transform: "translate3d(0%, 0, 0)",
+                    transition: {
+                      duration: prefersReduced ? 0 : MOTION_DURATION.overlay,
+                      ease: MOTION_EASE.out,
+                    },
+                  }}
+                  exit={
+                    prefersReduced
+                      ? { opacity: 0, transition: { duration: 0 } }
+                      : {
+                          transform: "translate3d(-100%, 0, 0)",
+                          transition: { duration: OVERLAY_EXIT_S, ease: MOTION_EASE.out },
+                        }
+                  }
+                  className="fixed left-0 top-0 bottom-0 w-72 max-w-[85vw] bg-card z-50 shadow-card-hover flex flex-col border-r border-border/70 will-change-transform"
                 >
                   <div className="p-4 pb-3 border-b border-border/40 space-y-3">
                     <div className="flex items-center justify-between">
@@ -969,7 +1037,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                           menuButtonRef.current?.focus();
                         }}
                         aria-label="Close navigation menu"
-                        className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl hover:bg-secondary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                        className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl hover:bg-secondary transition-[background-color,transform] duration-[120ms] ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                       >
                         <X className="h-5 w-5 text-foreground" aria-hidden="true" />
                       </button>
@@ -1112,7 +1180,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                                 onClick={() => setSidebarOpen(false)}
                                 className={({ isActive }) =>
                                   cn(
-                                    "flex flex-1 min-h-11 items-center gap-3 px-3 py-2 rounded-xl text-[13px] font-semibold transition-all",
+                                    "flex flex-1 min-h-11 items-center gap-3 px-3 py-2 rounded-xl text-[13px] font-semibold transition-colors duration-150 motion-reduce:transition-none",
                                     isActive
                                       ? "bg-secondary text-foreground"
                                       : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
@@ -1203,7 +1271,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                     end={item.to === "/dashboard"}
                     className={({ isActive }) =>
                       cn(
-                        "flex flex-1 flex-col items-center gap-0.5 py-1.5 rounded-xl text-[11px] font-medium transition-all duration-200 relative min-w-0",
+                        "flex flex-1 flex-col items-center gap-0.5 py-1.5 rounded-xl text-[11px] font-medium transition-[color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 relative min-w-0",
                         isActive ? "text-primary" : "text-muted-foreground"
                       )
                     }
@@ -1218,7 +1286,10 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                         )}
                         <span className="relative inline-flex shrink-0">
                           <item.icon
-                            className={cn("h-5 w-5 transition-transform", isActive && "scale-110")}
+                            className={cn(
+                              "h-5 w-5 transition-transform duration-[180ms] ease-[cubic-bezier(0.23,1,0.32,1)] motion-reduce:transition-none motion-reduce:scale-100",
+                              isActive && "scale-110"
+                            )}
                             aria-hidden="true"
                           />
                           {item.to === "/projects" && (
@@ -1237,7 +1308,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                   type="button"
                   onClick={() => setSidebarOpen(true)}
                   aria-label="More: all sections"
-                  className="flex flex-1 flex-col items-center gap-0.5 py-1.5 rounded-xl text-[11px] font-medium text-muted-foreground min-w-0"
+                  className="flex flex-1 flex-col items-center gap-0.5 py-1.5 rounded-xl text-[11px] font-medium text-muted-foreground transition-[color,transform] duration-[120ms] ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 min-w-0"
                 >
                   <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
                   More
@@ -1258,7 +1329,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 left: "var(--forge-sidebar-width)",
                 transition: prefersReduced
                   ? "none"
-                  : "left 220ms cubic-bezier(0.16, 1, 0.3, 1), transform 200ms cubic-bezier(0.16, 1, 0.3, 1)",
+                  : `left ${MOTION_DURATION.overlay * 1000}ms ${EASE_OUT_STRONG_CSS}, transform ${MOTION_DURATION.ui * 1000}ms ${EASE_OUT_CSS}`,
                 viewTransitionName: "forge-topbar",
               }}
             >
@@ -1290,7 +1361,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               transition:
                 isMobile || prefersReduced
                   ? undefined
-                  : "margin-left 220ms cubic-bezier(0.16, 1, 0.3, 1)",
+                  : `margin-left ${MOTION_DURATION.overlay * 1000}ms ${EASE_OUT_STRONG_CSS}`,
               viewTransitionName: "forge-main",
             }}
           >
@@ -1298,7 +1369,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               <AnnouncementBar />
             </div>
             <div className={isMobile ? "pt-3" : "pt-5 lg:pt-6"} />
-            <div key={location.pathname} className="animate-route-enter">
+            <div key={location.pathname} className="animate-route-enter motion-reduce:animate-none">
               <EmailVerifyBanner />
               {children}
             </div>

@@ -1,9 +1,12 @@
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { toast } from 'sonner';
-import { Bell, Mail } from 'lucide-react';
+import { AlertCircle, Bell, Check, Loader2, Mail } from 'lucide-react';
 import { Switch } from '@/components/ui/switch';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/shared';
+import { MOTION_DURATION, MOTION_EASE, SCALE_IN_PROPS } from '@/lib/motion';
 import { fetchNotificationPreferences, saveNotificationPreferences, type NotificationKind, type NotificationPreferences } from '@/services/campus.service';
 
 const GROUPS: Array<{ title: string; items: Array<{ kind: NotificationKind; label: string; hint: string }> }> = [
@@ -39,11 +42,23 @@ const GROUPS: Array<{ title: string; items: Array<{ kind: NotificationKind; labe
 
 export default function NotificationSettingsPage({ embedded = false }: { embedded?: boolean }) {
   const qc = useQueryClient();
+  const reduce = useReducedMotion();
+  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const prefs = useQuery({ queryKey: ['notification-prefs'], queryFn: fetchNotificationPreferences, retry: false });
   const save = useMutation({
     mutationFn: saveNotificationPreferences,
-    onSuccess: (p) => { qc.setQueryData(['notification-prefs'], p); toast.success('Saved'); },
-    onError: () => toast.error('Could not save. Try again.'),
+    onMutate: () => setSaveState('saving'),
+    onSuccess: (p) => {
+      qc.setQueryData(['notification-prefs'], p);
+      setSaveState('saved');
+      toast.success('Saved');
+      setTimeout(() => setSaveState('idle'), 2000);
+    },
+    onError: () => {
+      setSaveState('error');
+      toast.error('Could not save. Try again.');
+      setTimeout(() => setSaveState('idle'), 2500);
+    },
   });
 
   if (prefs.isLoading) {
@@ -59,7 +74,7 @@ export default function NotificationSettingsPage({ embedded = false }: { embedde
     return (
       <div role="alert" className="mx-auto max-w-2xl py-16 border-y border-border flex items-center justify-between gap-4">
         <p className="text-base text-foreground">Notification settings are unavailable right now.</p>
-        <button type="button" onClick={() => void prefs.refetch()} className="min-h-11 rounded-full border border-border px-5 text-sm font-semibold text-foreground hover:bg-secondary">Retry</button>
+        <button type="button" onClick={() => void prefs.refetch()} className="forge-press min-h-11 rounded-full border border-border px-5 text-sm font-semibold text-foreground hover:bg-secondary">Retry</button>
       </div>
     );
   }
@@ -78,10 +93,41 @@ export default function NotificationSettingsPage({ embedded = false }: { embedde
         />
       )}
 
-      <section className="space-y-3">
-        <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground flex items-center gap-2 border-b border-border pb-3">
-          <Mail className="h-5 w-5 text-muted-foreground" aria-hidden="true" /> Email
-        </h2>
+      <motion.section
+        initial={reduce ? false : { opacity: 0, y: 5 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+        className="space-y-3"
+      >
+        <div className="flex items-center justify-between gap-3 border-b border-border pb-3">
+          <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground flex items-center gap-2">
+            <Mail className="h-5 w-5 text-muted-foreground" aria-hidden="true" /> Email
+          </h2>
+          <AnimatePresence mode="wait" initial={false}>
+            {saveState !== 'idle' && (
+              <motion.span
+                key={saveState}
+                role="status"
+                initial={reduce ? false : SCALE_IN_PROPS.initial}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={reduce ? undefined : SCALE_IN_PROPS.exit}
+                transition={{ duration: reduce ? 0 : MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+                className={
+                  saveState === 'saving'
+                    ? 'inline-flex items-center gap-1.5 rounded-full bg-secondary px-3 py-1 text-[13px] font-semibold text-muted-foreground'
+                    : saveState === 'saved'
+                      ? 'inline-flex items-center gap-1.5 rounded-full bg-success/15 px-3 py-1 text-[13px] font-semibold text-success-text'
+                      : 'inline-flex items-center gap-1.5 rounded-full bg-error/15 px-3 py-1 text-[13px] font-semibold text-error'
+                }
+              >
+                {saveState === 'saving' && <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+                {saveState === 'saved' && <Check className="h-3.5 w-3.5" aria-hidden="true" />}
+                {saveState === 'error' && <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />}
+                {saveState === 'saving' ? 'Saving…' : saveState === 'saved' ? 'Saved' : 'Save failed'}
+              </motion.span>
+            )}
+          </AnimatePresence>
+        </div>
         <div className="divide-y divide-border">
           <label className="flex min-h-14 items-center justify-between gap-4 py-3 cursor-pointer">
             <span>
@@ -98,10 +144,20 @@ export default function NotificationSettingsPage({ embedded = false }: { embedde
             <Switch checked={p.dailyDigest} disabled={!p.emailEnabled} onCheckedChange={(v) => save.mutate({ dailyDigest: v })} aria-label="Daily summary" />
           </label>
         </div>
-      </section>
+      </motion.section>
 
-      {GROUPS.map((group) => (
-        <section key={group.title} className="space-y-3">
+      {GROUPS.map((group, idx) => (
+        <motion.section
+          key={group.title}
+          initial={reduce ? false : { opacity: 0, y: 5 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{
+            duration: reduce ? 0 : MOTION_DURATION.ui,
+            ease: MOTION_EASE.out,
+            delay: reduce ? 0 : Math.min(idx + 1, 3) * 0.025,
+          }}
+          className="space-y-3"
+        >
           <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground border-b border-border pb-3">
             {group.title}
           </h2>
@@ -118,7 +174,7 @@ export default function NotificationSettingsPage({ embedded = false }: { embedde
               </li>
             ))}
           </ul>
-        </section>
+        </motion.section>
       ))}
     </div>
   );

@@ -9,7 +9,8 @@ import {
   type ReactNode,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, useReducedMotion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
+import { MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Highlighter, BookPlus, Loader2, Trash2, X, BookOpen, Clock, List, Check, ChevronDown,
@@ -130,7 +131,7 @@ function AnimatedBlock({
       <motion.div
         initial={initial}
         animate={target}
-        transition={{ duration: 0.28, delay, ease: [0.16, 1, 0.3, 1] }}
+        transition={{ duration: MOTION_DURATION.overlay, delay, ease: MOTION_EASE.outStrong }}
       >
         {children}
       </motion.div>
@@ -142,7 +143,7 @@ function AnimatedBlock({
       initial={initial}
       whileInView={target}
       viewport={{ once: true, amount: 0.08 }}
-      transition={{ duration: 0.28, delay: mode === 'stagger' ? 0.04 : 0, ease: [0.16, 1, 0.3, 1] }}
+      transition={{ duration: MOTION_DURATION.overlay, delay: mode === 'stagger' ? 0.04 : 0, ease: MOTION_EASE.outStrong }}
     >
       {children}
     </motion.div>
@@ -191,6 +192,11 @@ export function DocSection({
   const containerRef = useRef<HTMLDivElement>(null);
   const docbarRef = useRef<HTMLDivElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
+  const lastPopoverPosRef = useRef<{ top: number; left: number; below: boolean } | null>(null);
+  if (selectionPos) {
+    lastPopoverPosRef.current = selectionPos;
+  }
+  const activePopoverPos = selectionPos ?? lastPopoverPosRef.current;
   const autoSaveLockRef = useRef(false);
   const saveTimerRef = useRef<number | null>(null);
   const supportsPaint = typeof window !== 'undefined' && Boolean(cssHighlights());
@@ -621,9 +627,9 @@ export function DocSection({
     <motion.div
       className="space-y-4"
       style={{ '--forge-docbar-h': `${docbarHeight}px` } as CSSProperties}
-      initial={{ opacity: 0.92 }}
+      initial={prefersReducedMotion ? false : { opacity: 0.94 }}
       animate={{ opacity: 1 }}
-      transition={{ duration: 0.16 }}
+      transition={{ duration: MOTION_DURATION.ui, ease: MOTION_EASE.out }}
     >
       {/* Sticky Study guide bar — calm Read-mode toolbar pinned flush beneath the 56px chapter header */}
       <div
@@ -734,9 +740,15 @@ export function DocSection({
         </div>
 
         {/* Attached Highlight tray — calm border-separated rows with auto-save + saved highlights */}
+        <AnimatePresence initial={false}>
         {chapterId && highlightPanelOpen && (
-          <div
+          <motion.div
+            key="study-guide-highlight-tray"
             data-testid="study-guide-highlight-tray"
+            initial={prefersReducedMotion ? false : { opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
+            transition={{ duration: MOTION_DURATION.ui, ease: MOTION_EASE.out }}
             className="border-t border-border/70 bg-background/70 px-3 py-2.5 space-y-2.5"
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -882,8 +894,9 @@ export function DocSection({
                 </ul>
               </div>
             )}
-          </div>
+          </motion.div>
         )}
+        </AnimatePresence>
       </div>
 
       {docConfig?.summary?.trim() && (
@@ -907,31 +920,40 @@ export function DocSection({
                 On this page{activeHeading ? `: ${activeHeading.text}` : ` (${headings.length})`}
               </span>
             </span>
-            <ChevronDown className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform', mobileTocOpen && 'rotate-180')} aria-hidden="true" />
+            <ChevronDown className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform duration-150 ease-out motion-reduce:transition-none', mobileTocOpen && 'rotate-180')} aria-hidden="true" />
           </button>
-          {mobileTocOpen && (
-            <ul className="divide-y divide-border/50 border-t border-border/60 px-2 py-1">
-              {headings.map((h) => {
-                const isActive = activeHeadingId === h.id;
-                return (
-                  <li key={h.id}>
-                    <button
-                      type="button"
-                      aria-current={isActive ? 'location' : undefined}
-                      onClick={() => jumpToHeading(h.id)}
-                      className={cn(
-                        'w-full min-h-10 py-1.5 text-left text-[13px] transition-colors rounded-md px-2 hover:bg-secondary/60',
-                        h.level === 3 && 'pl-5',
-                        isActive ? 'font-semibold text-primary bg-primary/8' : 'text-muted-foreground'
-                      )}
-                    >
-                      {h.text}
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          )}
+          <AnimatePresence initial={false}>
+            {mobileTocOpen && (
+              <motion.ul
+                key="mobile-toc-list"
+                initial={prefersReducedMotion ? false : { opacity: 0, y: -6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={prefersReducedMotion ? undefined : { opacity: 0, y: -4 }}
+                transition={{ duration: MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+                className="divide-y divide-border/50 border-t border-border/60 px-2 py-1"
+              >
+                {headings.map((h) => {
+                  const isActive = activeHeadingId === h.id;
+                  return (
+                    <li key={h.id}>
+                      <button
+                        type="button"
+                        aria-current={isActive ? 'location' : undefined}
+                        onClick={() => jumpToHeading(h.id)}
+                        className={cn(
+                          'w-full min-h-10 py-1.5 text-left text-[13px] transition-colors rounded-md px-2 hover:bg-secondary/60',
+                          h.level === 3 && 'pl-5',
+                          isActive ? 'font-semibold text-primary bg-primary/8' : 'text-muted-foreground'
+                        )}
+                      >
+                        {h.text}
+                      </button>
+                    </li>
+                  );
+                })}
+              </motion.ul>
+            )}
+          </AnimatePresence>
         </div>
       )}
 
@@ -1113,73 +1135,86 @@ export function DocSection({
       </div>
 
       {/* Floating inline highlight toolbar — hidden when the Study guide Highlight tray is already open */}
-      {chapterId && selection && selectionPos && !highlightPanelOpen && typeof document !== 'undefined' && createPortal(
-        <div
-          ref={popoverRef}
-          role="toolbar"
-          aria-label="Highlight selected text"
-          data-testid="selection-highlight-popover"
-          onMouseDown={(e) => e.preventDefault()}
-          style={{ top: `${selectionPos.top}px`, left: `${selectionPos.left}px` }}
-          className="fixed z-50 flex items-center gap-1.5 rounded-full border border-border bg-card px-2 py-1.5 shadow-card-hover animate-forge-pop max-w-[calc(100vw-24px)]"
-        >
-          {highlightsAvailable && (
-            <>
-              <div className="flex items-center gap-1 pr-1 border-r border-border/80" role="radiogroup" aria-label="Marker colour">
-                {HIGHLIGHT_COLORS.map((c) => (
+      {chapterId && typeof document !== 'undefined' && createPortal(
+        <AnimatePresence>
+          {selection && selectionPos && !highlightPanelOpen && activePopoverPos && (
+            <motion.div
+              key="selection-highlight-popover"
+              ref={popoverRef}
+              role="toolbar"
+              aria-label="Highlight selected text"
+              data-testid="selection-highlight-popover"
+              onMouseDown={(e) => e.preventDefault()}
+              initial={prefersReducedMotion ? false : { opacity: 0, scale: 0.96, y: activePopoverPos.below ? -4 : 4 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={prefersReducedMotion ? undefined : { opacity: 0, scale: 0.96, y: activePopoverPos.below ? -4 : 4 }}
+              transition={{ duration: MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+              style={{
+                top: `${activePopoverPos.top}px`,
+                left: `${activePopoverPos.left}px`,
+                transformOrigin: activePopoverPos.below ? 'top center' : 'bottom center',
+              }}
+              className="fixed z-50 flex items-center gap-1.5 rounded-full border border-border bg-card px-2 py-1.5 shadow-card-hover max-w-[calc(100vw-24px)]"
+            >
+              {highlightsAvailable && (
+                <>
+                  <div className="flex items-center gap-1 pr-1 border-r border-border/80" role="radiogroup" aria-label="Marker colour">
+                    {HIGHLIGHT_COLORS.map((c) => (
+                      <button
+                        key={c}
+                        type="button"
+                        role="radio"
+                        aria-checked={color === c}
+                        aria-label={`${c} highlight`}
+                        onClick={() => setColor(c)}
+                        className={cn(
+                          'h-6 w-6 rounded-full border-2 transition-transform hover:scale-110 motion-reduce:transition-none',
+                          SWATCH[c],
+                          color === c ? 'border-foreground scale-105' : 'border-transparent'
+                        )}
+                      />
+                    ))}
+                  </div>
                   <button
-                    key={c}
                     type="button"
-                    role="radio"
-                    aria-checked={color === c}
-                    aria-label={`${c} highlight`}
-                    onClick={() => setColor(c)}
-                    className={cn(
-                      'h-6 w-6 rounded-full border-2 transition-transform hover:scale-110',
-                      SWATCH[c],
-                      color === c ? 'border-foreground scale-105' : 'border-transparent'
+                    onClick={() => createMutation.mutate(selection)}
+                    disabled={createMutation.isPending}
+                    className="forge-press inline-flex min-h-8 items-center gap-1.5 rounded-full bg-reward px-3 text-[12.5px] font-bold text-reward-foreground hover:bg-reward/90 transition-colors disabled:opacity-50 whitespace-nowrap"
+                  >
+                    {createMutation.isPending ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                    ) : (
+                      <Highlighter className="h-3.5 w-3.5" aria-hidden="true" />
                     )}
-                  />
-                ))}
-              </div>
+                    Highlight
+                  </button>
+                </>
+              )}
               <button
                 type="button"
-                onClick={() => createMutation.mutate(selection)}
-                disabled={createMutation.isPending}
-                className="inline-flex min-h-8 items-center gap-1.5 rounded-full bg-reward px-3 text-[12.5px] font-bold text-reward-foreground hover:bg-reward/90 transition-colors disabled:opacity-50 whitespace-nowrap"
+                onClick={() => appendMutation.mutate(selection.text)}
+                disabled={appendMutation.isPending}
+                aria-label="Add selection to notes"
+                className="forge-press inline-flex min-h-8 items-center gap-1 rounded-full border border-border bg-background px-2.5 text-[12.5px] font-semibold text-foreground hover:bg-secondary transition-colors disabled:opacity-50 whitespace-nowrap"
               >
-                {createMutation.isPending ? (
+                {appendMutation.isPending ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                 ) : (
-                  <Highlighter className="h-3.5 w-3.5" aria-hidden="true" />
+                  <BookPlus className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                 )}
-                Highlight
+                <span className="hidden sm:inline">Notes</span>
               </button>
-            </>
+              <button
+                type="button"
+                aria-label="Dismiss selection toolbar"
+                onClick={clearSelectionUi}
+                className="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground shrink-0"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </motion.div>
           )}
-          <button
-            type="button"
-            onClick={() => appendMutation.mutate(selection.text)}
-            disabled={appendMutation.isPending}
-            aria-label="Add selection to notes"
-            className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border bg-background px-2.5 text-[12.5px] font-semibold text-foreground hover:bg-secondary transition-colors disabled:opacity-50 whitespace-nowrap"
-          >
-            {appendMutation.isPending ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-            ) : (
-              <BookPlus className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-            )}
-            <span className="hidden sm:inline">Notes</span>
-          </button>
-          <button
-            type="button"
-            aria-label="Dismiss selection toolbar"
-            onClick={clearSelectionUi}
-            className="inline-flex h-7 w-7 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground shrink-0"
-          >
-            <X className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
-        </div>,
+        </AnimatePresence>,
         document.body
       )}
     </motion.div>

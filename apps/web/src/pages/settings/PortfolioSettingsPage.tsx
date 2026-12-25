@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { toast } from 'sonner';
 import { Check, Copy, ExternalLink, Globe, Loader2, Lock, Trash2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -15,6 +16,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader } from '@/components/shared';
+import { MOTION_DURATION, MOTION_EASE, SCALE_IN_PROPS } from '@/lib/motion';
 import { accountApi, portfolioUrl, type PortfolioSettings } from '@/features/account/account.service';
 
 const HANDLE = /^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/;
@@ -30,7 +32,9 @@ export default function PortfolioSettingsPage({ embedded = false }: { embedded?:
   const q = useQuery({ queryKey: ['portfolio-editor'], queryFn: accountApi.portfolio, retry: false });
   const [p, setP] = useState<PortfolioSettings | null>(null);
   const [copied, setCopied] = useState(false);
+  const [justSaved, setJustSaved] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const reduce = useReducedMotion();
   useEffect(() => { if (q.data) setP(q.data.portfolio ?? blank(q.data.suggested_handle)); }, [q.data]);
 
   const save = useMutation({
@@ -38,6 +42,8 @@ export default function PortfolioSettingsPage({ embedded = false }: { embedded?:
     onSuccess: (data, sent) => {
       qc.setQueryData(['portfolio-editor'], data);
       const was = q.data?.portfolio?.is_public ?? false;
+      setJustSaved(true);
+      setTimeout(() => setJustSaved(false), 2000);
       toast.success(sent.is_public && !was ? 'Your portfolio is public' : !sent.is_public && was ? 'Your portfolio is private again' : 'Saved');
     },
     onError: (e: Error) => toast.error(e.message),
@@ -86,8 +92,19 @@ export default function PortfolioSettingsPage({ embedded = false }: { embedded?:
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 id="pub-h" className="font-display text-[22px] leading-[28px] font-semibold flex items-center gap-2 text-foreground">
-            {live ? <Globe className="h-5 w-5 text-success-text" aria-hidden="true" /> : <Lock className="h-5 w-5 text-muted-foreground" aria-hidden="true" />}
-            {live ? 'Public' : 'Private'}
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span
+                key={live ? 'public' : 'private'}
+                initial={reduce ? false : SCALE_IN_PROPS.initial}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={reduce ? undefined : SCALE_IN_PROPS.exit}
+                transition={{ duration: reduce ? 0 : MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+                className="inline-flex items-center gap-2"
+              >
+                {live ? <Globe className="h-5 w-5 text-success-text" aria-hidden="true" /> : <Lock className="h-5 w-5 text-muted-foreground" aria-hidden="true" />}
+                {live ? 'Public' : 'Private'}
+              </motion.span>
+            </AnimatePresence>
           </h2>
           <label className="flex items-center gap-3 text-sm cursor-pointer">
             <span className="text-foreground">Anyone with the link can see it</span>
@@ -100,21 +117,46 @@ export default function PortfolioSettingsPage({ embedded = false }: { embedded?:
             Confirm your email before going public. <Link to="/settings/account" className="text-primary underline underline-offset-4">Resend the link</Link>
           </p>
         )}
-        {live && (
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <code className="min-w-0 flex-1 break-all rounded-lg bg-secondary px-3 py-2.5 text-sm text-foreground" data-testid="portfolio-url">{url}</code>
-            <div className="flex gap-2">
-              <Button size="sm" variant="outline" onClick={async () => {
-                try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { window.prompt('Copy your link:', url); }
-              }}>
-                {copied ? <Check className="mr-1 h-4 w-4" /> : <Copy className="mr-1 h-4 w-4" />} {copied ? 'Copied' : 'Copy link'}
-              </Button>
-              <Button size="sm" variant="outline" asChild>
-                <a href={`/u/${saved!.handle}`} target="_blank" rel="noreferrer"><ExternalLink className="mr-1 h-4 w-4" /> View</a>
-              </Button>
-            </div>
-          </div>
-        )}
+        <AnimatePresence initial={false}>
+          {live && (
+            <motion.div
+              key="portfolio-url-bar"
+              initial={reduce ? false : { opacity: 0, y: -4 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduce ? undefined : { opacity: 0, y: -4 }}
+              transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+              className="flex flex-col gap-2 sm:flex-row sm:items-center"
+            >
+              <code className="min-w-0 flex-1 break-all rounded-lg bg-secondary px-3 py-2.5 text-sm text-foreground" data-testid="portfolio-url">{url}</code>
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className={copied ? 'forge-press border-success/40 bg-success/15 text-success-text hover:bg-success/20 hover:text-success-text' : 'forge-press'}
+                  onClick={async () => {
+                    try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { window.prompt('Copy your link:', url); }
+                  }}
+                >
+                  <AnimatePresence mode="wait" initial={false}>
+                    <motion.span
+                      key={copied ? 'copied' : 'copy'}
+                      initial={reduce ? false : SCALE_IN_PROPS.initial}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={reduce ? undefined : SCALE_IN_PROPS.exit}
+                      transition={{ duration: reduce ? 0 : MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+                      className="inline-flex items-center"
+                    >
+                      {copied ? <Check className="mr-1 h-4 w-4" /> : <Copy className="mr-1 h-4 w-4" />} {copied ? 'Copied' : 'Copy link'}
+                    </motion.span>
+                  </AnimatePresence>
+                </Button>
+                <Button size="sm" variant="outline" className="forge-press" asChild>
+                  <a href={`/u/${saved!.handle}`} target="_blank" rel="noreferrer"><ExternalLink className="mr-1 h-4 w-4" /> View</a>
+                </Button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </section>
 
       <form className="space-y-6" onSubmit={(e) => { e.preventDefault(); if (handleOk) submit(); }}>
@@ -210,11 +252,28 @@ export default function PortfolioSettingsPage({ embedded = false }: { embedded?:
         </section>
 
         <div className="flex flex-wrap items-center gap-3">
-          <Button type="submit" disabled={save.isPending || !handleOk}>
-            {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Save
+          <Button type="submit" className="forge-press" disabled={save.isPending || !handleOk}>
+            <AnimatePresence mode="wait" initial={false}>
+              <motion.span
+                key={save.isPending ? 'saving' : justSaved ? 'saved' : 'idle'}
+                initial={reduce ? false : SCALE_IN_PROPS.initial}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={reduce ? undefined : SCALE_IN_PROPS.exit}
+                transition={{ duration: reduce ? 0 : MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+                className="inline-flex items-center"
+              >
+                {save.isPending ? (
+                  <><Loader2 className="mr-2 h-4 w-4 animate-spin motion-reduce:animate-none" /> Saving…</>
+                ) : justSaved ? (
+                  <><Check className="mr-2 h-4 w-4" /> Saved</>
+                ) : (
+                  'Save'
+                )}
+              </motion.span>
+            </AnimatePresence>
           </Button>
           {saved && (
-            <Button type="button" variant="ghost" className="text-destructive hover:text-destructive" onClick={() => setConfirmDelete(true)}>
+            <Button type="button" variant="ghost" className="forge-press text-destructive hover:text-destructive" onClick={() => setConfirmDelete(true)}>
               <Trash2 className="mr-1 h-4 w-4" /> Delete portfolio
             </Button>
           )}

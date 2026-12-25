@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { motion } from 'framer-motion';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { useAuth } from '@/context/AuthContext';
 import { useApiMutation, useApiQuery } from '@/hooks/useApi';
 import { api } from '@/services/api.svc';
 import { PageHeader } from '@/components/shared';
-import { FileText, Download, CheckCircle2, ChevronDown, ChevronUp, Plus, Trash2, Wand2, LayoutTemplate, Loader2, AlertCircle } from 'lucide-react';
+import { MOTION_DURATION, MOTION_EASE, SCALE_IN_PROPS } from '@/lib/motion';
+import { FileText, Download, CheckCircle2, ChevronDown, Plus, Trash2, Wand2, LayoutTemplate, Loader2, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { ResumeData, defaultResumeData } from '../types/resume';
@@ -25,6 +26,7 @@ type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 export default function ResumePage() {
     const { user } = useAuth() as any;
     const isPro = user?.role === 'pro' || user?.role === 'standard';
+    const reduce = useReducedMotion();
 
     const [data, setData] = useState<ResumeData>(defaultResumeData);
     const [activeSection, setActiveSection] = useState('personal');
@@ -266,8 +268,8 @@ export default function ResumePage() {
                         <div className="flex items-center gap-2.5">
                             <div className="w-28 h-2 bg-secondary rounded-full overflow-hidden">
                                 <div
-                                    className={`h-full transition-[width] duration-200 ${atsScore > 75 ? 'bg-success' : atsScore > 50 ? 'bg-learn' : 'bg-primary'}`}
-                                    style={{ width: `${atsScore}%` }}
+                                    className={`forge-bar-fill h-full w-full ${atsScore > 75 ? 'bg-success' : atsScore > 50 ? 'bg-learn' : 'bg-primary'}`}
+                                    style={{ '--bar-scale': Math.max(0, Math.min(100, atsScore)) / 100 } as React.CSSProperties}
                                 />
                             </div>
                             <span className="text-sm font-semibold text-foreground tabular-nums">{atsScore}/100</span>
@@ -280,22 +282,32 @@ export default function ResumePage() {
                                 : 'Draft started — add education, projects, and skills.'}
                         </span>
                     </div>
-                    {saveStatus !== 'idle' && (
-                        <div className={`inline-flex items-center gap-1.5 text-[13px] font-semibold px-3 py-1 rounded-full shrink-0 ${
-                            saveStatus === 'saving' ? 'bg-secondary text-muted-foreground' :
-                            saveStatus === 'saved' ? 'bg-success/15 text-success-text' :
-                            'bg-error/15 text-error'
-                        }`}>
-                            {saveStatus === 'saving' && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
-                            {saveStatus === 'saved' && <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />}
-                            {saveStatus === 'error' && <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />}
-                            {saveStatus === 'saving' ? 'Saving…' : saveStatus === 'saved' ? 'Saved' : 'Save failed'}
-                        </div>
-                    )}
+                    <AnimatePresence mode="wait" initial={false}>
+                        {saveStatus !== 'idle' && (
+                            <motion.div
+                                key={saveStatus}
+                                role="status"
+                                initial={reduce ? false : SCALE_IN_PROPS.initial}
+                                animate={{ opacity: 1, scale: 1 }}
+                                exit={reduce ? undefined : SCALE_IN_PROPS.exit}
+                                transition={{ duration: reduce ? 0 : MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+                                className={`inline-flex items-center gap-1.5 text-[13px] font-semibold px-3 py-1 rounded-full shrink-0 ${
+                                    saveStatus === 'saving' ? 'bg-secondary text-muted-foreground' :
+                                    saveStatus === 'saved' ? 'bg-success/15 text-success-text' :
+                                    'bg-error/15 text-error'
+                                }`}
+                            >
+                                {saveStatus === 'saving' && <Loader2 className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+                                {saveStatus === 'saved' && <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                                {saveStatus === 'error' && <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />}
+                                {saveStatus === 'saving' ? 'Saving…' : saveStatus === 'saved' ? 'Saved' : 'Save failed'}
+                            </motion.div>
+                        )}
+                    </AnimatePresence>
                     <button
                         type="button"
                         onClick={handleAutoFill}
-                        className="inline-flex min-h-11 items-center gap-1.5 px-4 rounded-full border border-border text-sm font-semibold text-foreground hover:bg-secondary transition-colors shrink-0"
+                        className="forge-press inline-flex min-h-11 items-center gap-1.5 px-4 rounded-full border border-border text-sm font-semibold text-foreground hover:bg-secondary transition-colors shrink-0"
                     >
                         <Wand2 className="h-4 w-4" aria-hidden="true" /> Auto-fill
                     </button>
@@ -303,7 +315,7 @@ export default function ResumePage() {
                         type="button"
                         onClick={handleDownloadPDF}
                         disabled={isPrinting}
-                        className="inline-flex min-h-11 items-center gap-1.5 px-6 rounded-full bg-ink text-ink-foreground text-sm font-semibold hover:opacity-90 transition-opacity disabled:opacity-60 shrink-0"
+                        className="forge-press inline-flex min-h-11 items-center gap-1.5 px-6 rounded-full bg-ink text-ink-foreground text-sm font-semibold hover:opacity-90 transition-opacity disabled:opacity-60 shrink-0"
                     >
                         <Download className="h-4 w-4" aria-hidden="true" /> {isPrinting ? 'Printing…' : 'Export PDF'}
                     </button>
@@ -326,7 +338,7 @@ export default function ResumePage() {
                         role="tab"
                         aria-selected={selectedTemplate === tpl.id}
                         onClick={() => setSelectedTemplate(tpl.id)}
-                        className={`min-h-11 px-4 rounded-full text-sm font-semibold transition-colors ${selectedTemplate === tpl.id ? 'bg-ink text-ink-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'}`}
+                        className={`forge-press min-h-11 px-4 rounded-full text-sm font-semibold transition-colors ${selectedTemplate === tpl.id ? 'bg-ink text-ink-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'}`}
                     >
                         {tpl.label}
                     </button>
@@ -345,10 +357,18 @@ export default function ResumePage() {
                             className={`w-full min-h-14 py-3 flex items-center justify-between text-base font-semibold text-left transition-colors ${activeSection === 'personal' ? 'text-primary' : 'text-foreground hover:text-primary'}`}
                         >
                             <span>Personal information</span>
-                            {activeSection === 'personal' ? <ChevronUp className="h-5 w-5" aria-hidden="true" /> : <ChevronDown className="h-5 w-5" aria-hidden="true" />}
+                            <ChevronDown className={`h-5 w-5 transition-transform duration-[180ms] ease-[cubic-bezier(0.645,0.045,0.355,1)] motion-reduce:transition-none ${activeSection === 'personal' ? 'rotate-180' : ''}`} aria-hidden="true" />
                         </button>
+                        <AnimatePresence initial={false}>
                         {activeSection === 'personal' && (
-                            <div className="pb-6 pt-1 space-y-4">
+                            <motion.div
+                                key="personal-body"
+                                initial={reduce ? false : { opacity: 0, y: -4 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={reduce ? undefined : { opacity: 0, y: -4 }}
+                                transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+                                className="pb-6 pt-1 space-y-4"
+                            >
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div className="sm:col-span-2">
                                         <label htmlFor="res-name" className="text-sm font-semibold text-foreground mb-1 block">Full name</label>
@@ -391,8 +411,9 @@ export default function ResumePage() {
                                         <input id="res-web" type="text" value={data.personalInfo.portfolio} onChange={e => updateNestedField('personalInfo', 'portfolio', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input focus:ring-2 focus:ring-ring outline-none text-sm" placeholder="your-site.com" />
                                     </div>
                                 </div>
-                            </div>
+                            </motion.div>
                         )}
+                        </AnimatePresence>
                     </div>
 
                     {/* 2. Experience Section */}
@@ -407,10 +428,18 @@ export default function ResumePage() {
                                 <span>Experience</span>
                                 <span className="text-[13px] font-semibold bg-secondary text-muted-foreground px-2 py-0.5 rounded-full tabular-nums">{data.experience.length}</span>
                             </span>
-                            {activeSection === 'experience' ? <ChevronUp className="h-5 w-5" aria-hidden="true" /> : <ChevronDown className="h-5 w-5" aria-hidden="true" />}
+                            <ChevronDown className={`h-5 w-5 transition-transform duration-[180ms] ease-[cubic-bezier(0.645,0.045,0.355,1)] motion-reduce:transition-none ${activeSection === 'experience' ? 'rotate-180' : ''}`} aria-hidden="true" />
                         </button>
+                        <AnimatePresence initial={false}>
                         {activeSection === 'experience' && (
-                            <div className="pb-6 pt-1 space-y-6 divide-y divide-border">
+                            <motion.div
+                                key="experience-body"
+                                initial={reduce ? false : { opacity: 0, y: -4 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={reduce ? undefined : { opacity: 0, y: -4 }}
+                                transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+                                className="pb-6 pt-1 space-y-6 divide-y divide-border"
+                            >
                                 {data.experience.map((exp, idx) => (
                                     <div key={exp.id} className="relative pt-4 first:pt-0 space-y-4">
                                         <button type="button" aria-label={`Remove experience ${idx + 1}`} onClick={() => removeArrayItem('experience', exp.id)} className="absolute top-3 right-0 min-h-11 min-w-11 inline-flex items-center justify-center text-muted-foreground hover:text-error rounded-lg transition-colors"><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
@@ -447,12 +476,13 @@ export default function ResumePage() {
                                 <button
                                     type="button"
                                     onClick={() => addArrayItem('experience', { role: '', company: '', location: '', duration: '', description: '' })}
-                                    className="w-full min-h-11 mt-4 border border-dashed border-border hover:border-primary text-sm font-semibold rounded-full text-primary flex items-center justify-center gap-2"
+                                    className="forge-press w-full min-h-11 mt-4 border border-dashed border-border hover:border-primary text-sm font-semibold rounded-full text-primary flex items-center justify-center gap-2"
                                 >
                                     <Plus className="h-4 w-4" aria-hidden="true" /> Add experience
                                 </button>
-                            </div>
+                            </motion.div>
                         )}
+                        </AnimatePresence>
                     </div>
 
                     {/* 3. Projects Section */}
@@ -467,10 +497,18 @@ export default function ResumePage() {
                                 <span>Projects</span>
                                 <span className="text-[13px] font-semibold bg-secondary text-muted-foreground px-2 py-0.5 rounded-full tabular-nums">{data.projects.length}</span>
                             </span>
-                            {activeSection === 'projects' ? <ChevronUp className="h-5 w-5" aria-hidden="true" /> : <ChevronDown className="h-5 w-5" aria-hidden="true" />}
+                            <ChevronDown className={`h-5 w-5 transition-transform duration-[180ms] ease-[cubic-bezier(0.645,0.045,0.355,1)] motion-reduce:transition-none ${activeSection === 'projects' ? 'rotate-180' : ''}`} aria-hidden="true" />
                         </button>
+                        <AnimatePresence initial={false}>
                         {activeSection === 'projects' && (
-                            <div className="pb-6 pt-1 space-y-6 divide-y divide-border">
+                            <motion.div
+                                key="projects-body"
+                                initial={reduce ? false : { opacity: 0, y: -4 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={reduce ? undefined : { opacity: 0, y: -4 }}
+                                transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+                                className="pb-6 pt-1 space-y-6 divide-y divide-border"
+                            >
                                 {data.projects.map((proj, idx) => (
                                     <div key={proj.id} className="relative pt-4 first:pt-0 space-y-4">
                                         <button type="button" aria-label={`Remove project ${idx + 1}`} onClick={() => removeArrayItem('projects', proj.id)} className="absolute top-3 right-0 min-h-11 min-w-11 inline-flex items-center justify-center text-muted-foreground hover:text-error rounded-lg"><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
@@ -503,12 +541,13 @@ export default function ResumePage() {
                                 <button
                                     type="button"
                                     onClick={() => addArrayItem('projects', { title: '', techStack: '', link: '', duration: '', description: '' })}
-                                    className="w-full min-h-11 mt-4 border border-dashed border-border hover:border-primary text-sm font-semibold rounded-full text-primary flex items-center justify-center gap-2"
+                                    className="forge-press w-full min-h-11 mt-4 border border-dashed border-border hover:border-primary text-sm font-semibold rounded-full text-primary flex items-center justify-center gap-2"
                                 >
                                     <Plus className="h-4 w-4" aria-hidden="true" /> Add project
                                 </button>
-                            </div>
+                            </motion.div>
                         )}
+                        </AnimatePresence>
                     </div>
 
                     {/* 4. Education & Skills Section */}
@@ -520,10 +559,18 @@ export default function ResumePage() {
                             className={`w-full min-h-14 py-3 flex items-center justify-between text-base font-semibold text-left transition-colors ${activeSection === 'education' ? 'text-primary' : 'text-foreground hover:text-primary'}`}
                         >
                             <span>Education and skills</span>
-                            {activeSection === 'education' ? <ChevronUp className="h-5 w-5" aria-hidden="true" /> : <ChevronDown className="h-5 w-5" aria-hidden="true" />}
+                            <ChevronDown className={`h-5 w-5 transition-transform duration-[180ms] ease-[cubic-bezier(0.645,0.045,0.355,1)] motion-reduce:transition-none ${activeSection === 'education' ? 'rotate-180' : ''}`} aria-hidden="true" />
                         </button>
+                        <AnimatePresence initial={false}>
                         {activeSection === 'education' && (
-                            <div className="pb-6 pt-1 space-y-6">
+                            <motion.div
+                                key="education-body"
+                                initial={reduce ? false : { opacity: 0, y: -4 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={reduce ? undefined : { opacity: 0, y: -4 }}
+                                transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+                                className="pb-6 pt-1 space-y-6"
+                            >
                                 <div className="space-y-3">
                                     <p className="text-sm font-semibold text-foreground">Skills (comma separated)</p>
                                     <div>
@@ -567,13 +614,14 @@ export default function ResumePage() {
                                     <button
                                         type="button"
                                         onClick={() => addArrayItem('education', { institution: '', degree: '', location: '', year: '', gpa: '' })}
-                                        className="w-full min-h-11 border border-dashed border-border hover:border-primary text-sm font-semibold rounded-full text-primary flex items-center justify-center gap-2"
+                                        className="forge-press w-full min-h-11 border border-dashed border-border hover:border-primary text-sm font-semibold rounded-full text-primary flex items-center justify-center gap-2"
                                     >
                                         <Plus className="h-4 w-4" aria-hidden="true" /> Add education
                                     </button>
                                 </div>
-                            </div>
+                            </motion.div>
                         )}
+                        </AnimatePresence>
                     </div>
 
                     {/* 5. Extras Section */}
@@ -585,10 +633,18 @@ export default function ResumePage() {
                             className={`w-full min-h-14 py-3 flex items-center justify-between text-base font-semibold text-left transition-colors ${activeSection === 'extra' ? 'text-primary' : 'text-foreground hover:text-primary'}`}
                         >
                             <span>Certificates, languages, and references</span>
-                            {activeSection === 'extra' ? <ChevronUp className="h-5 w-5" aria-hidden="true" /> : <ChevronDown className="h-5 w-5" aria-hidden="true" />}
+                            <ChevronDown className={`h-5 w-5 transition-transform duration-[180ms] ease-[cubic-bezier(0.645,0.045,0.355,1)] motion-reduce:transition-none ${activeSection === 'extra' ? 'rotate-180' : ''}`} aria-hidden="true" />
                         </button>
+                        <AnimatePresence initial={false}>
                         {activeSection === 'extra' && (
-                            <div className="pb-6 pt-1 space-y-6">
+                            <motion.div
+                                key="extra-body"
+                                initial={reduce ? false : { opacity: 0, y: -4 }}
+                                animate={{ opacity: 1, y: 0 }}
+                                exit={reduce ? undefined : { opacity: 0, y: -4 }}
+                                transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+                                className="pb-6 pt-1 space-y-6"
+                            >
                                 <div className="space-y-3">
                                     <p className="text-sm font-semibold text-foreground">Certificates</p>
                                     {data.certificates.map((cert, idx) => (
@@ -638,16 +694,28 @@ export default function ResumePage() {
                                     <label htmlFor="res-interests" className="text-sm font-semibold text-foreground mb-1.5 block">Interests (comma separated)</label>
                                     <input id="res-interests" type="text" value={data.interests} onChange={e => setData(prev => ({ ...prev, interests: e.target.value }))} className="w-full min-h-11 px-3 rounded-lg bg-card border border-input text-sm" placeholder="Backend systems, Open source" />
                                 </div>
-                            </div>
+                            </motion.div>
                         )}
+                        </AnimatePresence>
                     </div>
                 </div>
 
                 {/* Right Side: Live Resume Preview (Col Span 7) */}
                 <div className="lg:col-span-7 min-w-0 bg-white rounded-md border border-border overflow-x-auto print:col-span-12 print:m-0 print:border-none min-h-[420px] lg:min-h-[1056px] relative">
-                    {selectedTemplate === 'modern' && <ModernTemplate data={data} />}
-                    {selectedTemplate === 'classic' && <ClassicTemplate data={data} />}
-                    {selectedTemplate === 'standard' && <StandardTemplate data={data} />}
+                    <AnimatePresence mode="wait" initial={false}>
+                        <motion.div
+                            key={selectedTemplate}
+                            initial={reduce ? false : { opacity: 0, y: 4 }}
+                            animate={{ opacity: 1, y: 0 }}
+                            exit={reduce ? undefined : { opacity: 0, y: -3 }}
+                            transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+                            className="print:!opacity-100 print:!transform-none"
+                        >
+                            {selectedTemplate === 'modern' && <ModernTemplate data={data} />}
+                            {selectedTemplate === 'classic' && <ClassicTemplate data={data} />}
+                            {selectedTemplate === 'standard' && <StandardTemplate data={data} />}
+                        </motion.div>
+                    </AnimatePresence>
                 </div>
             </div>
         </div>

@@ -1,6 +1,8 @@
-import { NavLink, Outlet } from 'react-router-dom';
+import { NavLink, useLocation, useOutlet } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Bell, Globe, Settings, ShieldCheck } from 'lucide-react';
 import { PageHeader } from '@/components/shared';
+import { MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 
 const SETTINGS_TABS = [
@@ -10,6 +12,10 @@ const SETTINGS_TABS = [
 ] as const;
 
 export default function SettingsPage() {
+  const location = useLocation();
+  const outlet = useOutlet();
+  const reduce = useReducedMotion();
+
   return (
     <div className="mx-auto max-w-4xl space-y-6 pb-20 md:pb-10">
       <PageHeader
@@ -29,7 +35,7 @@ export default function SettingsPage() {
             to={to}
             className={({ isActive }) =>
               cn(
-                'relative inline-flex min-h-11 shrink-0 items-center gap-2 px-4 text-sm font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-t-lg',
+                'forge-press relative inline-flex min-h-11 shrink-0 items-center gap-2 px-4 text-sm font-semibold transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-t-lg',
                 isActive
                   ? 'text-foreground'
                   : 'text-muted-foreground hover:text-foreground'
@@ -41,9 +47,12 @@ export default function SettingsPage() {
                 <Icon className={cn('h-4 w-4 shrink-0', isActive ? 'text-primary' : 'text-muted-foreground')} aria-hidden="true" />
                 <span>{label}</span>
                 {isActive && (
-                  <span
+                  <motion.span
                     aria-hidden="true"
-                    className="absolute inset-x-0 bottom-0 h-[2px] bg-primary rounded-full"
+                    initial={reduce ? false : { opacity: 0, scaleX: 0.85 }}
+                    animate={{ opacity: 1, scaleX: 1 }}
+                    transition={{ duration: reduce ? 0 : MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+                    className="absolute inset-x-0 bottom-0 h-[2px] origin-center bg-primary rounded-full"
                   />
                 )}
               </>
@@ -52,9 +61,18 @@ export default function SettingsPage() {
         ))}
       </nav>
 
-      <div className="pt-1">
-        <Outlet />
-      </div>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.div
+          key={location.pathname}
+          initial={reduce ? false : { opacity: 0, y: 5 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={reduce ? undefined : { opacity: 0, y: -3 }}
+          transition={{ duration: reduce ? 0 : MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+          className="pt-1"
+        >
+          {outlet}
+        </motion.div>
+      </AnimatePresence>
     </div>
   );
 }

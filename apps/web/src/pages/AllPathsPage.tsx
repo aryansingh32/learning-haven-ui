@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import Fuse from 'fuse.js';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -8,7 +9,6 @@ import {
   BookOpen,
   CheckCircle2,
   ChevronDown,
-  ChevronUp,
   Clock,
   Compass,
   Crown,
@@ -21,6 +21,7 @@ import {
   SlidersHorizontal,
   X,
 } from 'lucide-react';
+import { FADE_UP_PROPS, MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
 import { fetchMyCourseEnrollments, fetchPhaseChapters, fetchPhases } from '@/data/chapters';
 import { fetchBundles } from '@/features/bundles/bundles';
 import { FromYourCollegeCourses } from '@/components/college/FromYourCollege';
@@ -62,6 +63,7 @@ function durationRank(course: CatalogCourse): number {
 
 /** Lazy roadmap preview fetched from GET /courses/:courseId/chapters when expanded. */
 function InlineRoadmapPreview({ courseId }: { courseId: string }) {
+  const reduce = useReducedMotion();
   const { data, isLoading, isError } = useQuery({
     queryKey: ['course-roadmap-preview', courseId],
     queryFn: () => fetchPhaseChapters(courseId),
@@ -73,29 +75,53 @@ function InlineRoadmapPreview({ courseId }: { courseId: string }) {
 
   if (isLoading) {
     return (
-      <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+      <motion.div
+        initial={reduce ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+        className="flex items-center gap-2 py-4 text-sm text-muted-foreground"
+      >
         <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
         Loading chapter roadmap…
-      </div>
+      </motion.div>
     );
   }
 
   if (isError) {
     return (
-      <p className="py-3 text-sm text-muted-foreground">
+      <motion.p
+        initial={reduce ? false : { opacity: 0, y: 4 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+        className="py-3 text-sm text-muted-foreground"
+      >
         Couldn&apos;t load the chapter roadmap right now. Open the course to view all chapters.
-      </p>
+      </motion.p>
     );
   }
 
   if (chapters.length === 0) {
-    return <p className="py-3 text-sm text-muted-foreground">No chapters published yet for this path.</p>;
+    return (
+      <motion.p
+        initial={reduce ? false : { opacity: 0, y: 4 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: MOTION_DURATION.micro, ease: MOTION_EASE.out }}
+        className="py-3 text-sm text-muted-foreground"
+      >
+        No chapters published yet for this path.
+      </motion.p>
+    );
   }
 
   const prerequisites = Array.isArray(data?.prerequisites) ? data!.prerequisites : [];
 
   return (
-    <div className="space-y-3 pt-2">
+    <motion.div
+      initial={reduce ? false : { opacity: 0, y: 6 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ duration: MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+      className="space-y-3 pt-2"
+    >
       {prerequisites.length > 0 && (
         <p className="text-[13px] text-muted-foreground">
           Prerequisites:{' '}
@@ -169,7 +195,7 @@ function InlineRoadmapPreview({ courseId }: { courseId: string }) {
           );
         })}
       </ol>
-    </div>
+    </motion.div>
   );
 }
 
@@ -192,6 +218,7 @@ function CourseThumb({ course }: { course: CatalogCourse }) {
 
 export default function AllPathsPage() {
   const navigate = useNavigate();
+  const reduce = useReducedMotion();
   const [searchParams, setSearchParams] = useSearchParams();
   const [query, setQuery] = useState(() => searchParams.get('q') || '');
   const [access, setAccess] = useState<AccessFilter>(() => {
@@ -370,7 +397,7 @@ export default function AllPathsPage() {
                     data-testid={`all-paths-layout-${id}`}
                     onClick={() => chooseLayout(id)}
                     className={cn(
-                      'inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold transition-colors',
+                      'forge-press inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 text-[13px] font-semibold transition-colors',
                       active ? 'bg-ink text-ink-foreground' : 'text-muted-foreground hover:text-foreground'
                     )}
                   >
@@ -398,7 +425,7 @@ export default function AllPathsPage() {
                 aria-pressed={access === opt.id}
                 onClick={() => setAccess(opt.id)}
                 className={cn(
-                  'min-h-9 rounded-full px-3.5 text-[13px] font-semibold transition-colors',
+                  'forge-press min-h-9 rounded-full px-3.5 text-[13px] font-semibold transition-colors',
                   access === opt.id
                     ? 'bg-primary text-primary-foreground'
                     : 'bg-secondary/70 text-muted-foreground hover:bg-secondary hover:text-foreground'
@@ -462,211 +489,285 @@ export default function AllPathsPage() {
           ))}
         </div>
       ) : isError ? (
-        <EmptyState
-          icon={<Compass className="h-5 w-5" aria-hidden="true" />}
-          title="Could not load learning paths"
-          description="Check your connection and try again."
-          actionLabel="Retry"
-          onAction={() => void refetch()}
-        />
+        <motion.div
+          initial={reduce ? false : FADE_UP_PROPS.initial}
+          animate={FADE_UP_PROPS.animate}
+          transition={FADE_UP_PROPS.transition}
+        >
+          <EmptyState
+            icon={<Compass className="h-5 w-5" aria-hidden="true" />}
+            title="Could not load learning paths"
+            description="Check your connection and try again."
+            actionLabel="Retry"
+            onAction={() => void refetch()}
+          />
+        </motion.div>
       ) : filteredCourses.length === 0 ? (
-        <EmptyState
-          icon={<Compass className="h-5 w-5" aria-hidden="true" />}
-          title={allCourses.length === 0 ? 'No paths published yet' : 'No paths match your filters'}
-          description={
-            allCourses.length === 0
-              ? 'New learning paths and roadmaps appear here as soon as they are published.'
-              : 'Try clearing a filter or searching a broader topic.'
-          }
-          actionLabel={hasActiveFilters ? 'Clear all filters' : undefined}
-          onAction={hasActiveFilters ? clearFilters : undefined}
-        />
-      ) : layout === 'grid' ? (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {filteredCourses.map((course, i) => (
-            <PremiumCourseCard
-              key={course.id}
-              course={course}
-              index={i}
-              onClick={() => openCourse(course.id)}
-              className="min-w-0 max-w-none"
-              isEnrolled={enrollmentByCourseId.has(course.id)}
-            />
-          ))}
-        </div>
-      ) : layout === 'list' ? (
-        <ul className="divide-y divide-border rounded-2xl border border-border bg-card overflow-hidden">
-          {filteredCourses.map((course) => {
-            const enrollment = enrollmentByCourseId.get(course.id);
-            const pct = enrollment ? Math.round(Number(enrollment.progress_percentage || 0)) : 0;
-            const diff = courseDifficulty(course);
-            const dur = courseDuration(course);
-            const chCount = chapterCount(course);
-            const isOpen = Boolean(expandedRoadmaps[course.id]);
-
-            return (
-              <li key={course.id} className="p-4 sm:p-5 space-y-3">
-                <div className="flex flex-col md:flex-row md:items-center gap-4">
-                  <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                    <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-border bg-secondary">
-                      <CourseThumb course={course} />
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link
-                          to={`/course/${course.id}/chapters`}
-                          className="font-sans text-base font-semibold text-foreground hover:text-primary transition-colors"
-                        >
-                          {course.title}
-                        </Link>
-                        {course.is_premium ? (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-learn px-2 py-0.5 text-[12px] font-semibold text-learn-foreground">
-                            <Crown className="h-3 w-3" aria-hidden="true" /> Pro
-                          </span>
-                        ) : (
-                          <span className="rounded-full bg-success/15 px-2 py-0.5 text-[12px] font-semibold text-success-text">
-                            Free
-                          </span>
-                        )}
-                      </div>
-                      {course.description && (
-                        <p className="text-sm text-muted-foreground line-clamp-1">{course.description}</p>
-                      )}
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground tabular-nums">
-                        {diff && <span>{diff}</span>}
-                        {chCount > 0 && (
-                          <span className="inline-flex items-center gap-1">
-                            <BookOpen className="h-3.5 w-3.5" aria-hidden="true" /> {chCount} chapters
-                          </span>
-                        )}
-                        {dur && (
-                          <span className="inline-flex items-center gap-1">
-                            <Clock className="h-3.5 w-3.5" aria-hidden="true" /> {dur}
-                          </span>
-                        )}
-                      </div>
-                      {enrollment && (
-                        <div className="max-w-xs pt-1 flex items-center gap-2">
-                          <ProgressBar value={pct} className="h-1.5 flex-1" />
-                          <span className="text-[12px] font-semibold text-foreground tabular-nums">{pct}%</span>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      aria-expanded={isOpen}
-                      onClick={() => toggleRoadmap(course.id)}
-                      className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 text-[13px] font-semibold text-foreground hover:bg-secondary transition-colors"
-                    >
-                      <GitBranch className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                      {isOpen ? 'Hide roadmap' : 'Preview roadmap'}
-                      {isOpen ? <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openCourse(course.id)}
-                      className="forge-press inline-flex min-h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-semibold text-ink-foreground hover:opacity-90 transition-opacity"
-                    >
-                      {enrollment ? 'Continue' : 'Open path'}
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-
-                {isOpen && (
-                  <div className="border-t border-border/70 pt-3 pl-0 sm:pl-[70px]">
-                    <InlineRoadmapPreview courseId={course.id} />
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
+        <motion.div
+          initial={reduce ? false : FADE_UP_PROPS.initial}
+          animate={FADE_UP_PROPS.animate}
+          transition={FADE_UP_PROPS.transition}
+        >
+          <EmptyState
+            icon={<Compass className="h-5 w-5" aria-hidden="true" />}
+            title={allCourses.length === 0 ? 'No paths published yet' : 'No paths match your filters'}
+            description={
+              allCourses.length === 0
+                ? 'New learning paths and roadmaps appear here as soon as they are published.'
+                : 'Try clearing a filter or searching a broader topic.'
+            }
+            actionLabel={hasActiveFilters ? 'Clear all filters' : undefined}
+            onAction={hasActiveFilters ? clearFilters : undefined}
+          />
+        </motion.div>
       ) : (
-        /* Dedicated Roadmap layout: each course expands its live chapter spine inline */
-        <div className="space-y-4">
-          {filteredCourses.map((course, idx) => {
-            const enrollment = enrollmentByCourseId.get(course.id);
-            const pct = enrollment ? Math.round(Number(enrollment.progress_percentage || 0)) : 0;
-            const diff = courseDifficulty(course);
-            const dur = courseDuration(course);
-            const chCount = chapterCount(course);
-            // Expand the first 2 roadmaps automatically so the view feels immediately alive.
-            const isOpen = expandedRoadmaps[course.id] ?? idx < 2;
+        <AnimatePresence mode="wait" initial={false}>
+          {layout === 'grid' ? (
+            <motion.div
+              key="paths-grid"
+              initial={reduce ? false : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduce ? undefined : { opacity: 0, y: -4 }}
+              transition={{ duration: MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+              className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4"
+            >
+              {filteredCourses.map((course, i) => (
+                <PremiumCourseCard
+                  key={course.id}
+                  course={course}
+                  index={i}
+                  onClick={() => openCourse(course.id)}
+                  className="min-w-0 max-w-none"
+                  isEnrolled={enrollmentByCourseId.has(course.id)}
+                />
+              ))}
+            </motion.div>
+          ) : layout === 'list' ? (
+            <motion.ul
+              key="paths-list"
+              initial={reduce ? false : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduce ? undefined : { opacity: 0, y: -4 }}
+              transition={{ duration: MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+              className="divide-y divide-border rounded-2xl border border-border bg-card overflow-hidden"
+            >
+              {filteredCourses.map((course) => {
+                const enrollment = enrollmentByCourseId.get(course.id);
+                const pct = enrollment ? Math.round(Number(enrollment.progress_percentage || 0)) : 0;
+                const diff = courseDifficulty(course);
+                const dur = courseDuration(course);
+                const chCount = chapterCount(course);
+                const isOpen = Boolean(expandedRoadmaps[course.id]);
 
-            return (
-              <article key={course.id} className="rounded-2xl border border-border bg-card overflow-hidden">
-                <div className="flex flex-wrap items-center justify-between gap-4 p-5">
-                  <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                    <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-border bg-secondary">
-                      <CourseThumb course={course} />
-                    </div>
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="font-display text-lg font-bold text-foreground">{course.title}</h2>
-                        {diff && (
-                          <span className="rounded-full bg-secondary px-2.5 py-0.5 text-[12px] font-semibold text-foreground">
-                            {diff}
-                          </span>
-                        )}
-                        {course.is_premium ? (
-                          <span className="rounded-full bg-learn px-2.5 py-0.5 text-[12px] font-semibold text-learn-foreground">
-                            Pro
-                          </span>
-                        ) : (
-                          <span className="rounded-full bg-success/15 px-2.5 py-0.5 text-[12px] font-semibold text-success-text">
-                            Free
-                          </span>
-                        )}
+                return (
+                  <li key={course.id} className="p-4 sm:p-5 space-y-3">
+                    <div className="flex flex-col md:flex-row md:items-center gap-4">
+                      <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                        <div className="h-14 w-14 shrink-0 overflow-hidden rounded-xl border border-border bg-secondary">
+                          <CourseThumb course={course} />
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Link
+                              to={`/course/${course.id}/chapters`}
+                              className="font-sans text-base font-semibold text-foreground hover:text-primary transition-colors"
+                            >
+                              {course.title}
+                            </Link>
+                            {course.is_premium ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-learn px-2 py-0.5 text-[12px] font-semibold text-learn-foreground">
+                                <Crown className="h-3 w-3" aria-hidden="true" /> Pro
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-success/15 px-2 py-0.5 text-[12px] font-semibold text-success-text">
+                                Free
+                              </span>
+                            )}
+                          </div>
+                          {course.description && (
+                            <p className="text-sm text-muted-foreground line-clamp-1">{course.description}</p>
+                          )}
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground tabular-nums">
+                            {diff && <span>{diff}</span>}
+                            {chCount > 0 && (
+                              <span className="inline-flex items-center gap-1">
+                                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" /> {chCount} chapters
+                              </span>
+                            )}
+                            {dur && (
+                              <span className="inline-flex items-center gap-1">
+                                <Clock className="h-3.5 w-3.5" aria-hidden="true" /> {dur}
+                              </span>
+                            )}
+                          </div>
+                          {enrollment && (
+                            <div className="max-w-xs pt-1 flex items-center gap-2">
+                              <ProgressBar value={pct} className="h-1.5 flex-1" />
+                              <span className="text-[12px] font-semibold text-foreground tabular-nums">{pct}%</span>
+                            </div>
+                          )}
+                        </div>
                       </div>
-                      {course.description && (
-                        <p className="text-sm text-muted-foreground max-w-[70ch]">{course.description}</p>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          onClick={() => toggleRoadmap(course.id)}
+                          className="forge-press inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 text-[13px] font-semibold text-foreground hover:bg-secondary transition-colors"
+                        >
+                          <GitBranch className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                          {isOpen ? 'Hide roadmap' : 'Preview roadmap'}
+                          <ChevronDown
+                            className={cn(
+                              'h-3.5 w-3.5 transition-transform duration-150 ease-out motion-reduce:transition-none',
+                              isOpen && 'rotate-180'
+                            )}
+                            aria-hidden="true"
+                          />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openCourse(course.id)}
+                          className="forge-press inline-flex min-h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-semibold text-ink-foreground hover:opacity-90 transition-opacity"
+                        >
+                          {enrollment ? 'Continue' : 'Open path'}
+                          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
+                        <motion.div
+                          key={`list-roadmap-${course.id}`}
+                          initial={reduce ? false : { opacity: 0, y: -6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={reduce ? undefined : { opacity: 0, y: -4 }}
+                          transition={{ duration: MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+                          className="border-t border-border/70 pt-3 pl-0 sm:pl-[70px]"
+                        >
+                          <InlineRoadmapPreview courseId={course.id} />
+                        </motion.div>
                       )}
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground tabular-nums">
-                        <span>{chCount} chapters</span>
-                        {dur && <span>· {dur}</span>}
-                        {enrollment && <span className="font-semibold text-primary">· {pct}% complete</span>}
+                    </AnimatePresence>
+                  </li>
+                );
+              })}
+            </motion.ul>
+          ) : (
+            /* Dedicated Roadmap layout: each course expands its live chapter spine inline */
+            <motion.div
+              key="paths-roadmap"
+              initial={reduce ? false : { opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={reduce ? undefined : { opacity: 0, y: -4 }}
+              transition={{ duration: MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+              className="space-y-4"
+            >
+              {filteredCourses.map((course, idx) => {
+                const enrollment = enrollmentByCourseId.get(course.id);
+                const pct = enrollment ? Math.round(Number(enrollment.progress_percentage || 0)) : 0;
+                const diff = courseDifficulty(course);
+                const dur = courseDuration(course);
+                const chCount = chapterCount(course);
+                // Expand the first 2 roadmaps automatically so the view feels immediately alive.
+                const isOpen = expandedRoadmaps[course.id] ?? idx < 2;
+
+                return (
+                  <article key={course.id} className="rounded-2xl border border-border bg-card overflow-hidden">
+                    <div className="flex flex-wrap items-center justify-between gap-4 p-5">
+                      <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                        <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl border border-border bg-secondary">
+                          <CourseThumb course={course} />
+                        </div>
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="font-display text-lg font-bold text-foreground">{course.title}</h2>
+                            {diff && (
+                              <span className="rounded-full bg-secondary px-2.5 py-0.5 text-[12px] font-semibold text-foreground">
+                                {diff}
+                              </span>
+                            )}
+                            {course.is_premium ? (
+                              <span className="rounded-full bg-learn px-2.5 py-0.5 text-[12px] font-semibold text-learn-foreground">
+                                Pro
+                              </span>
+                            ) : (
+                              <span className="rounded-full bg-success/15 px-2.5 py-0.5 text-[12px] font-semibold text-success-text">
+                                Free
+                              </span>
+                            )}
+                          </div>
+                          {course.description && (
+                            <p className="text-sm text-muted-foreground max-w-[70ch]">{course.description}</p>
+                          )}
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px] text-muted-foreground tabular-nums">
+                            <span>{chCount} chapters</span>
+                            {dur && <span>· {dur}</span>}
+                            {enrollment && <span className="font-semibold text-primary">· {pct}% complete</span>}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          aria-expanded={isOpen}
+                          onClick={() => setExpandedRoadmaps((prev) => ({ ...prev, [course.id]: !isOpen }))}
+                          className="forge-press inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 text-[13px] font-semibold text-foreground hover:bg-secondary transition-colors"
+                        >
+                          {isOpen ? 'Collapse' : 'Show chapters'}
+                          <ChevronDown
+                            className={cn(
+                              'h-3.5 w-3.5 transition-transform duration-150 ease-out motion-reduce:transition-none',
+                              isOpen && 'rotate-180'
+                            )}
+                            aria-hidden="true"
+                          />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => openCourse(course.id)}
+                          className="forge-press inline-flex min-h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-semibold text-ink-foreground hover:opacity-90"
+                        >
+                          Open path <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
                       </div>
                     </div>
-                  </div>
 
-                  <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      aria-expanded={isOpen}
-                      onClick={() => setExpandedRoadmaps((prev) => ({ ...prev, [course.id]: !isOpen }))}
-                      className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-background px-3.5 text-[13px] font-semibold text-foreground hover:bg-secondary transition-colors"
-                    >
-                      {isOpen ? 'Collapse' : 'Show chapters'}
-                      {isOpen ? <ChevronUp className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openCourse(course.id)}
-                      className="forge-press inline-flex min-h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-semibold text-ink-foreground hover:opacity-90"
-                    >
-                      Open path <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
-                </div>
-
-                {isOpen && (
-                  <div className="border-t border-border/70 bg-background/40 px-5 py-4">
-                    <InlineRoadmapPreview courseId={course.id} />
-                  </div>
-                )}
-              </article>
-            );
-          })}
-        </div>
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
+                        <motion.div
+                          key={`spine-roadmap-${course.id}`}
+                          initial={reduce ? false : { opacity: 0, y: -6 }}
+                          animate={{ opacity: 1, y: 0 }}
+                          exit={reduce ? undefined : { opacity: 0, y: -4 }}
+                          transition={{ duration: MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+                          className="border-t border-border/70 bg-background/40 px-5 py-4"
+                        >
+                          <InlineRoadmapPreview courseId={course.id} />
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </article>
+                );
+              })}
+            </motion.div>
+          )}
+        </AnimatePresence>
       )}
 
       {/* Curated multi-course roadmap bundles from GET /bundles */}
       {bundles.length > 0 && (
-        <section aria-label="Curated path bundles" className="space-y-4 border-t border-border pt-6">
+        <motion.section
+          aria-label="Curated path bundles"
+          initial={reduce ? false : { opacity: 0, y: 10 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, amount: 0.15 }}
+          transition={{ duration: MOTION_DURATION.overlay, ease: MOTION_EASE.out }}
+          className="space-y-4 border-t border-border pt-6"
+        >
           <div className="space-y-0.5">
             <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground">
               Curated bundles
@@ -685,12 +786,12 @@ export default function AllPathsPage() {
                 </h3>
                 {b.description && <p className="text-sm text-muted-foreground line-clamp-2">{b.description}</p>}
                 <span className="inline-flex items-center gap-1 pt-1 text-sm font-semibold text-primary">
-                  View bundle <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                  View bundle <ArrowRight className="h-4 w-4 transition-transform duration-150 ease-out group-hover:translate-x-0.5 motion-reduce:transition-none" aria-hidden="true" />
                 </span>
               </Link>
             ))}
           </div>
-        </section>
+        </motion.section>
       )}
 
       <FromYourCollegeCourses />

@@ -39,7 +39,7 @@ export function ProgressBar({
         )}
       >
         <div
-          className={cn('forge-bar-fill h-full w-full rounded-full', fillClass)}
+          className={cn('forge-bar-fill motion-reduce:animate-none motion-reduce:transition-none h-full w-full rounded-full', fillClass)}
           style={{ '--bar-scale': pct / 100 } as CSSProperties}
         />
       </div>
