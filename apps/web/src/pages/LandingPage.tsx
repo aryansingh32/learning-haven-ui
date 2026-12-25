@@ -1,6 +1,6 @@
 import '@/components/forge-landing/ForgeLanding.css';
 
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import {
@@ -21,6 +21,10 @@ import { gsap, MOTION_QUERIES, PUBLIC_EASE, PUBLIC_SOFT_EASE, ScrollTrigger, Spl
 import { MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
 import { useMagnetic, usePointerGlow } from '@/components/forge-motion/KineticControls';
 import { BuildShowcaseSection } from '@/components/forge-landing/BuildShowcaseSection';
+
+const Antigravity = lazy(() => import('@/components/forge-motion/Antigravity'));
+
+const FORGE_PARTICLE_COLORS = ['#2A63BC', '#6B3FA0', '#E8954A', '#F2C14E'];
 
 const SPARK_COLORS = ['#F2C14E', '#E8954A', '#6B3FA0', '#2A63BC', '#A9D3EF'] as const;
 const GOALS = [
@@ -435,6 +439,22 @@ export default function LandingPage() {
 
       {/* Band 1: Unified Frosted Hero (shares monogram, frosted wash & ink buttons with Sign In / Sign Up) */}
       <div className="fl-hero-wash">
+        <div aria-hidden="true" className="fl-field-layer">
+          <Suspense fallback={null}>
+            <Antigravity
+              colors={FORGE_PARTICLE_COLORS}
+              colorMode="flow"
+              count={1000}
+              magnetRadius={18}
+              ringRadius={16}
+              particleSize={1}
+              autoAnimate={true}
+              clickRipple={true}
+              lightMode={true}
+            />
+          </Suspense>
+        </div>
+        <div aria-hidden="true" className="fl-field-layer fl-hero-scrim" />
         <header className="fl-nav">
           <Link to="/" className="fl-brand">
             <span className="fl-monogram" aria-hidden="true">F</span>
@@ -902,6 +922,21 @@ export default function LandingPage() {
 
       {/* Band 7: Closing CTA inside Auth-Matched Frosted Wash */}
       <section ref={closeSectionRef} className="fl-close-band">
+        <div aria-hidden="true" className="fl-field-layer">
+          <Suspense fallback={null}>
+            <Antigravity
+              colors={FORGE_PARTICLE_COLORS}
+              colorMode="flow"
+              count={1000}
+              magnetRadius={18}
+              ringRadius={16}
+              particleSize={1}
+              autoAnimate={true}
+              clickRipple={true}
+              lightMode={true}
+            />
+          </Suspense>
+        </div>
         <div style={{ maxWidth: 680, margin: '0 auto' }}>
           <h2 ref={closeTitleRef} style={{ fontSize: 'clamp(36px, 5.5vw, 58px)', lineHeight: 1.02, fontWeight: 800 }}>
             Your first chapter is waiting.

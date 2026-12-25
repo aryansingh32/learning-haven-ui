@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { Link, Outlet, useLocation, useOutlet } from "react-router-dom";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
@@ -18,6 +18,11 @@ import { cn } from "@/lib/utils";
 import { useTheme } from "@/hooks/useTheme";
 import { MOTION_DURATION, MOTION_EASE, SCALE_IN_PROPS } from "@/lib/motion";
 import { usePointerGlow } from "@/components/forge-motion/KineticControls";
+
+const Antigravity = lazy(() => import("@/components/forge-motion/Antigravity"));
+
+const FORGE_PARTICLE_LIGHT = ["#2A63BC", "#6B3FA0", "#E8954A", "#F2C14E"];
+const FORGE_PARTICLE_DARK = ["#6EA8FE", "#9B6BD0", "#E8954A", "#F2C14E"];
 
 const INSIDE_FORGE_ROW_1 = [
     { icon: BookOpen, label: "Learn" },
@@ -51,10 +56,22 @@ export const AuthLayout = () => {
     const shouldReduceMotion = Boolean(useReducedMotion());
     const isOnboarding = pathname === "/onboarding";
     const isSplitAuth = pathname === "/signin" || pathname === "/signup";
+    const [isDesktop, setIsDesktop] = useState(() =>
+        typeof window !== "undefined" ? window.matchMedia("(min-width: 1024px)").matches : true
+    );
     const shellRef = useRef<HTMLDivElement>(null);
     const glowRef = useRef<HTMLDivElement>(null);
 
     usePointerGlow(shellRef, glowRef);
+
+    useEffect(() => {
+        if (typeof window === "undefined") return;
+        const mq = window.matchMedia("(min-width: 1024px)");
+        const onChange = (e: MediaQueryListEvent) => setIsDesktop(e.matches);
+        setIsDesktop(mq.matches);
+        mq.addEventListener("change", onChange);
+        return () => mq.removeEventListener("change", onChange);
+    }, []);
 
     useEffect(() => {
         const stored = typeof window !== "undefined" ? localStorage.getItem("dsa-theme") : null;
@@ -71,15 +88,34 @@ export const AuthLayout = () => {
             >
                 {/* Left Column — Clean White / Obsidian Auth Form Canvas */}
                 <div className="relative flex min-h-screen flex-col justify-between bg-card px-5 py-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] sm:px-10 sm:py-6">
-                    {/* Subtle frosted top halo on mobile where the right panel is hidden */}
+                    {/* Subtle frosted top halo + Forge particle ribbon on mobile where the right panel is hidden */}
                     <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-0 top-0 h-56 opacity-80 dark:opacity-35 lg:hidden"
-                        style={{
-                            background:
-                                "radial-gradient(ellipse 80% 70% at 50% -10%, rgba(169, 211, 239, 0.36), rgba(196, 178, 235, 0.16) 52%, transparent 80%)",
-                        }}
-                    />
+                        className="pointer-events-none absolute inset-x-0 top-0 h-56 overflow-hidden lg:hidden"
+                    >
+                        <div
+                            className="absolute inset-0 opacity-80 dark:opacity-35"
+                            style={{
+                                background:
+                                    "radial-gradient(ellipse 80% 70% at 50% -10%, rgba(169, 211, 239, 0.36), rgba(196, 178, 235, 0.16) 52%, transparent 80%)",
+                            }}
+                        />
+                        {!isDesktop && (
+                            <Suspense fallback={null}>
+                                <Antigravity
+                                    colors={theme === "dark" ? FORGE_PARTICLE_DARK : FORGE_PARTICLE_LIGHT}
+                                    colorMode="flow"
+                                    count={1000}
+                                    magnetRadius={18}
+                                    ringRadius={16}
+                                    particleSize={1}
+                                    autoAnimate={true}
+                                    clickRipple={true}
+                                    lightMode={theme !== "dark"}
+                                />
+                            </Suspense>
+                        )}
+                    </div>
 
                     {/* Top Brand Strip */}
                     <header className="relative z-10 flex items-center justify-between">
@@ -188,6 +224,33 @@ export const AuthLayout = () => {
                         style={{
                             background:
                                 "radial-gradient(ellipse 68% 58% at 18% 82%, rgba(169, 211, 239, 0.38), transparent 68%), radial-gradient(ellipse 62% 54% at 82% 72%, rgba(196, 178, 235, 0.34), transparent 70%), radial-gradient(ellipse 56% 48% at 72% 16%, rgba(242, 193, 78, 0.16), transparent 68%)",
+                        }}
+                    />
+                    <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-0">
+                        {isDesktop && (
+                            <Suspense fallback={null}>
+                                <Antigravity
+                                    colors={theme === "dark" ? FORGE_PARTICLE_DARK : FORGE_PARTICLE_LIGHT}
+                                    colorMode="flow"
+                                    count={1000}
+                                    magnetRadius={18}
+                                    ringRadius={16}
+                                    particleSize={1}
+                                    autoAnimate={true}
+                                    clickRipple={true}
+                                    lightMode={theme !== "dark"}
+                                />
+                            </Suspense>
+                        )}
+                    </div>
+                    <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0 z-[1]"
+                        style={{
+                            background:
+                                theme === "dark"
+                                    ? "radial-gradient(ellipse 58% 50% at 50% 48%, rgba(16, 19, 26, 0.56), transparent 76%)"
+                                    : "radial-gradient(ellipse 58% 50% at 50% 48%, rgba(246, 247, 251, 0.58), transparent 76%)",
                         }}
                     />
 

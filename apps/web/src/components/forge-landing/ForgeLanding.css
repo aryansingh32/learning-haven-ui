@@ -70,9 +70,9 @@
   margin-left: -210px;
   margin-top: -210px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(242, 193, 78, 0.30), rgba(169, 211, 239, 0.16) 42%, rgba(242, 193, 78, 0) 70%);
+  background: radial-gradient(circle, rgba(242, 193, 78, 0.22), rgba(169, 211, 239, 0.12) 42%, rgba(242, 193, 78, 0) 70%);
   pointer-events: none;
-  z-index: 4;
+  z-index: 0;
   opacity: 0;
   will-change: transform, opacity;
 }
@@ -519,11 +519,33 @@
 }
 
 .fl-spec-root .fl-hero-wash {
+  position: relative;
+  overflow: hidden;
   background:
     radial-gradient(ellipse 68% 60% at 14% 12%, rgba(242, 193, 78, 0.16), transparent 62%),
     radial-gradient(ellipse 64% 58% at 88% 20%, rgba(169, 211, 239, 0.36), transparent 66%),
     radial-gradient(ellipse 60% 52% at 62% 96%, rgba(196, 178, 235, 0.26), transparent 70%),
     #F6F7FB;
+}
+
+.fl-spec-root .fl-hero-wash > :not(.fl-field-layer) {
+  position: relative;
+  z-index: 1;
+}
+
+.fl-spec-root .fl-field-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.fl-spec-root .fl-hero-scrim {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+  background: radial-gradient(ellipse 46% 58% at 24% 48%, rgba(246, 247, 251, 0.56), transparent 74%);
 }
 
 .fl-spec-root .fl-btn-ink {
@@ -1180,6 +1202,8 @@
 
 /* ── Closing Auth-Matched Frosted Panel & Footer ── */
 .fl-spec-root .fl-close-band {
+  position: relative;
+  overflow: hidden;
   background:
     radial-gradient(ellipse 68% 60% at 18% 82%, rgba(169, 211, 239, 0.34), transparent 68%),
     radial-gradient(ellipse 60% 56% at 84% 70%, rgba(196, 178, 235, 0.30), transparent 70%),
@@ -1187,6 +1211,11 @@
     #F6F7FB;
   padding: 88px 20px;
   text-align: center;
+}
+
+.fl-spec-root .fl-close-band > :not(.fl-field-layer) {
+  position: relative;
+  z-index: 1;
 }
 
 .fl-spec-root .fl-footer {
