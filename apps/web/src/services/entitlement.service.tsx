@@ -74,9 +74,9 @@ const FREE_ENTITLEMENTS: UserEntitlements = {
   tier: 'free',
   features: ['ai_basic', 'resume_builder'],
   limits: {
-    ai_queries_per_day: 10,
-    ai_queries_remaining: 10,
-    projects_available: 2,
+    ai_queries_per_day: 5,
+    ai_queries_remaining: 5,
+    projects_available: 3,
     certificates_available: 0,
   },
   products_owned: [],
@@ -142,10 +142,16 @@ function deriveEntitlements(
       features.push('priority_support');
     }
     
+    const serverChallengesLimit = backendData.challenges_per_account?.limit;
     const limits = {
       ai_queries_per_day: backendData.ai_queries_per_day?.limit ?? 5,
       ai_queries_remaining: backendData.ai_queries_per_day?.remaining ?? 5,
-      projects_available: backendData.career_paths_access?.allowed ? 99 : 2,
+      projects_available:
+        backendData.career_paths_access?.allowed || serverChallengesLimit === -1
+          ? 99
+          : typeof serverChallengesLimit === 'number' && serverChallengesLimit >= 0
+            ? serverChallengesLimit
+            : 3,
       certificates_available: backendData.certificates_access?.allowed ? 99 : 0,
     };
 

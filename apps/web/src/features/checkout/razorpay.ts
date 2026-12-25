@@ -77,7 +77,7 @@ export async function payOrder(
       description: details.title,
       order_id: order.razorpayOrderId,
       prefill: { name: details.name || '', email: details.email || '' },
-      theme: { color: '#2563eb' },
+      theme: { color: '#6B3FA0' },
       handler: async (response: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
         details.onVerifying?.();
         try {

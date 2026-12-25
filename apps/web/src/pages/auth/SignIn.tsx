@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { Button } from "@/components/ui/button";
@@ -6,10 +6,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
 import { toast } from "sonner";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { Check, Eye, EyeOff, Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useSystemStatus } from "@/features/system/SystemStatus";
 import { consumePendingRedirect, readPendingRedirect, safeRedirectFrom, storePendingRedirect } from "@/lib/authRedirect";
+import { recoilShake, useMagnetic } from "@/components/forge-motion/KineticControls";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const SignIn = () => {
   const [email, setEmail] = useState("");
@@ -17,6 +20,9 @@ const SignIn = () => {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const submitBtnRef = useMagnetic<HTMLButtonElement>(0.18, 5);
+  const emailValid = EMAIL_RE.test(email.trim());
   const { login } = useAuth();
   const { signupsOpen } = useSystemStatus();
   const navigate = useNavigate();
@@ -42,6 +48,7 @@ const SignIn = () => {
         navigate(`/verify-email?email=${encodeURIComponent(email)}`, { state: { from } });
       } else {
         setFormError(msg);
+        recoilShake(cardRef.current);
         toast.error(msg);
       }
     } finally {
@@ -82,29 +89,41 @@ const SignIn = () => {
   };
 
   return (
-    <Card className="card-glass border-border/40 shadow-lg max-w-md mx-auto">
-      <CardHeader className="text-center">
-        <h1 className="font-display text-2xl font-bold leading-none tracking-tight">Welcome Back</h1>
-        <CardDescription>Pick up right where you left off.</CardDescription>
+    <Card ref={cardRef} className="card-glass overflow-hidden rounded-[4px_4px_26px_26px] border-border/80 shadow-[var(--shadow-card)] max-w-md mx-auto">
+      <div aria-hidden="true" className="h-1.5 w-full bg-test" />
+      <CardHeader className="text-center pt-7">
+        <h1 className="font-display text-3xl font-bold leading-none tracking-tight text-foreground">Welcome back</h1>
+        <CardDescription className="text-muted-foreground">Pick up right where you left off.</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>
-            <Input
-              id="email"
-              type="email"
-              autoComplete="email"
-              placeholder="you@example.com"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              required
-            />
+            <div className="relative">
+              <Input
+                id="email"
+                type="email"
+                autoComplete="email"
+                placeholder="you@example.com"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className="pr-10 transition-colors"
+                required
+              />
+              {emailValid && (
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-success-text"
+                >
+                  <Check className="h-4 w-4 animate-forge-pop" strokeWidth={2.5} />
+                </span>
+              )}
+            </div>
           </div>
           <div className="space-y-2">
             <div className="flex justify-between items-center">
               <Label htmlFor="password">Password</Label>
-              <Link to="/forgot-password" className="inline-flex items-center py-1.5 text-xs text-primary hover:underline">Forgot password?</Link>
+              <Link to="/forgot-password" className="inline-flex min-h-9 items-center py-1 text-[13px] font-semibold text-primary hover:underline">Forgot password?</Link>
             </div>
             <div className="relative">
               <Input
@@ -128,11 +147,11 @@ const SignIn = () => {
             </div>
           </div>
           {formError && (
-            <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
+            <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-[13px] font-semibold text-destructive">
               {formError}
             </p>
           )}
-          <Button type="submit" className="w-full" disabled={loading}>
+          <Button ref={submitBtnRef} type="submit" className="forge-press w-full min-h-12 rounded-full bg-ink text-ink-foreground font-semibold hover:bg-ink/90 transition-colors" disabled={loading}>
             {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : "Continue"}
           </Button>
 
@@ -140,7 +159,7 @@ const SignIn = () => {
             <div className="absolute inset-0 flex items-center">
               <span className="w-full border-t border-border" />
             </div>
-            <div className="relative flex justify-center text-xs uppercase">
+            <div className="relative flex justify-center text-[13px]">
               <span className="bg-card px-2 text-muted-foreground">
                 Or continue with
               </span>
@@ -148,12 +167,12 @@ const SignIn = () => {
           </div>
 
           {!signupsOpen && (
-            <p className="rounded-lg border border-reward/30 bg-reward/10 px-3 py-2 text-xs text-foreground text-center">
+            <p className="rounded-lg border border-reward/30 bg-reward/10 px-3 py-2 text-[13px] text-foreground text-center">
               New account creation is currently paused. You can still sign in with an existing Google or GitHub account.
             </p>
           )}
 
-          <Button type="button" variant="outline" className="w-full" onClick={handleGoogleLogin}>
+          <Button type="button" variant="outline" className="forge-press w-full min-h-11 rounded-full border-border bg-card hover:bg-secondary font-semibold" onClick={handleGoogleLogin}>
             <svg className="mr-2 h-4 w-4" viewBox="0 0 24 24">
               <path
                 d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
@@ -175,7 +194,7 @@ const SignIn = () => {
             Google
           </Button>
 
-          <Button type="button" variant="outline" className="w-full" onClick={handleGithubLogin}>
+          <Button type="button" variant="outline" className="forge-press w-full min-h-11 rounded-full border-border bg-card hover:bg-secondary font-semibold" onClick={handleGithubLogin}>
             <svg className="mr-2 h-4 w-4" fill="currentColor" viewBox="0 0 24 24">
               <path fillRule="evenodd" clipRule="evenodd" d="M12 2C6.477 2 2 6.484 2 12.017c0 4.425 2.865 8.18 6.839 9.504.5.092.682-.217.682-.483 0-.237-.008-.868-.013-1.703-2.782.605-3.369-1.343-3.369-1.343-.454-1.158-1.11-1.466-1.11-1.466-.908-.62.069-.608.069-.608 1.003.07 1.531 1.032 1.531 1.032.892 1.53 2.341 1.088 2.91.832.092-.647.35-1.088.636-1.338-2.22-.253-4.555-1.113-4.555-4.951 0-1.093.39-1.988 1.029-2.688-.103-.253-.446-1.272.098-2.65 0 0 .84-.27 2.75 1.026A9.564 9.564 0 0112 6.844c.85.004 1.705.115 2.504.337 1.909-1.296 2.747-1.027 2.747-1.027.546 1.379.202 2.398.1 2.651.64.7 1.028 1.595 1.028 2.688 0 3.848-2.339 4.695-4.566 4.943.359.309.678.92.678 1.855 0 1.338-.012 2.419-.012 2.747 0 .268.18.58.688.482A10.019 10.019 0 0022 12.017C22 6.484 17.522 2 12 2z" />
             </svg>
@@ -186,7 +205,7 @@ const SignIn = () => {
       <CardFooter className="flex justify-center">
         <p className="text-sm text-muted-foreground">
           New here?{" "}
-          <Link to="/signup" state={{ from }} className="inline-flex items-center py-1.5 text-primary hover:underline font-medium">
+          <Link to="/signup" state={{ from }} className="inline-flex items-center py-1.5 text-primary hover:text-spectrum-purple hover:underline font-semibold">
             Create your account
           </Link>
         </p>

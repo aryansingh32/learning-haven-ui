@@ -49,6 +49,35 @@ export type VisualizerFrame = {
   caption: string;
 };
 
+export type DocAnimationMode = 'none' | 'fade' | 'slide' | 'stagger';
+
+export type DocConfig = {
+  summary?: string;
+  label?: string;
+  show_toc?: boolean;
+  show_font_controls?: boolean;
+  show_reading_time?: boolean;
+  show_key_terms?: boolean;
+  allow_markdown_try_it?: boolean;
+  animation?: DocAnimationMode;
+};
+
+export type DocBlock =
+  | { id: string; type: 'markdown'; content: string }
+  | { id: string; type: 'image'; url: string; alt: string; caption?: string; width?: 'full' | 'wide' | 'center' }
+  | {
+      id: string;
+      type: 'code_runner';
+      title?: string;
+      language: 'javascript' | 'html' | 'css' | 'svg' | 'python' | 'java' | 'sql' | 'text';
+      code: string;
+      expected_output?: string;
+      hint?: string;
+      runnable?: boolean;
+      default_open?: boolean;
+    }
+  | { id: string; type: 'callout'; tone: 'tip' | 'note' | 'warning' | 'key'; title?: string; body: string };
+
 export type StepContent = {
   story?: string;
   youtube_url?: string;
@@ -59,6 +88,8 @@ export type StepContent = {
   backup_urls?: string[];
   timeline?: VideoTimelineEvent[];
   doc_md?: string;
+  doc_config?: DocConfig;
+  doc_blocks?: DocBlock[];
   visualizer?: {
     url?: string;
     task?: string;

@@ -4,41 +4,52 @@
    TAILWIND v4 THEME CONFIGURATION
    ═══════════════════════════════════════════════════ */
 @theme {
-  --color-background: hsl(224 44% 5%);
-  --color-foreground: hsl(210 40% 98%);
+  /* Forge Palette (Dark) — exact tokens */
+  --color-background: #101226;
+  --color-foreground: #EEF0F6;
 
-  --color-card: hsl(223 40% 8%);
-  --color-card-foreground: hsl(210 40% 98%);
+  --color-card: #171A35;
+  --color-card-foreground: #EEF0F6;
 
-  --color-popover: hsl(223 40% 8%);
-  --color-popover-foreground: hsl(210 40% 98%);
+  --color-popover: #171A35;
+  --color-popover-foreground: #EEF0F6;
 
-  --color-primary: hsl(217 91% 62%);
-  --color-primary-foreground: hsl(0 0% 100%);
+  --color-primary: #8FB4F5;
+  --color-primary-foreground: #171A35;
 
-  --color-secondary: hsl(222 36% 12%);
-  --color-secondary-foreground: hsl(210 40% 98%);
+  --color-secondary: #22264A;
+  --color-secondary-foreground: #EEF0F6;
 
-  --color-muted: hsl(222 36% 12%);
-  --color-muted-foreground: hsl(215 18% 66%);
+  --color-muted: #22264A;
+  --color-muted-foreground: #C9CDE4;
 
-  --color-accent: hsl(222 32% 16%);
-  --color-accent-foreground: hsl(210 40% 98%);
+  --color-accent: #272B54;
+  --color-accent-foreground: #EEF0F6;
 
-  --color-success: hsl(142 71% 48%);
-  --color-warning: hsl(34 100% 52%);
-  --color-reward: hsl(32 100% 50%);
+  --color-learn: #F2C14E;
+  --color-practise: #E8954A;
+  --color-build: #6B3FA0;
+  --color-test: #2A63BC;
+  --color-career: #A9D3EF;
 
-  --color-destructive: hsl(0 78% 60%);
-  --color-destructive-foreground: hsl(0 0% 100%);
+  --color-success: #6FD3A8;
+  --color-success-foreground: #171A35;
+  --color-warning: #F2C14E;
+  --color-reward: #F2C14E;
 
-  --color-border: hsl(222 30% 16%);
-  --color-input: hsl(222 30% 16%);
-  --color-ring: hsl(217 91% 62%);
+  --color-destructive: #FF9A91;
+  --color-destructive-foreground: #171A35;
+  --color-error: #FF9A91;
+  --color-error-foreground: #171A35;
+
+  --color-border: #343A60;
+  --color-input: #6F76A3;
+  --color-ring: #8FB4F5;
 
   --radius: 0.75rem;
 
-  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-sans: 'Instrument Sans', system-ui, -apple-system, sans-serif;
+  --font-display: 'Bricolage Grotesque', system-ui, -apple-system, sans-serif;
 }
 
 /* ═══════════════════════════════════════════════════
@@ -58,6 +69,11 @@ body {
   background-color: var(--color-background);
   color: var(--color-foreground);
   overflow: hidden;
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
 }
 
 :focus-visible {
@@ -190,7 +206,7 @@ body {
 }
 
 .gradient-primary {
-  background: linear-gradient(135deg, hsl(217 91% 60%), hsl(221 83% 50%));
+  background: linear-gradient(135deg, #2A63BC, #6B3FA0);
 }
 
 .gradient-success {

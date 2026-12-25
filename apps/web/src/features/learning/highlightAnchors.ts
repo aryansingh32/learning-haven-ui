@@ -57,12 +57,35 @@ export function containerText(container: Node): string {
   return textNodes(container).map((t) => t.data).join('');
 }
 
-/** Character offset of a (node, offset) boundary inside `container`. */
+/** Character offset of a (node, offset) boundary inside `container`, aligned 1:1 with `containerText`. */
 function boundaryOffset(container: Node, node: Node, offset: number): number {
-  const r = document.createRange();
-  r.setStart(container, 0);
-  r.setEnd(node, offset);
-  return r.toString().length;
+  const probe = document.createRange();
+  try {
+    probe.setStart(node, offset);
+  } catch {
+    return 0;
+  }
+  probe.collapse(true);
+
+  let total = 0;
+  for (const t of textNodes(container)) {
+    if (node === t) {
+      return total + Math.max(0, Math.min(offset, t.data.length));
+    }
+    // comparePoint returns +1 when (t, 0) is AFTER probe, 0 when equal, -1 when BEFORE.
+    const startCmp = probe.comparePoint(t, 0);
+    if (startCmp >= 0) break;
+    const endCmp = probe.comparePoint(t, t.data.length);
+    if (endCmp <= 0) {
+      total += t.data.length;
+    } else {
+      const r = document.createRange();
+      r.setStart(t, 0);
+      r.setEnd(node, offset);
+      return total + r.toString().length;
+    }
+  }
+  return total;
 }
 
 /** Anchor for the current selection if it lies inside `container`. */

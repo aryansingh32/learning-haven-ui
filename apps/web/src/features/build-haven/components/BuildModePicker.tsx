@@ -45,13 +45,9 @@ function ModeCard({
       )}
     >
       {selected && (
-        <motion.div
-          layoutId="mode-selected"
-          className="absolute right-4 top-4"
-          initial={false}
-        >
+        <span className="absolute right-4 top-4 animate-forge-pop">
           <CheckCircle2 className={cn('h-5 w-5', accentClass)} />
-        </motion.div>
+        </span>
       )}
 
       <div className={cn('flex h-12 w-12 items-center justify-center rounded-xl', selected ? iconBgClass : 'bg-muted/50')}>

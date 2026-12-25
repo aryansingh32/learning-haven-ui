@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, Loader2, MailCheck } from 'lucide-react';
 import { api } from '@/services/api.svc';
@@ -6,12 +6,15 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card';
+import { recoilShake, useMagnetic } from '@/components/forge-motion/KineticControls';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const submitBtnRef = useMagnetic<HTMLButtonElement>(0.18, 5);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -29,6 +32,7 @@ export default function ForgotPasswordPage() {
       } else {
         setError(msg || 'Could not request a password reset. Check your connection and try again.');
       }
+      recoilShake(cardRef.current);
     } finally {
       setSubmitting(false);
     }
@@ -36,8 +40,9 @@ export default function ForgotPasswordPage() {
 
   if (submitted) {
     return (
-      <Card className="card-glass border-border/40 shadow-lg max-w-md mx-auto">
-        <CardHeader className="text-center space-y-2">
+      <Card className="card-glass overflow-hidden rounded-[4px_4px_26px_26px] border-border/80 shadow-[var(--shadow-card)] max-w-md mx-auto">
+        <div aria-hidden="true" className="h-1.5 w-full bg-success" />
+        <CardHeader className="text-center space-y-2 pt-7">
           <MailCheck className="mx-auto h-10 w-10 text-primary" aria-hidden="true" />
           <h1 className="font-display text-2xl font-bold leading-none tracking-tight">Check your email</h1>
           <CardDescription>
@@ -57,8 +62,9 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <Card className="card-glass border-border/40 shadow-lg max-w-md mx-auto">
-      <CardHeader className="text-center">
+    <Card ref={cardRef} className="card-glass overflow-hidden rounded-[4px_4px_26px_26px] border-border/80 shadow-[var(--shadow-card)] max-w-md mx-auto">
+      <div aria-hidden="true" className="h-1.5 w-full bg-learn" />
+      <CardHeader className="text-center pt-7">
         <h1 className="font-display text-2xl font-bold leading-none tracking-tight">Reset your password</h1>
         <CardDescription>
           Enter the email tied to your account and we&apos;ll send you a reset link if it exists.
@@ -79,11 +85,11 @@ export default function ForgotPasswordPage() {
             />
           </div>
           {error && (
-            <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-[13px] font-semibold text-destructive">
               {error}
             </p>
           )}
-          <Button type="submit" className="w-full" disabled={submitting || !email.trim()}>
+          <Button ref={submitBtnRef} type="submit" className="forge-press w-full min-h-12 rounded-full bg-ink text-ink-foreground font-semibold hover:bg-ink/90" disabled={submitting || !email.trim()}>
             {submitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Sending…</> : 'Send reset link'}
           </Button>
         </form>

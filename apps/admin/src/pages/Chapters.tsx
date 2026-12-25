@@ -16,6 +16,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Badge } from '@/components/ui/badge';
 import { Loader2, Plus, Save, Trash2, BookOpen, FileJson, ListOrdered } from 'lucide-react';
 import { useConfirm } from '@/components/ConfirmDialog';
+import { DocStepBuilder } from '@/components/DocStepBuilder';
 import { toast } from 'sonner';
 
 type ChapterFormState = {
@@ -498,9 +499,10 @@ const Chapters = () => {
                       <div className="space-y-1.5">
                         <Label className="text-xs">Type</Label>
                         <Input
+                          list="forge-step-types"
                           value={step.type}
                           onChange={(e) => updateStepDraft(step.localId, { type: e.target.value })}
-                          placeholder="quiz"
+                          placeholder="doc"
                         />
                       </div>
                       <div className="space-y-1.5">
@@ -517,14 +519,21 @@ const Chapters = () => {
                         </Button>
                       </div>
                     </div>
-                    <div className="space-y-1.5">
-                      <Label className="text-xs">Step Content JSON</Label>
-                      <Textarea
-                        value={step.contentJson}
-                        onChange={(e) => updateStepDraft(step.localId, { contentJson: e.target.value })}
-                        className="min-h-[180px] font-mono text-xs"
+                    {step.type.trim().toLowerCase() === 'doc' ? (
+                      <DocStepBuilder
+                        contentJson={step.contentJson}
+                        onChange={(nextJson) => updateStepDraft(step.localId, { contentJson: nextJson })}
                       />
-                    </div>
+                    ) : (
+                      <div className="space-y-1.5">
+                        <Label className="text-xs">Step Content JSON</Label>
+                        <Textarea
+                          value={step.contentJson}
+                          onChange={(e) => updateStepDraft(step.localId, { contentJson: e.target.value })}
+                          className="min-h-[180px] font-mono text-xs"
+                        />
+                      </div>
+                    )}
                   </div>
                 ))
               )}
@@ -536,6 +545,17 @@ const Chapters = () => {
           </Card>
         </div>
       </div>
+      <datalist id="forge-step-types">
+        <option value="story_hook" />
+        <option value="video" />
+        <option value="doc" />
+        <option value="visualizer" />
+        <option value="practice" />
+        <option value="quiz" />
+        <option value="task" />
+        <option value="micro_revision" />
+        <option value="complete" />
+      </datalist>
       {confirmDialog}
     </div>
   );

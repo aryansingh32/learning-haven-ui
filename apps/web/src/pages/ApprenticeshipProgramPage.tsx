@@ -154,7 +154,7 @@ export default function ApprenticeshipProgramPage() {
       currency: "INR",
       name: "FORGE",
       description: program.title,
-      theme: { color: "#2563eb" },
+      theme: { color: "#6B3FA0" },
       prefill: {
         name: user?.full_name || "Student",
         email: user?.email || "",
@@ -277,7 +277,7 @@ export default function ApprenticeshipProgramPage() {
           </div>
 
           {/* Sticky Sidebar */}
-          <div className="md:col-span-1 md:sticky md:top-24 space-y-6">
+          <div className="md:col-span-1 md:sticky forge-sticky-rail space-y-6">
             <div className="rounded-3xl border border-primary/20 bg-card p-8 shadow-2xl shadow-primary/5">
               <h3 className="font-bold text-2xl mb-2">Enroll Now</h3>
               <p className="text-muted-foreground text-sm mb-6">Gain immediate access to full specifications and automated reviews.</p>

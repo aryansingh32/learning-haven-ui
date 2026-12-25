@@ -28,32 +28,46 @@ export function SkillsProfileCard() {
   const [level, setLevel] = useState<SkillLevel>('intermediate');
   const [category, setCategory] = useState<SkillCategory | ''>('');
   const [showAddForm, setShowAddForm] = useState(false);
-  useEffect(() => { if (q.data) setDraft(q.data.skills); }, [q.data]);
+  const savedSkills = useMemo(
+    () =>
+      Array.isArray(q.data?.skills)
+        ? q.data.skills.filter((s): s is Skill => Boolean(s && typeof s.name === 'string' && s.name.trim()))
+        : [],
+    [q.data?.skills],
+  );
+  const suggestions = useMemo(
+    () =>
+      Array.isArray(q.data?.suggestions)
+        ? q.data.suggestions.filter((s) => Boolean(s && typeof s.name === 'string' && s.name.trim()))
+        : [],
+    [q.data?.suggestions],
+  );
+  useEffect(() => { if (q.data) setDraft(savedSkills); }, [q.data, savedSkills]);
   const save = useMutation({
     mutationFn: accountApi.saveSkills,
     onSuccess: (data) => { qc.setQueryData(['skills-profile'], data); toast.success('Skills saved'); },
     onError: (e: Error) => toast.error(e.message),
   });
-  const dirty = q.data ? !same(draft, q.data.skills) : false;
-  const names = useMemo(() => new Set(draft.map((s) => s.name.toLowerCase())), [draft]);
+  const dirty = q.data ? !same(draft, savedSkills) : false;
+  const names = useMemo(() => new Set(draft.map((s) => (s.name || '').toLowerCase())), [draft]);
   const trimmed = name.replace(/\s+/g, ' ').trim();
   const nameProblem = !trimmed ? null : trimmed.length > 40 ? 'Up to 40 characters.' : /[<>{}]/.test(trimmed) ? 'No < > { } characters.' : names.has(trimmed.toLowerCase()) ? 'Already on your list.' : null;
   const full = draft.length >= 30;
 
-  const add = (skill: Skill) => setDraft((d) => (d.some((s) => s.name.toLowerCase() === skill.name.toLowerCase()) || d.length >= 30 ? d : [...d, skill]));
-  const evidence = q.data?.evidence ?? [];
+  const add = (skill: Skill) => setDraft((d) => (d.some((s) => (s.name || '').toLowerCase() === skill.name.toLowerCase()) || d.length >= 30 ? d : [...d, skill]));
+  const evidence = Array.isArray(q.data?.evidence) ? q.data.evidence.filter((e) => Boolean(e && typeof e.skill === 'string')) : [];
   const practice = evidence.filter((e) => e.source === 'practice');
   const certs = evidence.filter((e) => e.source === 'certificate');
   const projects = evidence.filter((e) => e.source === 'project');
 
   return (
-    <section className="rounded-2xl border border-border/75 bg-card p-5 sm:p-6 space-y-4" aria-labelledby="skills-h">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="skills-h" className="font-display font-bold text-foreground flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" /> Skills profile
+    <section className="space-y-6" aria-labelledby="skills-h">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">
+        <h2 id="skills-h" className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground">
+          Skills profile
         </h2>
         {dirty && (
-          <span className="inline-flex items-center rounded-full bg-reward/15 px-2.5 py-0.5 text-[11px] font-semibold text-reward-text">
+          <span className="inline-flex items-center rounded-full bg-learn/20 px-2.5 py-0.5 text-[13px] font-semibold text-reward-text">
             Unsaved changes
           </span>
         )}
@@ -72,15 +86,15 @@ export function SkillsProfileCard() {
             {draft.length === 0 ? (
               <p className="text-sm text-muted-foreground">Add the languages, frameworks and tools you know, and how well.</p>
             ) : (
-              <ul className="space-y-2" aria-label="Your skills">
+              <ul className="divide-y divide-border" aria-label="Your skills">
                 {draft.map((s, i) => (
-                  <li key={s.name} className="flex flex-wrap items-center gap-2 rounded-lg bg-secondary/50 px-3 py-2">
-                    <span className="min-w-0 flex-1 text-sm font-medium text-foreground break-words">{s.name}</span>
-                    <select aria-label={`Level for ${s.name}`} className={selectCls} value={s.level}
+                  <li key={s.name} className="flex flex-wrap items-center gap-3 py-2.5">
+                    <span className="min-w-0 flex-1 text-base font-semibold text-foreground">{s.name}</span>
+                    <select aria-label={`Level for ${s.name}`} className={cn(selectCls, 'min-h-11')} value={s.level}
                       onChange={(e) => setDraft((d) => d.map((x, j) => (j === i ? { ...x, level: e.target.value as SkillLevel } : x)))}>
                       {LEVELS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
                     </select>
-                    <button type="button" aria-label={`Remove ${s.name}`} className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-destructive transition-colors"
+                    <button type="button" aria-label={`Remove ${s.name}`} className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-error transition-colors"
                       onClick={() => setDraft((d) => d.filter((_, j) => j !== i))}>
                       <X className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -140,11 +154,11 @@ export function SkillsProfileCard() {
             </p>
           </form>
 
-          {q.data.suggestions.length > 0 && (
+          {suggestions.length > 0 && (
             <div>
               <h3 className="text-sm font-semibold text-foreground mb-2">From your resume</h3>
               <div className="flex flex-wrap gap-2">
-                {q.data.suggestions.filter((s) => !names.has(s.name.toLowerCase())).map((s) => (
+                {suggestions.filter((s) => !names.has(s.name.toLowerCase())).map((s) => (
                   <button key={s.name} type="button" disabled={full} onClick={() => add({ name: s.name, level: 'intermediate', category: s.category })}
                     className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border px-3 py-1 text-xs font-medium text-foreground hover:bg-secondary disabled:opacity-50"
                     aria-label={`Add ${s.name} from your resume`}>
@@ -163,18 +177,18 @@ export function SkillsProfileCard() {
             ) : (
               <ul className="flex flex-wrap gap-2" aria-label="Skills shown by your work">
                 {practice.map((e) => (
-                  <li key={`p-${e.skill}`} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1 text-xs text-foreground">
-                    <Code2 className="h-3 w-3 text-primary" aria-hidden="true" /> {e.skill} · {e.amount} solved
+                  <li key={`p-${e.skill}`} className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-[13px] font-semibold text-primary">
+                    <Code2 className="h-3.5 w-3.5" aria-hidden="true" /> {e.skill} · {e.amount} solved
                   </li>
                 ))}
                 {certs.map((e) => (
-                  <li key={`c-${e.skill}-${e.amount}`} className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 text-amber-600 px-3 py-1 text-xs">
-                    <Award className="h-3 w-3 text-amber-600" aria-hidden="true" /> {e.skill} · certificate
+                  <li key={`c-${e.skill}-${e.amount}`} className="inline-flex items-center gap-1.5 rounded-full bg-learn/20 px-3 py-1 text-[13px] font-semibold text-reward-text">
+                    <Award className="h-3.5 w-3.5" aria-hidden="true" /> {e.skill} · certificate
                   </li>
                 ))}
                 {projects.map((e, i) => (
-                  <li key={`b-${e.skill}-${i}`} className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 text-emerald-600 px-3 py-1 text-xs">
-                    <Hammer className="h-3 w-3 text-emerald-600" aria-hidden="true" /> {e.skill}{e.detail ? ` · ${e.detail}` : ''}
+                  <li key={`b-${e.skill}-${i}`} className="inline-flex items-center gap-1.5 rounded-full bg-success/15 px-3 py-1 text-[13px] font-semibold text-success-text">
+                    <Hammer className="h-3.5 w-3.5" aria-hidden="true" /> {e.skill}{e.detail ? ` · ${e.detail}` : ''}
                   </li>
                 ))}
               </ul>
@@ -188,7 +202,7 @@ export function SkillsProfileCard() {
             >
               <span className="text-xs font-semibold text-foreground">Unsaved skill changes</span>
               <div className="flex items-center gap-2">
-                <Button type="button" size="sm" variant="ghost" onClick={() => q.data && setDraft(q.data.skills)}>Undo</Button>
+                <Button type="button" size="sm" variant="ghost" onClick={() => setDraft(savedSkills)}>Undo</Button>
                 <Button type="button" size="sm" onClick={() => save.mutate(draft)} disabled={save.isPending}>
                   {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />} Save skills
                 </Button>

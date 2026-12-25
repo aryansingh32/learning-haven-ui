@@ -6,7 +6,7 @@
 const PLACEHOLDER =
   'data:image/svg+xml;utf8,' +
   encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="225" viewBox="0 0 400 225"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2563eb" stop-opacity=".14"/><stop offset="1" stop-color="#0f172a" stop-opacity=".12"/></linearGradient></defs><rect width="400" height="225" fill="url(#g)"/></svg>',
+    '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="225" viewBox="0 0 400 225"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2A63BC" stop-opacity=".14"/><stop offset="1" stop-color="#171A35" stop-opacity=".12"/></linearGradient></defs><rect width="400" height="225" fill="url(#g)"/></svg>',
   );
 
 export function installImageFallback() {

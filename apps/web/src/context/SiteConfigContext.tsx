@@ -12,7 +12,7 @@ interface SiteConfig {
 const defaultSiteConfig: SiteConfig = {
     hero_title: '',
     hero_subtitle: '',
-    primary_color: '#2563eb',
+    primary_color: '#2A63BC',
     trending_categories: 'Frontend,Backend,DevOps',
     features_json: '[]'
 };

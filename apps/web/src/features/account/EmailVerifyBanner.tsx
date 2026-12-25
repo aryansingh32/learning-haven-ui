@@ -19,18 +19,18 @@ export function EmailVerifyBanner() {
   if (hidden || !info.data || info.data.email_verified) return null;
   return (
     <div role="status" aria-label="Email not verified"
-      className="mb-4 flex flex-col gap-2 rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-sm sm:flex-row sm:items-center">
-      <MailWarning className="hidden h-5 w-5 shrink-0 text-amber-600 dark:text-amber-300 sm:block" aria-hidden />
-      <p className="flex-1 text-foreground">
+      className="mb-6 flex flex-col gap-3 border-b border-learn/60 pb-4 text-sm sm:flex-row sm:items-center">
+      <MailWarning className="hidden h-5 w-5 shrink-0 text-reward-text sm:block" aria-hidden />
+      <p className="flex-1 text-foreground leading-5">
         <strong>Confirm your email</strong> <span className="break-all">({info.data.email})</span> to pay for plans, earn certificates and publish your portfolio.
       </p>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-3 shrink-0">
         <button type="button" onClick={() => send.mutate()} disabled={send.isPending}
-          className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-60">
-          {send.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />} Resend email
+          className="inline-flex min-h-11 items-center gap-2 rounded-full bg-learn px-4 py-2 text-sm font-semibold text-learn-foreground hover:bg-learn/90 disabled:opacity-60">
+          {send.isPending && <Loader2 className="h-4 w-4 animate-spin" />} Resend email
         </button>
-        <Link to="/settings/account" className="text-xs font-semibold text-amber-700 underline dark:text-amber-300">Details</Link>
-        <button type="button" aria-label="Hide for now" className="rounded p-1 text-muted-foreground hover:text-foreground"
+        <Link to="/settings/account" className="inline-flex min-h-11 items-center text-sm font-semibold text-primary hover:underline">Details</Link>
+        <button type="button" aria-label="Hide for now" className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full text-muted-foreground hover:bg-secondary hover:text-foreground"
           onClick={() => { setHidden(true); try { sessionStorage.setItem('verify-banner-hidden', '1'); } catch { /* ignore */ } }}>
           <X className="h-4 w-4" />
         </button>

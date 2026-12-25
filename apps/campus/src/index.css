@@ -1,41 +1,92 @@
 @import "tailwindcss";
 
-/* Light, classroom-friendly theme. --brand is replaced at runtime with the
-   college's brand colour (see BrandProvider); everything accent-coloured
-   derives from it. */
+/* Forge Campus theme — exact palette tokens (Light + .dark). --brand is replaced
+   at runtime with the college's brand colour (see BrandProvider). */
 @theme {
-  --color-background: hsl(36 24% 97.5%);
-  --color-foreground: hsl(222 47% 11%);
+  --color-background: var(--bg);
+  --color-foreground: var(--text);
 
-  --color-card: hsl(0 0% 100%);
-  --color-card-foreground: hsl(222 47% 11%);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--text);
 
-  --color-popover: hsl(0 0% 100%);
-  --color-popover-foreground: hsl(222 47% 11%);
+  --color-popover: var(--surface);
+  --color-popover-foreground: var(--text);
 
-  --color-primary: var(--brand, #2563eb);
-  --color-primary-foreground: hsl(0 0% 100%);
+  --color-primary: var(--brand, var(--primary));
+  --color-primary-foreground: var(--primary-fg);
 
-  --color-secondary: hsl(34 18% 93%);
-  --color-secondary-foreground: hsl(222 47% 11%);
+  --color-secondary: var(--surface-subtle);
+  --color-secondary-foreground: var(--text);
 
-  --color-muted: hsl(34 18% 93%);
-  --color-muted-foreground: hsl(215 16% 38%);
+  --color-muted: var(--surface-subtle);
+  --color-muted-foreground: var(--text-muted);
 
-  --color-accent: hsl(34 18% 91%);
-  --color-accent-foreground: hsl(222 47% 11%);
+  --color-accent: var(--surface-subtle);
+  --color-accent-foreground: var(--text);
 
-  --color-destructive: hsl(0 72% 45%);
-  --color-destructive-foreground: hsl(0 0% 100%);
+  --color-learn: var(--learn);
+  --color-practise: var(--practise);
+  --color-build: var(--build);
+  --color-test: var(--test);
+  --color-career: var(--career);
 
-  --color-success: hsl(145 74% 29%);
-  --color-warning: hsl(24 95% 38%);
+  --color-destructive: var(--error);
+  --color-destructive-foreground: var(--error-fg);
+  --color-error: var(--error);
+  --color-error-foreground: var(--error-fg);
 
-  --color-border: hsl(32 16% 87%);
-  --color-input: hsl(32 16% 83%);
-  --color-ring: var(--brand, #2563eb);
+  --color-success: var(--success);
+  --color-success-foreground: var(--success-fg);
+  --color-warning: var(--learn);
 
-  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --color-border: var(--border);
+  --color-input: var(--border-input);
+  --color-ring: var(--brand, var(--primary));
+
+  --font-sans: 'Instrument Sans', system-ui, -apple-system, sans-serif;
+  --font-display: 'Bricolage Grotesque', system-ui, -apple-system, sans-serif;
+}
+
+:root {
+  --bg: #EEF0F6;
+  --surface: #FFFFFF;
+  --surface-subtle: #E2E5F0;
+  --text: #171A35;
+  --text-muted: #5A5F7A;
+  --border: #C5CADB;
+  --border-input: #7C829E;
+
+  --primary: #2A63BC;
+  --primary-fg: #FFFFFF;
+
+  --learn: #F2C14E;
+  --practise: #E8954A;
+  --build: #6B3FA0;
+  --test: #2A63BC;
+  --career: #A9D3EF;
+
+  --success: #1F7A55;
+  --success-fg: #FFFFFF;
+  --error: #B3362F;
+  --error-fg: #FFFFFF;
+}
+
+.dark {
+  --bg: #101226;
+  --surface: #171A35;
+  --surface-subtle: #22264A;
+  --text: #EEF0F6;
+  --text-muted: #C9CDE4;
+  --border: #343A60;
+  --border-input: #6F76A3;
+
+  --primary: #8FB4F5;
+  --primary-fg: #171A35;
+
+  --success: #6FD3A8;
+  --success-fg: #171A35;
+  --error: #FF9A91;
+  --error-fg: #171A35;
 }
 
 * { border-color: var(--color-border); }
@@ -49,6 +100,11 @@ body {
   margin: 0;
   background-color: var(--color-background);
   color: var(--color-foreground);
+}
+
+h1, h2, h3, h4 {
+  font-family: var(--font-display);
+  letter-spacing: -0.02em;
 }
 
 /* Tabular figures keep scores and counts aligned in tables. */

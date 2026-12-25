@@ -1,43 +1,45 @@
 import { useMemo, useRef, useState } from 'react';
 import Fuse from 'fuse.js';
+import { motion } from 'framer-motion';
 import { useCalmEntrance } from '@/lib/gsap';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { fetchPhases, fetchMyCourseEnrollments } from '@/data/chapters';
 import { useCatalogSettings } from '@/hooks/useCatalogSettings';
-import { Button } from '@/components/ui/button';
+import { PageHeader, EmptyState } from '@/components/shared';
 import { Skeleton } from '@/components/ui/skeleton';
-import { AlertTriangle, ArrowRight, Compass } from 'lucide-react';
+import { AlertTriangle, ArrowRight, BookOpen, Compass, Hammer, Star } from 'lucide-react';
+import { buildHavenService } from '@/features/build-haven/api/build-haven.service';
+import { BuildChallengeCard } from '@/features/build-haven/components/BuildChallengeCard';
 import { YourPathSection } from '@/components/catalog/YourPathSection';
 import { FromYourCollegeCourses } from '@/components/college/FromYourCollege';
 import { BundlesStrip } from '@/features/bundles/bundles';
 import { CatalogSearch } from '@/components/catalog/CatalogSearch';
 import { PremiumCourseCard } from '@/components/catalog/PremiumCourseCard';
-import { TrendingLists } from '@/components/catalog/TrendingLists';
 import { CareerExplorer } from '@/components/catalog/CareerExplorer';
 import { EnrolledPaths } from '@/components/catalog/EnrolledPaths';
 import { AIRecommendations } from '@/components/catalog/AIRecommendations';
+import { PlayStoreShelf } from '@/components/catalog/PlayStoreShelf';
 import { chapterCount, derivedTopics, type CatalogCourse } from '@/components/catalog/catalog-utils';
 import { cn } from '@/lib/utils';
 
-type Filter = 'all' | 'beginner' | 'intermediate' | 'advanced' | 'free' | 'premium';
+type Filter = 'all' | 'free' | 'premium' | 'beginner' | 'intermediate' | 'advanced';
 
 const FILTERS: { id: Filter; label: string }[] = [
-  { id: 'all', label: 'All' },
+  { id: 'all', label: 'For you' },
+  { id: 'free', label: 'Free' },
+  { id: 'premium', label: 'Pro' },
   { id: 'beginner', label: 'Beginner' },
   { id: 'intermediate', label: 'Intermediate' },
   { id: 'advanced', label: 'Advanced' },
-  { id: 'free', label: 'Free' },
-  { id: 'premium', label: 'Premium' },
 ];
 
 export default function CoursesCatalogPage() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
-  const [showAll, setShowAll] = useState(false);
   const navigate = useNavigate();
   const catalogRef = useRef<HTMLDivElement>(null);
-  useCalmEntrance(catalogRef, { y: 6, duration: 0.25, stagger: 0.03 });
+  useCalmEntrance(catalogRef, { y: 6, duration: 0.22, stagger: 0.025 });
 
   const { data: layout } = useCatalogSettings();
   const {
@@ -50,6 +52,7 @@ export default function CoursesCatalogPage() {
       return (courses as CatalogCourse[]).filter(c => chapterCount(c) > 0);
     },
     staleTime: 60_000,
+    retry: 1,
   });
 
   const { data: enrollmentsData, isError: enrollmentsError, refetch: refetchEnrollments } = useQuery({
@@ -60,10 +63,17 @@ export default function CoursesCatalogPage() {
     },
   });
 
+  const { data: buildMarketplace } = useQuery({
+    queryKey: ['learn-build-marketplace'],
+    queryFn: () => buildHavenService.listChallenges({ status: 'live' }),
+    staleTime: 60_000,
+    retry: 1,
+  });
+  const liveChallenges = Array.isArray(buildMarketplace?.challenges) ? buildMarketplace.challenges : [];
+
   const enrollments = enrollmentsData || [];
   const allCourses = useMemo(() => (phases || []) as CatalogCourse[], [phases]);
 
-  // Memoize Fuse index on catalog list only — never rebuild on every keystroke.
   const fuse = useMemo(
     () =>
       new Fuse(allCourses, {
@@ -86,6 +96,30 @@ export default function CoursesCatalogPage() {
     else if (filter !== 'all') list = list.filter((c) => (c.difficulty_level || '').toLowerCase() === filter);
     return list;
   }, [allCourses, fuse, query, filter]);
+
+  const enrolledCourseIds = useMemo(
+    () => new Set(enrollments.map((e: any) => e.course_id)),
+    [enrollments]
+  );
+
+  const recommendedShelf = useMemo(() => {
+    const unEnrolled = allCourses.filter((c) => !enrolledCourseIds.has(c.id));
+    return unEnrolled.slice(0, 6);
+  }, [allCourses, enrolledCourseIds]);
+
+  const completedEnrollment = useMemo(
+    () => enrollments.find((e: any) => Number(e.progress_percentage || 0) >= 100 && e.courses?.title),
+    [enrollments]
+  );
+  const spotlightReason = useMemo(() => {
+    if (completedEnrollment?.courses?.title) {
+      return `You finished ${completedEnrollment.courses.title}. Ready for your next step?`;
+    }
+    if (enrollments.length > 0) {
+      return 'Continues directly from the course you started — stay on one focused path.';
+    }
+    return 'Recommended starting point — try Chapter 1 free with interactive checkpoints.';
+  }, [completedEnrollment, enrollments.length]);
 
   const careers = useMemo(
     () =>
@@ -112,29 +146,29 @@ export default function CoursesCatalogPage() {
     [allCourses]
   );
   const isFiltering = Boolean(query.trim()) || filter !== 'all';
-  const shouldPaginate = !showAll && !isFiltering;
+  const shouldPaginate = !isFiltering;
   const displayedCourses = shouldPaginate ? visibleCourses.slice(0, 12) : visibleCourses;
 
   const morePaths = useMemo(() => {
     if (enrollments.length < 3 || allCourses.length === 0) return [];
-    const enrolledCourseIds = new Set(enrollments.map((e: any) => e.course_id));
     return allCourses.filter(c => !enrolledCourseIds.has(c.id)).slice(0, 4);
-  }, [allCourses, enrollments]);
+  }, [allCourses, enrollments.length, enrolledCourseIds]);
 
   const goToCourse = (id: string) => navigate(`/course/${id}/chapters`);
 
   if (isCoursesLoading) {
     return (
-      <div className="max-w-7xl mx-auto space-y-5 pb-12">
+      <div className="w-full max-w-[1600px] mx-auto space-y-5 pb-10" aria-busy="true">
         <div className="space-y-2">
           <h1 className="sr-only">Learn</h1>
           <Skeleton className="h-8 w-44" />
           <Skeleton className="h-4 w-72 max-w-full" />
         </div>
-        <Skeleton className="h-11 w-full rounded-xl" />
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <Skeleton key={i} className="h-[260px] rounded-2xl" />
+        <Skeleton className="h-12 w-full rounded-full" />
+        <Skeleton className="h-36 w-full rounded-2xl" />
+        <div className="flex gap-3.5 overflow-hidden">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-[220px] w-[300px] shrink-0 rounded-2xl" />
           ))}
         </div>
       </div>
@@ -142,110 +176,165 @@ export default function CoursesCatalogPage() {
   }
 
   return (
-    <div ref={catalogRef} className="max-w-7xl mx-auto space-y-6 md:space-y-8 pb-16 md:pb-10">
-      {/* Compact truthful header — real live counts, search & courses visible above the fold on 390px */}
-      <header data-app-enter className="space-y-3">
-        <div>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-foreground">
-            Learning paths
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            {allCourses.length > 0
+    <div ref={catalogRef} className="w-full max-w-[1600px] mx-auto space-y-6 pb-12 md:pb-10">
+      {/* Play Store–inspired top header: title scrolls away; search + filter chips stick cleanly to top edge */}
+      <div data-app-enter>
+        <PageHeader
+          tone="learn"
+          icon={<BookOpen className="h-5 w-5 text-reward-text" aria-hidden="true" />}
+          title="Learn"
+          description={
+            allCourses.length > 0
               ? `${allCourses.length} path${allCourses.length === 1 ? '' : 's'} · ${totalChapters} guided chapters · ${freeCount} free to start`
-              : 'Guided, chapter-by-chapter paths built for real engineering interviews.'}
-          </p>
+              : 'Guided, chapter-by-chapter paths built for real engineering interviews.'
+          }
+        />
+      </div>
+
+      <div className="forge-sticky-bar forge-sticky-surface z-20 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 py-2.5 border-b border-border flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+        <div className="w-full lg:max-w-md xl:max-w-lg">
+          <CatalogSearch query={query} onQueryChange={setQuery} topics={topics} />
         </div>
 
-        <CatalogSearch query={query} onQueryChange={setQuery} topics={topics} />
-        <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1" role="tablist" aria-label="Filter courses">
-          {FILTERS.map((f) => (
-            <button
-              key={f.id}
-              type="button"
-              role="tab"
-              aria-selected={filter === f.id}
-              onClick={() => setFilter(f.id)}
-              className={cn(
-                'h-9 px-3.5 rounded-full text-xs font-semibold border transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
-                filter === f.id
-                  ? 'bg-primary text-primary-foreground border-primary'
-                  : 'bg-card text-muted-foreground border-border hover:border-primary/40 hover:text-primary'
-              )}
-            >
-              {f.label}
-            </button>
-          ))}
+        <div
+          className="hide-scrollbar flex gap-1 overflow-x-auto pb-0.5 -mx-1 px-1 shrink-0"
+          role="tablist"
+          aria-label="Filter courses"
+        >
+          {FILTERS.map((f) => {
+            const active = filter === f.id;
+            return (
+              <button
+                key={f.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setFilter(f.id)}
+                className={cn(
+                  'forge-press relative min-h-11 px-4 rounded-full text-sm font-semibold transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  active ? 'bg-ink text-ink-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'
+                )}
+              >
+                <span className="relative z-10">{f.label}</span>
+              </button>
+            );
+          })}
         </div>
-      </header>
+      </div>
 
       {enrollmentsError && (
         <div role="alert" className="rounded-xl border border-reward/40 bg-reward/10 px-4 py-2.5 text-sm text-foreground flex items-center justify-between gap-3">
           <span>Couldn&apos;t load your enrolled courses right now. Showing the full catalog.</span>
-          <button type="button" onClick={() => refetchEnrollments()} className="text-xs font-semibold text-primary hover:underline shrink-0">
+          <button type="button" onClick={() => refetchEnrollments()} className="min-h-11 px-2 text-sm font-semibold text-primary hover:underline shrink-0">
             Retry
           </button>
         </div>
       )}
 
+      {/* Primary anchor: Ink Journey Spotlight (contextual recommendation) */}
       {!isFiltering && (
-        enrollments.length > 0 ? <EnrolledPaths enrollments={enrollments} /> : <YourPathSection />
+        <div data-app-enter>
+          <YourPathSection reason={spotlightReason} />
+        </div>
+      )}
+
+      {/* Enrolled paths: compact horizontal shelf + View all toggle */}
+      {!isFiltering && enrollments.length > 0 && (
+        <div data-app-enter>
+          <EnrolledPaths enrollments={enrollments} />
+        </div>
+      )}
+
+      {/* Next un-enrolled paths (no repeating enrolled courses!) */}
+      {!isFiltering && !isError && recommendedShelf.length >= 2 && (
+        <div data-app-enter>
+          <PlayStoreShelf
+            title={enrollments.length > 0 ? 'Next paths to unlock' : 'Recommended starting paths'}
+            subtitle={
+              completedEnrollment?.courses?.title
+                ? `Picked to build directly on ${completedEnrollment.courses.title}.`
+                : 'Guided roadmaps focused on real engineering skills and projects.'
+            }
+          >
+            {recommendedShelf.map((course, i) => (
+              <PremiumCourseCard
+                key={course.id}
+                course={course}
+                index={i}
+                variant="feature"
+                onClick={() => goToCourse(course.id)}
+                isEnrolled={false}
+              />
+            ))}
+          </PlayStoreShelf>
+        </div>
       )}
 
       <FromYourCollegeCourses />
 
-      {/* Error state */}
       {isError && (
-        <section className="rounded-2xl border border-destructive/30 bg-destructive/5 p-8 text-center space-y-3">
-          <AlertTriangle className="w-8 h-8 mx-auto text-destructive" />
-          <h2 className="font-display text-section-title font-bold">We couldn&apos;t load the catalog</h2>
-          <p className="text-meta text-muted-foreground">Check your connection and try again.</p>
-          <Button onClick={() => refetch()}>Retry</Button>
+        <section role="alert" className="border-y border-border py-8 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <AlertTriangle className="w-5 h-5 text-error shrink-0" aria-hidden="true" />
+            <div>
+              <h2 className="font-display text-[22px] leading-[28px] font-semibold text-foreground">We could not load the catalog</h2>
+              <p className="text-sm text-muted-foreground">Check your connection and try again.</p>
+            </div>
+          </div>
+          <button type="button" onClick={() => refetch()} className="forge-press min-h-11 rounded-full border border-border px-5 text-sm font-semibold text-foreground hover:bg-secondary">Retry</button>
         </section>
       )}
 
       {!isFiltering && <BundlesStrip />}
 
-      {/* Course grid */}
+      {/* Full catalog grid */}
       {!isError && (
         <section className="space-y-4">
-          <div className="flex items-end justify-between gap-4">
+          <div className="flex items-baseline justify-between gap-4 border-b border-border pb-3">
             <div>
-              <h2 className="font-display text-lg sm:text-xl font-bold text-foreground">
+              <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground">
                 {isFiltering ? 'Search results' : 'All paths'}
               </h2>
               {isFiltering && (
-                <p className="text-xs text-muted-foreground mt-0.5">
+                <p className="text-sm text-muted-foreground mt-0.5 tabular-nums">
                   {visibleCourses.length} path{visibleCourses.length === 1 ? '' : 's'} found
                 </p>
               )}
             </div>
-            {isFiltering && (
-              <Button variant="ghost" size="sm" onClick={() => { setQuery(''); setFilter('all'); }}>
+            {isFiltering ? (
+              <button
+                type="button"
+                className="min-h-11 text-sm font-semibold text-primary hover:underline"
+                onClick={() => { setQuery(''); setFilter('all'); }}
+              >
                 Clear filters
-              </Button>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => navigate('/courses/all')}
+                className="forge-press inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary hover:underline underline-offset-4 shrink-0"
+              >
+                View all paths &amp; roadmaps <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </button>
             )}
           </div>
 
           {visibleCourses.length === 0 ? (
-            <div className="rounded-2xl border border-dashed border-border bg-card p-10 text-center space-y-3">
-              <Compass className="w-8 h-8 mx-auto text-muted-foreground" />
-              <h3 className="font-display text-card-title font-bold">
-                {allCourses.length === 0 ? 'No courses published yet' : 'No paths match your filters'}
-              </h3>
-              <p className="text-meta text-muted-foreground">
-                {allCourses.length === 0
+            <EmptyState
+              icon={<Compass className="w-5 h-5" aria-hidden="true" />}
+              title={allCourses.length === 0 ? 'No courses published yet' : 'No paths match your filters'}
+              description={
+                allCourses.length === 0
                   ? 'New learning paths appear here as soon as they are published.'
-                  : 'Try a different keyword or clear the filters.'}
-              </p>
-              {allCourses.length > 0 && (
-                <Button variant="outline" onClick={() => { setQuery(''); setFilter('all'); }}>
-                  Show all paths
-                </Button>
-              )}
-            </div>
+                  : 'Try a different keyword or clear the filters.'
+              }
+              actionLabel={allCourses.length > 0 ? 'Show all paths' : undefined}
+              onAction={allCourses.length > 0 ? () => { setQuery(''); setFilter('all'); } : undefined}
+            />
           ) : (
             <div className="space-y-6">
-              <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+              <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-4">
                 {displayedCourses.map((course, i) => (
                   <PremiumCourseCard
                     key={course.id}
@@ -253,15 +342,19 @@ export default function CoursesCatalogPage() {
                     index={i}
                     onClick={() => goToCourse(course.id)}
                     className="min-w-0 max-w-none"
-                    isEnrolled={enrollments.some((e: any) => e.course_id === course.id)}
+                    isEnrolled={enrolledCourseIds.has(course.id)}
                   />
                 ))}
               </div>
               {shouldPaginate && visibleCourses.length > 12 && (
                 <div className="flex justify-center pt-2">
-                  <Button variant="outline" size="lg" className="rounded-xl px-6 font-semibold bg-card" onClick={() => setShowAll(true)}>
-                    Show all {visibleCourses.length} paths <ArrowRight className="ml-2 w-4 h-4" />
-                  </Button>
+                  <button
+                    type="button"
+                    className="forge-press inline-flex min-h-11 items-center rounded-full border border-border px-6 text-sm font-semibold text-foreground hover:bg-secondary"
+                    onClick={() => navigate('/courses/all')}
+                  >
+                    View all {visibleCourses.length} paths <ArrowRight className="ml-2 w-4 h-4" aria-hidden="true" />
+                  </button>
                 </div>
               )}
             </div>
@@ -269,62 +362,69 @@ export default function CoursesCatalogPage() {
         </section>
       )}
 
-      {/* Only show ranked lists when catalog is large enough that columns don't duplicate the grid above */}
-      {!isFiltering && allCourses.length >= 10 && (
-        <section className="space-y-4">
-          <h2 className="font-display text-section-title font-bold">
-            {layout?.sections?.newAndPopular?.title || 'Popular and new'}
-          </h2>
-          <TrendingLists
-            columns={
-              layout?.sections?.newAndPopular?.columns?.length
-                ? layout.sections.newAndPopular.columns
-                : [
-                    { id: 'popular', title: 'Most popular' },
-                    { id: 'new', title: 'Recently added' },
-                    { id: 'advanced', title: 'Level up' },
-                  ]
-            }
-            courses={allCourses}
-            onCourseClick={goToCourse}
-            enrollments={enrollments}
-          />
+      {/* Build Challenges Marketplace right after All paths */}
+      {!isFiltering && liveChallenges.length > 0 && (
+        <section aria-label="Build challenges marketplace" className="space-y-4 pt-2">
+          <div className="flex flex-wrap items-end justify-between gap-3 border-b border-border pb-3">
+            <div className="space-y-0.5">
+              <p className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-build dark:text-career">
+                <Star className="h-3.5 w-3.5 fill-learn text-learn" aria-hidden="true" />
+                Most loved · Hands-on marketplace
+              </p>
+              <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground flex items-center gap-2">
+                <Hammer className="h-5 w-5 text-build dark:text-career" aria-hidden="true" />
+                Build challenges
+              </h2>
+              <p className="text-sm text-muted-foreground">
+                Real multi-stage projects checked by automated tests — ship them straight to your portfolio.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/projects')}
+              className="forge-press inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-primary hover:underline underline-offset-4 shrink-0"
+            >
+              See all challenges <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+            {liveChallenges.slice(0, 8).map((challenge: any, i: number) => (
+              <BuildChallengeCard key={challenge.id} challenge={challenge} index={i} variant="grid" />
+            ))}
+          </div>
         </section>
       )}
 
-      {/* CMS-managed careers */}
       {careers.length > 0 && layout?.sections?.careers?.active !== false && (
         <CareerExplorer
           title={layout?.sections?.careers?.title || 'Explore careers'}
           careers={careers}
           onCareerClick={(c) => {
             setQuery(c.title.split(' ')[0]);
-            setShowAll(true);
             window.scrollTo({ top: 0, behavior: 'smooth' });
           }}
           onExploreAllClick={() => {
-            setShowAll(true);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            navigate('/courses/all');
           }}
         />
       )}
 
-      {morePaths.length > 0 && <AIRecommendations recommendations={morePaths} />}
+      {morePaths.length > 0 && recommendedShelf.length < 2 && <AIRecommendations recommendations={morePaths} />}
 
-      {/* AI coach CTA */}
-      <section className="rounded-2xl border border-primary/20 bg-card p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="font-display text-base sm:text-lg font-bold text-foreground">Not sure where to start?</h2>
-          <p className="text-sm text-muted-foreground mt-0.5 max-w-lg">
-            Your AI coach reviews your progress and recommends the next path, chapter and practice set.
+      <section className="border-t border-border pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="space-y-1">
+          <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground">Not sure where to start?</h2>
+          <p className="text-base leading-[26px] text-muted-foreground max-w-[65ch]">
+            Your AI Mentor reviews your progress and recommends the next path, chapter, and practice set.
           </p>
         </div>
-        <Button
-          className="bg-primary hover:bg-primary/90 text-primary-foreground font-semibold shrink-0"
+        <button
+          type="button"
+          className="forge-press inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary hover:underline underline-offset-4 shrink-0"
           onClick={() => navigate('/ai-coach')}
         >
-          Get recommendations <ArrowRight className="ml-2 w-4 h-4" />
-        </Button>
+          Get recommendations <ArrowRight className="w-4 h-4" aria-hidden="true" />
+        </button>
       </section>
     </div>
   );

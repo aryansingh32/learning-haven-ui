@@ -50,67 +50,67 @@ export function ReadinessCard({ compact = false }: { compact?: boolean }) {
   const { data, isError, refetch } = useReadiness();
   if (isError) {
     return (
-      <section aria-label="Placement readiness" className="rounded-2xl border border-border/60 bg-card p-5 text-xs text-muted-foreground space-y-2">
-        <p className="flex items-center gap-2 font-display text-sm font-bold text-foreground">
-          <Target className="h-4 w-4 text-primary" aria-hidden="true" />Placement readiness
-        </p>
-        <p>Could not load your readiness score right now.</p>
-        <button type="button" onClick={() => void refetch()} className="text-primary font-semibold hover:underline">Retry</button>
+      <section aria-label="Placement readiness" className="border-t border-border pt-6 space-y-2">
+        <h2 className="font-display text-[22px] leading-[28px] font-semibold text-foreground">Placement readiness</h2>
+        <p className="text-sm text-muted-foreground">Could not load your readiness score right now.</p>
+        <button type="button" onClick={() => void refetch()} className="min-h-11 inline-flex items-center text-sm text-primary font-semibold hover:underline">Retry</button>
       </section>
     );
   }
   if (!data) return null;
+  const parts = Array.isArray(data.parts) ? data.parts : [];
+  const nextSteps = Array.isArray(data.nextSteps) ? data.nextSteps : [];
+  const weakTopics = Array.isArray(data.weakTopics) ? data.weakTopics : [];
+  const history = Array.isArray(data.history) ? data.history : [];
   return (
-    <section
-      aria-label="Placement readiness"
-      className="rounded-2xl border border-primary/20 bg-card p-4 sm:p-5"
-    >
-      <h3 className="mb-3 flex items-center gap-2 text-sm font-display font-bold text-foreground">
-        <Target className="h-4 w-4 text-primary" />Placement readiness
-      </h3>
-      <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
+    <section aria-label="Placement readiness" className="space-y-5 border-t border-border pt-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <p className="text-3xl font-display font-bold text-foreground tabular-nums">{data.score}<span className="text-base text-muted-foreground">/100</span></p>
-          <p className="text-xs font-semibold text-primary">{data.level}</p>
+          <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground">
+            Placement readiness
+          </h2>
+          <p className="text-sm font-semibold text-primary mt-0.5">{data.level}</p>
         </div>
-        <Trend history={data.history} />
+        <div className="flex items-end gap-4">
+          <p className="text-3xl font-bold text-foreground tabular-nums">
+            {data.score}<span className="text-base font-normal text-muted-foreground">/100</span>
+          </p>
+          <Trend history={history} />
+        </div>
       </div>
-      <ul className="space-y-2">
-        {data.parts.map((p) => (
-          <li key={p.key}>
-            <div className="mb-0.5 flex justify-between text-xs">
-              <span className="font-medium text-foreground">{p.label} <span className="text-muted-foreground">· {Math.round(p.weight * 100)}%</span></span>
+      <ul className="divide-y divide-border">
+        {parts.map((p) => (
+          <li key={p.key} className="py-3 space-y-1.5">
+            <div className="flex justify-between text-sm">
+              <span className="font-semibold text-foreground">{p.label} <span className="font-normal text-muted-foreground">· {Math.round(p.weight * 100)}%</span></span>
               <span className="font-semibold text-foreground tabular-nums">{p.score}</span>
             </div>
             <div className="h-1.5 overflow-hidden rounded-full bg-secondary" role="progressbar" aria-label={p.label} aria-valuenow={p.score} aria-valuemin={0} aria-valuemax={100}>
               <div className={cn('h-full rounded-full', scoreBarClass(p.score))} style={{ width: `${p.score}%` }} />
             </div>
-            {!compact && <p className="mt-0.5 text-[11px] text-muted-foreground">{p.detail}</p>}
+            {!compact && <p className="text-sm text-muted-foreground">{p.detail}</p>}
           </li>
         ))}
       </ul>
-      {data.nextSteps.length > 0 && (
-        <div className="mt-4">
-          <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Raise it next</p>
-          <ul className="space-y-1">
-            {data.nextSteps.map((s) => (
+      {nextSteps.length > 0 && (
+        <div className="space-y-2 pt-2">
+          <p className="text-sm font-semibold text-foreground">Raise it next</p>
+          <ul className="divide-y divide-border">
+            {nextSteps.map((s) => (
               <li key={s.label}>
-                <Link to={s.link} className="flex items-center justify-between rounded-lg bg-secondary/40 px-2.5 py-2 text-xs hover:bg-secondary">
+                <Link to={s.link} className="flex min-h-11 items-center justify-between gap-3 py-2.5 text-sm hover:text-primary transition-colors">
                   <span className="text-foreground">{s.label}</span>
-                  <span className="inline-flex items-center gap-1 font-semibold text-success tabular-nums">up to +{s.gain}<ArrowRight className="h-3 w-3" /></span>
+                  <span className="inline-flex items-center gap-1 font-semibold text-success-text tabular-nums shrink-0">up to +{s.gain}<ArrowRight className="h-3.5 w-3.5" aria-hidden="true" /></span>
                 </Link>
               </li>
             ))}
           </ul>
         </div>
       )}
-      {data.weakTopics.length > 0 && (
-        <div className="mt-3">
-          <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Topics to work on</p>
-          <div className="flex flex-wrap gap-1.5">
-            {data.weakTopics.map((t) => <span key={t} className="rounded-full bg-reward/10 px-2.5 py-0.5 text-[11px] font-semibold text-reward-text">{t}</span>)}
-          </div>
-        </div>
+      {weakTopics.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          Topics to work on: <span className="text-foreground font-semibold">{weakTopics.join(', ')}</span>
+        </p>
       )}
     </section>
   );

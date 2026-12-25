@@ -72,10 +72,57 @@ const videoContentSchema = z.object({
     timeline:     z.array(videoTimelineEventSchema).optional(),
 });
 
+const docConfigSchema = z.object({
+    summary:               z.string().optional(),
+    label:                 z.string().optional(),
+    show_toc:              z.boolean().optional(),
+    show_font_controls:    z.boolean().optional(),
+    show_reading_time:     z.boolean().optional(),
+    show_key_terms:        z.boolean().optional(),
+    allow_markdown_try_it: z.boolean().optional(),
+    animation:             z.enum(['none', 'fade', 'slide', 'stagger']).optional(),
+});
+
+const docBlockSchema = z.discriminatedUnion('type', [
+    z.object({
+        id:      z.string(),
+        type:    z.literal('markdown'),
+        content: z.string(),
+    }),
+    z.object({
+        id:      z.string(),
+        type:    z.literal('image'),
+        url:     z.string(),
+        alt:     z.string(),
+        caption: z.string().optional(),
+        width:   z.enum(['full', 'wide', 'center']).optional(),
+    }),
+    z.object({
+        id:              z.string(),
+        type:            z.literal('code_runner'),
+        title:           z.string().optional(),
+        language:        z.enum(['javascript', 'html', 'css', 'svg', 'python', 'java', 'sql', 'text']),
+        code:            z.string(),
+        expected_output: z.string().optional(),
+        hint:            z.string().optional(),
+        runnable:        z.boolean().optional(),
+        default_open:    z.boolean().optional(),
+    }),
+    z.object({
+        id:    z.string(),
+        type:  z.literal('callout'),
+        tone:  z.enum(['tip', 'note', 'warning', 'key']),
+        title: z.string().optional(),
+        body:  z.string(),
+    }),
+]);
+
 const docContentSchema = z.object({
-    step_type: z.literal('doc'),
-    // c.doc_md  (line 316)
-    doc_md: z.string().optional(),
+    step_type:  z.literal('doc'),
+    // c.doc_md  (line 316) — kept for backwards compatibility
+    doc_md:     z.string().optional(),
+    doc_config: docConfigSchema.optional(),
+    doc_blocks: z.array(docBlockSchema).optional(),
 });
 
 const visualizerFrameSchema = z.object({

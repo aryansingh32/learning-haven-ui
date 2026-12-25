@@ -1,10 +1,13 @@
 import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { AnimatePresence, motion } from 'framer-motion';
 import { buildHavenService } from '@/features/build-haven/api/build-haven.service';
-import { BuildChallengeCard, type BuildChallengeCardData } from '@/features/build-haven/components/BuildChallengeCard';
-import { Badge } from '@/components/ui/badge';
+import {
+  BuildChallengeCard,
+  type BuildChallengeCardData,
+  type BuildLayoutMode,
+} from '@/features/build-haven/components/BuildChallengeCard';
 import { Input } from '@/components/ui/input';
-import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Select,
@@ -13,18 +16,47 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Hammer, Search, GitBranch, Terminal, Sparkles, AlertTriangle } from 'lucide-react';
+import { AlertTriangle, Hammer, LayoutGrid, List, Rows3, Search } from 'lucide-react';
+import { PageHeader, EmptyState } from '@/components/shared';
 import { useCalmEntrance } from '@/lib/gsap';
+import { cn } from '@/lib/utils';
 
 const DIFFICULTIES = ['', 'beginner', 'intermediate', 'advanced'] as const;
 const LANGUAGES = ['', 'python', 'javascript', 'java', 'go', 'rust', 'c', 'cpp'] as const;
+const LAYOUT_KEY = 'forge_build_layout';
+
+const LAYOUT_OPTIONS: { id: BuildLayoutMode; label: string; icon: typeof LayoutGrid }[] = [
+  { id: 'grid', label: 'Grid', icon: LayoutGrid },
+  { id: 'list', label: 'List', icon: List },
+  { id: 'showcase', label: 'Showcase', icon: Rows3 },
+];
+
+function readSavedLayout(): BuildLayoutMode {
+  try {
+    const raw = localStorage.getItem(LAYOUT_KEY);
+    if (raw === 'grid' || raw === 'list' || raw === 'showcase') return raw;
+  } catch {
+    /* ignore storage failures */
+  }
+  return 'grid';
+}
 
 export default function ProjectsPage() {
   const [query, setQuery] = useState('');
   const [difficulty, setDifficulty] = useState('');
   const [language, setLanguage] = useState('');
+  const [layout, setLayout] = useState<BuildLayoutMode>(readSavedLayout);
   const pageRef = useRef<HTMLDivElement>(null);
-  useCalmEntrance(pageRef, { y: 6, duration: 0.25, stagger: 0.03 });
+  useCalmEntrance(pageRef, { y: 4, duration: 0.18, stagger: 0.02 });
+
+  const chooseLayout = (next: BuildLayoutMode) => {
+    setLayout(next);
+    try {
+      localStorage.setItem(LAYOUT_KEY, next);
+    } catch {
+      /* ignore */
+    }
+  };
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['build-catalog', difficulty, language],
@@ -45,113 +77,188 @@ export default function ProjectsPage() {
     );
   }, [data?.challenges, query]);
 
+  const hasFilters = Boolean(difficulty || language || query);
+
   return (
-    <div
-      ref={pageRef}
-      className="mx-auto max-w-7xl space-y-8 pb-20 md:pb-8"
-    >
-      <section data-app-enter className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.06] via-card to-reward/[0.04] p-5 sm:p-6 md:p-8 shadow-[var(--shadow-card)]">
-        <div className="relative z-10 space-y-3">
-          <Badge className="border-primary/25 bg-primary/10 text-primary">
-            <Hammer className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
-            Build Challenges
-          </Badge>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-foreground md:text-4xl">
-            Ship real systems. One stage at a time.
-          </h1>
-          <p className="max-w-2xl text-sm text-muted-foreground md:text-base">
-            Clone a starter repo, implement each stage locally, push to GitHub, and get instant Docker verification with live test logs inside Forge.
-          </p>
-          <div className="flex flex-wrap gap-4 pt-1 text-xs text-muted-foreground">
-            <span className="inline-flex items-center gap-1.5">
-              <Terminal className="h-3.5 w-3.5 text-primary" /> Git push workflow
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <GitBranch className="h-3.5 w-3.5 text-primary" /> Multi-language starters
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Sparkles className="h-3.5 w-3.5 text-primary" /> Per-stage test runner
-            </span>
+    <div ref={pageRef} className="mx-auto w-full max-w-[1600px] space-y-6 pb-12 md:pb-10">
+      <div data-app-enter>
+        <PageHeader
+          tone="build"
+          icon={<Hammer className="h-5 w-5 text-build dark:text-career" aria-hidden="true" />}
+          title="Build challenges"
+          description="Build real projects step by step with multi-language starters, stage checks, and live test logs."
+        />
+      </div>
+
+      {/* Sticky Filters + persisted Layout Switcher (Grid | List | Showcase) */}
+      <div className="forge-sticky-bar forge-sticky-surface z-20 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between border-b border-border py-3 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center flex-1 min-w-0">
+          <div className="relative max-w-md flex-1 min-w-0">
+            <Search className="absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" aria-hidden="true" />
+            <Input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              aria-label="Search build challenges"
+              placeholder="Search projects (Calculator CLI, Habit Tracker)"
+              className="min-h-11 rounded-full pl-10 text-sm"
+            />
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Select value={difficulty || 'all'} onValueChange={(v) => setDifficulty(v === 'all' ? '' : v)}>
+              <SelectTrigger aria-label="Filter by difficulty" className="min-h-11 w-[144px] rounded-full">
+                <SelectValue placeholder="Difficulty" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All levels</SelectItem>
+                {DIFFICULTIES.filter(Boolean).map((d) => (
+                  <SelectItem key={d} value={d} className="capitalize">
+                    {d}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={language || 'all'} onValueChange={(v) => setLanguage(v === 'all' ? '' : v)}>
+              <SelectTrigger aria-label="Filter by language" className="min-h-11 w-[152px] rounded-full">
+                <SelectValue placeholder="Language" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All languages</SelectItem>
+                {LANGUAGES.filter(Boolean).map((lang) => (
+                  <SelectItem key={lang} value={lang} className="capitalize">
+                    {lang}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            {hasFilters && (
+              <button
+                type="button"
+                onClick={() => {
+                  setQuery('');
+                  setDifficulty('');
+                  setLanguage('');
+                }}
+                className="forge-press inline-flex min-h-11 items-center px-3 text-sm font-semibold text-primary hover:underline underline-offset-4"
+              >
+                Clear filters
+              </button>
+            )}
           </div>
         </div>
-      </section>
 
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative max-w-md flex-1">
-          <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
-          <Input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search projects (Shell, Redis, Git…)"
-            className="pl-10"
-          />
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Select value={difficulty || 'all'} onValueChange={(v) => setDifficulty(v === 'all' ? '' : v)}>
-            <SelectTrigger className="w-[140px]">
-              <SelectValue placeholder="Difficulty" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All levels</SelectItem>
-              {DIFFICULTIES.filter(Boolean).map((d) => (
-                <SelectItem key={d} value={d} className="capitalize">
-                  {d}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={language || 'all'} onValueChange={(v) => setLanguage(v === 'all' ? '' : v)}>
-            <SelectTrigger className="w-[140px]">
-              <SelectValue placeholder="Language" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All languages</SelectItem>
-              {LANGUAGES.filter(Boolean).map((lang) => (
-                <SelectItem key={lang} value={lang} className="capitalize">
-                  {lang}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          {(difficulty || language || query) && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setQuery('');
-                setDifficulty('');
-                setLanguage('');
-              }}
-            >
-              Clear
-            </Button>
-          )}
+        <div
+          role="radiogroup"
+          aria-label="Choose layout"
+          className="inline-flex items-center gap-0.5 rounded-full border border-border bg-card p-1 self-start lg:self-auto shrink-0"
+        >
+          {LAYOUT_OPTIONS.map(({ id, label, icon: Icon }) => {
+            const active = layout === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="radio"
+                aria-checked={active}
+                aria-label={`${label} layout`}
+                onClick={() => chooseLayout(id)}
+                className={cn(
+                  'forge-press relative inline-flex min-h-10 items-center justify-center gap-1.5 rounded-full px-3.5 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                  active ? 'bg-ink text-ink-foreground' : 'text-muted-foreground hover:text-foreground'
+                )}
+              >
+                <Icon className="relative z-10 h-4 w-4" aria-hidden="true" />
+                <span className="relative z-10 hidden sm:inline">{label}</span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
       {isLoading ? (
-        <div className="grid gap-5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Skeleton key={i} className="h-[300px] rounded-2xl" />
+        <div
+          className={cn(
+            layout === 'grid' ? 'grid gap-5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3' : 'space-y-4'
+          )}
+          aria-busy="true"
+        >
+          {Array.from({ length: 3 }).map((_, i) => (
+            <Skeleton key={i} className={layout === 'list' ? 'h-24 rounded-2xl' : 'h-[280px] rounded-2xl'} />
           ))}
         </div>
       ) : isError ? (
-        <div role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/5 p-10 text-center space-y-3">
-          <AlertTriangle className="mx-auto h-8 w-8 text-destructive" aria-hidden="true" />
-          <p className="font-semibold text-foreground">Couldn't load build challenges right now.</p>
-          <p className="text-sm text-muted-foreground">Check your connection and try again.</p>
-          <Button variant="outline" onClick={() => void refetch()}>Retry</Button>
+        <div role="alert" className="border-y border-border py-8 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <AlertTriangle className="h-5 w-5 text-error shrink-0" aria-hidden="true" />
+            <p className="text-base text-foreground">Could not load build challenges right now.</p>
+          </div>
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="forge-press inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-semibold text-foreground hover:bg-secondary"
+          >
+            Retry
+          </button>
         </div>
       ) : challenges.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-border p-12 text-center text-muted-foreground">
-          No challenges match your filters. Admins can publish build challenges from the admin panel.
-        </div>
+        <EmptyState
+          icon={<Hammer className="h-5 w-5" aria-hidden="true" />}
+          title={hasFilters ? 'No matching build challenges' : 'No build challenges available right now'}
+          description={
+            hasFilters
+              ? 'Try clearing your search or choosing another language or level.'
+              : 'New projects appear here when published. Start with a guided course in the meantime.'
+          }
+          actionLabel={hasFilters ? 'Clear filters' : 'Browse courses'}
+          onAction={hasFilters ? () => { setQuery(''); setDifficulty(''); setLanguage(''); } : undefined}
+          actionTo={hasFilters ? undefined : '/courses'}
+        />
       ) : (
-        <div className="grid gap-5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
-          {(challenges as BuildChallengeCardData[]).map((challenge, i) => (
-            <BuildChallengeCard key={challenge.id} challenge={challenge} index={i} />
-          ))}
-        </div>
+        <AnimatePresence mode="wait" initial={false}>
+          {layout === 'grid' && (
+            <motion.div
+              key="layout-grid"
+              initial={{ opacity: 0.9, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0.85, y: -4 }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              className="grid gap-5 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
+            >
+              {(challenges as BuildChallengeCardData[]).map((challenge, i) => (
+                <BuildChallengeCard key={challenge.id} challenge={challenge} index={i} variant="grid" />
+              ))}
+            </motion.div>
+          )}
+
+          {layout === 'list' && (
+            <motion.div
+              key="layout-list"
+              initial={{ opacity: 0.9, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0.85, y: -4 }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              className="divide-y divide-border"
+            >
+              {(challenges as BuildChallengeCardData[]).map((challenge, i) => (
+                <BuildChallengeCard key={challenge.id} challenge={challenge} index={i} variant="list" />
+              ))}
+            </motion.div>
+          )}
+
+          {layout === 'showcase' && (
+            <motion.div
+              key="layout-showcase"
+              initial={{ opacity: 0.9, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0.85, y: -4 }}
+              transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
+              className="space-y-6"
+            >
+              {(challenges as BuildChallengeCardData[]).map((challenge, i) => (
+                <BuildChallengeCard key={challenge.id} challenge={challenge} index={i} variant="showcase" />
+              ))}
+            </motion.div>
+          )}
+        </AnimatePresence>
       )}
     </div>
   );

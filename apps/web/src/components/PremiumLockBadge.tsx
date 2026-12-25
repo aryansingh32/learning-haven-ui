@@ -4,10 +4,10 @@ export function PremiumLockBadge({ isLocked = true, className = "" }: { isLocked
   if (!isLocked) return null;
   
   return (
-    <div className={`flex items-center gap-1 bg-reward/10 border border-reward/25 text-reward-text px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-widest shrink-0 ${className}`}>
-      <Lock className="w-3 h-3" />
-      <Crown className="w-3 h-3 ml-0.5" />
-      PRO
+    <div className={`inline-flex items-center gap-1 bg-learn/15 border border-learn/40 text-reward-text px-2.5 py-0.5 rounded-full text-[13px] leading-4 font-semibold shrink-0 ${className}`}>
+      <Lock className="w-3.5 h-3.5" aria-hidden="true" />
+      <Crown className="w-3.5 h-3.5" aria-hidden="true" />
+      Pro
     </div>
   );
 }

@@ -1,20 +1,10 @@
-/**
- * SubscriptionPage — User's billing, subscription, and order history.
- *
- * Shows:
- * - Current plan with status
- * - Subscription management (cancel/upgrade)
- * - Order history
- * - Entitlement summary
- */
-
 import { BillingDetailsCard } from '@/features/billing/BillingDetailsCard';
 import { unwrap } from '@/features/billing/billing.service';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Shield, Crown, Zap, CreditCard, Calendar, ArrowRight,
-  AlertTriangle, Check, Loader2, Receipt, Clock,
+  AlertTriangle, Check, Loader2, Clock,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useEntitlements } from '@/services/entitlement.service';
@@ -22,7 +12,9 @@ import { useApiQuery, useApiMutation } from '@/hooks/useApi';
 import { api } from '@/services/api.svc';
 import { toast } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
+import { PageHeader, EmptyState } from '@/components/shared';
 import { useCheckout } from '@/features/checkout/CheckoutProvider';
+import { useMagnetic } from '@/components/forge-motion/KineticControls';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -34,8 +26,9 @@ export default function SubscriptionPage() {
   const contextCourseId = searchParams.get('course_id');
   const { tier, isPaid, entitlements } = useEntitlements();
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
+  const upgradeBtnRef = useMagnetic<HTMLButtonElement>(0.18, 5);
 
-  const { data: subscription, isLoading: subLoading, refetch: refetchSub } = useApiQuery<any>(
+  const { data: subscription, refetch: refetchSub } = useApiQuery<any>(
     ['current-subscription-v2'],
     '/v2/payments/subscription',
     { select: unwrap },
@@ -44,7 +37,6 @@ export default function SubscriptionPage() {
   const { data: orders, isLoading: ordersLoading } = useApiQuery<any[]>(
     ['user-orders-v2'],
     '/v2/payments/history',
-    // The v2 endpoints answer { success, data }; the list is in data.
     { select: unwrap<any[]> },
   );
 
@@ -63,56 +55,49 @@ export default function SubscriptionPage() {
   );
 
   const tierConfig = {
-    free: { label: 'Free', color: 'text-muted-foreground', bg: 'bg-secondary', icon: Zap },
-    pro: { label: 'Pro', color: 'text-primary', bg: 'bg-primary/10', icon: Crown },
-    career_accelerator: { label: 'Career Accelerator', color: 'text-primary', bg: 'bg-primary/10', icon: Shield },
-    enterprise: { label: 'Enterprise', color: 'text-success', bg: 'bg-success/10', icon: Shield },
+    free: { label: 'Free', icon: Zap },
+    pro: { label: 'Pro', icon: Crown },
+    career_accelerator: { label: 'Career Accelerator', icon: Shield },
+    enterprise: { label: 'Enterprise', icon: Shield },
   };
 
   const current = tierConfig[tier] || tierConfig.free;
   const TierIcon = current.icon;
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6 pb-20 md:pb-8">
-      <div>
-        <h1 className="font-display text-2xl md:text-3xl font-bold text-foreground">Billing & Subscription</h1>
-        <p className="text-sm text-muted-foreground mt-1">Manage your plan, view orders, and track entitlements.</p>
-      </div>
+    <div className="w-full max-w-[1480px] mx-auto space-y-6 pb-12 md:pb-10">
+      <PageHeader
+        tone="career"
+        icon={<CreditCard className="h-5 w-5 text-primary" aria-hidden="true" />}
+        title="Billing"
+        description="Manage your plan, view orders, and download GST invoices."
+      />
 
-      {/* BH-4.4: Contextual banner when arriving from course catalog */}
       {contextCourseId && !isPaid && (
-        <div className="rounded-2xl border border-primary/25 bg-primary/5 p-4 flex flex-wrap sm:flex-nowrap items-center gap-3 sm:gap-4">
-          <Crown className="w-7 h-7 text-primary shrink-0" aria-hidden="true" />
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-bold text-foreground">Unlock this course with Pro</p>
-            <p className="text-xs text-muted-foreground">A Pro subscription gives you unlimited access to every course, AI mentor, and career tools.</p>
-          </div>
+        <p className="border-b border-border pb-4 text-sm text-foreground flex flex-wrap items-center justify-between gap-3">
+          <span>Unlock this course and every AI mentor limit with Forge Pro.</span>
           <button
+            type="button"
             onClick={() => checkout.open()}
-            className="w-full sm:w-auto px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-bold shrink-0 hover:bg-primary/90 transition-colors"
+            className="min-h-11 inline-flex items-center text-sm font-semibold text-primary hover:underline underline-offset-4"
           >
             See plans
           </button>
-        </div>
+        </p>
       )}
 
-      {/* Current Plan Card */}
-      <div
-        className={cn(
-          'rounded-2xl border p-4 sm:p-6',
-          isPaid
-            ? 'border-primary/25 bg-primary/5'
-            : 'border-border/40 card-glass'
-        )}
-      >
-        <div className="flex flex-wrap items-start justify-between gap-3 mb-4">
+      {/* Single filled highlight block */}
+      <section aria-label="Current plan" className="rounded-2xl border border-primary/25 bg-gradient-to-br from-card via-card to-primary/[0.05] p-5 sm:p-6 space-y-6">
+        <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className={cn('w-11 h-11 sm:w-12 sm:h-12 rounded-xl flex items-center justify-center shrink-0', current.bg)}>
-              <TierIcon className={cn('w-5 h-5 sm:w-6 sm:h-6', current.color)} />
-            </div>
+            <span className="w-11 h-11 rounded-xl bg-secondary flex items-center justify-center shrink-0">
+              <TierIcon className="w-5 h-5 text-foreground" aria-hidden="true" />
+            </span>
             <div className="min-w-0">
-              <h2 className="text-lg font-display font-bold text-foreground">{current.label} Plan</h2>
-              <p className="text-xs text-muted-foreground">
+              <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground">
+                {current.label} plan
+              </h2>
+              <p className="text-sm text-muted-foreground tabular-nums">
                 {subscription?.status === 'active'
                   ? `Active since ${new Date(subscription.current_period_start).toLocaleDateString()}`
                   : isPaid ? 'Active' : 'Free tier'}
@@ -120,78 +105,79 @@ export default function SubscriptionPage() {
             </div>
           </div>
           {isPaid && subscription?.status === 'active' && (
-            <span className="text-[11px] px-3 py-1 rounded-full bg-success/10 text-success font-bold border border-success/20 shrink-0">
+            <span className="rounded-full bg-success/15 px-3 py-1 text-[13px] font-semibold text-success-text shrink-0">
               Active
             </span>
           )}
         </div>
 
-        {/* Plan Features Summary */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 sm:gap-3 mb-5">
+        {/* Open hairline entitlement row (zero nested cards) */}
+        <dl className="grid grid-cols-2 sm:grid-cols-4 border-y border-border py-4 gap-y-4 sm:divide-x sm:divide-border">
           {[
-            { label: 'AI Queries', value: isPaid ? 'Unlimited' : `${entitlements.limits.ai_queries_per_day}/day` },
-            { label: 'Projects', value: isPaid ? 'All' : `${entitlements.limits.projects_available}` },
+            { label: 'AI queries', value: isPaid ? 'Unlimited' : `${entitlements?.limits?.ai_queries_per_day ?? 5}/day` },
+            { label: 'Build challenges', value: isPaid ? 'All' : `${entitlements?.limits?.projects_available ?? 3}` },
             { label: 'Certificates', value: isPaid ? 'Premium' : 'Basic' },
-            { label: 'Career Insights', value: isPaid ? 'Included' : 'Pro only' },
-          ].map(item => (
-            <div key={item.label} className="rounded-xl bg-secondary/40 p-2.5 sm:p-3 text-center">
-              <p className="text-sm font-bold text-foreground tabular-nums">{item.value}</p>
-              <p className="text-[11px] text-muted-foreground">{item.label}</p>
+            { label: 'Career insights', value: isPaid ? 'Included' : 'Pro only' },
+          ].map((item, idx) => (
+            <div key={item.label} className={cn(idx > 0 && 'sm:pl-5', idx < 3 && 'sm:pr-5')}>
+              <dt className="text-sm text-muted-foreground">{item.label}</dt>
+              <dd className="text-base font-semibold text-foreground tabular-nums mt-0.5">{item.value}</dd>
             </div>
           ))}
-        </div>
+        </dl>
 
-        {/* Actions */}
-        <div className="flex flex-col sm:flex-row gap-2.5 sm:gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {!isPaid ? (
             <button
+              ref={upgradeBtnRef}
+              type="button"
               onClick={() => checkout.open()}
-              className="flex-1 py-3 rounded-xl bg-primary text-primary-foreground font-bold text-sm hover:bg-primary/90 transition-colors shadow-sm flex items-center justify-center gap-2"
+              className="forge-press inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-ink px-6 text-sm font-semibold text-ink-foreground hover:opacity-90 transition-opacity"
             >
-              Upgrade to Pro <ArrowRight className="w-4 h-4" />
+              Upgrade to Pro <ArrowRight className="w-4 h-4" aria-hidden="true" />
             </button>
           ) : (
             <>
               <button
+                type="button"
                 onClick={() => checkout.open()}
-                className="flex-1 py-3 rounded-xl bg-secondary text-foreground font-semibold text-sm hover:bg-secondary/80 transition-colors border border-border/40"
+                className="inline-flex min-h-11 items-center justify-center rounded-full border border-border px-6 text-sm font-semibold text-foreground hover:bg-secondary transition-colors"
               >
-                Change Plan
+                Change plan
               </button>
               <button
+                type="button"
                 onClick={() => setShowCancelConfirm(true)}
-                className="px-5 py-3 rounded-xl text-destructive font-semibold text-sm hover:bg-destructive/10 transition-colors border border-destructive/20"
+                className="inline-flex min-h-11 items-center justify-center rounded-full px-5 text-sm font-semibold text-error hover:bg-error/10 transition-colors"
               >
-                Cancel
+                Cancel plan
               </button>
             </>
           )}
         </div>
 
-        {/* Next billing */}
         {subscription?.current_period_end && (
-          <p className="text-[11px] text-muted-foreground mt-3 flex flex-wrap items-center gap-1">
-            <Calendar className="w-3 h-3 shrink-0" />
+          <p className="text-sm text-muted-foreground flex flex-wrap items-center gap-1.5 tabular-nums">
+            <Calendar className="w-4 h-4 shrink-0" aria-hidden="true" />
             Next billing: {new Date(subscription.current_period_end).toLocaleDateString()}
             {subscription.cancel_at_period_end && (
-              <span className="ml-1 text-destructive font-semibold">(Cancels at period end)</span>
+              <span className="ml-1 text-error font-semibold">(Cancels at period end)</span>
             )}
           </p>
         )}
-      </div>
+      </section>
 
-      {/* Cancel Confirmation Dialog */}
       <AlertDialog open={showCancelConfirm} onOpenChange={setShowCancelConfirm}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertTriangle className="w-10 h-10 text-destructive mx-auto mb-2" aria-hidden="true" />
-            <AlertDialogTitle className="text-center">Cancel Subscription?</AlertDialogTitle>
+            <AlertTriangle className="w-8 h-8 text-error mx-auto mb-2" aria-hidden="true" />
+            <AlertDialogTitle className="text-center">Cancel subscription?</AlertDialogTitle>
             <AlertDialogDescription className="text-center">
-              You'll lose access to premium features at the end of your current billing period. Your progress will be saved.
+              You will keep access to paid features until the end of your current billing period. Your progress stays saved.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Keep Plan</AlertDialogCancel>
+            <AlertDialogCancel>Keep plan</AlertDialogCancel>
             <AlertDialogAction
               disabled={cancelMutation.isPending}
               onClick={(e) => {
@@ -200,8 +186,8 @@ export default function SubscriptionPage() {
               }}
               className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
             >
-              {cancelMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-              Cancel Plan
+              {cancelMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              Cancel plan
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -209,79 +195,73 @@ export default function SubscriptionPage() {
 
       <BillingDetailsCard />
 
-      {/* Order History */}
-      <div className="card-glass rounded-2xl p-4 sm:p-5 border border-border/40">
-        <h3 className="text-sm font-display font-bold text-foreground mb-4 flex items-center gap-2">
-          <Receipt className="w-4 h-4 text-primary" />
-          Order History
-        </h3>
+      {/* Open Order History list (no opacity-60 contrast bug!) */}
+      <section className="space-y-4">
+        <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground border-b border-border pb-3">
+          Order history
+        </h2>
 
         {ordersLoading ? (
-          <div className="space-y-2">
-            {[1, 2, 3].map(i => <Skeleton key={i} className="h-16 w-full rounded-xl" />)}
-          </div>
+          <div className="space-y-2"><Skeleton className="h-14 w-full" /><Skeleton className="h-14 w-full" /></div>
         ) : !Array.isArray(orders) || orders.length === 0 ? (
-          <div className="text-center py-10 opacity-60">
-            <CreditCard className="w-8 h-8 mx-auto mb-2" />
-            <p className="text-sm text-muted-foreground">No orders yet</p>
-            <button
-              onClick={() => checkout.open()}
-              className="mt-3 text-xs text-primary font-semibold hover:underline"
-            >
-              View Plans →
-            </button>
-          </div>
+          <EmptyState
+            icon={<CreditCard className="w-5 h-5" aria-hidden="true" />}
+            title="No orders yet"
+            description="Your invoices and receipts appear here after a plan or course purchase."
+            actionLabel="View plans"
+            onAction={() => checkout.open()}
+          />
         ) : (
-          <div className="space-y-2">
+          <ul className="divide-y divide-border">
             {orders.map((order: any) => (
-              <div
+              <li
                 key={order.id}
-                className="flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-3 p-3.5 sm:p-4 rounded-xl bg-secondary/20 hover:bg-secondary/30 transition-colors border border-border/20"
+                className="flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-3 py-4"
               >
-                <div className="flex items-center gap-3 min-w-0 flex-1">
-                  <div className={cn(
-                    'w-9 h-9 rounded-lg flex items-center justify-center shrink-0',
-                    (order.status === 'captured' || order.status === 'paid') ? 'bg-success/10' : order.status === 'failed' ? 'bg-destructive/10' : 'bg-secondary'
-                  )}>
+                <div className="flex items-start gap-3 min-w-0 flex-1">
+                  <span className="mt-0.5 shrink-0">
                     {(order.status === 'captured' || order.status === 'paid') ? (
-                      <Check className="w-4 h-4 text-success" />
+                      <Check className="w-4 h-4 text-success-text" aria-hidden="true" />
                     ) : order.status === 'failed' ? (
-                      <AlertTriangle className="w-4 h-4 text-destructive" />
+                      <AlertTriangle className="w-4 h-4 text-error" aria-hidden="true" />
                     ) : (
-                      <Clock className="w-4 h-4 text-muted-foreground" />
+                      <Clock className="w-4 h-4 text-muted-foreground" aria-hidden="true" />
                     )}
-                  </div>
+                  </span>
                   <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold text-foreground break-words">
-                      {order.plan_name || order.product_name || 'Plan Purchase'}
+                    <p className="text-base font-semibold text-foreground">
+                      {order.plan_name || order.product_name || 'Plan purchase'}
                     </p>
-                    <p className="text-[11px] text-muted-foreground break-all sm:break-normal tabular-nums">
-                      {new Date(order.created_at).toLocaleDateString()} • {order.razorpay_payment_id ? `#${order.razorpay_payment_id.slice(-8)}` : order.id?.slice(0, 8)}
+                    <p className="text-sm text-muted-foreground tabular-nums">
+                      {new Date(order.created_at).toLocaleDateString()} · {order.razorpay_payment_id ? `#${order.razorpay_payment_id.slice(-8)}` : order.id?.slice(0, 8)}
                     </p>
                   </div>
                 </div>
-                <div className="text-right shrink-0 ml-auto">
-                  <p className="text-sm font-bold text-foreground tabular-nums">
+                <div className="text-right shrink-0 ml-auto space-y-0.5">
+                  <p className="text-base font-semibold text-foreground tabular-nums">
                     ₹{((order.final_amount !== undefined ? order.final_amount : order.amount) / 100).toLocaleString('en-IN')}
                   </p>
-                  <span className={cn(
-                    'text-[11px] font-semibold',
-                    (order.status === 'captured' || order.status === 'paid') ? 'text-success' : order.status === 'failed' ? 'text-destructive' : 'text-muted-foreground'
+                  <p className={cn(
+                    'text-sm font-semibold',
+                    (order.status === 'captured' || order.status === 'paid') ? 'text-success-text' : order.status === 'failed' ? 'text-error' : 'text-muted-foreground'
                   )}>
                     {(order.status === 'captured' || order.status === 'paid') ? 'Paid' : order.status === 'failed' ? 'Failed' : 'Pending'}
-                  </span>
+                  </p>
                   {(order.status === 'captured' || order.status === 'paid') && Number(order.final_amount) > 0 && (
-                    <Link to={`/billing/invoices/${order.id}`} className="block text-[11px] font-semibold text-primary hover:underline mt-0.5"
-                      aria-label={`Invoice for ${order.plan_name || 'this order'}${order.invoice_no ? ` (${order.invoice_no})` : ''}`}>
+                    <Link
+                      to={`/billing/invoices/${order.id}`}
+                      className="inline-flex min-h-9 items-center text-sm font-semibold text-primary hover:underline underline-offset-4"
+                      aria-label={`Invoice for ${order.plan_name || 'this order'}${order.invoice_no ? ` (${order.invoice_no})` : ''}`}
+                    >
                       Invoice
                     </Link>
                   )}
                 </div>
-              </div>
+              </li>
             ))}
-          </div>
+          </ul>
         )}
-      </div>
+      </section>
     </div>
   );
 }

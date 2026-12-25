@@ -4,7 +4,7 @@ import { api, fetchPublicCollege, loadSession, onSessionChange, signOut as clear
 import { hostCollegeSlug } from '@/lib/collegeHost';
 import type { Me, Membership, Permission } from '@/api/types';
 
-export const DEFAULT_BRAND_COLOR = '#4f46e5';
+export const DEFAULT_BRAND_COLOR = '#2A63BC';
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 
 export function isValidHexColor(color: string | null | undefined): color is string {
@@ -32,10 +32,10 @@ export function contrastRatio(hexA: string, hexB: string): number {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-export function getBrandForeground(hex: string): '#0f172a' | '#ffffff' {
+export function getBrandForeground(hex: string): '#171A35' | '#ffffff' {
   const whiteContrast = contrastRatio(hex, '#ffffff');
-  const slateContrast = contrastRatio(hex, '#0f172a');
-  return slateContrast > whiteContrast ? '#0f172a' : '#ffffff';
+  const inkContrast = contrastRatio(hex, '#171A35');
+  return inkContrast > whiteContrast ? '#171A35' : '#ffffff';
 }
 
 export function getSafeRingColor(hex: string): string {

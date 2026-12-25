@@ -52,4 +52,22 @@ describe('anchors', () => {
     sel.addRange(r2);
     expect(anchorFromSelection(el, sel)).toBeNull();
   });
+
+  it('handles triple-click heading selections that end at the next paragraph start', () => {
+    const el = document.createElement('div');
+    el.innerHTML = '<h2>Loop Comparison Table</h2><p>Body paragraph here.</p>';
+    document.body.appendChild(el);
+    const h2 = el.querySelector('h2')!;
+    const p = el.querySelector('p')!;
+    const range = document.createRange();
+    range.setStart(h2, 0);
+    range.setEnd(p, 0);
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(range);
+    const anchor = anchorFromSelection(el, sel);
+    expect(anchor).toMatchObject({ text: 'Loop Comparison Table', start_offset: 0 });
+    const roundTrip = rangeFromOffsets(el, anchor!.start_offset, anchor!.start_offset + anchor!.text.length);
+    expect(roundTrip?.toString()).toBe('Loop Comparison Table');
+  });
 });

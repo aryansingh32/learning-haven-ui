@@ -24,50 +24,47 @@ function questHref(key: string, label: string): string {
 
 export function DailyQuestsWidget({ data, className }: Props) {
   return (
-    <section className={cn('rounded-2xl border border-border/75 bg-card p-4 sm:p-5', className)}>
-      <div className="mb-3 flex items-center justify-between gap-3">
-        <div>
-          <h2 className="font-display text-base sm:text-lg font-bold text-foreground">Today&apos;s quests</h2>
-          <p className="text-xs text-muted-foreground tabular-nums">
-            {data.completedCount}/{data.totalCount} complete
-          </p>
+    <section className={cn('space-y-3', className)}>
+      <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-border pb-3">
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+          <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground">
+            Today&apos;s quests
+          </h2>
+          <span className="text-sm text-muted-foreground tabular-nums">
+            {data.completedCount} of {data.totalCount} done
+          </span>
         </div>
-        <div
-          className={cn(
-            'inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold tabular-nums',
-            data.allComplete ? 'bg-reward/15 text-reward-text' : 'bg-secondary text-muted-foreground'
-          )}
-        >
-          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          +{data.bonusXp} XP
-        </div>
+        <span className={cn('text-sm font-semibold tabular-nums', data.allComplete ? 'text-success-text' : 'text-reward-text')}>
+          +{data.bonusXp} XP bonus
+        </span>
       </div>
 
-      <ul className="divide-y divide-border/50">
+      <ul className="divide-y divide-border">
         {data.quests.map((quest) => {
           const content = (
             <>
-              <div
+              <span
                 className={cn(
                   'flex h-5 w-5 shrink-0 items-center justify-center rounded-md border',
                   quest.completed
                     ? 'border-success bg-success text-success-foreground'
-                    : 'border-border bg-secondary/50'
+                    : 'border-input bg-transparent'
                 )}
+                aria-hidden="true"
               >
-                {quest.completed && <Check className="h-3 w-3" strokeWidth={3} aria-hidden="true" />}
-              </div>
+                {quest.completed && <Check className="h-3.5 w-3.5" strokeWidth={3} />}
+              </span>
               <span
                 className={cn(
-                  'flex-1 text-sm font-medium min-w-0',
-                  quest.completed ? 'text-muted-foreground line-through' : 'text-foreground'
+                  'flex-1 text-base leading-6 min-w-0',
+                  quest.completed ? 'text-muted-foreground line-through font-normal' : 'text-foreground font-semibold'
                 )}
               >
                 {quest.label}
               </span>
-              <span className="text-xs font-semibold text-reward-text tabular-nums shrink-0">+{quest.xp}</span>
+              <span className="text-sm font-semibold text-reward-text tabular-nums shrink-0">+{quest.xp} XP</span>
               {!quest.completed && (
-                <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <ChevronRight className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
               )}
             </>
           );
@@ -75,13 +72,13 @@ export function DailyQuestsWidget({ data, className }: Props) {
           return (
             <li key={quest.key}>
               {quest.completed ? (
-                <div className="flex items-center gap-3 py-2.5">
+                <div className="flex min-h-11 items-center gap-3 py-3">
                   {content}
                 </div>
               ) : (
                 <Link
                   to={questHref(quest.key, quest.label)}
-                  className="flex items-center gap-3 py-2.5 -mx-2 px-2 rounded-lg transition-colors hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  className="flex min-h-11 items-center gap-3 py-3 transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
                 >
                   {content}
                 </Link>
@@ -92,7 +89,8 @@ export function DailyQuestsWidget({ data, className }: Props) {
       </ul>
 
       {data.allComplete && (
-        <p className="mt-3 text-center text-xs font-semibold text-reward-text">
+        <p className="inline-flex items-center gap-1.5 text-sm font-semibold text-success-text">
+          <Sparkles className="h-4 w-4" aria-hidden="true" />
           {data.rewardClaimed ? 'Daily bonus claimed.' : 'All quests complete — bonus XP awarded.'}
         </p>
       )}

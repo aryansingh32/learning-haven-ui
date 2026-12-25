@@ -1,0 +1,308 @@
+.fl-spec-root {
+  background: #EEF0F6;
+  color: #171A35;
+  font-family: 'Instrument Sans', sans-serif;
+  overflow-x: clip;
+  position: relative;
+  min-height: 100vh;
+}
+
+.fl-spec-root a {
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.fl-spec-root a:hover {
+  color: #6B3FA0;
+}
+
+.fl-spec-root h1,
+.fl-spec-root h2,
+.fl-spec-root h3 {
+  font-family: 'Bricolage Grotesque', sans-serif;
+  margin: 0;
+  letter-spacing: -0.025em;
+}
+
+.fl-spec-root p {
+  margin: 0;
+}
+
+.fl-spec-root button {
+  font: 600 16px 'Instrument Sans', sans-serif;
+  cursor: pointer;
+  min-height: 48px;
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 180ms ease;
+}
+
+.fl-spec-root button:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 24px rgba(23, 26, 53, 0.22);
+}
+
+.fl-spec-root button:active {
+  transform: scale(0.97);
+}
+
+.fl-spec-root button:focus-visible,
+.fl-spec-root a:focus-visible {
+  outline: 3px solid #2A63BC;
+  outline-offset: 3px;
+}
+
+/* Overdrive GPU-composited pointer light field (translate3d, zero left/top thrash) */
+.fl-spec-root .fl-glow {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 420px;
+  height: 420px;
+  margin-left: -210px;
+  margin-top: -210px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(242, 193, 78, 0.30), rgba(169, 211, 239, 0.16) 42%, rgba(242, 193, 78, 0) 70%);
+  pointer-events: none;
+  z-index: 4;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.fl-spec-root .fl-cta-magnetic {
+  will-change: transform;
+}
+
+.fl-spec-root .fl-piece {
+  will-change: transform;
+}
+
+/* Animated heat spectrum bar — Landing Page, Onboarding & Completion moments ONLY */
+.fl-spec-root .fl-heat {
+  background: linear-gradient(90deg, #F2C14E, #E8954A, #6B3FA0, #2A63BC, #A9D3EF, #F2C14E);
+  background-size: 200% 100%;
+  animation: fl-heat 9s linear infinite;
+}
+
+/* Fixed scroll progress hairline — progressive enhancement */
+.fl-spec-root .fl-scroll-rail {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 4px;
+  z-index: 30;
+  transform-origin: left center;
+  background: linear-gradient(90deg, #F2C14E, #E8954A, #6B3FA0, #2A63BC, #A9D3EF);
+  transform: scaleX(0);
+  pointer-events: none;
+}
+
+@supports (animation-timeline: scroll()) {
+  .fl-spec-root .fl-scroll-rail {
+    animation: fl-progress linear both;
+    animation-timeline: scroll(root block);
+  }
+}
+
+@keyframes fl-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+
+@keyframes fl-heat {
+  to {
+    background-position: -200% 0;
+  }
+}
+
+@keyframes fl-rise {
+  from {
+    transform: translateY(20px);
+    opacity: 0.7;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes fl-pop {
+  0% { transform: scale(0.95); }
+  55% { transform: scale(1.04); }
+  100% { transform: scale(1); }
+}
+
+.fl-spec-root .fl-pop {
+  animation: fl-pop 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Five pieces: stacked cleanly below 1024px, ONE row of 5 from 1024px — ZERO orphans */
+.fl-spec-root .fl-pieces-grid {
+  max-width: 1220px;
+  margin: 0 auto;
+  padding: 0 20px 72px;
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.fl-spec-root .fl-drop {
+  animation: fl-rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.fl-spec-root .fl-cord {
+  display: none;
+  width: 2px;
+  height: 28px;
+  margin: 0 auto;
+}
+
+@media (min-width: 1024px) {
+  .fl-spec-root .fl-pieces-grid {
+    padding: 0 32px 96px;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 14px;
+  }
+
+  .fl-spec-root .fl-cord {
+    display: block;
+  }
+
+  .fl-spec-root .fl-drop-1 { margin-top: 0; animation-delay: 0ms; }
+  .fl-spec-root .fl-drop-2 { margin-top: 32px; animation-delay: 60ms; }
+  .fl-spec-root .fl-drop-3 { margin-top: 64px; animation-delay: 120ms; }
+  .fl-spec-root .fl-drop-4 { margin-top: 32px; animation-delay: 180ms; }
+  .fl-spec-root .fl-drop-5 { margin-top: 0; animation-delay: 240ms; }
+
+  @supports (animation-timeline: view()) {
+    .fl-spec-root .fl-drop-1,
+    .fl-spec-root .fl-drop-5 {
+      animation: fl-rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both, fl-float-edge linear both;
+      animation-timeline: auto, view();
+      animation-range: normal, entry 0% cover 75%;
+    }
+    .fl-spec-root .fl-drop-2,
+    .fl-spec-root .fl-drop-4 {
+      animation: fl-rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both, fl-float-mid linear both;
+      animation-timeline: auto, view();
+      animation-range: normal, entry 0% cover 75%;
+    }
+    .fl-spec-root .fl-drop-3 {
+      animation: fl-rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both, fl-float-center linear both;
+      animation-timeline: auto, view();
+      animation-range: normal, entry 0% cover 75%;
+    }
+  }
+}
+
+@keyframes fl-float-edge {
+  from { transform: translateY(18px); }
+  to { transform: translateY(0); }
+}
+
+@keyframes fl-float-mid {
+  from { transform: translateY(34px); }
+  to { transform: translateY(0); }
+}
+
+@keyframes fl-float-center {
+  from { transform: translateY(50px); }
+  to { transform: translateY(0); }
+}
+
+.fl-spec-root .fl-piece {
+  transform-origin: 50% -28px;
+  transition: transform 280ms cubic-bezier(0.3, 1.8, 0.5, 1), box-shadow 220ms ease;
+}
+
+.fl-spec-root .fl-piece:hover,
+.fl-spec-root .fl-piece:focus-within {
+  transform: rotate(-1.5deg) translateY(6px);
+  box-shadow: 0 24px 40px rgba(23, 26, 53, 0.2);
+}
+
+.fl-spec-root .fl-word {
+  animation: fl-word-reveal 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.fl-spec-root .fl-msg {
+  animation: fl-msg-reveal 300ms cubic-bezier(0.16, 1, 0.3, 1);
+  transform-origin: bottom center;
+}
+
+@keyframes fl-word-reveal {
+  from {
+    opacity: 0.45;
+    transform: translateY(10px);
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+    clip-path: inset(0 0 0% 0);
+  }
+}
+
+@keyframes fl-msg-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.fl-spec-root .fl-spark {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  border-radius: 9px;
+  pointer-events: none;
+  opacity: 0;
+  animation: fl-fly 650ms ease-out;
+}
+
+@keyframes fl-fly {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+    transform: translate(var(--dx), var(--dy)) scale(0.2);
+  }
+}
+
+.fl-spec-root [hidden] {
+  display: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fl-spec-root .fl-heat,
+  .fl-spec-root .fl-drop,
+  .fl-spec-root .fl-word,
+  .fl-spec-root .fl-msg,
+  .fl-spec-root .fl-pop,
+  .fl-spec-root .fl-scroll-rail {
+    animation: none !important;
+  }
+
+  .fl-spec-root .fl-spark,
+  .fl-spec-root .fl-glow,
+  .fl-spec-root .fl-scroll-rail {
+    display: none;
+  }
+
+  .fl-spec-root .fl-piece,
+  .fl-spec-root button {
+    transition: none;
+  }
+}
+
+@media (max-width: 600px) {
+  .fl-spec-root h2 {
+    font-size: 38px !important;
+  }
+}

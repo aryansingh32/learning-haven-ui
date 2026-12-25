@@ -11,6 +11,7 @@ import { persistSession } from '@/lib/authSession';
 import { supabase } from '@/lib/supabase';
 import { accountApi } from '@/features/account/account.service';
 import { consumePendingRedirect, readPendingRedirect, safeRedirectFrom } from '@/lib/authRedirect';
+import { fireForgeConfetti } from '@/components/forge-motion/KineticControls';
 
 /**
  * /verify-email — "check your inbox" after sign-up (with resend), and where the
@@ -41,6 +42,7 @@ export default function VerifyEmailPage() {
     if (access) {
       persistSession({ access_token: access, refresh_token: hash.get('refresh_token') ?? '' });
       setConfirmed(true);
+      fireForgeConfetti(0.45);
       window.history.replaceState(null, '', window.location.pathname);
       return;
     }
@@ -58,6 +60,7 @@ export default function VerifyEmailPage() {
           refresh_token: data.session.refresh_token ?? '',
         });
         setConfirmed(true);
+        fireForgeConfetti(0.45);
       }).catch((err: unknown) => {
         if (!active) return;
         window.history.replaceState(null, '', window.location.pathname);
@@ -76,8 +79,9 @@ export default function VerifyEmailPage() {
 
   if (confirmed) {
     return (
-      <Card className="card-glass border-border/40 shadow-lg w-full max-w-md mx-auto">
-        <CardHeader className="text-center">
+      <Card className="card-glass overflow-hidden rounded-[4px_4px_26px_26px] border-border/80 shadow-[var(--shadow-card)] w-full max-w-md mx-auto">
+        <div aria-hidden="true" className="h-1.5 w-full bg-success" />
+        <CardHeader className="text-center pt-7">
           <BadgeCheck className="mx-auto h-10 w-10 text-success" aria-hidden />
           <h1 className="font-display text-2xl font-bold leading-none tracking-tight">Email confirmed</h1>
           <CardDescription>You're signed in. Everything on Forge is open to you now.</CardDescription>
@@ -91,8 +95,9 @@ export default function VerifyEmailPage() {
   }
 
   return (
-    <Card className="card-glass border-border/40 shadow-lg w-full max-w-md mx-auto">
-      <CardHeader className="text-center">
+    <Card className="card-glass overflow-hidden rounded-[4px_4px_26px_26px] border-border/80 shadow-[var(--shadow-card)] w-full max-w-md mx-auto">
+      <div aria-hidden="true" className="h-1.5 w-full bg-career" />
+      <CardHeader className="text-center pt-7">
         <MailCheck className="mx-auto h-10 w-10 text-primary" aria-hidden />
         <h1 className="font-display text-2xl font-bold leading-none tracking-tight">Check your inbox</h1>
         <CardDescription>
@@ -107,7 +112,7 @@ export default function VerifyEmailPage() {
             <Label htmlFor="verify-email">Email</Label>
             <Input id="verify-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" required />
           </div>
-          <Button type="submit" className="w-full" disabled={resend.isPending || !email.trim()}>
+          <Button type="submit" className="w-full min-h-12 rounded-full bg-ink text-ink-foreground font-semibold hover:bg-ink/90" disabled={resend.isPending || !email.trim()}>
             {resend.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Send the link again
           </Button>
         </form>

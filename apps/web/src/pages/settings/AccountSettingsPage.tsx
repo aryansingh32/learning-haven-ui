@@ -8,7 +8,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Checkbox } from '@/components/ui/checkbox';
+import { Skeleton } from '@/components/ui/skeleton';
+import { PageHeader } from '@/components/shared';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
   AlertDialogHeader, AlertDialogTitle,
@@ -31,7 +32,7 @@ const ACTIVITY: Record<string, { label: string; icon: typeof LogIn }> = {
   portfolio_unpublished: { label: 'Portfolio made private', icon: Globe },
 };
 
-const section = 'card-glass rounded-2xl border border-border/40 p-5 space-y-4';
+const section = 'space-y-4 border-t border-border pt-6 first-of-type:border-t-0 first-of-type:pt-0';
 
 function EmailSection() {
   const info = useQuery({ queryKey: ['account-info'], queryFn: accountApi.info, retry: false });
@@ -40,21 +41,21 @@ function EmailSection() {
     onSuccess: (r) => toast.success(`Verification email sent to ${r.email}`),
     onError: (e: Error) => toast.error(e.message),
   });
-  if (info.isLoading) return <section className={section}><Loader2 className="h-5 w-5 animate-spin text-primary" /></section>;
+  if (info.isLoading) return <section className={section}><Skeleton className="h-16 w-full rounded-xl" /></section>;
   if (info.isError || !info.data) return <section className={section}><p className="text-sm text-muted-foreground">Account details are unavailable right now.</p></section>;
   const a = info.data;
   return (
     <section className={section} aria-labelledby="email-h">
-      <h2 id="email-h" className="flex items-center gap-2 font-bold text-foreground"><Mail className="h-4 w-4 text-primary" /> Email</h2>
+      <h2 id="email-h" className="font-display text-lg font-semibold flex items-center gap-2 text-foreground"><Mail className="h-4 w-4 text-primary" /> Email</h2>
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <span className="font-medium text-foreground break-all">{a.email}</span>
+        <span className="font-semibold text-foreground break-all">{a.email}</span>
         {a.email_verified ? (
-          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-500/15 px-2 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-            <BadgeCheck className="h-3.5 w-3.5" /> Verified
+          <span className="inline-flex items-center gap-1 rounded-full bg-success/15 px-2.5 py-0.5 text-[13px] font-semibold text-success-text">
+            <BadgeCheck className="h-3.5 w-3.5" aria-hidden="true" /> Verified
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/15 px-2 py-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
-            <AlertTriangle className="h-3.5 w-3.5" /> Not verified
+          <span className="inline-flex items-center gap-1 rounded-full bg-learn/20 px-2.5 py-0.5 text-[13px] font-semibold text-reward-text">
+            <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> Not verified
           </span>
         )}
       </div>
@@ -100,7 +101,7 @@ function PasswordSection() {
   if (!info.data.has_password) {
     return (
       <section className={section} aria-labelledby="pw-h">
-        <h2 id="pw-h" className="flex items-center gap-2 font-bold text-foreground"><KeyRound className="h-4 w-4 text-primary" /> Password</h2>
+        <h2 id="pw-h" className="font-display text-lg font-semibold flex items-center gap-2 text-foreground"><KeyRound className="h-4 w-4 text-primary" /> Password</h2>
         <p className="text-sm text-muted-foreground">You sign in with Google or GitHub, so this account has no password to change.</p>
       </section>
     );
@@ -109,7 +110,7 @@ function PasswordSection() {
   const weak = next.length > 0 && (next.length < 8 || !/[A-Za-z]/.test(next) || !/[0-9]/.test(next));
   return (
     <section className={section} aria-labelledby="pw-h">
-      <h2 id="pw-h" className="flex items-center gap-2 font-bold text-foreground"><KeyRound className="h-4 w-4 text-primary" /> Change password</h2>
+      <h2 id="pw-h" className="font-display text-lg font-semibold flex items-center gap-2 text-foreground"><KeyRound className="h-4 w-4 text-primary" /> Change password</h2>
       <form
         className="grid gap-3 sm:max-w-md"
         onSubmit={(e) => { e.preventDefault(); change.mutate({ current_password: current, new_password: next, sign_out_others: signOutOthers }); }}
@@ -128,8 +129,13 @@ function PasswordSection() {
           <Input id="pw-confirm" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} aria-invalid={mismatch} required />
           {mismatch && <p className="text-xs text-destructive">The passwords don't match.</p>}
         </div>
-        <label className="flex items-center gap-2 text-sm text-foreground">
-          <Checkbox checked={signOutOthers} onCheckedChange={(v) => setSignOutOthers(v === true)} aria-label="Sign out my other devices" />
+        <label className="flex min-h-11 items-center gap-2.5 text-sm text-foreground cursor-pointer">
+          <input
+            type="checkbox"
+            checked={signOutOthers}
+            onChange={(e) => setSignOutOthers(e.target.checked)}
+            className="h-4 w-4 accent-primary"
+          />
           Sign out my other devices
         </label>
         <div>
@@ -163,7 +169,7 @@ function SessionsSection() {
   return (
     <section className={section} aria-labelledby="sessions-h">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="sessions-h" className="flex items-center gap-2 font-bold text-foreground"><Monitor className="h-4 w-4 text-primary" /> Where you're signed in</h2>
+        <h2 id="sessions-h" className="font-display text-lg font-semibold flex items-center gap-2 text-foreground"><Monitor className="h-4 w-4 text-primary" /> Where you're signed in</h2>
         {others.length > 0 && (
           <Button size="sm" variant="outline" onClick={() => setConfirm({ kind: 'others' })} disabled={revokeOthers.isPending}>
             <LogOut className="mr-2 h-4 w-4" /> Sign out all other devices
@@ -246,7 +252,7 @@ function ActivitySection() {
   const items: ActivityRow[] = q.data?.pages.flatMap((p) => p.items) ?? [];
   return (
     <section className={section} aria-labelledby="activity-h">
-      <h2 id="activity-h" className="flex items-center gap-2 font-bold text-foreground"><History className="h-4 w-4 text-primary" /> Account activity</h2>
+      <h2 id="activity-h" className="font-display text-lg font-semibold flex items-center gap-2 text-foreground"><History className="h-4 w-4 text-primary" /> Account activity</h2>
       {q.isLoading && <Loader2 className="h-5 w-5 animate-spin text-primary" />}
       {q.isError && <p className="text-sm text-muted-foreground">Activity can't be loaded right now.</p>}
       {!q.isLoading && !q.isError && items.length === 0 && <p className="text-sm text-muted-foreground">Nothing recorded yet.</p>}
@@ -284,13 +290,17 @@ function ActivitySection() {
   );
 }
 
-export default function AccountSettingsPage() {
+export default function AccountSettingsPage({ embedded = false }: { embedded?: boolean }) {
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div>
-        <h1 className="font-display text-page-title font-bold text-foreground">Account &amp; security</h1>
-        <p className="text-sm text-muted-foreground">Your email, password, the devices you're signed in on, and what's happened on your account.</p>
-      </div>
+    <div className={embedded ? 'max-w-3xl space-y-8' : 'mx-auto max-w-3xl space-y-8 pb-20 md:pb-10'}>
+      {!embedded && (
+        <PageHeader
+          tone="career"
+          icon={<ShieldCheck className="h-5 w-5 text-primary" aria-hidden="true" />}
+          title="Account and security"
+          description="Your email, password, signed-in devices, and account activity."
+        />
+      )}
       <EmailSection />
       <PasswordSection />
       <SessionsSection />

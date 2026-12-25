@@ -3,15 +3,77 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate, useParams } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import { SiteConfigProvider } from "@/context/SiteConfigContext";
 import { initErrorTracking } from "@/lib/analytics";
-import { lazy, Suspense } from "react";
+import { Component, type ErrorInfo, type ReactNode, lazy, Suspense, useLayoutEffect } from "react";
 import { AuthProvider } from "@/context/AuthContext";
 import { SystemStatusProvider } from "@/features/system/SystemStatus";
 import { CheckoutProvider } from "@/features/checkout/CheckoutProvider";
 
 initErrorTracking();
+
+/** Reset window scroll to top on route pathname changes (keeps hash anchors working). */
+function ScrollToTop() {
+  const { pathname, hash } = useLocation();
+  useLayoutEffect(() => {
+    if ("scrollRestoration" in window.history) {
+      window.history.scrollRestoration = "manual";
+    }
+    if (hash) {
+      const target = document.getElementById(hash.slice(1));
+      if (target) {
+        target.scrollIntoView({ behavior: "auto" });
+        return;
+      }
+    }
+    window.scrollTo({ top: 0, left: 0, behavior: "auto" });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [pathname, hash]);
+  return null;
+}
+
+class RouteErrorBoundary extends Component<
+  { children: ReactNode },
+  { hasError: boolean; message: string }
+> {
+  state = { hasError: false, message: "" };
+  static getDerivedStateFromError(error: Error) {
+    return { hasError: true, message: error?.message || "Something went wrong on this page." };
+  }
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error("Route render error:", error, info.componentStack);
+  }
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div className="min-h-[60vh] flex items-center justify-center px-4 py-12">
+          <div className="w-full max-w-md rounded-2xl border border-border bg-card p-6 text-center space-y-3 shadow-[var(--shadow-card)]">
+            <h1 className="font-display text-2xl font-bold text-foreground">This page hit an error</h1>
+            <p className="text-sm text-muted-foreground">{this.state.message}</p>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => this.setState({ hasError: false, message: "" })}
+                className="min-h-10 rounded-full bg-ink px-5 text-sm font-semibold text-ink-foreground"
+              >
+                Try again
+              </button>
+              <a
+                href="/dashboard"
+                className="inline-flex min-h-10 items-center rounded-full border border-border px-5 text-sm font-semibold text-foreground hover:bg-secondary"
+              >
+                Go to Home
+              </a>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 function RedirectApprenticeshipSlug() {
   const { slug } = useParams<{ slug: string }>();
@@ -44,7 +106,6 @@ const AICoachPage = lazy(() => import("./pages/AICoachPage"));
 const ReferralsPage = lazy(() => import("./pages/ReferralsPage"));
 const CertificatesPage = lazy(() => import("./pages/CertificatesPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
-const AchievementsPage = lazy(() => import("./pages/AchievementsPage"));
 const NotFound = lazy(() => import("./pages/NotFound"));
 const Pricing = lazy(() => import("./pages/Pricing"));
 const LearnChapterPage = lazy(() => import("./pages/LearnChapterPage"));
@@ -61,6 +122,7 @@ const CommunityPage = lazy(() => import('./pages/community/CommunityPage'));
 const BundlePage = lazy(() => import('./features/bundles/bundles').then((m) => ({ default: m.BundlePage })));
 const CommunityThreadPage = lazy(() => import('./pages/community/CommunityThreadPage'));
 const CommunityTeamPage = lazy(() => import('./pages/community/CommunityTeamPage'));
+const SettingsPage = lazy(() => import('./pages/settings/SettingsPage'));
 const NotificationSettingsPage = lazy(() => import('./pages/settings/NotificationSettingsPage'));
 const AccountSettingsPage = lazy(() => import('./pages/settings/AccountSettingsPage'));
 const PortfolioSettingsPage = lazy(() => import('./pages/settings/PortfolioSettingsPage'));
@@ -70,6 +132,7 @@ const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage'));
 const VerifyEmailPage = lazy(() => import('./pages/auth/VerifyEmailPage'));
 const ProblemPage = lazy(() => import("./pages/ProblemPage"));
 const CoursesCatalogPage = lazy(() => import("./pages/CoursesCatalogPage"));
+const AllPathsPage = lazy(() => import("./pages/AllPathsPage"));
 const JobsPage = lazy(() => import("./pages/JobsPage"));
 const ResumePage = lazy(() => import("./pages/ResumePage"));
 const LandingPage = lazy(() => import("./pages/LandingPage"));
@@ -115,10 +178,12 @@ const App = () => (
       <Sonner />
       <SiteConfigProvider>
         <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
+        <ScrollToTop />
         <AuthProvider>
           {/* BH-002: Suspense boundary required for all React.lazy() components */}
           <SystemStatusProvider>
           <CheckoutProvider>
+          <RouteErrorBoundary>
           <Suspense fallback={<PageLoader />}>
             <Routes>
               {import.meta.env.DEV && <Route path="/test-editor" element={<CodeExecutorTest />} />}
@@ -204,6 +269,7 @@ const App = () => (
                         <Route path="/dashboard" element={<Index />} />
                         <Route path="/topics" element={<TopicsPage />} />
                         <Route path="/courses" element={<CoursesCatalogPage />} />
+                        <Route path="/courses/all" element={<AllPathsPage />} />
                         <Route path="/course/:courseId/chapters" element={<ChaptersOverviewPage />} />
                         <Route path="/course/:courseId/notebook" element={<NotebookPage />} />
                         <Route path="/course/:courseId/mock-test" element={<MockTestPage />} />
@@ -215,9 +281,12 @@ const App = () => (
                         <Route path="/bundles/:slug" element={<BundlePage />} />
                         <Route path="/community/:orgId/threads/:threadId" element={<CommunityThreadPage />} />
                         <Route path="/community/:orgId/teams/:teamId" element={<CommunityTeamPage />} />
-                        <Route path="/settings/notifications" element={<NotificationSettingsPage />} />
-                        <Route path="/settings/account" element={<AccountSettingsPage />} />
-                        <Route path="/settings/portfolio" element={<PortfolioSettingsPage />} />
+                        <Route path="/settings" element={<SettingsPage />}>
+                          <Route index element={<Navigate to="account" replace />} />
+                          <Route path="account" element={<AccountSettingsPage embedded />} />
+                          <Route path="portfolio" element={<PortfolioSettingsPage embedded />} />
+                          <Route path="notifications" element={<NotificationSettingsPage embedded />} />
+                        </Route>
                         <Route path="/chapters" element={<Navigate to="/courses" replace />} />
                         <Route path="/chapter/:chapterId" element={<LearnChapterPage />} />
                         <Route path="/projects" element={<ProjectsPage />} />
@@ -232,8 +301,8 @@ const App = () => (
                         <Route path="/referrals" element={<ReferralsPage />} />
                         <Route path="/certificates" element={<CertificatesPage />} />
                         <Route path="/profile" element={<ProfilePage />} />
-                        <Route path="/achievements" element={<AchievementsPage />} />
-                        <Route path="/leaderboard" element={<Navigate to="/achievements" replace />} />
+                        <Route path="/achievements" element={<Navigate to="/profile?tab=achievements" replace />} />
+                        <Route path="/leaderboard" element={<Navigate to="/profile?tab=achievements" replace />} />
                         <Route path="/subscription" element={<SubscriptionPage />} />
                         <Route path="/phase-complete/:phaseId" element={<PhaseCompletionPage />} />
                         <Route path="/visualizer" element={<Navigate to="/courses" replace />} />
@@ -245,6 +314,7 @@ const App = () => (
               />
             </Routes>
           </Suspense>
+          </RouteErrorBoundary>
           </CheckoutProvider>
           </SystemStatusProvider>
         </AuthProvider>

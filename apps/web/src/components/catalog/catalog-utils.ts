@@ -17,7 +17,16 @@ export type CatalogCourse = {
   chapter_count?: number;
   enrolled_count?: number;
   type?: string;
-  meta?: { image_url?: string; est_hours?: number; icon?: string; order?: number };
+  meta?: {
+    image_url?: string;
+    est_hours?: number;
+    icon?: string;
+    order?: number;
+    outcomes?: string[];
+    what_you_learn?: string[];
+    skills?: string[];
+    importance?: string;
+  };
   /** Per-course individual purchase price in paise (INR) or cents. e.g. 49900 = ₹499 */
   price?: number;
   /** ISO 4217 currency code, defaults to 'INR' */

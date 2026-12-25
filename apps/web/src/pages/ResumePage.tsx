@@ -3,7 +3,8 @@ import { motion } from 'framer-motion';
 import { useAuth } from '@/context/AuthContext';
 import { useApiMutation, useApiQuery } from '@/hooks/useApi';
 import { api } from '@/services/api.svc';
-import { FileText, Save, Download, Sparkles, CheckCircle2, ChevronDown, ChevronUp, Plus, Trash2, Wand2, LayoutTemplate, Loader2, AlertCircle } from 'lucide-react';
+import { PageHeader } from '@/components/shared';
+import { FileText, Download, CheckCircle2, ChevronDown, ChevronUp, Plus, Trash2, Wand2, LayoutTemplate, Loader2, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
 import { ResumeData, defaultResumeData } from '../types/resume';
@@ -52,9 +53,23 @@ export default function ResumePage() {
         if (!apiLoaded) return; // wait for query to settle
 
         if (apiResumeData && Object.keys(apiResumeData).length > 0) {
-            // Server data wins — hydrate from API and sync localStorage
-            setData(apiResumeData);
-            localStorage.setItem('dsa_os_resume_v2', JSON.stringify(apiResumeData));
+            // Server data wins — merge onto defaults so partial payloads never crash
+            const normalized: ResumeData = {
+                ...defaultResumeData,
+                ...apiResumeData,
+                personalInfo: {
+                    ...defaultResumeData.personalInfo,
+                    ...(apiResumeData.personalInfo || {}),
+                },
+                experience: Array.isArray(apiResumeData.experience) ? apiResumeData.experience : defaultResumeData.experience,
+                projects: Array.isArray(apiResumeData.projects) ? apiResumeData.projects : defaultResumeData.projects,
+                education: Array.isArray(apiResumeData.education) ? apiResumeData.education : defaultResumeData.education,
+                certifications: Array.isArray(apiResumeData.certifications) ? apiResumeData.certifications : defaultResumeData.certifications,
+                languages: Array.isArray(apiResumeData.languages) ? apiResumeData.languages : defaultResumeData.languages,
+                skills: Array.isArray(apiResumeData.skills) ? apiResumeData.skills : defaultResumeData.skills,
+            };
+            setData(normalized);
+            localStorage.setItem('dsa_os_resume_v2', JSON.stringify(normalized));
         } else {
             // No server data — try localStorage
             const saved = localStorage.getItem('dsa_os_resume_v2');
@@ -238,141 +253,142 @@ export default function ResumePage() {
 
     return (
         <div className="max-w-[1400px] mx-auto space-y-6 pb-20 min-w-0">
-            <div className="mb-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 print:hidden">
-                <div className="flex items-center gap-3 min-w-0">
-                    <div className="h-11 w-11 shrink-0 rounded-xl bg-primary flex items-center justify-center shadow-sm">
-                        <FileText className="h-5 w-5 text-primary-foreground" aria-hidden="true" />
-                    </div>
-                    <div className="min-w-0">
-                        <h1 className="font-display text-xl sm:text-2xl font-bold text-foreground">ATS Resume Builder</h1>
-                        <p className="text-sm text-muted-foreground">Craft a resume that passes the screening.</p>
-                    </div>
-                </div>
-                <div className="flex flex-wrap gap-2.5 items-center">
+            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 print:hidden">
+                <PageHeader
+                    tone="career"
+                    icon={<FileText className="h-5 w-5 text-primary" aria-hidden="true" />}
+                    title="Resume builder"
+                    description="Fill your sections, preview live, and export an ATS-ready PDF."
+                />
+                <div className="flex flex-wrap gap-3 items-center shrink-0">
                     <div className="flex flex-col mr-auto sm:mr-2">
-                        <span className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground mb-1">Completeness</span>
-                        <div className="flex items-center gap-2">
-                            <div className="w-24 sm:w-32 h-2.5 bg-secondary rounded-full overflow-hidden">
-                                <motion.div
-                                    className={`h-full ${atsScore > 75 ? 'bg-success' : atsScore > 50 ? 'bg-reward' : 'bg-destructive'}`}
-                                    initial={{ width: 0 }}
-                                    animate={{ width: `${atsScore}%` }}
+                        <span className="text-sm font-semibold text-muted-foreground mb-1">Completeness</span>
+                        <div className="flex items-center gap-2.5">
+                            <div className="w-28 h-2 bg-secondary rounded-full overflow-hidden">
+                                <div
+                                    className={`h-full transition-[width] duration-200 ${atsScore > 75 ? 'bg-success' : atsScore > 50 ? 'bg-learn' : 'bg-primary'}`}
+                                    style={{ width: `${atsScore}%` }}
                                 />
                             </div>
-                            <span className="text-sm font-bold font-display text-foreground tabular-nums">{atsScore}/100</span>
+                            <span className="text-sm font-semibold text-foreground tabular-nums">{atsScore}/100</span>
                         </div>
+                        <span className="text-[13px] text-muted-foreground mt-0.5">
+                            {atsScore >= 80
+                              ? 'Ready to export and share.'
+                              : atsScore >= 40
+                                ? 'Add projects, skills, and experience to complete it.'
+                                : 'Draft started — add education, projects, and skills.'}
+                        </span>
                     </div>
-                    {/* BH-2.4: Save status indicator */}
                     {saveStatus !== 'idle' && (
-                        <div className={`flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg shrink-0 ${
+                        <div className={`inline-flex items-center gap-1.5 text-[13px] font-semibold px-3 py-1 rounded-full shrink-0 ${
                             saveStatus === 'saving' ? 'bg-secondary text-muted-foreground' :
-                            saveStatus === 'saved' ? 'bg-success/15 text-success' :
-                            'bg-destructive/15 text-destructive'
+                            saveStatus === 'saved' ? 'bg-success/15 text-success-text' :
+                            'bg-error/15 text-error'
                         }`}>
-                            {saveStatus === 'saving' && <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />}
-                            {saveStatus === 'saved' && <CheckCircle2 className="h-3 w-3" aria-hidden="true" />}
-                            {saveStatus === 'error' && <AlertCircle className="h-3 w-3" aria-hidden="true" />}
-                            {saveStatus === 'saving' ? 'Saving...' : saveStatus === 'saved' ? 'Saved' : 'Save failed'}
+                            {saveStatus === 'saving' && <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />}
+                            {saveStatus === 'saved' && <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />}
+                            {saveStatus === 'error' && <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />}
+                            {saveStatus === 'saving' ? 'Saving…' : saveStatus === 'saved' ? 'Saved' : 'Save failed'}
                         </div>
                     )}
                     <button
                         type="button"
                         onClick={handleAutoFill}
-                        className="inline-flex min-h-10 items-center gap-1.5 px-3.5 py-2 rounded-xl bg-secondary text-secondary-foreground text-sm font-semibold hover:bg-secondary/80 transition-colors shrink-0"
+                        className="inline-flex min-h-11 items-center gap-1.5 px-4 rounded-full border border-border text-sm font-semibold text-foreground hover:bg-secondary transition-colors shrink-0"
                     >
-                        <Wand2 className="h-4 w-4" aria-hidden="true" /> Auto-Fill
+                        <Wand2 className="h-4 w-4" aria-hidden="true" /> Auto-fill
                     </button>
                     <button
                         type="button"
                         onClick={handleDownloadPDF}
                         disabled={isPrinting}
-                        className="inline-flex min-h-10 items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors shadow-sm disabled:opacity-50 shrink-0"
+                        className="inline-flex min-h-11 items-center gap-1.5 px-6 rounded-full bg-ink text-ink-foreground text-sm font-semibold hover:opacity-90 transition-opacity disabled:opacity-60 shrink-0"
                     >
-                        <Download className="h-4 w-4" aria-hidden="true" /> {isPrinting ? 'Printing...' : 'Export PDF'}
+                        <Download className="h-4 w-4" aria-hidden="true" /> {isPrinting ? 'Printing…' : 'Export PDF'}
                     </button>
                 </div>
             </div>
 
-            {/* Template Selector Bar */}
-            <div className="card-glass p-3 rounded-2xl flex items-center gap-4 print:hidden mb-6 overflow-x-auto">
-                <div className="flex items-center gap-2 px-3 py-1 border-r border-border/50 shrink-0">
-                    <LayoutTemplate className="w-5 h-5 text-muted-foreground" />
-                    <span className="text-sm font-bold text-foreground uppercase tracking-wider">Templates</span>
-                </div>
-                <button
-                    onClick={() => setSelectedTemplate('modern')}
-                    className={`px-5 py-2 rounded-xl text-sm font-bold transition-all shrink-0 ${selectedTemplate === 'modern' ? 'bg-primary text-primary-foreground shadow-md' : 'hover:bg-secondary/50 text-muted-foreground'}`}
-                >
-                    Modern (Johan)
-                </button>
-                <button
-                    onClick={() => setSelectedTemplate('classic')}
-                    className={`px-5 py-2 rounded-xl text-sm font-bold transition-all shrink-0 ${selectedTemplate === 'classic' ? 'bg-primary text-primary-foreground shadow-md' : 'hover:bg-secondary/50 text-muted-foreground'}`}
-                >
-                    Classic (Alexander)
-                </button>
-                <button
-                    onClick={() => setSelectedTemplate('standard')}
-                    className={`px-5 py-2 rounded-xl text-sm font-bold transition-all shrink-0 ${selectedTemplate === 'standard' ? 'bg-primary text-primary-foreground shadow-md' : 'hover:bg-secondary/50 text-muted-foreground'}`}
-                >
-                    Standard (Simple)
-                </button>
+            {/* Open template tabs (zero glass box) */}
+            <div className="flex flex-wrap items-center gap-2 border-b border-border pb-3 print:hidden" role="tablist" aria-label="Resume templates">
+                <span className="inline-flex items-center gap-2 pr-3 mr-1 border-r border-border text-sm font-semibold text-muted-foreground">
+                    <LayoutTemplate className="w-4 h-4" aria-hidden="true" /> Template
+                </span>
+                {([
+                    { id: 'modern', label: 'Modern' },
+                    { id: 'classic', label: 'Classic' },
+                    { id: 'standard', label: 'Minimal' },
+                ] as const).map((tpl) => (
+                    <button
+                        key={tpl.id}
+                        type="button"
+                        role="tab"
+                        aria-selected={selectedTemplate === tpl.id}
+                        onClick={() => setSelectedTemplate(tpl.id)}
+                        className={`min-h-11 px-4 rounded-full text-sm font-semibold transition-colors ${selectedTemplate === tpl.id ? 'bg-ink text-ink-foreground' : 'text-muted-foreground hover:bg-secondary hover:text-foreground'}`}
+                    >
+                        {tpl.label}
+                    </button>
+                ))}
             </div>
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 relative items-start">
-                {/* Left Side: Builder Form (Col Span 5) */}
-                <div className="lg:col-span-5 min-w-0 space-y-4 print:hidden lg:overflow-y-auto lg:max-h-[85vh] lg:pr-2 custom-scrollbar">
+                {/* Left Side: Open hairline accordion sections (zero nested cards!) */}
+                <div className="lg:col-span-5 min-w-0 divide-y divide-border border-y border-border print:hidden">
                     {/* 1. Personal Info Section */}
-                    <div className="card-glass rounded-2xl overflow-hidden border border-border/50 transition-all">
+                    <div>
                         <button
+                            type="button"
                             onClick={() => setActiveSection('personal')}
-                            className={`w-full p-4 flex items-center justify-between font-bold text-left transition-colors ${activeSection === 'personal' ? 'bg-primary/5 text-primary' : 'text-foreground hover:bg-secondary/50'}`}
+                            aria-expanded={activeSection === 'personal'}
+                            className={`w-full min-h-14 py-3 flex items-center justify-between text-base font-semibold text-left transition-colors ${activeSection === 'personal' ? 'text-primary' : 'text-foreground hover:text-primary'}`}
                         >
-                            <span>1. Personal Information</span>
-                            {activeSection === 'personal' ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
+                            <span>Personal information</span>
+                            {activeSection === 'personal' ? <ChevronUp className="h-5 w-5" aria-hidden="true" /> : <ChevronDown className="h-5 w-5" aria-hidden="true" />}
                         </button>
                         {activeSection === 'personal' && (
-                            <div className="p-4 border-t border-border/50 space-y-4 bg-background/50">
+                            <div className="pb-6 pt-1 space-y-4">
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div className="sm:col-span-2">
-                                        <label className="text-xs font-semibold text-muted-foreground mb-1 block">Full Name</label>
-                                        <input type="text" value={data.personalInfo.fullName} onChange={e => updateNestedField('personalInfo', 'fullName', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm" placeholder="Your full name" />
+                                        <label htmlFor="res-name" className="text-sm font-semibold text-foreground mb-1 block">Full name</label>
+                                        <input id="res-name" type="text" value={data.personalInfo.fullName} onChange={e => updateNestedField('personalInfo', 'fullName', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input focus:ring-2 focus:ring-ring outline-none text-sm" placeholder="Your full name" />
                                     </div>
                                     <div className="sm:col-span-2">
-                                        <label className="text-xs font-semibold text-muted-foreground mb-1 block">Professional Role / Title</label>
-                                        <input type="text" value={data.personalInfo.role} onChange={e => updateNestedField('personalInfo', 'role', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm" placeholder="Software Engineer" />
+                                        <label htmlFor="res-role" className="text-sm font-semibold text-foreground mb-1 block">Target role</label>
+                                        <input id="res-role" type="text" value={data.personalInfo.role} onChange={e => updateNestedField('personalInfo', 'role', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input focus:ring-2 focus:ring-ring outline-none text-sm" placeholder="Software Engineer" />
                                     </div>
                                     <div className="sm:col-span-2">
-                                        <label className="text-xs font-semibold text-muted-foreground mb-1 block">Summary / Objective</label>
-                                        <textarea value={data.personalInfo.summary} onChange={e => updateNestedField('personalInfo', 'summary', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm min-h-[80px]" placeholder="Brief summary of your experience, strengths, and goals..." />
+                                        <label htmlFor="res-summary" className="text-sm font-semibold text-foreground mb-1 block">Summary</label>
+                                        <textarea id="res-summary" value={data.personalInfo.summary} onChange={e => updateNestedField('personalInfo', 'summary', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-card border border-input focus:ring-2 focus:ring-ring outline-none text-sm min-h-[88px]" placeholder="Brief summary of your skills, projects, and goals" />
                                     </div>
                                     <div className="sm:col-span-2">
-                                        <label className="text-xs font-semibold text-muted-foreground mb-1 block">Photo URL (For templates that use it)</label>
-                                        <input type="text" value={data.personalInfo.avatarUrl || ''} onChange={e => updateNestedField('personalInfo', 'avatarUrl', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm" placeholder="https://..." />
+                                        <label htmlFor="res-avatar" className="text-sm font-semibold text-foreground mb-1 block">Photo URL (optional)</label>
+                                        <input id="res-avatar" type="text" value={data.personalInfo.avatarUrl || ''} onChange={e => updateNestedField('personalInfo', 'avatarUrl', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input focus:ring-2 focus:ring-ring outline-none text-sm" placeholder="https://..." />
                                     </div>
                                     <div>
-                                        <label className="text-xs font-semibold text-muted-foreground mb-1 block">Email</label>
-                                        <input type="email" value={data.personalInfo.email} onChange={e => updateNestedField('personalInfo', 'email', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm" placeholder="you@example.com" />
+                                        <label htmlFor="res-email" className="text-sm font-semibold text-foreground mb-1 block">Email</label>
+                                        <input id="res-email" type="email" value={data.personalInfo.email} onChange={e => updateNestedField('personalInfo', 'email', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input focus:ring-2 focus:ring-ring outline-none text-sm" placeholder="you@example.com" />
                                     </div>
                                     <div>
-                                        <label className="text-xs font-semibold text-muted-foreground mb-1 block">Phone</label>
-                                        <input type="tel" value={data.personalInfo.phone} onChange={e => updateNestedField('personalInfo', 'phone', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm" placeholder="+91 9876543210" />
+                                        <label htmlFor="res-phone" className="text-sm font-semibold text-foreground mb-1 block">Phone</label>
+                                        <input id="res-phone" type="tel" value={data.personalInfo.phone} onChange={e => updateNestedField('personalInfo', 'phone', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input focus:ring-2 focus:ring-ring outline-none text-sm" placeholder="+91 98765 43210" />
                                     </div>
                                     <div>
-                                        <label className="text-xs font-semibold text-muted-foreground mb-1 block">Location</label>
-                                        <input type="text" value={data.personalInfo.location} onChange={e => updateNestedField('personalInfo', 'location', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm" placeholder="City, Country" />
+                                        <label htmlFor="res-loc" className="text-sm font-semibold text-foreground mb-1 block">Location</label>
+                                        <input id="res-loc" type="text" value={data.personalInfo.location} onChange={e => updateNestedField('personalInfo', 'location', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input focus:ring-2 focus:ring-ring outline-none text-sm" placeholder="Bengaluru, India" />
                                     </div>
                                     <div>
-                                        <label className="text-xs font-semibold text-muted-foreground mb-1 block">LinkedIn URL</label>
-                                        <input type="text" value={data.personalInfo.linkedin} onChange={e => updateNestedField('personalInfo', 'linkedin', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm" placeholder="linkedin.com/in/your-name" />
+                                        <label htmlFor="res-li" className="text-sm font-semibold text-foreground mb-1 block">LinkedIn</label>
+                                        <input id="res-li" type="text" value={data.personalInfo.linkedin} onChange={e => updateNestedField('personalInfo', 'linkedin', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input focus:ring-2 focus:ring-ring outline-none text-sm" placeholder="linkedin.com/in/name" />
                                     </div>
                                     <div>
-                                        <label className="text-xs font-semibold text-muted-foreground mb-1 block">GitHub</label>
-                                        <input type="text" value={data.personalInfo.github} onChange={e => updateNestedField('personalInfo', 'github', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm" placeholder="github.com/your-username" />
+                                        <label htmlFor="res-gh" className="text-sm font-semibold text-foreground mb-1 block">GitHub</label>
+                                        <input id="res-gh" type="text" value={data.personalInfo.github} onChange={e => updateNestedField('personalInfo', 'github', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input focus:ring-2 focus:ring-ring outline-none text-sm" placeholder="github.com/username" />
                                     </div>
                                     <div>
-                                        <label className="text-xs font-semibold text-muted-foreground mb-1 block">Portfolio Website</label>
-                                        <input type="text" value={data.personalInfo.portfolio} onChange={e => updateNestedField('personalInfo', 'portfolio', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm" placeholder="your-site.com" />
+                                        <label htmlFor="res-web" className="text-sm font-semibold text-foreground mb-1 block">Portfolio</label>
+                                        <input id="res-web" type="text" value={data.personalInfo.portfolio} onChange={e => updateNestedField('personalInfo', 'portfolio', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input focus:ring-2 focus:ring-ring outline-none text-sm" placeholder="your-site.com" />
                                     </div>
                                 </div>
                             </div>
@@ -380,174 +396,180 @@ export default function ResumePage() {
                     </div>
 
                     {/* 2. Experience Section */}
-                    <div className="card-glass rounded-2xl overflow-hidden border border-border/50">
+                    <div>
                         <button
+                            type="button"
                             onClick={() => setActiveSection('experience')}
-                            className={`w-full p-4 flex items-center justify-between font-bold text-left transition-colors ${activeSection === 'experience' ? 'bg-primary/5 text-primary' : 'text-foreground hover:bg-secondary/50'}`}
+                            aria-expanded={activeSection === 'experience'}
+                            className={`w-full min-h-14 py-3 flex items-center justify-between text-base font-semibold text-left transition-colors ${activeSection === 'experience' ? 'text-primary' : 'text-foreground hover:text-primary'}`}
                         >
-                            <div className="flex items-center gap-2">
-                                <span>2. Experience</span>
-                                <span className="text-[10px] font-normal bg-primary/10 text-primary px-2 py-0.5 rounded-full">{data.experience.length}</span>
-                            </div>
-                            {activeSection === 'experience' ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
+                            <span className="flex items-center gap-2">
+                                <span>Experience</span>
+                                <span className="text-[13px] font-semibold bg-secondary text-muted-foreground px-2 py-0.5 rounded-full tabular-nums">{data.experience.length}</span>
+                            </span>
+                            {activeSection === 'experience' ? <ChevronUp className="h-5 w-5" aria-hidden="true" /> : <ChevronDown className="h-5 w-5" aria-hidden="true" />}
                         </button>
                         {activeSection === 'experience' && (
-                            <div className="p-4 border-t border-border/50 space-y-6 bg-background/50">
+                            <div className="pb-6 pt-1 space-y-6 divide-y divide-border">
                                 {data.experience.map((exp, idx) => (
-                                    <div key={exp.id} className="relative p-4 border border-border/60 rounded-xl bg-card">
-                                        <button onClick={() => removeArrayItem('experience', exp.id)} className="absolute top-3 right-3 p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg transition-colors"><Trash2 className="h-4 w-4" /></button>
-                                        <div className="grid grid-cols-2 gap-4 mb-4 pr-8">
-                                            <div className="col-span-2">
-                                                <label className="text-xs font-semibold text-muted-foreground mb-1 block">Role / Title</label>
-                                                <input type="text" value={exp.role} onChange={e => updateArrayItem('experience', exp.id, 'role', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 outline-none text-sm" placeholder="Software Engineer" />
+                                    <div key={exp.id} className="relative pt-4 first:pt-0 space-y-4">
+                                        <button type="button" aria-label={`Remove experience ${idx + 1}`} onClick={() => removeArrayItem('experience', exp.id)} className="absolute top-3 right-0 min-h-11 min-w-11 inline-flex items-center justify-center text-muted-foreground hover:text-error rounded-lg transition-colors"><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pr-11">
+                                            <div className="sm:col-span-2">
+                                                <label htmlFor={`exp-role-${exp.id}`} className="text-sm font-semibold text-foreground mb-1 block">Role</label>
+                                                <input id={`exp-role-${exp.id}`} type="text" value={exp.role} onChange={e => updateArrayItem('experience', exp.id, 'role', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input text-sm" placeholder="Software Engineering Intern" />
                                             </div>
                                             <div>
-                                                <label className="text-xs font-semibold text-muted-foreground mb-1 block">Company</label>
-                                                <input type="text" value={exp.company} onChange={e => updateArrayItem('experience', exp.id, 'company', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 outline-none text-sm" placeholder="Tech Corp Inc." />
+                                                <label htmlFor={`exp-co-${exp.id}`} className="text-sm font-semibold text-foreground mb-1 block">Company</label>
+                                                <input id={`exp-co-${exp.id}`} type="text" value={exp.company} onChange={e => updateArrayItem('experience', exp.id, 'company', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input text-sm" placeholder="Company name" />
                                             </div>
                                             <div>
-                                                <label className="text-xs font-semibold text-muted-foreground mb-1 block">Location</label>
-                                                <input type="text" value={exp.location} onChange={e => updateArrayItem('experience', exp.id, 'location', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 outline-none text-sm" placeholder="Oslo, Norway" />
+                                                <label htmlFor={`exp-loc-${exp.id}`} className="text-sm font-semibold text-foreground mb-1 block">Location</label>
+                                                <input id={`exp-loc-${exp.id}`} type="text" value={exp.location} onChange={e => updateArrayItem('experience', exp.id, 'location', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input text-sm" placeholder="Bengaluru, India" />
                                             </div>
-                                            <div className="col-span-2">
-                                                <label className="text-xs font-semibold text-muted-foreground mb-1 block">Duration</label>
-                                                <input type="text" value={exp.duration} onChange={e => updateArrayItem('experience', exp.id, 'duration', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 outline-none text-sm" placeholder="May 2023 - Present" />
+                                            <div className="sm:col-span-2">
+                                                <label htmlFor={`exp-dur-${exp.id}`} className="text-sm font-semibold text-foreground mb-1 block">Duration</label>
+                                                <input id={`exp-dur-${exp.id}`} type="text" value={exp.duration} onChange={e => updateArrayItem('experience', exp.id, 'duration', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input text-sm" placeholder="May 2025 – Jul 2025" />
                                             </div>
                                         </div>
                                         <div>
-                                            <div className="flex items-center justify-between mb-1">
-                                                <label className="text-xs font-semibold text-muted-foreground block">Description & Achievements</label>
-                                            </div>
+                                            <label htmlFor={`exp-desc-${exp.id}`} className="text-sm font-semibold text-foreground mb-1 block">Achievements</label>
                                             <textarea
+                                                id={`exp-desc-${exp.id}`}
                                                 value={exp.description}
                                                 onChange={e => updateArrayItem('experience', exp.id, 'description', e.target.value)}
-                                                className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 outline-none text-sm min-h-[100px] leading-relaxed resize-y"
-                                                placeholder="• Developed RESTful APIs...&#10;• Improved database query performance by 40%..."
+                                                className="w-full px-3 py-2 rounded-lg bg-card border border-input text-sm min-h-[100px] leading-relaxed resize-y"
+                                                placeholder="• Built REST APIs with Node.js and PostgreSQL"
                                             />
                                         </div>
                                     </div>
                                 ))}
                                 <button
+                                    type="button"
                                     onClick={() => addArrayItem('experience', { role: '', company: '', location: '', duration: '', description: '' })}
-                                    className="w-full py-3 border-2 border-dashed border-border hover:border-primary/50 text-sm font-semibold rounded-xl text-primary flex items-center justify-center gap-2"
+                                    className="w-full min-h-11 mt-4 border border-dashed border-border hover:border-primary text-sm font-semibold rounded-full text-primary flex items-center justify-center gap-2"
                                 >
-                                    <Plus className="h-4 w-4" /> Add Experience
+                                    <Plus className="h-4 w-4" aria-hidden="true" /> Add experience
                                 </button>
                             </div>
                         )}
                     </div>
 
                     {/* 3. Projects Section */}
-                    <div className="card-glass rounded-2xl overflow-hidden border border-border/50">
+                    <div>
                         <button
+                            type="button"
                             onClick={() => setActiveSection('projects')}
-                            className={`w-full p-4 flex items-center justify-between font-bold text-left transition-colors ${activeSection === 'projects' ? 'bg-primary/5 text-primary' : 'text-foreground hover:bg-secondary/50'}`}
+                            aria-expanded={activeSection === 'projects'}
+                            className={`w-full min-h-14 py-3 flex items-center justify-between text-base font-semibold text-left transition-colors ${activeSection === 'projects' ? 'text-primary' : 'text-foreground hover:text-primary'}`}
                         >
-                            <div className="flex items-center gap-2">
-                                <span>3. Projects</span>
-                                <span className="text-[10px] font-normal bg-primary/10 text-primary px-2 py-0.5 rounded-full">{data.projects.length}</span>
-                            </div>
-                            {activeSection === 'projects' ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
+                            <span className="flex items-center gap-2">
+                                <span>Projects</span>
+                                <span className="text-[13px] font-semibold bg-secondary text-muted-foreground px-2 py-0.5 rounded-full tabular-nums">{data.projects.length}</span>
+                            </span>
+                            {activeSection === 'projects' ? <ChevronUp className="h-5 w-5" aria-hidden="true" /> : <ChevronDown className="h-5 w-5" aria-hidden="true" />}
                         </button>
                         {activeSection === 'projects' && (
-                            <div className="p-4 border-t border-border/50 space-y-6 bg-background/50">
+                            <div className="pb-6 pt-1 space-y-6 divide-y divide-border">
                                 {data.projects.map((proj, idx) => (
-                                    <div key={proj.id} className="relative p-4 border border-border/60 rounded-xl bg-card">
-                                        <button onClick={() => removeArrayItem('projects', proj.id)} className="absolute top-3 right-3 p-1.5 text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-lg"><Trash2 className="h-4 w-4" /></button>
-                                        <div className="grid grid-cols-2 gap-4 mb-4 pr-8">
-                                            <div className="col-span-2">
-                                                <label className="text-xs font-semibold text-muted-foreground mb-1 block">Project Title</label>
-                                                <input type="text" value={proj.title} onChange={e => updateArrayItem('projects', proj.id, 'title', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 outline-none text-sm" placeholder="E-commerce Platform" />
+                                    <div key={proj.id} className="relative pt-4 first:pt-0 space-y-4">
+                                        <button type="button" aria-label={`Remove project ${idx + 1}`} onClick={() => removeArrayItem('projects', proj.id)} className="absolute top-3 right-0 min-h-11 min-w-11 inline-flex items-center justify-center text-muted-foreground hover:text-error rounded-lg"><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
+                                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pr-11">
+                                            <div className="sm:col-span-2">
+                                                <label htmlFor={`proj-title-${proj.id}`} className="text-sm font-semibold text-foreground mb-1 block">Project title</label>
+                                                <input id={`proj-title-${proj.id}`} type="text" value={proj.title} onChange={e => updateArrayItem('projects', proj.id, 'title', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input text-sm" placeholder="Habit Tracker App" />
                                             </div>
                                             <div>
-                                                <label className="text-xs font-semibold text-muted-foreground mb-1 block">Tech Stack</label>
-                                                <input type="text" value={proj.techStack} onChange={e => updateArrayItem('projects', proj.id, 'techStack', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 outline-none text-sm" placeholder="React, Node.js" />
+                                                <label htmlFor={`proj-stack-${proj.id}`} className="text-sm font-semibold text-foreground mb-1 block">Tech stack</label>
+                                                <input id={`proj-stack-${proj.id}`} type="text" value={proj.techStack} onChange={e => updateArrayItem('projects', proj.id, 'techStack', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input text-sm" placeholder="React, Node.js, MongoDB" />
                                             </div>
                                             <div>
-                                                <label className="text-xs font-semibold text-muted-foreground mb-1 block">Duration / Year</label>
-                                                <input type="text" value={proj.duration} onChange={e => updateArrayItem('projects', proj.id, 'duration', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 outline-none text-sm" placeholder="2022 - 2023" />
+                                                <label htmlFor={`proj-dur-${proj.id}`} className="text-sm font-semibold text-foreground mb-1 block">Year</label>
+                                                <input id={`proj-dur-${proj.id}`} type="text" value={proj.duration} onChange={e => updateArrayItem('projects', proj.id, 'duration', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input text-sm" placeholder="2025" />
                                             </div>
                                         </div>
                                         <div>
-                                            <label className="text-xs font-semibold text-muted-foreground block mb-1">Description & Impact</label>
+                                            <label htmlFor={`proj-desc-${proj.id}`} className="text-sm font-semibold text-foreground block mb-1">Impact</label>
                                             <textarea
+                                                id={`proj-desc-${proj.id}`}
                                                 value={proj.description}
                                                 onChange={e => updateArrayItem('projects', proj.id, 'description', e.target.value)}
-                                                className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 outline-none text-sm min-h-[100px] resize-y"
-                                                placeholder="• Built a scalable platform...&#10;• Integrated Stripe API..."
+                                                className="w-full px-3 py-2 rounded-lg bg-card border border-input text-sm min-h-[100px] resize-y"
+                                                placeholder="• Built stage-checked backend endpoints and tests"
                                             />
                                         </div>
                                     </div>
                                 ))}
                                 <button
+                                    type="button"
                                     onClick={() => addArrayItem('projects', { title: '', techStack: '', link: '', duration: '', description: '' })}
-                                    className="w-full py-3 border-2 border-dashed border-border hover:border-primary/50 text-sm font-semibold rounded-xl text-primary flex items-center justify-center gap-2"
+                                    className="w-full min-h-11 mt-4 border border-dashed border-border hover:border-primary text-sm font-semibold rounded-full text-primary flex items-center justify-center gap-2"
                                 >
-                                    <Plus className="h-4 w-4" /> Add Project
+                                    <Plus className="h-4 w-4" aria-hidden="true" /> Add project
                                 </button>
                             </div>
                         )}
                     </div>
 
                     {/* 4. Education & Skills Section */}
-                    <div className="card-glass rounded-2xl overflow-hidden border border-border/50">
+                    <div>
                         <button
+                            type="button"
                             onClick={() => setActiveSection('education')}
-                            className={`w-full p-4 flex items-center justify-between font-bold text-left transition-colors ${activeSection === 'education' ? 'bg-primary/5 text-primary' : 'text-foreground hover:bg-secondary/50'}`}
+                            aria-expanded={activeSection === 'education'}
+                            className={`w-full min-h-14 py-3 flex items-center justify-between text-base font-semibold text-left transition-colors ${activeSection === 'education' ? 'text-primary' : 'text-foreground hover:text-primary'}`}
                         >
-                            <span>4. Education & Skills</span>
-                            {activeSection === 'education' ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
+                            <span>Education and skills</span>
+                            {activeSection === 'education' ? <ChevronUp className="h-5 w-5" aria-hidden="true" /> : <ChevronDown className="h-5 w-5" aria-hidden="true" />}
                         </button>
                         {activeSection === 'education' && (
-                            <div className="p-4 border-t border-border/50 space-y-6 bg-background/50">
-                                <div>
-                                    <label className="font-semibold text-foreground mb-3 block text-sm">Skills (Comma separated)</label>
-                                    <div className="space-y-3">
-                                        <div>
-                                            <label className="text-xs text-muted-foreground block mb-1">Languages</label>
-                                            <input type="text" value={data.skills.languages} onChange={e => updateNestedField('skills', 'languages', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm" placeholder="Java, JavaScript, Python..." />
-                                        </div>
-                                        <div>
-                                            <label className="text-xs text-muted-foreground block mb-1">Frameworks</label>
-                                            <input type="text" value={data.skills.frameworks} onChange={e => updateNestedField('skills', 'frameworks', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm" placeholder="React, Spring Boot, Node.js..." />
-                                        </div>
-                                        <div>
-                                            <label className="text-xs text-muted-foreground block mb-1">Dev Tools / Databases</label>
-                                            <input type="text" value={data.skills.tools} onChange={e => updateNestedField('skills', 'tools', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm" placeholder="Git, Docker, MySQL, MongoDB..." />
-                                        </div>
-                                        <div>
-                                            <label className="text-xs text-muted-foreground block mb-1">Soft Skills</label>
-                                            <input type="text" value={data.skills.softSkills} onChange={e => updateNestedField('skills', 'softSkills', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm" placeholder="Teamwork, Time Management..." />
-                                        </div>
+                            <div className="pb-6 pt-1 space-y-6">
+                                <div className="space-y-3">
+                                    <p className="text-sm font-semibold text-foreground">Skills (comma separated)</p>
+                                    <div>
+                                        <label htmlFor="res-lang" className="text-sm text-muted-foreground block mb-1">Languages</label>
+                                        <input id="res-lang" type="text" value={data.skills.languages} onChange={e => updateNestedField('skills', 'languages', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input text-sm" placeholder="Java, JavaScript, Python" />
+                                    </div>
+                                    <div>
+                                        <label htmlFor="res-fw" className="text-sm text-muted-foreground block mb-1">Frameworks</label>
+                                        <input id="res-fw" type="text" value={data.skills.frameworks} onChange={e => updateNestedField('skills', 'frameworks', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input text-sm" placeholder="React, Express, Spring Boot" />
+                                    </div>
+                                    <div>
+                                        <label htmlFor="res-tools" className="text-sm text-muted-foreground block mb-1">Tools and databases</label>
+                                        <input id="res-tools" type="text" value={data.skills.tools} onChange={e => updateNestedField('skills', 'tools', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input text-sm" placeholder="Git, Docker, PostgreSQL, MongoDB" />
+                                    </div>
+                                    <div>
+                                        <label htmlFor="res-soft" className="text-sm text-muted-foreground block mb-1">Soft skills</label>
+                                        <input id="res-soft" type="text" value={data.skills.softSkills} onChange={e => updateNestedField('skills', 'softSkills', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input text-sm" placeholder="Teamwork, Communication" />
                                     </div>
                                 </div>
-                                <hr className="border-border/60" />
-                                <div>
-                                    <label className="font-semibold text-foreground mb-3 block text-sm">Education</label>
+                                <div className="border-t border-border pt-5 space-y-4">
+                                    <p className="text-sm font-semibold text-foreground">Education</p>
                                     {data.education.map((edu, idx) => (
-                                        <div key={edu.id} className="relative p-4 border border-border/60 rounded-xl bg-card mb-4">
-                                            <button onClick={() => removeArrayItem('education', edu.id)} className="absolute top-3 right-3 p-1.5 text-muted-foreground hover:text-destructive rounded-lg"><Trash2 className="h-4 w-4" /></button>
-                                            <div className="grid grid-cols-2 gap-4">
-                                                <div className="col-span-2">
-                                                    <label className="text-xs font-semibold text-muted-foreground mb-1 block">Institution</label>
-                                                    <input type="text" value={edu.institution} onChange={e => updateArrayItem('education', edu.id, 'institution', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm" placeholder="Harvard University" />
+                                        <div key={edu.id} className="relative space-y-3 border-b border-border pb-4 last:border-b-0">
+                                            <button type="button" aria-label={`Remove education ${idx + 1}`} onClick={() => removeArrayItem('education', edu.id)} className="absolute top-0 right-0 min-h-11 min-w-11 inline-flex items-center justify-center text-muted-foreground hover:text-error rounded-lg"><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pr-11">
+                                                <div className="sm:col-span-2">
+                                                    <label htmlFor={`edu-inst-${edu.id}`} className="text-sm font-semibold text-foreground mb-1 block">Institution</label>
+                                                    <input id={`edu-inst-${edu.id}`} type="text" value={edu.institution} onChange={e => updateArrayItem('education', edu.id, 'institution', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input text-sm" placeholder="Your college or university" />
                                                 </div>
                                                 <div>
-                                                    <label className="text-xs font-semibold text-muted-foreground mb-1 block">Degree</label>
-                                                    <input type="text" value={edu.degree} onChange={e => updateArrayItem('education', edu.id, 'degree', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm" placeholder="B.S. Computer Science" />
+                                                    <label htmlFor={`edu-deg-${edu.id}`} className="text-sm font-semibold text-foreground mb-1 block">Degree</label>
+                                                    <input id={`edu-deg-${edu.id}`} type="text" value={edu.degree} onChange={e => updateArrayItem('education', edu.id, 'degree', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input text-sm" placeholder="B.E. Computer Science" />
                                                 </div>
                                                 <div>
-                                                    <label className="text-xs font-semibold text-muted-foreground mb-1 block">Year</label>
-                                                    <input type="text" value={edu.year} onChange={e => updateArrayItem('education', edu.id, 'year', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border text-sm" placeholder="2012 - 2016" />
+                                                    <label htmlFor={`edu-yr-${edu.id}`} className="text-sm font-semibold text-foreground mb-1 block">Year</label>
+                                                    <input id={`edu-yr-${edu.id}`} type="text" value={edu.year} onChange={e => updateArrayItem('education', edu.id, 'year', e.target.value)} className="w-full min-h-11 px-3 py-2 rounded-lg bg-card border border-input text-sm" placeholder="2022 – 2026" />
                                                 </div>
                                             </div>
                                         </div>
                                     ))}
                                     <button
+                                        type="button"
                                         onClick={() => addArrayItem('education', { institution: '', degree: '', location: '', year: '', gpa: '' })}
-                                        className="w-full py-2.5 border-2 border-dashed border-border hover:border-primary/50 text-sm font-semibold rounded-xl text-primary flex items-center justify-center gap-2"
+                                        className="w-full min-h-11 border border-dashed border-border hover:border-primary text-sm font-semibold rounded-full text-primary flex items-center justify-center gap-2"
                                     >
-                                        <Plus className="h-4 w-4" /> Add Education
+                                        <Plus className="h-4 w-4" aria-hidden="true" /> Add education
                                     </button>
                                 </div>
                             </div>
@@ -555,85 +577,66 @@ export default function ResumePage() {
                     </div>
 
                     {/* 5. Extras Section */}
-                    <div className="card-glass rounded-2xl overflow-hidden border border-border/50">
+                    <div>
                         <button
+                            type="button"
                             onClick={() => setActiveSection('extra')}
-                            className={`w-full p-4 flex items-center justify-between font-bold text-left transition-colors ${activeSection === 'extra' ? 'bg-primary/5 text-primary' : 'text-foreground hover:bg-secondary/50'}`}
+                            aria-expanded={activeSection === 'extra'}
+                            className={`w-full min-h-14 py-3 flex items-center justify-between text-base font-semibold text-left transition-colors ${activeSection === 'extra' ? 'text-primary' : 'text-foreground hover:text-primary'}`}
                         >
-                            <span>5. Extras (Certs, Languages, References)</span>
-                            {activeSection === 'extra' ? <ChevronUp className="h-5 w-5" /> : <ChevronDown className="h-5 w-5" />}
+                            <span>Certificates, languages, and references</span>
+                            {activeSection === 'extra' ? <ChevronUp className="h-5 w-5" aria-hidden="true" /> : <ChevronDown className="h-5 w-5" aria-hidden="true" />}
                         </button>
                         {activeSection === 'extra' && (
-                            <div className="p-4 border-t border-border/50 space-y-6 bg-background/50">
-                                {/* Certificates */}
-                                <div>
-                                    <label className="font-semibold text-foreground mb-3 block text-sm">Certificates</label>
-                                    {data.certificates.map(cert => (
-                                        <div key={cert.id} className="relative p-3 border border-border/60 rounded-xl bg-card mb-3 grid grid-cols-2 gap-3 pr-8">
-                                            <button onClick={() => removeArrayItem('certificates', cert.id)} className="absolute top-2 right-2 p-1.5 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
-                                            <div className="col-span-2">
-                                                <input type="text" value={cert.title} onChange={e => updateArrayItem('certificates', cert.id, 'title', e.target.value)} className="w-full px-2 py-1.5 rounded-md bg-background border text-xs" placeholder="AWS Certified Solutions Architect" />
-                                            </div>
-                                            <div>
-                                                <input type="text" value={cert.issuer} onChange={e => updateArrayItem('certificates', cert.id, 'issuer', e.target.value)} className="w-full px-2 py-1.5 rounded-md bg-background border text-xs" placeholder="Amazon Web Services" />
-                                            </div>
-                                            <div>
-                                                <input type="text" value={cert.year} onChange={e => updateArrayItem('certificates', cert.id, 'year', e.target.value)} className="w-full px-2 py-1.5 rounded-md bg-background border text-xs" placeholder="2023" />
-                                            </div>
+                            <div className="pb-6 pt-1 space-y-6">
+                                <div className="space-y-3">
+                                    <p className="text-sm font-semibold text-foreground">Certificates</p>
+                                    {data.certificates.map((cert, idx) => (
+                                        <div key={cert.id} className="relative grid grid-cols-1 sm:grid-cols-2 gap-3 pr-11 border-b border-border pb-3">
+                                            <button type="button" aria-label={`Remove certificate ${idx + 1}`} onClick={() => removeArrayItem('certificates', cert.id)} className="absolute top-0 right-0 min-h-11 min-w-11 inline-flex items-center justify-center text-muted-foreground hover:text-error"><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
+                                            <input type="text" aria-label="Certificate title" value={cert.title} onChange={e => updateArrayItem('certificates', cert.id, 'title', e.target.value)} className="sm:col-span-2 w-full min-h-11 px-3 rounded-lg bg-card border border-input text-sm" placeholder="DSA Foundations Certificate" />
+                                            <input type="text" aria-label="Issuer" value={cert.issuer} onChange={e => updateArrayItem('certificates', cert.id, 'issuer', e.target.value)} className="w-full min-h-11 px-3 rounded-lg bg-card border border-input text-sm" placeholder="Forge" />
+                                            <input type="text" aria-label="Year" value={cert.year} onChange={e => updateArrayItem('certificates', cert.id, 'year', e.target.value)} className="w-full min-h-11 px-3 rounded-lg bg-card border border-input text-sm" placeholder="2026" />
                                         </div>
                                     ))}
-                                    <button onClick={() => addArrayItem('certificates', { title: '', issuer: '', year: '', link: '' })} className="text-xs text-primary font-bold flex items-center gap-1 hover:underline">
-                                        <Plus className="w-3 h-3" /> Add Certificate
+                                    <button type="button" onClick={() => addArrayItem('certificates', { title: '', issuer: '', year: '', link: '' })} className="min-h-11 text-sm text-primary font-semibold inline-flex items-center gap-1.5 hover:underline">
+                                        <Plus className="w-4 h-4" aria-hidden="true" /> Add certificate
                                     </button>
                                 </div>
-                                <hr className="border-border/60" />
 
-                                {/* Languages */}
-                                <div>
-                                    <label className="font-semibold text-foreground mb-3 block text-sm">Spoken Languages</label>
-                                    {data.languages.map(lang => (
-                                        <div key={lang.id} className="relative p-3 border border-border/60 rounded-xl bg-card mb-3 flex flex-col sm:flex-row gap-2 sm:gap-3 pr-9">
-                                            <button onClick={() => removeArrayItem('languages', lang.id)} className="absolute top-2 right-2 p-1.5 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
-                                            <input type="text" value={lang.name} onChange={e => updateArrayItem('languages', lang.id, 'name', e.target.value)} className="flex-1 px-2 py-1.5 rounded-md bg-background border text-xs" placeholder="English" />
-                                            <input type="text" value={lang.proficiency} onChange={e => updateArrayItem('languages', lang.id, 'proficiency', e.target.value)} className="flex-1 px-2 py-1.5 rounded-md bg-background border text-xs" placeholder="Native / Fluent" />
+                                <div className="border-t border-border pt-5 space-y-3">
+                                    <p className="text-sm font-semibold text-foreground">Spoken languages</p>
+                                    {data.languages.map((lang, idx) => (
+                                        <div key={lang.id} className="relative flex flex-col sm:flex-row gap-2 sm:gap-3 pr-11">
+                                            <button type="button" aria-label={`Remove language ${idx + 1}`} onClick={() => removeArrayItem('languages', lang.id)} className="absolute top-0 right-0 min-h-11 min-w-11 inline-flex items-center justify-center text-muted-foreground hover:text-error"><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
+                                            <input type="text" aria-label="Language" value={lang.name} onChange={e => updateArrayItem('languages', lang.id, 'name', e.target.value)} className="flex-1 min-h-11 px-3 rounded-lg bg-card border border-input text-sm" placeholder="English" />
+                                            <input type="text" aria-label="Proficiency" value={lang.proficiency} onChange={e => updateArrayItem('languages', lang.id, 'proficiency', e.target.value)} className="flex-1 min-h-11 px-3 rounded-lg bg-card border border-input text-sm" placeholder="Fluent" />
                                         </div>
                                     ))}
-                                    <button onClick={() => addArrayItem('languages', { name: '', proficiency: '' })} className="text-xs text-primary font-bold flex items-center gap-1 hover:underline">
-                                        <Plus className="w-3 h-3" /> Add Language
+                                    <button type="button" onClick={() => addArrayItem('languages', { name: '', proficiency: '' })} className="min-h-11 text-sm text-primary font-semibold inline-flex items-center gap-1.5 hover:underline">
+                                        <Plus className="w-4 h-4" aria-hidden="true" /> Add language
                                     </button>
                                 </div>
-                                <hr className="border-border/60" />
 
-                                {/* References */}
-                                <div>
-                                    <label className="font-semibold text-foreground mb-3 block text-sm">References</label>
-                                    {data.references.map(ref => (
-                                        <div key={ref.id} className="relative p-3 border border-border/60 rounded-xl bg-card mb-3 grid grid-cols-1 sm:grid-cols-2 gap-3 pr-9">
-                                            <button onClick={() => removeArrayItem('references', ref.id)} className="absolute top-2 right-2 p-1.5 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
-                                            <div className="sm:col-span-2">
-                                                <input type="text" value={ref.name} onChange={e => updateArrayItem('references', ref.id, 'name', e.target.value)} className="w-full px-2 py-1.5 rounded-md bg-background border text-xs" placeholder="Lisa Turner" />
-                                            </div>
-                                            <div>
-                                                <input type="text" value={ref.role} onChange={e => updateArrayItem('references', ref.id, 'role', e.target.value)} className="w-full px-2 py-1.5 rounded-md bg-background border text-xs" placeholder="Lead Engineer" />
-                                            </div>
-                                            <div>
-                                                <input type="text" value={ref.company} onChange={e => updateArrayItem('references', ref.id, 'company', e.target.value)} className="w-full px-2 py-1.5 rounded-md bg-background border text-xs" placeholder="TBG Inc." />
-                                            </div>
-                                            <div className="sm:col-span-2">
-                                                <input type="text" value={ref.contact} onChange={e => updateArrayItem('references', ref.id, 'contact', e.target.value)} className="w-full px-2 py-1.5 rounded-md bg-background border text-xs" placeholder="lisa@example.com / 555-123-4567" />
-                                            </div>
+                                <div className="border-t border-border pt-5 space-y-3">
+                                    <p className="text-sm font-semibold text-foreground">References</p>
+                                    {data.references.map((ref, idx) => (
+                                        <div key={ref.id} className="relative grid grid-cols-1 sm:grid-cols-2 gap-3 pr-11 border-b border-border pb-3">
+                                            <button type="button" aria-label={`Remove reference ${idx + 1}`} onClick={() => removeArrayItem('references', ref.id)} className="absolute top-0 right-0 min-h-11 min-w-11 inline-flex items-center justify-center text-muted-foreground hover:text-error"><Trash2 className="h-4 w-4" aria-hidden="true" /></button>
+                                            <input type="text" aria-label="Reference name" value={ref.name} onChange={e => updateArrayItem('references', ref.id, 'name', e.target.value)} className="sm:col-span-2 w-full min-h-11 px-3 rounded-lg bg-card border border-input text-sm" placeholder="Rohan Verma" />
+                                            <input type="text" aria-label="Reference role" value={ref.role} onChange={e => updateArrayItem('references', ref.id, 'role', e.target.value)} className="w-full min-h-11 px-3 rounded-lg bg-card border border-input text-sm" placeholder="Senior Engineer" />
+                                            <input type="text" aria-label="Reference company" value={ref.company} onChange={e => updateArrayItem('references', ref.id, 'company', e.target.value)} className="w-full min-h-11 px-3 rounded-lg bg-card border border-input text-sm" placeholder="Company name" />
+                                            <input type="text" aria-label="Reference contact" value={ref.contact} onChange={e => updateArrayItem('references', ref.id, 'contact', e.target.value)} className="sm:col-span-2 w-full min-h-11 px-3 rounded-lg bg-card border border-input text-sm" placeholder="rohan@example.com" />
                                         </div>
                                     ))}
-                                    <button onClick={() => addArrayItem('references', { name: '', role: '', company: '', contact: '' })} className="text-xs text-primary font-bold flex items-center gap-1 hover:underline">
-                                        <Plus className="w-3 h-3" /> Add Reference
+                                    <button type="button" onClick={() => addArrayItem('references', { name: '', role: '', company: '', contact: '' })} className="min-h-11 text-sm text-primary font-semibold inline-flex items-center gap-1.5 hover:underline">
+                                        <Plus className="w-4 h-4" aria-hidden="true" /> Add reference
                                     </button>
                                 </div>
-                                <hr className="border-border/60" />
 
-                                {/* Interests */}
-                                <div>
-                                    <label className="font-semibold text-foreground mb-3 block text-sm">Interests (Comma separated)</label>
-                                    <input type="text" value={data.interests} onChange={e => setData(prev => ({ ...prev, interests: e.target.value }))} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm" placeholder="Cloud Computing, Blockchain, Ancient History..." />
+                                <div className="border-t border-border pt-5">
+                                    <label htmlFor="res-interests" className="text-sm font-semibold text-foreground mb-1.5 block">Interests (comma separated)</label>
+                                    <input id="res-interests" type="text" value={data.interests} onChange={e => setData(prev => ({ ...prev, interests: e.target.value }))} className="w-full min-h-11 px-3 rounded-lg bg-card border border-input text-sm" placeholder="Backend systems, Open source" />
                                 </div>
                             </div>
                         )}
@@ -641,7 +644,7 @@ export default function ResumePage() {
                 </div>
 
                 {/* Right Side: Live Resume Preview (Col Span 7) */}
-                <div className="lg:col-span-7 min-w-0 bg-white rounded-md shadow-2xl overflow-x-auto print:col-span-12 print:m-0 print:border-none print:shadow-none min-h-[420px] lg:min-h-[1056px] relative">
+                <div className="lg:col-span-7 min-w-0 bg-white rounded-md border border-border overflow-x-auto print:col-span-12 print:m-0 print:border-none min-h-[420px] lg:min-h-[1056px] relative">
                     {selectedTemplate === 'modern' && <ModernTemplate data={data} />}
                     {selectedTemplate === 'classic' && <ClassicTemplate data={data} />}
                     {selectedTemplate === 'standard' && <StandardTemplate data={data} />}

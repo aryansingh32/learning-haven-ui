@@ -30,7 +30,8 @@ import { api } from '@/services/api.svc';
 import { toast } from 'sonner';
 import { consumePendingRedirect, readPendingRedirect, safeRedirectFrom } from '@/lib/authRedirect';
 import { cn } from '@/lib/utils';
-import { gsap, MOTION_QUERIES, PUBLIC_SOFT_EASE, useGSAP } from '@/lib/gsap';
+import { gsap, MOTION_QUERIES, PUBLIC_EASE, PUBLIC_SOFT_EASE, useGSAP } from '@/lib/gsap';
+import { fireForgeConfetti, recoilShake, useMagnetic } from '@/components/forge-motion/KineticControls';
 
 const DRAFT_KEY = 'forge_onboarding_draft';
 
@@ -59,35 +60,35 @@ const CAREER_TRACKS = [
     label: 'Backend Developer',
     desc: 'APIs, databases, and server-side architecture',
     skills: ['Arrays', 'Strings', 'Trees', 'Graphs', 'SQL', 'System Design'],
-    tone: 'bg-primary text-primary-foreground',
+    tone: 'bg-test text-test-foreground',
   },
   {
     value: 'frontend',
     label: 'Frontend Developer',
     desc: 'React, UI engineering, and web performance',
     skills: ['Arrays', 'Strings', 'DOM', 'React Patterns', 'CSS'],
-    tone: 'bg-success text-white',
+    tone: 'bg-spectrum-mint text-spectrum-mint-foreground',
   },
   {
     value: 'fullstack',
     label: 'Full-Stack Developer',
     desc: 'End-to-end web products and deployment',
     skills: ['Arrays', 'Trees', 'Graphs', 'APIs', 'Databases', 'System Design'],
-    tone: 'bg-primary text-primary-foreground',
+    tone: 'bg-build text-build-foreground',
   },
   {
     value: 'dsa_interview',
     label: 'DSA Interview Prep',
     desc: 'Structured coding interview problem solving',
     skills: ['Arrays', 'Strings', 'Linked List', 'Trees', 'DP', 'Graphs'],
-    tone: 'bg-reward text-reward-foreground',
+    tone: 'bg-spectrum-gold text-ink',
   },
   {
     value: 'faang',
     label: 'Product-Company Prep',
     desc: 'Deep algorithms, graphs, DP, and system design',
     skills: ['Advanced DP', 'Graphs', 'System Design', 'Trees', 'Bit Manipulation'],
-    tone: 'bg-primary text-primary-foreground',
+    tone: 'bg-spectrum-orange text-ink',
   },
 ];
 
@@ -185,6 +186,11 @@ const Onboarding: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [skipping, setSkipping] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const directionRef = useRef<1 | -1>(1);
+  const nextBtnRef = useMagnetic<HTMLButtonElement>(0.2, 6);
+  const startBtnRef = useMagnetic<HTMLButtonElement>(0.24, 7);
+  const weeksCountRef = useRef<HTMLParagraphElement>(null);
+  const skillsCountRef = useRef<HTMLParagraphElement>(null);
   const from = safeRedirectFrom((location.state as { from?: unknown } | null)?.from) ?? readPendingRedirect();
 
   const { data: settings, isLoading, isError } = useApiQuery<any>(
@@ -234,6 +240,7 @@ const Onboarding: React.FC = () => {
   const handleNext = async () => {
     if (!currentSelection) return;
     if (currentStep < steps.length - 1) {
+      directionRef.current = 1;
       setCurrentStep((prev) => prev + 1);
       return;
     }
@@ -261,9 +268,11 @@ const Onboarding: React.FC = () => {
         /* ignore */
       }
       setShowResult(true);
+      fireForgeConfetti(0.45);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Could not save your preferences. Check your connection and try again.';
       setSaveError(msg);
+      recoilShake(cardRef.current);
       toast.error(msg);
     } finally {
       setSaving(false);
@@ -280,6 +289,7 @@ const Onboarding: React.FC = () => {
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Could not skip onboarding right now. Please try again.';
       setSaveError(msg);
+      recoilShake(cardRef.current);
       toast.error(msg);
     } finally {
       setSkipping(false);
@@ -287,6 +297,7 @@ const Onboarding: React.FC = () => {
   };
 
   const handleBack = () => {
+    directionRef.current = -1;
     if (showResult) {
       setShowResult(false);
     } else if (currentStep > 0) {
@@ -318,24 +329,61 @@ const Onboarding: React.FC = () => {
           if (fill) {
             gsap.to(fill, {
               scaleX: progressPercentage / 100,
-              duration: 0.35,
-              ease: PUBLIC_SOFT_EASE,
+              duration: 0.32,
+              ease: PUBLIC_EASE,
               transformOrigin: 'left center',
             });
           }
           if (content) {
+            const dir = directionRef.current;
             gsap.fromTo(
               content,
-              { x: showResult ? 0 : 14, y: showResult ? 14 : 0, autoAlpha: 0 },
+              {
+                x: showResult ? 0 : dir * 18,
+                y: showResult ? 10 : 0,
+                scale: showResult ? 0.98 : 1,
+                autoAlpha: 0.85,
+              },
               {
                 x: 0,
                 y: 0,
+                scale: 1,
                 autoAlpha: 1,
-                duration: 0.32,
-                ease: PUBLIC_SOFT_EASE,
+                duration: showResult ? 0.36 : 0.22,
+                ease: PUBLIC_EASE,
                 clearProps: 'transform,opacity,visibility',
               },
             );
+            const items = content.querySelectorAll('[data-onb-item]');
+            if (items.length) {
+              gsap.fromTo(
+                items,
+                { y: 8, autoAlpha: 0.82 },
+                {
+                  y: 0,
+                  autoAlpha: 1,
+                  duration: 0.22,
+                  stagger: { each: 0.028, amount: 0.14 },
+                  ease: PUBLIC_SOFT_EASE,
+                  clearProps: 'transform,opacity,visibility',
+                },
+              );
+            }
+          }
+          if (showResult) {
+            const targetSkills = recommendation.careerTrack.skills.length;
+            const targetWeeks = recommendation.weeks;
+            const counter = { s: 0, w: 0 };
+            gsap.to(counter, {
+              s: targetSkills,
+              w: targetWeeks,
+              duration: 0.48,
+              ease: PUBLIC_EASE,
+              onUpdate: () => {
+                if (skillsCountRef.current) skillsCountRef.current.textContent = String(Math.round(counter.s));
+                if (weeksCountRef.current) weeksCountRef.current.textContent = `~${Math.round(counter.w)} wks`;
+              },
+            });
           }
         },
       );
@@ -353,39 +401,39 @@ const Onboarding: React.FC = () => {
   }
 
   return (
-    <div ref={cardRef} className="relative z-10 w-full rounded-2xl border border-border/80 bg-card text-foreground shadow-[var(--shadow-card-hover)] overflow-hidden">
-      {/* Header & Progress */}
-      <div className="px-6 pt-6">
-        <div className="mb-4 flex h-10 items-center justify-between gap-2">
-          {currentStep > 0 || showResult ? (
-            <button
-              type="button"
-              aria-label="Previous step"
-              onClick={handleBack}
-              className="-ml-2 inline-flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              <ArrowLeft className="h-5 w-5" aria-hidden="true" />
-            </button>
-          ) : (
-            <div className="w-16" aria-hidden="true" />
-          )}
+    <div ref={cardRef} className="relative z-10 w-full rounded-2xl border border-border/80 bg-card text-foreground shadow-[var(--shadow-card)] overflow-hidden">
+      {/* Header & Progress — mathematically centered label, single calm progress bar */}
+      <div className="px-6 pt-5">
+        <div className="mb-4 grid h-10 grid-cols-[84px_1fr_84px] items-center gap-2">
+          <div className="flex justify-start">
+            {currentStep > 0 || showResult ? (
+              <button
+                type="button"
+                aria-label="Previous step"
+                onClick={handleBack}
+                className="-ml-2 inline-flex h-10 w-10 items-center justify-center rounded-full text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <ArrowLeft className="h-5 w-5" aria-hidden="true" />
+              </button>
+            ) : null}
+          </div>
 
-          <span className="text-xs font-bold uppercase tracking-widest text-muted-foreground tabular-nums">
-            {showResult ? 'Your Learning Plan' : `Step ${currentStep + 1} of ${steps.length}`}
+          <span className="text-center text-[13px] font-semibold text-muted-foreground tabular-nums">
+            {showResult ? 'Your learning plan' : `Step ${currentStep + 1} of ${steps.length}`}
           </span>
 
-          {!showResult ? (
-            <button
-              type="button"
-              disabled={skipping || saving}
-              onClick={() => void handleSkip()}
-              className="inline-flex min-h-9 items-center justify-center rounded-lg px-2.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-50"
-            >
-              {skipping ? 'Skipping…' : 'Skip for now'}
-            </button>
-          ) : (
-            <div className="w-16" aria-hidden="true" />
-          )}
+          <div className="flex justify-end">
+            {!showResult ? (
+              <button
+                type="button"
+                disabled={skipping || saving}
+                onClick={() => void handleSkip()}
+                className="inline-flex min-h-11 items-center justify-center whitespace-nowrap rounded-full px-3 text-[13px] font-semibold text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground disabled:opacity-50"
+              >
+                {skipping ? 'Skipping…' : 'Skip'}
+              </button>
+            ) : null}
+          </div>
         </div>
 
         <div
@@ -394,11 +442,11 @@ const Onboarding: React.FC = () => {
           aria-valuemin={0}
           aria-valuemax={100}
           aria-label="Onboarding progress"
-          className="h-1.5 w-full overflow-hidden rounded-full bg-secondary"
+          className="h-2 w-full overflow-hidden rounded-full bg-secondary"
         >
           <div
             ref={progressFillRef}
-            className="h-full w-full origin-left rounded-full gradient-primary"
+            className="forge-heat-rail-live h-full w-full origin-left rounded-full"
             style={{ transform: `scaleX(${progressPercentage / 100})` }}
           />
         </div>
@@ -412,35 +460,36 @@ const Onboarding: React.FC = () => {
               <div className={cn('mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl shadow-sm', recommendation.careerTrack.tone)}>
                 <Rocket className="h-7 w-7" aria-hidden="true" />
               </div>
-              <h1 className="mb-2 font-display text-xl font-extrabold text-foreground sm:text-2xl">
+              <h1 className="mb-2 font-display text-2xl font-extrabold text-foreground sm:text-3xl text-balance">
                 Your {recommendation.careerTrack.label} plan is ready
               </h1>
-              <p className="mx-auto mb-6 max-w-md text-sm leading-relaxed text-muted-foreground">
-                Suggested starting point: <strong className="text-foreground">{recommendation.startPhase}</strong>. Estimated pace:{' '}
-                <strong className="text-foreground tabular-nums">~{recommendation.weeks} weeks</strong> at your daily schedule.
+              <p className="mx-auto mb-6 max-w-md text-sm leading-relaxed text-muted-foreground text-balance">
+                Start at <strong className="text-foreground">{recommendation.startPhase}</strong> · Estimated{' '}
+                <strong className="text-foreground tabular-nums">~{recommendation.weeks} weeks</strong> at your daily pace.
               </p>
 
-              <div className="mb-6 rounded-2xl border border-border/60 bg-secondary/40 p-5 text-left">
-                <p className="mb-3 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">
-                  <Target className="h-3.5 w-3.5" aria-hidden="true" /> Core Focus Areas
+              <div className="mb-6 border-y border-border py-5 text-left">
+                <p className="mb-3 flex items-center gap-1.5 text-[13px] font-semibold text-muted-foreground">
+                  <Target className="h-4 w-4" aria-hidden="true" /> Core focus areas
                 </p>
-                <div className="mb-4 grid grid-cols-2 gap-3">
-                  <div className="rounded-xl border border-border/60 bg-card p-3 text-center">
+                <div className="mb-4 grid grid-cols-2 divide-x divide-border">
+                  <div className="pr-4 text-center">
                     <Zap className="mx-auto mb-1 h-4 w-4 text-reward-text" aria-hidden="true" />
-                    <p className="text-sm font-bold text-foreground tabular-nums">{recommendation.careerTrack.skills.length}</p>
-                    <p className="text-[11px] text-muted-foreground">Core skill pillars</p>
+                    <p ref={skillsCountRef} className="text-lg font-bold text-foreground tabular-nums">{recommendation.careerTrack.skills.length}</p>
+                    <p className="text-[13px] text-muted-foreground">Core skill pillars</p>
                   </div>
-                  <div className="rounded-xl border border-border/60 bg-card p-3 text-center">
+                  <div className="pl-4 text-center">
                     <Clock className="mx-auto mb-1 h-4 w-4 text-primary" aria-hidden="true" />
-                    <p className="text-sm font-bold text-foreground tabular-nums">~{recommendation.weeks} wks</p>
-                    <p className="text-[11px] text-muted-foreground">Estimated timeline</p>
+                    <p ref={weeksCountRef} className="text-lg font-bold text-foreground tabular-nums">~{recommendation.weeks} wks</p>
+                    <p className="text-[13px] text-muted-foreground">Estimated timeline</p>
                   </div>
                 </div>
-                <div className="flex flex-wrap gap-1.5">
+                <div className="flex flex-wrap gap-2">
                   {recommendation.careerTrack.skills.map((skill) => (
                     <span
                       key={skill}
-                      className="rounded-full bg-primary/10 px-2.5 py-0.5 text-[11px] font-semibold text-primary"
+                      data-onb-item
+                      className="rounded-full bg-primary/10 px-3 py-1 text-[13px] font-semibold text-primary"
                     >
                       {skill}
                     </span>
@@ -449,12 +498,13 @@ const Onboarding: React.FC = () => {
               </div>
 
               <button
+                ref={startBtnRef}
                 type="button"
                 onClick={() => {
                   const target = consumePendingRedirect() ?? from ?? '/dashboard?first_time=true';
                   navigate(target, { replace: true });
                 }}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary px-8 py-3.5 text-base font-bold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:w-auto"
+                className="forge-press inline-flex w-full min-h-12 items-center justify-center gap-2 rounded-full bg-build px-8 py-3.5 text-base font-bold text-build-foreground transition-opacity duration-150 hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:w-auto"
               >
                 Start My Journey <ArrowRight className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -484,20 +534,21 @@ const Onboarding: React.FC = () => {
                     <button
                       type="button"
                       key={value}
+                      data-onb-item
                       role="radio"
                       aria-checked={isSelected}
                       onClick={() => handleSelect(value)}
                       className={cn(
-                        'flex w-full items-start gap-3 rounded-2xl border-2 p-4 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary',
+                        'forge-press flex w-full min-h-[68px] items-start gap-3 rounded-xl border p-4 text-left transition-[border-color,background-color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                         isSelected
-                          ? 'border-primary bg-primary/10 shadow-sm'
-                          : 'border-border bg-card hover:border-primary/40 hover:bg-secondary/40'
+                          ? 'border-primary bg-primary/[0.08] ring-1 ring-primary'
+                          : 'border-border bg-card hover:border-primary/50 hover:bg-secondary/40'
                       )}
                     >
                       <span
                         className={cn(
-                          'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl',
-                          isSelected ? 'bg-primary text-primary-foreground' : 'bg-secondary text-muted-foreground'
+                          'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl transition-transform duration-150',
+                          isSelected ? 'bg-primary text-primary-foreground scale-105' : 'bg-secondary text-muted-foreground'
                         )}
                       >
                         <Icon className="h-5 w-5" aria-hidden="true" />
@@ -507,17 +558,17 @@ const Onboarding: React.FC = () => {
                           {option.label}
                         </p>
                         {option.desc && (
-                          <p className="mt-0.5 text-xs text-muted-foreground">{option.desc}</p>
+                          <p className="mt-0.5 text-[13px] text-muted-foreground">{option.desc}</p>
                         )}
                       </div>
                       <span
                         className={cn(
-                          'mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-colors',
-                          isSelected ? 'border-primary bg-primary text-primary-foreground' : 'border-border'
+                          'mt-1 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition-all duration-150',
+                          isSelected ? 'border-primary bg-primary text-primary-foreground scale-110' : 'border-border scale-100'
                         )}
                         aria-hidden="true"
                       >
-                        {isSelected && <Check className="h-3 w-3" strokeWidth={3} />}
+                        {isSelected && <Check className="h-3 w-3 animate-forge-pop" strokeWidth={3} />}
                       </span>
                     </button>
                   );
@@ -537,14 +588,15 @@ const Onboarding: React.FC = () => {
             </p>
           )}
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs text-muted-foreground">
+            <p className="text-[13px] text-muted-foreground">
               {currentSelection ? 'You can update these preferences anytime in Account settings.' : 'Select an option to continue.'}
             </p>
             <button
+              ref={nextBtnRef}
               type="button"
               disabled={!currentSelection || saving || skipping}
               onClick={() => void handleNext()}
-              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary px-6 py-2.5 text-sm font-bold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+              className="forge-press inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-ink px-7 py-2.5 text-sm font-semibold text-ink-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
             >
               {saving ? (
                 <>

@@ -13,17 +13,19 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter,
   AlertDialogHeader, AlertDialogTitle,
 } from '@/components/ui/alert-dialog';
+import { Skeleton } from '@/components/ui/skeleton';
+import { PageHeader } from '@/components/shared';
 import { accountApi, portfolioUrl, type PortfolioSettings } from '@/features/account/account.service';
 
 const HANDLE = /^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/;
-const section = 'card-glass rounded-2xl border border-border/40 p-5 space-y-4';
+const section = 'space-y-4 border-t border-border pt-6';
 const blank = (handle: string): PortfolioSettings => ({
   handle, is_public: false, headline: null, bio: null, show_college: false, show_skills: true, show_evidence: true,
   show_repo_links: false, certificate_refs: [], project_ids: [],
 });
 
 /** /settings/portfolio — an opt-in public page at /u/<handle> (slice W2-A1). */
-export default function PortfolioSettingsPage() {
+export default function PortfolioSettingsPage({ embedded = false }: { embedded?: boolean }) {
   const qc = useQueryClient();
   const q = useQuery({ queryKey: ['portfolio-editor'], queryFn: accountApi.portfolio, retry: false });
   const [p, setP] = useState<PortfolioSettings | null>(null);
@@ -46,7 +48,15 @@ export default function PortfolioSettingsPage() {
     onError: (e: Error) => toast.error(e.message),
   });
 
-  if (q.isLoading || (!p && !q.isError)) return <div className="flex justify-center py-20"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>;
+  if (q.isLoading || (!p && !q.isError)) {
+    return (
+      <div className={embedded ? 'max-w-3xl space-y-6' : 'mx-auto max-w-3xl space-y-6 pb-20 md:pb-10'} aria-busy="true">
+        <Skeleton className="h-16 w-72 rounded-lg" />
+        <Skeleton className="h-28 w-full rounded-2xl" />
+        <Skeleton className="h-56 w-full rounded-xl" />
+      </div>
+    );
+  }
   if (q.isError || !q.data || !p) return <p className="py-20 text-center text-sm text-muted-foreground">Portfolio settings are unavailable right now.</p>;
   const d = q.data;
   const saved = d.portfolio;
@@ -58,35 +68,41 @@ export default function PortfolioSettingsPage() {
   const url = portfolioUrl(saved?.handle ?? p.handle);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <div>
-        <h1 className="font-display text-page-title font-bold text-foreground">Public portfolio</h1>
-        <p className="text-sm text-muted-foreground">
-          A page you can share with recruiters, showing only what you pick here. It's off until you turn it on, never shows your email or phone,
-          and you can take it down at any time.
-        </p>
-      </div>
+    <div className={embedded ? 'max-w-3xl space-y-8' : 'mx-auto max-w-3xl space-y-8 pb-20 md:pb-10'}>
+      {!embedded && (
+        <PageHeader
+          tone="career"
+          icon={<Globe className="h-5 w-5 text-primary" aria-hidden="true" />}
+          title="Public portfolio"
+          description="A page you can share with recruiters showing only what you pick here. Private until you turn it on, and never shows your email or phone."
+        />
+      )}
 
-      <section className={section} aria-labelledby="pub-h">
+      <section
+        className={live
+          ? 'rounded-2xl border border-success/35 bg-gradient-to-br from-card via-card to-success/[0.06] p-5 space-y-4'
+          : 'rounded-2xl border border-border bg-card p-5 space-y-4'}
+        aria-labelledby="pub-h"
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 id="pub-h" className="flex items-center gap-2 font-bold text-foreground">
-            {live ? <Globe className="h-4 w-4 text-emerald-500" /> : <Lock className="h-4 w-4 text-muted-foreground" />}
+          <h2 id="pub-h" className="font-display text-[22px] leading-[28px] font-semibold flex items-center gap-2 text-foreground">
+            {live ? <Globe className="h-5 w-5 text-success-text" aria-hidden="true" /> : <Lock className="h-5 w-5 text-muted-foreground" aria-hidden="true" />}
             {live ? 'Public' : 'Private'}
           </h2>
-          <label className="flex items-center gap-3 text-sm">
+          <label className="flex items-center gap-3 text-sm cursor-pointer">
             <span className="text-foreground">Anyone with the link can see it</span>
             <Switch checked={live} disabled={save.isPending || (!live && (!handleOk || !d.email_verified))}
-              onCheckedChange={(v) => submit({ is_public: v })} aria-label="Make my portfolio public" />
+              onCheckedChange={(v) => save.mutate({ ...(saved ?? p), is_public: v })} aria-label="Make my portfolio public" />
           </label>
         </div>
         {!d.email_verified && (
-          <p className="text-sm text-amber-700 dark:text-amber-300">
-            Confirm your email before going public. <Link to="/settings/account" className="underline">Resend the link</Link>
+          <p className="text-sm text-reward-text">
+            Confirm your email before going public. <Link to="/settings/account" className="text-primary underline underline-offset-4">Resend the link</Link>
           </p>
         )}
         {live && (
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <code className="min-w-0 flex-1 truncate rounded-lg bg-secondary px-3 py-2 text-xs text-foreground" data-testid="portfolio-url">{url}</code>
+            <code className="min-w-0 flex-1 break-all rounded-lg bg-secondary px-3 py-2.5 text-sm text-foreground" data-testid="portfolio-url">{url}</code>
             <div className="flex gap-2">
               <Button size="sm" variant="outline" onClick={async () => {
                 try { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { window.prompt('Copy your link:', url); }

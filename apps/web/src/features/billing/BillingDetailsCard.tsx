@@ -23,34 +23,39 @@ export function BillingDetailsCard() {
   const set = (k: keyof BillingProfile) => (v: string) => setForm((f) => ({ ...f, [k]: v || null }));
 
   return (
-    <section aria-labelledby="billing-details-heading" className="card-glass rounded-2xl p-5 border border-border/40">
-      <h3 id="billing-details-heading" className="text-sm font-display font-bold text-foreground mb-1 flex items-center gap-2">
-        <Building2 className="w-4 h-4 text-primary" aria-hidden /> Billing details
-      </h3>
-      <p className="text-xs text-muted-foreground mb-4">Printed on your GST invoices. Add your GSTIN if you're buying for a business.</p>
-      <form className="grid sm:grid-cols-2 gap-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+    <section aria-labelledby="billing-details-heading" className="space-y-4 border-t border-border pt-6">
+      <div>
+        <h2 id="billing-details-heading" className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground flex items-center gap-2">
+          <Building2 className="w-5 h-5 text-muted-foreground" aria-hidden="true" /> Billing details
+        </h2>
+        <p className="text-sm text-muted-foreground mt-0.5">Printed on your GST invoices. Add your GSTIN if buying for a business.</p>
+      </div>
+      <form className="grid sm:grid-cols-2 gap-4" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
         <div className="space-y-1.5">
           <Label htmlFor="bill-name">Name on invoice</Label>
-          <Input id="bill-name" maxLength={120} value={form.legal_name ?? ''} onChange={(e) => set('legal_name')(e.target.value)} placeholder="Your name or company" />
+          <Input id="bill-name" maxLength={120} className="min-h-11" value={form.legal_name ?? ''} onChange={(e) => set('legal_name')(e.target.value)} placeholder="Your name or company" />
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="bill-state">State</Label>
           <select id="bill-state" value={form.state_code ?? ''} onChange={(e) => set('state_code')(e.target.value)}
-            className="w-full h-10 rounded-md border border-input bg-background px-3 text-sm">
+            className="w-full min-h-11 rounded-md border border-input bg-card px-3 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
             <option value="">Select your state</option>
             {GST_STATES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
           </select>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="bill-gstin">GSTIN (optional)</Label>
-          <Input id="bill-gstin" maxLength={15} value={form.gstin ?? ''} onChange={(e) => set('gstin')(e.target.value.toUpperCase())} placeholder="29ABCDE1234F1Z5" />
+          <Input id="bill-gstin" maxLength={15} className="min-h-11" value={form.gstin ?? ''} onChange={(e) => set('gstin')(e.target.value.toUpperCase())} placeholder="29ABCDE1234F1Z5" />
+          <p className="text-[13px] text-muted-foreground">15-character alphanumeric tax ID.</p>
         </div>
         <div className="space-y-1.5">
           <Label htmlFor="bill-address">Address (optional)</Label>
-          <Input id="bill-address" maxLength={300} value={form.address ?? ''} onChange={(e) => set('address')(e.target.value)} placeholder="City, PIN" />
+          <Input id="bill-address" maxLength={300} className="min-h-11" value={form.address ?? ''} onChange={(e) => set('address')(e.target.value)} placeholder="City, PIN" />
         </div>
-        <div className="sm:col-span-2 flex justify-end">
-          <Button type="submit" size="sm" disabled={save.isPending}>{save.isPending ? 'Saving…' : 'Save billing details'}</Button>
+        <div className="sm:col-span-2 flex justify-end pt-1">
+          <button type="submit" disabled={save.isPending} className="inline-flex min-h-11 items-center rounded-full border border-border px-6 text-sm font-semibold text-foreground hover:bg-secondary disabled:opacity-60">
+            {save.isPending ? 'Saving…' : 'Save billing details'}
+          </button>
         </div>
       </form>
     </section>

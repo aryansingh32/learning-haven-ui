@@ -17,6 +17,7 @@ import { requestTracer, requestContext } from './middleware/requestTracer';
 import { env } from './config/env';
 import { metricsMiddleware, renderPrometheusMetrics } from './observability/metrics';
 import { pool } from './config/database';
+import redis from './config/redis';
 
 import routes from './modules/core/routes/index';
 
@@ -142,9 +143,25 @@ app.get('/', (req, res) => {
 });
 
 app.get('/api/health', async (req, res) => {
+    const pingRedis = async (): Promise<'ok' | 'degraded'> => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+            const pong = await Promise.race([
+                redis.ping(),
+                new Promise<string>((_, reject) => {
+                    timer = setTimeout(() => reject(new Error('redis ping timeout')), 1000);
+                }),
+            ]);
+            return pong === 'PONG' ? 'ok' : 'degraded';
+        } catch {
+            return 'degraded';
+        } finally {
+            if (timer) clearTimeout(timer);
+        }
+    };
     try {
-        await pool.query('SELECT 1');
-        res.json({ status: 'ok', db: 'ok', timestamp: new Date().toISOString() });
+        const [, redisStatus] = await Promise.all([pool.query('SELECT 1'), pingRedis()]);
+        res.json({ status: 'ok', db: 'ok', redis: redisStatus, timestamp: new Date().toISOString() });
     } catch (err) {
         logger.error('Health check DB ping failed', err);
         res.status(503).json({ status: 'error', db: 'unreachable', timestamp: new Date().toISOString() });
@@ -176,12 +193,33 @@ app.get('/api/protected', authenticateUser, (req, res) => {
     res.json({ message: 'You are authenticated', user: (req as any).user });
 });
 
+// JSON 404 for unmatched /api/* routes (avoid Express HTML error pages)
+app.use('/api', (_req, res) => {
+    return res.status(404).json({
+        success: false,
+        error: { code: 'NOT_FOUND', message: 'Endpoint not found' },
+    });
+});
+
 // ──────────────────────────────────────────────────────────
 // Global error handler
 // Never leak stack traces or internal error details to clients.
 // ──────────────────────────────────────────────────────────
-app.use((err: Error, req: express.Request, res: express.Response, next: express.NextFunction) => {
+app.use((err: Error & { status?: number; statusCode?: number; type?: string }, req: express.Request, res: express.Response, next: express.NextFunction) => {
     if (res.headersSent) return next(err);
+
+    if (err?.type === 'entity.parse.failed' || err?.status === 400 || err?.statusCode === 400) {
+        return res.status(400).json({
+            success: false,
+            error: { code: 'BAD_REQUEST', message: 'Malformed request body' },
+        });
+    }
+    if (err?.type === 'entity.too.large' || err?.status === 413 || err?.statusCode === 413) {
+        return res.status(413).json({
+            success: false,
+            error: { code: 'PAYLOAD_TOO_LARGE', message: 'Request body exceeds maximum allowed size' },
+        });
+    }
 
     logger.error({
         message: err.message,

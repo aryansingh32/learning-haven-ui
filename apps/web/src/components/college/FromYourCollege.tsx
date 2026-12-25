@@ -13,7 +13,7 @@ import { cn } from '@/lib/utils';
 export interface CollegeTagInfo { id: string; name: string; slug?: string; logoUrl?: string | null; brandColor?: string | null }
 
 export function CollegeTag({ college, className }: { college: CollegeTagInfo; className?: string }) {
-  const color = college.brandColor || '#2563eb';
+  const color = college.brandColor || '#2A63BC';
   return (
     <span className={cn('inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold', className)}
       style={{ borderColor: `${color}55`, backgroundColor: `${color}14`, color }}>

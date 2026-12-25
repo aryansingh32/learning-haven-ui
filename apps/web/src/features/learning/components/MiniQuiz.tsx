@@ -151,9 +151,9 @@ export default function MiniQuiz({ questions, onComplete }: MiniQuizProps) {
                   <div className="flex items-center gap-3">
                     <div className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold flex-shrink-0 ${
                       showFeedback && idx === currentQ.correctIndex
-                        ? 'bg-success text-white'
+                        ? 'bg-success text-success-foreground'
                         : showFeedback && idx === selectedAnswer && !isCorrect
-                          ? 'bg-destructive text-white'
+                          ? 'bg-destructive text-destructive-foreground'
                           : 'bg-secondary text-muted-foreground'
                     }`}>
                       {showFeedback && idx === currentQ.correctIndex ? '✓' : showFeedback && idx === selectedAnswer && !isCorrect ? '✗' : String.fromCharCode(65 + idx)}

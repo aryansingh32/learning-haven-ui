@@ -60,46 +60,48 @@ export default function ApprenticeshipCertificatePage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-950 px-4 py-10 text-white">
-      <div className="mx-auto max-w-5xl space-y-6">
+    <div className="min-h-screen bg-background text-foreground">
+      <div aria-hidden="true" className="forge-heat-rail h-2.5 w-full" />
+      <div className="mx-auto max-w-5xl space-y-6 px-4 py-10">
         <div className="flex items-center gap-3">
-          <CheckCircle2 className="h-6 w-6 text-emerald-400" />
+          <CheckCircle2 className="h-6 w-6 text-success" />
           <div>
-            <h1 className="text-3xl font-bold">Verified Certificate</h1>
-            <p className="text-slate-300">This certificate is authentic and was issued by FORGE.</p>
+            <h1 className="font-display text-3xl font-extrabold">Verified Certificate</h1>
+            <p className="text-muted-foreground">This certificate is authentic and was issued by Forge.</p>
           </div>
         </div>
 
-        <Card className="overflow-hidden border border-amber-300/30 bg-gradient-to-br from-slate-900 via-slate-950 to-amber-950/30 text-white">
+        <Card className="overflow-hidden rounded-[4px_4px_28px_28px] border border-learn/35 bg-reward-foreground text-white shadow-[var(--shadow-card-hover)]">
+          <div aria-hidden="true" className="forge-heat-rail h-2 w-full" />
           <CardContent className="space-y-8 p-10">
             <div className="flex items-center justify-between">
-              <Badge className="bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/20">Verified</Badge>
-              <span className="text-sm text-slate-300">{certificate.verification_code}</span>
+              <Badge className="bg-success text-success-foreground hover:bg-success">Verified</Badge>
+              <span className="text-sm text-sidebar-muted">{certificate.verification_code}</span>
             </div>
 
             <div className="space-y-3 text-center">
-              <p className="text-sm uppercase tracking-[0.35em] text-amber-200">FORGE</p>
-              <h2 className="text-5xl font-semibold tracking-tight">{certificate.recipient_name}</h2>
-              <p className="mx-auto max-w-3xl text-lg text-slate-200">
+              <p className="font-display text-sm font-bold uppercase tracking-[0.35em] text-learn">FORGE</p>
+              <h2 className="font-display text-5xl font-extrabold tracking-tight">{certificate.recipient_name}</h2>
+              <p className="mx-auto max-w-3xl text-lg text-sidebar-muted">
                 successfully completed the apprenticeship program with a final grade of {certificate.final_grade}.
               </p>
             </div>
 
             <div className="grid gap-4 md:grid-cols-4">
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                <p className="text-xs uppercase text-slate-400">Completed</p>
+              <div className="rounded-2xl border border-white/15 bg-white/5 p-4">
+                <p className="text-xs uppercase text-sidebar-muted">Completed</p>
                 <p className="mt-2 text-lg font-semibold">{new Date(certificate.issued_at).toLocaleDateString()}</p>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                <p className="text-xs uppercase text-slate-400">Projects</p>
+              <div className="rounded-2xl border border-white/15 bg-white/5 p-4">
+                <p className="text-xs uppercase text-sidebar-muted">Projects</p>
                 <p className="mt-2 text-lg font-semibold">{certificate.projects_completed}/{certificate.program?.total_projects || certificate.projects_completed}</p>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                <p className="text-xs uppercase text-slate-400">Quality</p>
+              <div className="rounded-2xl border border-white/15 bg-white/5 p-4">
+                <p className="text-xs uppercase text-sidebar-muted">Quality</p>
                 <p className="mt-2 text-lg font-semibold">{certificate.avg_code_quality_score}</p>
               </div>
-              <div className="rounded-2xl border border-white/10 bg-white/5 p-4">
-                <p className="text-xs uppercase text-slate-400">Grade</p>
+              <div className="rounded-2xl border border-white/15 bg-white/5 p-4">
+                <p className="text-xs uppercase text-sidebar-muted">Grade</p>
                 <p className="mt-2 text-lg font-semibold">{certificate.final_grade}</p>
               </div>
             </div>
@@ -108,14 +110,14 @@ export default function ApprenticeshipCertificatePage() {
 
         <div className="flex flex-wrap gap-3">
           {certificate.pdf_url ? (
-            <Button asChild onClick={() => tracker.track("certificate_downloaded", { code })}>
+            <Button asChild className="rounded-full bg-ink text-ink-foreground" onClick={() => tracker.track("certificate_downloaded", { code })}>
               <a href={certificate.pdf_url} target="_blank" rel="noopener noreferrer">
                 <Download className="mr-2 h-4 w-4" />
                 Download PDF
               </a>
             </Button>
           ) : null}
-          <Button variant="outline" onClick={shareOnLinkedIn}>
+          <Button variant="outline" className="rounded-full" onClick={shareOnLinkedIn}>
             <Share2 className="mr-2 h-4 w-4" />
             Share on LinkedIn
           </Button>

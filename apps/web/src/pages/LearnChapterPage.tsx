@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
-import { ArrowLeft, CalendarClock, CheckCircle2, ChevronDown, Flame, Loader2, Lock, NotebookText } from 'lucide-react';
+import { ArrowLeft, CalendarClock, CheckCircle2, ChevronDown, Flame, Loader2, Lock, MessageSquare, NotebookText, ArrowRight } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   fetchChapterWithProgress,
@@ -20,6 +20,7 @@ import { UnlockSection } from '@/features/learning/components/UnlockSection';
 import { ProblemsSection } from '@/features/learning/components/ProblemsSection';
 import { VisualizerSection } from '@/features/learning/components/VisualizerSection';
 import { DocSection } from '@/features/learning/components/DocSection';
+import type { DocHeading } from '@/features/learning/components/DocsMarkdown';
 import { CompleteStepSection } from '@/features/learning/components/CompleteStepSection';
 import { MicroRevisionSection } from '@/features/learning/components/MicroRevisionSection';
 import CelebrationOverlay from '@/features/learning/components/CelebrationOverlay';
@@ -70,6 +71,12 @@ export default function LearnChapterPage() {
   const [cinemaMode, setCinemaMode] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
   const [mobileStepsOpen, setMobileStepsOpen] = useState(false);
+  const [discussionOpen, setDiscussionOpen] = useState(false);
+  const [docTocState, setDocTocState] = useState<{
+    headings: DocHeading[];
+    activeHeadingId: string;
+    jumpToHeading: (id: string) => void;
+  } | null>(null);
 
   // Live pricing — never hardcode prices, they must match what checkout actually charges.
 
@@ -156,6 +163,13 @@ export default function LearnChapterPage() {
     const key = `chapter_started_${chapterId}`;
     setStarted(localStorage.getItem(key) === '1' || (progress?.steps_completed?.length || 0) > 0);
   }, [chapterId, progress?.steps_completed]);
+
+  // Reset scroll to the top whenever the chapter changes, starts, or switches steps.
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+  }, [chapterId, started, activeStepIndex]);
 
   useEffect(() => {
     setCinemaMode(false);
@@ -349,11 +363,15 @@ export default function LearnChapterPage() {
         return (
           <DocSection
             markdown={c.doc_md || ''}
+            docConfig={c.doc_config}
+            docBlocks={c.doc_blocks}
             chapterId={chapter.id}
             stepId={step.id}
             courseId={data?.course?.id}
             chapterTitle={step.title || chapter.title}
             onMarkDone={() => markStepDone(step.id, index)}
+            hideDesktopToc
+            onTocStateChange={setDocTocState}
           />
         );
       case 'visualizer':
@@ -466,46 +484,53 @@ export default function LearnChapterPage() {
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6 pb-20 lg:pb-8 animate-route-enter">
+    <div
+      className="w-full max-w-[1560px] mx-auto space-y-4 pb-16 lg:pb-8 animate-route-enter"
+      style={{ '--forge-chapterbar-h': '56px' } as React.CSSProperties}
+    >
       {started && !(cinemaMode && activeStepIsVideo) ? (
-        <header className="rounded-xl border border-border/75 bg-card px-3 py-2 sm:px-4">
-          <div className="flex items-center gap-2 sm:gap-3">
+        <header
+          data-testid="chapter-sticky-header"
+          className="forge-sticky-bar forge-sticky-surface z-20 relative h-[56px] overflow-hidden rounded-xl border border-border/80 px-3 sm:px-4 flex items-center"
+        >
+          <div className="flex w-full items-center gap-2 sm:gap-3">
             <button
               type="button"
               onClick={() => navigate(data?.course?.id ? `/course/${data.course.id}/chapters` : '/courses')}
               aria-label="Back to course"
-              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             </button>
             <h1 className="min-w-0 flex-1 truncate font-display text-sm sm:text-base font-bold text-foreground">
               Ch {chapter.chapter_number} · {chapter.title}
             </h1>
-            <div className="hidden sm:flex shrink-0 items-center gap-2">
-              <span className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-[11px] font-semibold text-foreground whitespace-nowrap tabular-nums">
+            <div className="hidden md:flex shrink-0 items-center gap-2.5 text-[13px] tabular-nums">
+              <span className="text-muted-foreground font-semibold">
+                {completedSet.size}/{steps.length} steps
+              </span>
+              <span className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 font-semibold text-foreground whitespace-nowrap">
                 ~{estMinutes}m
               </span>
-              <span className="inline-flex items-center gap-1 rounded-full bg-reward/15 px-2.5 py-0.5 text-[11px] font-semibold text-reward-text whitespace-nowrap tabular-nums">
-                <Flame className="h-3 w-3 shrink-0 text-reward-text" aria-hidden="true" /> +{xpReward} XP
+              <span className="inline-flex items-center gap-1 rounded-full bg-reward/15 px-2.5 py-0.5 font-semibold text-reward-text whitespace-nowrap">
+                <Flame className="h-3.5 w-3.5 shrink-0 text-reward-text" aria-hidden="true" /> +{xpReward} XP
               </span>
             </div>
             <button
               type="button"
               onClick={() => setNotesOpen(true)}
               aria-label="My Notes"
-              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border/75 bg-secondary/50 hover:bg-secondary px-2.5 sm:px-3 text-xs font-semibold text-foreground transition-colors"
+              className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-lg border border-border/80 bg-secondary/50 hover:bg-secondary px-2.5 sm:px-3 text-[13px] font-semibold text-foreground transition-colors"
             >
-              <NotebookText className="h-3.5 w-3.5 text-reward-text shrink-0" aria-hidden="true" />
+              <NotebookText className="h-4 w-4 text-reward-text shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">My Notes</span>
             </button>
           </div>
-          <div className="mt-1 flex sm:hidden items-center gap-1.5 pl-11">
-            <span className="inline-flex items-center rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-foreground whitespace-nowrap tabular-nums">
-              ~{estMinutes}m
-            </span>
-            <span className="inline-flex items-center gap-1 rounded-full bg-reward/15 px-2 py-0.5 text-[11px] font-semibold text-reward-text whitespace-nowrap tabular-nums">
-              <Flame className="h-3 w-3 shrink-0 text-reward-text" aria-hidden="true" /> +{xpReward} XP
-            </span>
+          <div className="absolute inset-x-0 bottom-0 h-[3px] w-full bg-secondary" aria-hidden="true">
+            <div
+              className="h-full bg-learn transition-[width] duration-300"
+              style={{ width: `${stepProgressPercent}%` }}
+            />
           </div>
         </header>
       ) : (
@@ -529,74 +554,74 @@ export default function LearnChapterPage() {
         </div>
       )}
 
-      {/* Full story hero — only before the learner starts the chapter */}
+      {/* Compact 2-column intro before starting so hero + full outline fit above the fold */}
       {!started && (
-        <section className="rounded-2xl bg-card border border-border/75 text-foreground p-5 sm:p-8 md:p-10 relative overflow-hidden">
-          <div className="relative z-10 flex flex-wrap items-start justify-between gap-6">
-            <div className="flex-1 min-w-0">
-              <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-foreground">{chapter.title}</h1>
-              <p className="mt-1.5 text-xs font-medium text-muted-foreground">
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] items-start">
+          <section className="rounded-2xl border border-primary/25 bg-gradient-to-br from-card via-card to-learn/[0.07] text-foreground p-5 sm:p-7 relative overflow-hidden">
+            <div className="space-y-3">
+              <p className="text-sm font-semibold text-muted-foreground">
                 {courseTitle} · Chapter {chapter.chapter_number}
               </p>
-              <p className="mt-4 text-sm text-muted-foreground max-w-2xl leading-relaxed">
+              <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-foreground">{chapter.title}</h1>
+              <p className="text-sm sm:text-base text-muted-foreground max-w-[60ch] leading-relaxed">
                 {chapter.story_hook || celebrationMeta?.identity_affirmation || 'Master this chapter step by step.'}
               </p>
-              <div className="mt-5 flex flex-wrap gap-2 text-xs font-semibold">
+              <div className="flex flex-wrap gap-2 text-[13px] font-semibold pt-1">
                 <span
                   className={cn(
-                    'px-3 py-1.5 rounded-full',
+                    'px-3 py-1 rounded-full',
                     difficultyStyles[formatDifficulty(chapter.difficulty)] || difficultyStyles.BEGINNER
                   )}
                 >
                   {formatDifficulty(chapter.difficulty)}
                 </span>
-                <span className="px-3 py-1.5 rounded-full bg-secondary text-foreground tabular-nums">~{estMinutes} minutes</span>
-                <span className="px-3 py-1.5 rounded-full bg-reward/15 text-reward-text flex items-center gap-1 tabular-nums">
+                <span className="px-3 py-1 rounded-full bg-secondary text-foreground tabular-nums">~{estMinutes} minutes</span>
+                <span className="px-3 py-1 rounded-full bg-reward/15 text-reward-text flex items-center gap-1 tabular-nums">
                   <Flame className="w-3.5 h-3.5 text-reward-text" aria-hidden="true" /> +{xpReward} XP
                 </span>
               </div>
             </div>
-          </div>
-          <ChapterCta
-            variant="primary"
-            icon="play"
-            onClick={handleStart}
-            className="relative z-10 mt-6 sm:mt-8 px-6 sm:px-8 py-3"
-          >
-            Start Your Journey
-          </ChapterCta>
-        </section>
-      )}
+            <ChapterCta
+              variant="primary"
+              icon="play"
+              onClick={handleStart}
+              className="mt-6 px-6 py-3"
+            >
+              Start Your Journey
+            </ChapterCta>
+          </section>
 
-      {!started && steps.length > 0 && (
-        <section aria-label="Chapter outline" className="max-w-3xl space-y-2.5">
-          <p className="text-xs font-semibold text-muted-foreground">
-            What you&apos;ll cover ({steps.length} {steps.length === 1 ? 'step' : 'steps'})
-          </p>
-          <ol className="space-y-2">
-            {steps.map((step: ChapterStep, i: number) => (
-              <li
-                key={step.id || i}
-                className="flex items-center gap-3.5 rounded-xl border border-border/75 bg-card px-4 py-3 text-sm"
-              >
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-secondary font-mono text-xs font-semibold text-muted-foreground tabular-nums">
-                  {i + 1}
-                </span>
-                <span className="flex-1 font-medium text-foreground truncate">{step.title || `Step ${i + 1}`}</span>
-                {(step as ChapterStep & { duration_minutes?: number }).duration_minutes ? (
-                  <span className="text-xs text-muted-foreground tabular-nums">~{(step as ChapterStep & { duration_minutes?: number }).duration_minutes}m</span>
-                ) : null}
-              </li>
-            ))}
-          </ol>
-        </section>
+          {steps.length > 0 && (
+            <section aria-label="Chapter outline" className="rounded-2xl border border-border bg-card p-5 space-y-2.5">
+              <p className="text-[13px] font-semibold text-foreground">
+                What you&apos;ll cover ({steps.length} {steps.length === 1 ? 'step' : 'steps'})
+              </p>
+              <ol className="divide-y divide-border/70">
+                {steps.map((step: ChapterStep, i: number) => (
+                  <li
+                    key={step.id || i}
+                    className="flex items-center gap-3 py-2.5 text-sm"
+                  >
+                    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-secondary font-mono text-[13px] font-semibold text-muted-foreground tabular-nums">
+                      {i + 1}
+                    </span>
+                    <span className="flex-1 font-semibold text-foreground truncate">{step.title || `Step ${i + 1}`}</span>
+                    {(step as ChapterStep & { duration_minutes?: number }).duration_minutes ? (
+                      <span className="text-[13px] text-muted-foreground tabular-nums">~{(step as ChapterStep & { duration_minutes?: number }).duration_minutes}m</span>
+                    ) : null}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          )}
+        </div>
       )}
 
       {started && (
         <section
           className={cn(
-            'grid gap-4 lg:gap-6',
-            cinemaMode && activeStepIsVideo ? 'grid-cols-1' : 'lg:grid-cols-[260px_1fr]'
+            'grid gap-4 lg:gap-5 items-start',
+            cinemaMode && activeStepIsVideo ? 'grid-cols-1' : 'lg:grid-cols-[248px_minmax(0,1fr)]'
           )}
         >
           {/* Mobile compact collapsible stepper (<lg, hidden in cinema mode) */}
@@ -675,69 +700,138 @@ export default function LearnChapterPage() {
             </div>
           )}
 
-          {/* Desktop sticky sidebar timeline (lg+, or below video in cinema mode) */}
-          <div
+          {/* Desktop sticky left rail: "On this page" (Deep Dive docs ONLY) above TIMELINE */}
+          <aside
+            data-testid="chapter-timeline-rail"
             className={cn(
-              'relative h-fit rounded-2xl border border-border/75 bg-card p-5',
+              'space-y-4',
               cinemaMode && activeStepIsVideo
                 ? 'block order-2'
-                : 'hidden lg:block order-1 lg:order-none lg:sticky lg:top-24'
+                : 'hidden lg:block order-1 lg:order-none lg:sticky forge-sticky-chapter-rail lg:max-h-[calc(100vh-var(--forge-header-offset,0px)-var(--forge-chapterbar-h,56px)-1.5rem)] lg:overflow-y-auto hide-scrollbar'
             )}
           >
-            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground mb-5">Timeline</p>
-            <div className="relative">
-              <div className="absolute left-[7px] top-2 bottom-2 w-[2px] bg-secondary rounded-full" />
-              <div
-                className="absolute left-[7px] top-2 bottom-2 w-[2px] bg-reward origin-top rounded-full transition-transform duration-300"
-                style={{ transform: `scaleY(${steps.length > 1 ? activeStepIndex / (steps.length - 1) : 0})` }}
-              />
-              <div className="space-y-4 relative z-10">
-                {steps.map((step, index) => {
-                  const locked = !isStepUnlocked(index);
-                  const done = isStepDone(step.id);
-                  const active = index === activeStepIndex && !locked;
+            {activeStep?.type === 'doc' && docTocState && docTocState.headings.length >= 2 && (
+              <nav
+                aria-label="On this page"
+                data-testid="doc-toc"
+                className="relative h-fit rounded-2xl border border-border/75 bg-card p-5"
+              >
+                <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground mb-5">On this page</p>
+                <div className="relative">
+                  <div className="absolute left-[8px] top-2 bottom-2 w-[2px] bg-secondary rounded-full" aria-hidden="true" />
+                  <div
+                    className="absolute left-[8px] top-2 bottom-2 w-[2px] bg-primary origin-top rounded-full transition-transform duration-200"
+                    aria-hidden="true"
+                    style={{
+                      transform: `scaleY(${(() => {
+                        const idx = docTocState.headings.findIndex((h) => h.id === docTocState.activeHeadingId);
+                        if (docTocState.headings.length <= 1 || idx <= 0) return 0;
+                        return idx / (docTocState.headings.length - 1);
+                      })()})`,
+                    }}
+                  />
+                  <ul className="space-y-3.5 relative z-10">
+                    {docTocState.headings.map((h, hIdx) => {
+                      const activeIdx = docTocState.headings.findIndex((x) => x.id === docTocState.activeHeadingId);
+                      const isActive = h.id === docTocState.activeHeadingId;
+                      const isPassed = activeIdx >= 0 && hIdx < activeIdx;
+                      return (
+                        <li key={h.id}>
+                          <button
+                            type="button"
+                            aria-current={isActive ? 'location' : undefined}
+                            onClick={() => docTocState.jumpToHeading(h.id)}
+                            className="w-full flex items-start gap-3 text-left group transition-colors"
+                          >
+                            <span
+                              className={cn(
+                                'mt-[1px] h-[18px] w-[18px] rounded-full border-2 shrink-0 bg-card transition-colors duration-200 flex items-center justify-center',
+                                isPassed
+                                  ? 'border-primary bg-primary'
+                                  : isActive
+                                    ? 'border-primary ring-4 ring-primary/15'
+                                    : 'border-border group-hover:border-muted-foreground/60'
+                              )}
+                              aria-hidden="true"
+                            />
+                            <span
+                              className={cn(
+                                'text-xs leading-[18px] transition-colors min-w-0 break-words',
+                                h.level === 3 && 'pl-1.5',
+                                isActive
+                                  ? 'text-foreground font-bold'
+                                  : isPassed
+                                    ? 'text-foreground/80 font-medium group-hover:text-foreground'
+                                    : 'text-muted-foreground font-medium group-hover:text-foreground'
+                              )}
+                            >
+                              {h.text}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              </nav>
+            )}
 
-                  return (
-                    <button
-                      key={step.id}
-                      type="button"
-                      onClick={() => !locked && setActiveStepIndex(index)}
-                      disabled={locked}
-                      className={cn(
-                        'w-full flex items-center gap-3 text-left group transition-colors relative',
-                        locked && 'opacity-50 cursor-not-allowed'
-                      )}
-                    >
-                      <div
+            <div className="relative h-fit rounded-2xl border border-border/75 bg-card p-5">
+              <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground mb-5">Timeline</p>
+              <div className="relative">
+                <div className="absolute left-[8px] top-2 bottom-2 w-[2px] bg-secondary rounded-full" />
+                <div
+                  className="absolute left-[8px] top-2 bottom-2 w-[2px] bg-reward origin-top rounded-full transition-transform duration-300"
+                  style={{ transform: `scaleY(${steps.length > 1 ? activeStepIndex / (steps.length - 1) : 0})` }}
+                />
+                <div className="space-y-4 relative z-10">
+                  {steps.map((step, index) => {
+                    const locked = !isStepUnlocked(index);
+                    const done = isStepDone(step.id);
+                    const active = index === activeStepIndex && !locked;
+
+                    return (
+                      <button
+                        key={step.id}
+                        type="button"
+                        onClick={() => !locked && setActiveStepIndex(index)}
+                        disabled={locked}
                         className={cn(
-                          'h-4 w-4 rounded-full border-[3px] shrink-0 bg-card transition-colors duration-200 relative z-10 flex items-center justify-center',
-                          done
-                            ? 'border-reward bg-reward'
-                            : active
-                              ? 'border-reward ring-4 ring-reward/15'
-                              : 'border-border group-hover:border-muted-foreground/60'
+                          'w-full flex items-center gap-3 text-left group transition-colors relative',
+                          locked && 'opacity-50 cursor-not-allowed'
                         )}
                       >
-                        {locked && (
-                          <Lock className="w-2 h-2 text-muted-foreground" aria-hidden="true" />
-                        )}
-                      </div>
-                      <span
-                        className={cn(
-                          'text-xs transition-colors',
-                          active
-                            ? 'text-foreground font-bold'
-                            : 'text-muted-foreground font-medium group-hover:text-foreground'
-                        )}
-                      >
-                        {step.title}
-                      </span>
-                    </button>
-                  );
-                })}
+                        <div
+                          className={cn(
+                            'h-[18px] w-[18px] rounded-full border-2 shrink-0 bg-card transition-colors duration-200 relative z-10 flex items-center justify-center',
+                            done
+                              ? 'border-reward bg-reward'
+                              : active
+                                ? 'border-reward ring-4 ring-reward/15'
+                                : 'border-border group-hover:border-muted-foreground/60'
+                          )}
+                        >
+                          {locked && (
+                            <Lock className="w-2.5 h-2.5 text-muted-foreground" aria-hidden="true" />
+                          )}
+                        </div>
+                        <span
+                          className={cn(
+                            'text-xs transition-colors',
+                            active
+                              ? 'text-foreground font-bold'
+                              : 'text-muted-foreground font-medium group-hover:text-foreground'
+                          )}
+                        >
+                          {step.title}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
             </div>
-          </div>
+          </aside>
 
           {/* Active step — above timeline in cinema mode */}
           <div
@@ -762,9 +856,9 @@ export default function LearnChapterPage() {
                   )}
                 >
                   {!(cinemaMode && step.type === 'video') && (
-                    <div className="flex items-start justify-between gap-3 mb-5">
+                    <div className="flex items-start justify-between gap-3 mb-4">
                       <div className="min-w-0">
-                        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-reward-text mb-1 tabular-nums">
+                        <p className="text-[13px] font-semibold text-reward-text mb-0.5 tabular-nums">
                           Step {index + 1} of {steps.length}
                         </p>
                         <h2 className="font-display text-xl sm:text-2xl font-bold text-foreground tracking-tight">{step.title}</h2>
@@ -774,6 +868,29 @@ export default function LearnChapterPage() {
                   )}
 
                   {renderStepContent(step, index)}
+
+                  {/* Quick Prev / Next step navigation footer (reduces backtracking scroll) */}
+                  {!(cinemaMode && step.type === 'video') && steps.length > 1 && (
+                    <div className="mt-6 pt-4 border-t border-border/70 flex flex-wrap items-center justify-between gap-3">
+                      <button
+                        type="button"
+                        disabled={index === 0}
+                        onClick={() => setActiveStepIndex(index - 1)}
+                        className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-background px-4 text-[13px] font-semibold text-foreground hover:bg-secondary disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                      >
+                        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Previous step
+                      </button>
+                      {index + 1 < steps.length && isStepUnlocked(index + 1) && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveStepIndex(index + 1)}
+                          className="inline-flex min-h-10 items-center gap-1.5 rounded-full border border-border bg-background px-4 text-[13px] font-semibold text-primary hover:bg-secondary transition-colors"
+                        >
+                          Next step <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -797,7 +914,31 @@ export default function LearnChapterPage() {
         />
       )}
 
-      {started && <ChapterDiscussion chapterId={chapter.id} chapterTitle={chapter.title} />}
+      {/* Collapsible discussion keeps lesson scroll length focused */}
+      {started && (
+        <section className="rounded-2xl border border-border bg-card overflow-hidden">
+          <button
+            type="button"
+            onClick={() => setDiscussionOpen((o) => !o)}
+            aria-expanded={discussionOpen}
+            className="flex w-full min-h-12 items-center justify-between gap-3 px-5 py-3 text-left text-sm font-semibold text-foreground hover:bg-secondary/40 transition-colors"
+          >
+            <span className="inline-flex items-center gap-2">
+              <MessageSquare className="h-4 w-4 text-primary" aria-hidden="true" />
+              Chapter discussion
+            </span>
+            <ChevronDown
+              className={cn('h-4 w-4 text-muted-foreground transition-transform', discussionOpen && 'rotate-180')}
+              aria-hidden="true"
+            />
+          </button>
+          {discussionOpen && (
+            <div className="border-t border-border/70 p-4 sm:p-5">
+              <ChapterDiscussion chapterId={chapter.id} chapterTitle={chapter.title} />
+            </div>
+          )}
+        </section>
+      )}
 
       <CelebrationOverlay
         isOpen={showCelebration}

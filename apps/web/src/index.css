@@ -4,146 +4,219 @@
 
 @layer base {
   :root {
-    /* Warm Foundry Daylight — airy alabaster-slate paper canvas, pure white cards */
-    --background: 36 24% 97.5%;
-    --foreground: 222 47% 11%;
+    /* Forge Landing Palette (Light) — exact hex reference tokens */
+    --bg: #EEF0F6;
+    --surface: #FFFFFF;
+    --text: #171A35;
+    --text-muted: #5A5F7A;
+    --border-divider: #C5CADB;
+    --border-input: #7C829E;
 
-    --card: 0 0% 100%;
-    --card-foreground: 222 47% 11%;
+    --learn-hex: #F2C14E;
+    --practise-hex: #E8954A;
+    --build-hex: #6B3FA0;
+    --test-hex: #2A63BC;
+    --career-hex: #A9D3EF;
+    --success-hex: #1F7A55;
+    --error-hex: #B3362F;
 
-    --popover: 0 0% 100%;
-    --popover-foreground: 222 47% 11%;
+    /* Tailwind / shadcn HSL triplets matched 1:1 to exact hex values above
+       so opacity modifiers (bg-primary/10, border-border/70) always work. */
+    --background: 225.0 30.8% 94.9%;       /* #EEF0F6 */
+    --foreground: 234.0 39.5% 14.9%;       /* #171A35 */
 
-    /* Forge Cobalt = primary learning & action color (5.20:1 with white) */
-    --primary: 221 83% 53%;
+    --card: 0 0% 100%;                     /* #FFFFFF */
+    --card-foreground: 234.0 39.5% 14.9%;  /* #171A35 */
+
+    --popover: 0 0% 100%;                  /* #FFFFFF */
+    --popover-foreground: 234.0 39.5% 14.9%;
+
+    --primary: 216.6 63.5% 45.1%;          /* #2A63BC — white text (5.82:1) */
     --primary-foreground: 0 0% 100%;
 
-    --secondary: 34 18% 92.5%;
-    --secondary-foreground: 218 28% 24%;
+    /* Deep ink for main buttons & sidebar — #171A35 */
+    --ink: 234.0 39.5% 14.9%;
+    --ink-foreground: 0 0% 100%;
 
-    --muted: 34 18% 92.5%;
-    /* Graphite Meta — WCAG >= 5.8:1 on paper canvas and white cards */
-    --muted-foreground: 218 15% 38%;
+    /* Stage spectrum tokens */
+    --learn: 42.1 86.3% 62.7%;             /* #F2C14E — ink text (10.13:1) */
+    --practise: 28.5 77.5% 60.0%;          /* #E8954A — ink text (7.15:1) */
+    --build: 267.2 43.5% 43.7%;            /* #6B3FA0 — white text (7.38:1) */
+    --test: 216.6 63.5% 45.1%;             /* #2A63BC — white text (5.82:1) */
+    --career: 204.0 68.6% 80.0%;           /* #A9D3EF — ink text (10.72:1) */
 
-    /* Neutral hover accent so outline/ghost buttons never flash orange */
-    --accent: 34 18% 91%;
-    --accent-foreground: 222 47% 11%;
+    /* Aliases for existing spectrum-* utilities */
+    --spectrum-gold: var(--learn);
+    --spectrum-orange: var(--practise);
+    --spectrum-purple: var(--build);
+    --spectrum-purple-foreground: 0 0% 100%;
+    --spectrum-blue: var(--test);
+    --spectrum-sky: var(--career);
+    --spectrum-mint: 155.6 59.5% 30.0%;
+    --spectrum-mint-foreground: 0 0% 100%;
 
-    /* Molten Ember = signature warm rewards, streaks, highlights */
-    --reward: 34 100% 50%;
-    /* Deep navy ink on luminous orange/gold (7.48–8.36:1 WCAG AAA contrast) */
-    --reward-foreground: 222 47% 11%;
-    /* Rich burnt ember for text labels on white (4.92:1 WCAG AA) */
-    --reward-text: 24 95% 38%;
+    --secondary: 225.0 25.0% 89.0%;
+    --secondary-foreground: 234.0 39.5% 14.9%;
 
-    --destructive: 0 72% 48%;
+    --muted: 225.0 25.0% 89.0%;
+    --muted-foreground: 230.6 15.1% 41.6%; /* #5A5F7A (5.50:1 on bg, 6.26:1 on card) */
+
+    --accent: 225.0 26.0% 87.0%;
+    --accent-foreground: 234.0 39.5% 14.9%;
+
+    --reward: var(--learn);
+    --reward-foreground: 234.0 39.5% 14.9%;
+    /* Accessible amber text for small labels on white/bg (#7A4A00: 7.1:1 on white, 6.2:1 on bg) */
+    --reward-text: 36 100% 24%;
+
+    --error: 3.2 58.4% 44.3%;              /* #B3362F — white text (6.03:1) */
+    --error-foreground: 0 0% 100%;
+    --destructive: var(--error);
     --destructive-foreground: 0 0% 100%;
 
-    --border: 32 16% 87%;
-    --input: 32 16% 84%;
-    --ring: 221 83% 53%;
+    --border: 226.4 23.4% 81.6%;           /* #C5CADB dividers */
+    --input: 229.4 14.9% 55.3%;            /* #7C829E form field borders (3.79:1) */
+    --ring: 216.6 63.5% 45.1%;             /* #2A63BC focus ring */
 
     --radius: 1rem;
 
-    --sidebar-background: 36 20% 95.5%;
-    --sidebar-foreground: 218 28% 24%;
-    --sidebar-primary: 221 83% 53%;
+    /* Ink sidebar (#171A35) matching spec comment */
+    --sidebar-background: 234.0 39.5% 14.9%;
+    --sidebar-foreground: 225.0 30.8% 94.9%;
+    --sidebar-muted: 231.1 33.3% 84.1%;    /* #C9CDE4 (10.79:1 on ink) */
+    --sidebar-primary: 216.6 63.5% 45.1%;
     --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 34 18% 90%;
-    --sidebar-accent-foreground: 222 47% 11%;
-    --sidebar-border: 32 16% 86%;
-    --sidebar-ring: 221 83% 53%;
+    --sidebar-accent: 231.8 29.7% 29.0%;   /* #343A60 */
+    --sidebar-accent-foreground: 225.0 30.8% 94.9%;
+    --sidebar-border: 231.8 29.7% 29.0%;
+    --sidebar-ring: 218.2 83.6% 76.1%;
 
-    --gradient-warm: linear-gradient(135deg, hsl(36 24% 97.5%), hsl(32 22% 94%));
-    --gradient-golden: linear-gradient(135deg, hsl(38 100% 54%), hsl(26 98% 49%));
-    --gradient-primary: linear-gradient(135deg, hsl(221 83% 53%), hsl(226 78% 45%));
-    --gradient-card: linear-gradient(145deg, hsl(0 0% 100%), hsl(36 24% 98%));
-    --shadow-card: 0 1px 3px hsl(222 47% 11% / 0.04), 0 6px 18px -6px hsl(30 24% 18% / 0.06);
-    --shadow-card-hover: 0 12px 30px -8px hsl(221 83% 53% / 0.16), 0 4px 10px -4px hsl(30 24% 18% / 0.06);
-    --shadow-glow: 0 0 44px -8px hsl(221 83% 53% / 0.14);
-    --glass-bg: hsl(36 24% 98% / 0.86);
-    --glass-border: hsl(32 16% 86% / 0.85);
-    --success: 142 71% 45%;
-    --success-text: 145 74% 29%;
+    --gradient-warm: linear-gradient(180deg, hsl(var(--background)), hsl(225 26% 93%));
+    --gradient-golden: linear-gradient(135deg, var(--learn-hex), var(--practise-hex));
+    --gradient-primary: linear-gradient(135deg, var(--test-hex), var(--build-hex));
+    --gradient-card: linear-gradient(180deg, var(--surface), hsl(225 30% 98.5%));
+    --gradient-heat: linear-gradient(90deg, var(--learn-hex), var(--practise-hex), var(--build-hex), var(--test-hex), var(--career-hex));
+    --shadow-card: 0 2px 6px rgba(23, 26, 53, 0.04), 0 12px 28px -12px rgba(23, 26, 53, 0.10);
+    --shadow-card-hover: 0 18px 36px -14px rgba(23, 26, 53, 0.18), 0 4px 12px -4px rgba(42, 99, 188, 0.12);
+    --shadow-glow: 0 0 44px -8px rgba(42, 99, 188, 0.18);
+    --glass-bg: rgba(238, 240, 246, 0.92);
+    --glass-border: rgba(23, 26, 53, 0.10);
+
+    --success: 155.6 59.5% 30.0%;          /* #1F7A55 — white text (5.29:1) */
+    --success-text: 155.6 62.6% 22.4%;     /* #155C40 — 8.0:1 on white, 6.5:1 on bg-success/15 */
     --success-foreground: 0 0% 100%;
-    --warning: 34 100% 50%;
-    --info: 221 83% 53%;
+    --warning: var(--learn);
+    --info: var(--test);
     --info-foreground: 0 0% 100%;
 
-    --neutral-secondary: 215 16% 44%;
-    --layer-1: hsl(0 0% 100% / 0.72);
-    --layer-2: hsl(0 0% 100% / 0.86);
-    --layer-3: hsl(0 0% 100% / 0.96);
+    --neutral-secondary: 230.6 15.1% 41.6%;
+    --layer-1: rgba(255, 255, 255, 0.88);
+    --layer-2: rgba(255, 255, 255, 0.95);
+    --layer-3: var(--surface);
 
     /* Typography scale */
-    --text-page-title: 1.875rem;
-    --text-section-title: 1.25rem;
+    --text-page-title: 2rem;
+    --text-section-title: 1.375rem;
     --text-card-title: 1rem;
-    --text-body: 0.9375rem;
-    --text-meta: 0.8125rem;
-    --text-caption: 0.75rem;
+    --text-body: 1rem;
+    --text-meta: 0.875rem;
+    --text-caption: 0.8125rem;
   }
 
   .dark {
-    /* Obsidian Forge — deep slate-navy foundation with luminous Cobalt & Ember */
-    --background: 224 44% 5%;
-    --foreground: 210 40% 98%;
+    /* Refined neutral obsidian-graphite dark mode (GitHub Dark / Linear inspired) */
+    --bg: #0B0D10;
+    --surface: #13161B;
+    --text: #EEF1F5;
+    --text-muted: #A8B2C1;
+    --border-divider: #282E38;
+    --border-input: #525B6B;
+    --success-hex: #56D39A;
+    --error-hex: #FF8E85;
 
-    --card: 223 40% 8%;
-    --card-foreground: 210 40% 98%;
+    --background: 216.0 18.5% 5.3%;        /* #0B0D10 */
+    --foreground: 214.3 25.0% 94.5%;       /* #EEF1F5 */
 
-    --popover: 223 40% 8.5%;
-    --popover-foreground: 210 40% 98%;
+    --card: 217.5 17.4% 9.0%;              /* #13161B */
+    --card-foreground: 214.3 25.0% 94.5%;  /* #EEF1F5 */
 
-    --primary: 217 91% 62%;
-    --primary-foreground: 0 0% 100%;
+    --popover: 217.5 17.4% 9.0%;           /* #13161B */
+    --popover-foreground: 214.3 25.0% 94.5%;
 
-    --secondary: 222 36% 12.5%;
-    --secondary-foreground: 210 40% 96%;
+    --primary: 215.8 98.6% 71.4%;          /* #6EA8FE — dark ink text (8.3:1) */
+    --primary-foreground: 216.0 18.5% 5.3%;
 
-    --muted: 222 36% 12.5%;
-    --muted-foreground: 215 18% 67%;
+    --ink: 214.3 25.0% 94.5%;              /* #EEF1F5 */
+    --ink-foreground: 216.0 18.5% 5.3%;    /* #0B0D10 */
 
-    --accent: 222 32% 16%;
-    --accent-foreground: 210 40% 98%;
+    --learn: 42.1 86.3% 62.7%;             /* #F2C14E — ink text */
+    --practise: 28.5 77.5% 60.0%;          /* #E8954A — ink text */
+    --build: 267.2 43.5% 43.7%;            /* #6B3FA0 — white text (7.38:1) */
+    --test: 216.6 63.5% 45.1%;             /* #2A63BC — white text (5.82:1) */
+    --career: 204.0 68.6% 80.0%;           /* #A9D3EF — ink text */
 
-    --reward: 35 100% 52%;
-    --reward-foreground: 222 47% 11%;
-    --reward-text: 36 100% 66%;
+    --spectrum-gold: var(--learn);
+    --spectrum-orange: var(--practise);
+    --spectrum-purple: var(--build);
+    --spectrum-purple-foreground: 0 0% 100%;
+    --spectrum-blue: var(--test);
+    --spectrum-sky: var(--career);
+    --spectrum-mint: 152.9 58.6% 58.2%;    /* #56D39A */
+    --spectrum-mint-foreground: 216.0 18.5% 5.3%;
 
-    --destructive: 0 76% 62%;
-    --destructive-foreground: 224 44% 6%;
+    --secondary: 220.0 17.6% 13.3%;        /* #1C2028 */
+    --secondary-foreground: 214.3 25.0% 94.5%;
 
-    --border: 222 30% 15.5%;
-    --input: 222 30% 17%;
-    --ring: 217 91% 62%;
+    --muted: 220.0 17.6% 13.3%;            /* #1C2028 */
+    --muted-foreground: 216.0 17.2% 70.8%; /* #A8B2C1 (8.0:1 on surface, 9.2:1 on bg) */
 
-    --sidebar-background: 224 42% 6.5%;
-    --sidebar-foreground: 210 40% 96%;
-    --sidebar-primary: 217 91% 62%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 222 36% 13%;
-    --sidebar-accent-foreground: 210 40% 98%;
-    --sidebar-border: 222 30% 14%;
-    --sidebar-ring: 217 91% 62%;
+    --accent: 220.0 17.6% 16.7%;           /* #232832 */
+    --accent-foreground: 214.3 25.0% 94.5%;
 
-    --gradient-warm: linear-gradient(135deg, hsl(224 44% 5%), hsl(222 40% 8%));
-    --gradient-golden: linear-gradient(135deg, hsl(38 100% 55%), hsl(26 96% 48%));
-    --gradient-primary: linear-gradient(135deg, hsl(217 91% 60%), hsl(224 78% 50%));
-    --gradient-card: linear-gradient(145deg, hsl(223 40% 8%), hsl(223 36% 11%));
-    --shadow-card: 0 2px 16px -2px hsl(0 0% 0% / 0.4);
-    --shadow-card-hover: 0 12px 32px -6px hsl(217 91% 60% / 0.2);
-    --shadow-glow: 0 0 54px -10px hsl(217 91% 60% / 0.22);
-    --glass-bg: hsl(224 42% 7% / 0.86);
-    --glass-border: hsl(222 30% 18% / 0.65);
-    --success: 142 71% 48%;
-    --success-text: 142 71% 60%;
-    --info: 217 91% 62%;
+    --reward: var(--learn);
+    --reward-foreground: 216.0 18.5% 5.3%;
+    --reward-text: 42.1 86.3% 65%;
 
-    --neutral-secondary: 215 18% 66%;
-    --layer-1: hsl(223 40% 8.5% / 0.78);
-    --layer-2: hsl(223 38% 10.5% / 0.88);
-    --layer-3: hsl(223 36% 13% / 0.96);
+    --error: 4.9 100.0% 76.1%;             /* #FF8E85 — ink text */
+    --error-foreground: 216.0 18.5% 5.3%;
+    --destructive: var(--error);
+    --destructive-foreground: 216.0 18.5% 5.3%;
+
+    --border: 217.5 16.7% 18.8%;           /* #282E38 */
+    --input: 218.4 13.2% 37.1%;            /* #525B6B */
+    --ring: 215.8 98.6% 71.4%;             /* #6EA8FE */
+
+    --sidebar-background: 217.5 17.4% 9.0%;
+    --sidebar-foreground: 214.3 25.0% 94.5%;
+    --sidebar-muted: 216.0 17.2% 70.8%;
+    --sidebar-primary: 215.8 98.6% 71.4%;
+    --sidebar-primary-foreground: 216.0 18.5% 5.3%;
+    --sidebar-accent: 220.0 17.6% 16.7%;
+    --sidebar-accent-foreground: 214.3 25.0% 94.5%;
+    --sidebar-border: 217.5 16.7% 18.8%;
+    --sidebar-ring: 215.8 98.6% 71.4%;
+
+    --gradient-warm: linear-gradient(180deg, hsl(var(--background)), hsl(218 17% 7%));
+    --gradient-golden: linear-gradient(135deg, var(--learn-hex), var(--practise-hex));
+    --gradient-primary: linear-gradient(135deg, var(--test-hex), var(--build-hex));
+    --gradient-card: linear-gradient(180deg, var(--surface), hsl(218 17% 11%));
+    --gradient-heat: linear-gradient(90deg, var(--learn-hex), var(--practise-hex), var(--build-hex), var(--test-hex), var(--career-hex));
+    --shadow-card: 0 4px 18px -4px rgba(0, 0, 0, 0.55);
+    --shadow-card-hover: 0 16px 34px -10px rgba(0, 0, 0, 0.68);
+    --shadow-glow: 0 0 54px -10px rgba(110, 168, 254, 0.16);
+    --glass-bg: rgba(19, 22, 27, 0.92);
+    --glass-border: rgba(238, 241, 245, 0.10);
+
+    --success: 152.9 58.6% 58.2%;          /* #56D39A */
+    --success-text: 152.9 58.6% 58.2%;
+    --success-foreground: 216.0 18.5% 5.3%;
+    --info: 215.8 98.6% 71.4%;
+    --info-foreground: 216.0 18.5% 5.3%;
+
+    --neutral-secondary: 216.0 17.2% 70.8%;
+    --layer-1: rgba(19, 22, 27, 0.90);
+    --layer-2: rgba(19, 22, 27, 0.96);
+    --layer-3: var(--surface);
   }
 }
 
@@ -154,20 +227,40 @@
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
-    font-family: 'Inter', sans-serif;
+    font-family: 'Instrument Sans', system-ui, sans-serif;
+    font-size: 1rem;
+    line-height: 1.625;
+    caret-color: hsl(var(--primary));
   }
 
+  /* Two-voice rule: Bricolage Grotesque for page and section titles only;
+     Instrument Sans carries item titles, prose, labels, and controls. */
   h1,
-  h2,
+  h2 {
+    font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+    letter-spacing: -0.02em;
+  }
+
   h3,
   h4,
   h5,
   h6 {
-    font-family: 'Space Grotesk', sans-serif;
+    font-family: 'Instrument Sans', system-ui, sans-serif;
+    letter-spacing: -0.01em;
+  }
+
+  ::selection {
+    background-color: hsl(var(--learn) / 0.35);
+    color: var(--text);
+  }
+
+  .dark ::selection {
+    background-color: hsl(var(--career) / 0.28);
+    color: var(--text);
   }
 
   :focus-visible {
-    outline: 2px solid hsl(var(--ring));
+    outline: 2.5px solid hsl(var(--ring));
     outline-offset: 2px;
   }
 
@@ -179,40 +272,183 @@
 }
 
 @layer utilities {
-  /* Resting content cards use solid surfaces (no resting backdrop-filter) so mobile & desktop scroll at 60fps. */
+  .forge-heat-rail {
+    background: linear-gradient(90deg, var(--learn-hex) 0%, var(--practise-hex) 25%, var(--build-hex) 55%, var(--test-hex) 80%, var(--career-hex) 100%);
+  }
+
+  .hide-scrollbar {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .hide-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Dynamic sticky offset tied to AppLayout's scroll-hide header (--forge-header-offset) */
+  .forge-sticky-bar {
+    position: sticky;
+    top: var(--forge-header-offset, 0px);
+    transition: top 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .forge-sticky-rail {
+    top: calc(var(--forge-header-offset, 0px) + 1rem);
+    transition: top 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  .forge-sticky-surface {
+    background: hsl(var(--background));
+  }
+
+  /* Deep Dive sticky toolbar sits flush under the 56px chapter header bar */
+  .forge-sticky-docbar {
+    position: sticky;
+    top: calc(var(--forge-header-offset, 0px) + var(--forge-chapterbar-h, 56px));
+    background: hsl(var(--card));
+    transition: top 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* Desktop "On this page" TOC sits directly under the Study guide sticky bar */
+  .forge-sticky-toc {
+    position: sticky;
+    top: calc(var(--forge-header-offset, 0px) + var(--forge-chapterbar-h, 56px) + var(--forge-docbar-h, 56px) + 0.75rem);
+    max-height: calc(100vh - var(--forge-header-offset, 0px) - var(--forge-chapterbar-h, 56px) - var(--forge-docbar-h, 56px) - 1.5rem);
+    overflow-y: auto;
+    transition: top 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* Chapter step timeline rail clears the 56px sticky chapter header bar */
+  .forge-sticky-chapter-rail {
+    top: calc(var(--forge-header-offset, 0px) + var(--forge-chapterbar-h, 56px) + 0.75rem);
+    transition: top 200ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* Animated heat spectrum rail — Landing, Onboarding, Auth & completion moments ONLY */
+  .forge-heat-rail-live {
+    background: linear-gradient(90deg, var(--learn-hex) 0%, var(--practise-hex) 22%, var(--build-hex) 46%, var(--test-hex) 70%, var(--career-hex) 88%, var(--learn-hex) 100%);
+    background-size: 200% 100%;
+    animation: forge-heat-shift 8s linear infinite;
+  }
+
+  @keyframes forge-heat-shift {
+    to { background-position: -200% 0; }
+  }
+
+  /* Ambient pointer light field for Auth shell */
+  .forge-auth-glow {
+    background: radial-gradient(circle, rgba(242, 193, 78, 0.22), rgba(169, 211, 239, 0.14) 44%, rgba(242, 193, 78, 0) 70%);
+    will-change: transform, opacity;
+  }
+
+  .dark .forge-auth-glow {
+    background: radial-gradient(circle, rgba(110, 168, 254, 0.12), rgba(86, 211, 154, 0.06) 46%, rgba(11, 13, 16, 0) 72%);
+  }
+
+  /* Tactile spring-press feedback on buttons, chips, and selectable options */
+  .forge-press {
+    transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), opacity 140ms ease, background-color 140ms ease, border-color 140ms ease, color 140ms ease;
+  }
+
+  .forge-press:active:not(:disabled) {
+    transform: scale(0.975);
+  }
+
+  /* Crisp one-shot pop for checkmarks, valid icons, and completion badges */
+  @keyframes forge-pop {
+    0% { transform: scale(0.72); opacity: 0.5; }
+    60% { transform: scale(1.1); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  .animate-forge-pop {
+    animation: forge-pop 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  /* GPU-composited progress bar & ring entrance animations */
+  @keyframes forge-bar-fill {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(var(--bar-scale, 1)); }
+  }
+
+  .forge-bar-fill {
+    transform-origin: left center;
+    transform: scaleX(var(--bar-scale, 0));
+    animation: forge-bar-fill 320ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  @keyframes forge-ring-draw {
+    from { stroke-dashoffset: var(--ring-c, 314); }
+    to { stroke-dashoffset: var(--ring-offset, 0); }
+  }
+
+  .forge-ring-draw {
+    animation: forge-ring-draw 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+    transition: stroke-dashoffset 280ms cubic-bezier(0.16, 1, 0.3, 1);
+  }
+
+  /* Subtle 2px scroll-position hairline on desktop app header (progressive enhancement) */
+  .forge-scroll-progress {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2px;
+    background: hsl(var(--primary) / 0.72);
+    transform-origin: left center;
+    transform: scaleX(0);
+    pointer-events: none;
+  }
+
+  @supports (animation-timeline: scroll()) {
+    .forge-scroll-progress {
+      animation: forge-scroll-x linear both;
+      animation-timeline: scroll(root block);
+    }
+  }
+
+  @keyframes forge-scroll-x {
+    from { transform: scaleX(0); }
+    to { transform: scaleX(1); }
+  }
+
+  /* Flat crisp surfaces — avoid competing shadows & ghost cards. */
   .card-glass {
     background: hsl(var(--card));
-    border: 1px solid hsl(var(--border) / 0.75);
-    transition: box-shadow 0.2s ease, border-color 0.2s ease;
+    border: 1px solid hsl(var(--border));
+    transition: border-color 160ms ease, background-color 160ms ease;
   }
 
   .card-layer-2 {
     background: hsl(var(--card));
-    border: 1px solid hsl(var(--border) / 0.85);
-    box-shadow: var(--shadow-card);
+    border: 1px solid hsl(var(--border));
   }
 
   .card-layer-3 {
     background: hsl(var(--card));
-    border: 1px solid hsl(var(--primary) / 0.16);
-    box-shadow: var(--shadow-card-hover);
+    border: 1px solid hsl(var(--border));
+    box-shadow: var(--shadow-card);
   }
 
-  /* Frosted chrome reserved strictly for fixed/floating overlays (top bar, bottom nav, drawer). */
+  /* Crisp solid/translucent chrome — zero heavy full-viewport blur cost during scroll */
   .surface-chrome {
-    background: var(--glass-bg);
-    backdrop-filter: blur(12px) saturate(1.2);
-    -webkit-backdrop-filter: blur(12px) saturate(1.2);
-    border-color: hsl(var(--border) / 0.65);
+    background: hsl(var(--background) / 0.96);
+    border-color: hsl(var(--border) / 0.85);
   }
 
   @keyframes route-enter {
-    from { opacity: 0.92; transform: translateY(4px); }
+    from { opacity: 0.92; transform: translateY(5px); }
     to { opacity: 1; transform: translateY(0); }
   }
 
   .animate-route-enter {
-    animation: route-enter 140ms ease-out both;
+    animation: route-enter 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+
+  /* Header icon crisp settle on page switch */
+  .forge-header-icon {
+    animation: forge-pop 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
   }
 
   .gradient-warm {
@@ -254,42 +490,49 @@
   }
 
   .card-hover {
-    transition: transform 0.3s ease-out, box-shadow 0.3s ease-out, border-color 0.3s ease-out;
+    transition: transform 160ms ease-out, box-shadow 160ms ease-out, border-color 160ms ease-out;
   }
 
   .card-hover:hover {
-    will-change: transform, box-shadow;
-    transform: translateY(-3px);
+    transform: translateY(-2px);
     box-shadow: var(--shadow-card-hover);
-    border-color: hsl(var(--primary) / 0.12);
+    border-color: hsl(var(--primary) / 0.35);
   }
 
   .bg-depth {
     background:
-      radial-gradient(ellipse 65% 45% at 12% 0%, hsl(34 100% 50% / 0.055) 0%, transparent 60%),
-      radial-gradient(ellipse 55% 45% at 88% 92%, hsl(221 83% 53% / 0.055) 0%, transparent 60%),
-      var(--gradient-warm);
+      radial-gradient(ellipse 65% 42% at 10% 0%, hsl(var(--learn) / 0.08) 0%, transparent 60%),
+      radial-gradient(ellipse 55% 42% at 92% 96%, hsl(var(--career) / 0.14) 0%, transparent 62%),
+      hsl(var(--background));
+  }
+
+  .dark .bg-depth {
+    background:
+      radial-gradient(ellipse 65% 42% at 12% 0%, hsl(var(--primary) / 0.06) 0%, transparent 62%),
+      radial-gradient(ellipse 55% 42% at 88% 92%, hsl(var(--success) / 0.04) 0%, transparent 62%),
+      hsl(var(--background));
   }
 
   .bg-foundry-hero {
     background:
-      radial-gradient(ellipse 52% 48% at 78% 18%, hsl(221 83% 53% / 0.11) 0%, transparent 65%),
-      radial-gradient(ellipse 46% 42% at 10% 10%, hsl(34 100% 50% / 0.10) 0%, transparent 62%),
-      radial-gradient(ellipse 40% 35% at 50% 100%, hsl(142 71% 45% / 0.055) 0%, transparent 70%);
+      radial-gradient(ellipse 52% 46% at 82% 18%, hsl(var(--career) / 0.28) 0%, transparent 65%),
+      radial-gradient(ellipse 46% 40% at 10% 10%, hsl(var(--learn) / 0.18) 0%, transparent 62%),
+      radial-gradient(ellipse 40% 35% at 50% 100%, hsl(var(--build) / 0.08) 0%, transparent 70%),
+      hsl(var(--background));
   }
 
   .dark .bg-foundry-hero {
     background:
-      radial-gradient(ellipse 52% 48% at 78% 18%, hsl(217 91% 62% / 0.16) 0%, transparent 65%),
-      radial-gradient(ellipse 46% 42% at 10% 10%, hsl(34 100% 52% / 0.12) 0%, transparent 62%),
-      radial-gradient(ellipse 40% 35% at 50% 100%, hsl(142 71% 48% / 0.07) 0%, transparent 70%);
+      radial-gradient(ellipse 52% 48% at 78% 18%, hsl(var(--primary) / 0.12) 0%, transparent 65%),
+      radial-gradient(ellipse 46% 42% at 10% 10%, hsl(var(--learn) / 0.06) 0%, transparent 62%),
+      hsl(var(--background));
   }
 
-  /* Subtle drafting-grid texture for public hero & auth shells (pure CSS, zero paint overhead) */
+  /* Subtle blueprint grid texture for public hero & auth shells */
   .bg-foundry-grid {
     background-image:
-      linear-gradient(to right, hsl(var(--border) / 0.45) 1px, transparent 1px),
-      linear-gradient(to bottom, hsl(var(--border) / 0.45) 1px, transparent 1px);
+      linear-gradient(to right, hsl(var(--border) / 0.35) 1px, transparent 1px),
+      linear-gradient(to bottom, hsl(var(--border) / 0.35) 1px, transparent 1px);
     background-size: 48px 48px;
     mask-image: radial-gradient(ellipse 80% 70% at 50% 30%, #000 35%, transparent 90%);
     -webkit-mask-image: radial-gradient(ellipse 80% 70% at 50% 30%, #000 35%, transparent 90%);
@@ -304,23 +547,23 @@
   .text-caption { font-size: var(--text-caption); line-height: 1.4; }
   .text-neutral-secondary { color: hsl(var(--neutral-secondary)); }
 
-  /* Reward CTA — orange reserved for XP/streaks/missions */
+  /* Reward CTA — gold --learn with ink text */
   .btn-reward {
-    @apply inline-flex items-center justify-center gap-2 rounded-xl font-bold text-sm;
-    background: hsl(var(--reward));
+    @apply inline-flex items-center justify-center gap-2 rounded-full font-bold text-sm;
+    background: hsl(var(--learn));
     color: hsl(var(--reward-foreground));
-    box-shadow: 0 0 20px hsl(32 100% 50% / 0.3);
-    transition: all 0.2s ease;
+    box-shadow: 0 8px 20px -8px hsl(var(--learn) / 0.45);
+    transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease;
   }
   .btn-reward:hover {
-    background: hsl(32 100% 45%);
+    filter: brightness(0.95);
     transform: translateY(-1px);
-    box-shadow: 0 0 28px hsl(32 100% 50% / 0.4);
+    box-shadow: 0 12px 24px -8px hsl(var(--learn) / 0.55);
   }
 
   /* Compact course card */
   .course-card-compact {
-    @apply flex flex-col overflow-hidden rounded-xl border border-border/60 bg-card cursor-pointer transition-all duration-200;
+    @apply flex flex-col overflow-hidden rounded-xl border border-border/70 bg-card cursor-pointer transition-all duration-150;
     height: 180px;
   }
   .course-card-compact:hover {
@@ -371,7 +614,7 @@
     inset: 0;
     background: radial-gradient(circle at var(--ripple-x, 50%) var(--ripple-y, 50%), hsl(0 0% 100% / 0.25), transparent 60%);
     opacity: 0;
-    transition: opacity 0.3s;
+    transition: opacity 0.2s;
   }
 
   .btn-ripple:active::after {
@@ -381,20 +624,18 @@
   .floating-nav {
     border-radius: 1.5rem;
     margin: 0 1rem;
-    box-shadow: 0 -4px 30px -4px hsl(0 0% 0% / 0.1);
+    box-shadow: 0 -4px 28px -6px rgba(23, 26, 53, 0.14);
   }
 
   .dark .floating-nav {
-    box-shadow: 0 -4px 30px -4px hsl(38 92% 50% / 0.08);
+    box-shadow: 0 -4px 30px -6px rgba(0, 0, 0, 0.45);
   }
 
-  /* Course preview animations */
   @keyframes fade-slide-up {
     0% {
-      opacity: 0;
-      transform: translateY(12px);
+      opacity: 0.92;
+      transform: translateY(6px);
     }
-
     100% {
       opacity: 1;
       transform: translateY(0);
@@ -403,21 +644,14 @@
 
   .animate-fade-slide-up {
     animation-name: fade-slide-up;
-    animation-duration: 0.4s;
+    animation-duration: 0.16s;
     animation-timing-function: ease-out;
     animation-fill-mode: forwards;
   }
 
   @keyframes locked-pulse {
-
-    0%,
-    100% {
-      opacity: 0.4;
-    }
-
-    50% {
-      opacity: 0.6;
-    }
+    0%, 100% { opacity: 0.4; }
+    50% { opacity: 0.6; }
   }
 
   .animate-locked-pulse {
@@ -426,14 +660,27 @@
     animation-iteration-count: infinite;
     animation-timing-function: ease-in-out;
   }
-
-  /* Legacy scrollable map CSS removed; ChaptersOverviewPage uses the standard Foundry syllabus layout. */
 }
+
 /* Lesson highlights (CSS Custom Highlight API, see features/learning/components/DocSection.tsx) */
-::highlight(forge-hl-yellow) { background-color: rgb(250 204 21 / 0.45); }
-::highlight(forge-hl-green) { background-color: rgb(74 222 128 / 0.4); }
-::highlight(forge-hl-blue) { background-color: rgb(56 189 248 / 0.4); }
-::highlight(forge-hl-pink) { background-color: rgb(244 114 182 / 0.4); }
+::highlight(forge-hl-yellow) { background-color: hsl(var(--learn) / 0.45); }
+::highlight(forge-hl-green) { background-color: hsl(var(--success) / 0.24); }
+::highlight(forge-hl-blue) { background-color: hsl(var(--career) / 0.55); }
+::highlight(forge-hl-pink) { background-color: hsl(var(--build) / 0.24); }
+
+/* Prevent accidental selection of surrounding chrome while dragging across Deep Dive content */
+body.forge-selecting-doc {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
+body.forge-selecting-doc [data-testid="doc-content"] {
+  user-select: text !important;
+  -webkit-user-select: text !important;
+}
+body.forge-selecting-doc [data-testid="doc-content"] [data-doc-chrome="true"] {
+  user-select: none !important;
+  -webkit-user-select: none !important;
+}
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -441,12 +688,92 @@
     animation-iteration-count: 1 !important;
     scroll-behavior: auto !important;
   }
+  .forge-heat-rail,
+  .forge-heat-rail-live,
+  .forge-scroll-progress,
+  .forge-bar-fill,
+  .forge-ring-draw,
+  .animate-forge-pop,
+  .forge-header-icon,
   .animate-marquee,
   .animate-locked-pulse,
   .shine-sweep::after {
     animation: none !important;
   }
+  .forge-auth-glow,
+  .forge-scroll-progress {
+    display: none;
+  }
+  .forge-sticky-bar,
+  .forge-sticky-rail,
+  .forge-sticky-docbar,
+  .forge-sticky-toc,
+  .forge-sticky-chapter-rail {
+    transition: none !important;
+  }
   .card-hover:hover {
     transform: none;
   }
 }
+
+/* Native same-document View Transitions API — crisp 180ms morph across routes & auth */
+@media (prefers-reduced-motion: no-preference) {
+  ::view-transition-old(forge-main) {
+    animation: forge-vt-out 110ms ease-out both;
+  }
+  ::view-transition-new(forge-main) {
+    animation: forge-vt-in 190ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  ::view-transition-old(forge-auth-card) {
+    animation: forge-vt-out 120ms ease-out both;
+  }
+  ::view-transition-new(forge-auth-card) {
+    animation: forge-vt-in 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  ::view-transition-old(forge-sidebar),
+  ::view-transition-new(forge-sidebar),
+  ::view-transition-old(forge-topbar),
+  ::view-transition-new(forge-topbar) {
+    animation: none;
+  }
+}
+
+@keyframes forge-vt-out {
+  from { opacity: 1; transform: translateY(0); }
+  to { opacity: 0; transform: translateY(-3px); }
+}
+
+@keyframes forge-vt-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+/* Progressive-enhancement @starting-style entry for Radix popovers/dialogs */
+@supports (selector(:popover-open)) {
+  [role="dialog"][data-state="open"],
+  [data-radix-popper-content-wrapper] > [data-state="open"] {
+    transition: opacity 160ms cubic-bezier(0.16, 1, 0.3, 1), transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+    @starting-style {
+      opacity: 0;
+      transform: translateY(4px) scale(0.985);
+    }
+  }
+}
+
+/* Dark-mode syntax highlighting for Deep Dive study docs (DocsMarkdown) */
+.dark .forge-docs .hljs { color: #E2E6F5; background: transparent; }
+.dark .forge-docs .hljs-keyword,
+.dark .forge-docs .hljs-selector-tag,
+.dark .forge-docs .hljs-built_in { color: #C5A4EE; }
+.dark .forge-docs .hljs-string,
+.dark .forge-docs .hljs-attr,
+.dark .forge-docs .hljs-regexp { color: #6FD3A8; }
+.dark .forge-docs .hljs-number,
+.dark .forge-docs .hljs-literal,
+.dark .forge-docs .hljs-title,
+.dark .forge-docs .hljs-section { color: #F2C14E; }
+.dark .forge-docs .hljs-comment,
+.dark .forge-docs .hljs-quote { color: #9FA6C8; }
+.dark .forge-docs .hljs-tag,
+.dark .forge-docs .hljs-name,
+.dark .forge-docs .hljs-variable { color: #8FB4F5; }

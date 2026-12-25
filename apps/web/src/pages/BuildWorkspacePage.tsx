@@ -806,7 +806,9 @@ export default function BuildWorkspacePage() {
               particleCount: 150,
               spread: 90,
               origin: { y: 0.6 },
-              colors: ['#2563eb', '#3b82f6', '#22c55e', '#f59e0b'],
+              colors: ['--learn-hex', '--practise-hex', '--build-hex', '--test-hex', '--career-hex'].map(
+                (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim()
+              ).filter(Boolean),
             });
             buildHavenService.celebrateStage(slug, stageNum).catch(() => {});
           }

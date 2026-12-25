@@ -227,7 +227,7 @@ export function WorkspacePreview() {
                   <span
                     className={cn(
                       'flex h-4 w-4 shrink-0 items-center justify-center rounded-full border',
-                      step.done ? 'border-success bg-success text-white' : 'border-border bg-card',
+                      step.done ? 'border-success bg-success text-success-foreground' : 'border-border bg-card',
                     )}
                   >
                     {step.done && <Check className="h-2.5 w-2.5" strokeWidth={3} aria-hidden="true" />}
@@ -274,7 +274,7 @@ export function WorkspacePreview() {
         {tab === 'build' && (
           <div className="space-y-3.5">
             <div data-panel-item className="flex items-center justify-between gap-2">
-              <p className="text-xs font-bold text-foreground sm:text-sm">Build Your Own Redis</p>
+              <p className="text-xs font-bold text-foreground sm:text-sm">Build Your Own Calculator CLI</p>
               <span className="rounded-md bg-primary/10 px-2 py-0.5 text-[11px] font-bold text-primary">
                 Docker runner
               </span>

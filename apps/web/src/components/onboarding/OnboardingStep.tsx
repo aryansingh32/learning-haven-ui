@@ -16,8 +16,8 @@ export const OnboardingStep: React.FC<OnboardingStepProps> = ({
 }) => {
   return (
     <div className="w-full flex flex-col items-center justify-center h-full px-6 sm:px-12">
-      <div className="w-full max-w-xl mx-auto animate-in fade-in slide-in-from-bottom-4 duration-500 ease-out">
-        <h2 className="text-3xl sm:text-4xl font-extrabold text-slate-900 tracking-tight text-center mb-10 sm:mb-12 leading-tight">
+      <div className="w-full max-w-xl mx-auto animate-in fade-in slide-in-from-bottom-2 duration-150 ease-out">
+        <h2 className="text-3xl sm:text-4xl font-extrabold text-foreground tracking-tight text-center mb-10 sm:mb-12 leading-tight">
           {question}
         </h2>
         <div className="space-y-4 sm:space-y-5">

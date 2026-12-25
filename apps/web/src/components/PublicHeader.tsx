@@ -13,9 +13,9 @@ export function ForgeMark({ className }: { className?: string }) {
       aria-hidden="true"
       className={cn('h-7 w-7 shrink-0', className)}
     >
-      <rect width="28" height="28" rx="8" className="fill-primary" />
-      <path d="M8.5 8.5H19.5V12H12.5V14.2H17.5V17.4H12.5V20.5H8.5V8.5Z" fill="#FFFFFF" />
-      <rect x="17.5" y="17.5" width="4" height="4" rx="1.2" className="fill-reward" />
+      <rect width="28" height="28" rx="8" className="fill-ink" />
+      <path d="M8.5 8.5H19.5V12H12.5V14.2H17.5V17.4H12.5V20.5H8.5V8.5Z" className="fill-ink-foreground" />
+      <rect x="17.5" y="17.5" width="4" height="4" rx="1.2" className="fill-learn" />
     </svg>
   );
 }
@@ -87,10 +87,9 @@ export function PublicHeader() {
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-3 py-2.5 sm:gap-4 sm:px-6 sm:py-3">
         <Link
           to="/"
-          className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-1 py-1 font-display text-lg font-bold tracking-tight text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:text-xl"
+          className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-1 py-1 font-display text-[22px] font-extrabold tracking-tight text-foreground transition-colors hover:text-spectrum-purple focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-[26px]"
         >
-          <ForgeMark className="h-6 w-6 sm:h-7 sm:w-7" />
-          <span>FORGE</span>
+          <span>Forge</span>
         </Link>
 
         <nav aria-label="Primary" className="hidden items-center gap-6 text-sm font-medium text-muted-foreground sm:flex">
@@ -130,31 +129,19 @@ export function PublicHeader() {
 
           <Link
             to="/signin"
-            className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-xl px-2.5 text-xs font-semibold text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:px-3.5 sm:text-sm"
+            className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-xs font-semibold text-foreground underline underline-offset-4 transition-colors hover:text-spectrum-purple focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3.5 sm:text-sm"
           >
-            Sign In
+            Sign in
           </Link>
 
           <Link
             to="/signup"
-            className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-xl bg-primary px-3.5 text-xs font-bold text-primary-foreground shadow-sm transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:px-4 sm:text-sm"
+            className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-full bg-ink px-4 text-xs font-semibold text-ink-foreground shadow-sm transition-transform hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:px-5 sm:text-sm"
           >
-            Start Free
+            Start free
           </Link>
         </div>
       </div>
-
-      {isLanding && (
-        <div
-          ref={progressRef}
-          aria-hidden="true"
-          className="h-[2px] w-full origin-left scale-x-0"
-          style={{
-            background:
-              'linear-gradient(90deg, hsl(var(--primary)) 0%, hsl(var(--success)) 52%, hsl(var(--reward)) 100%)',
-          }}
-        />
-      )}
     </header>
   );
 }

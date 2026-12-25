@@ -14,8 +14,8 @@ export default {
     },
     extend: {
       fontFamily: {
-        sans: ["Inter", "sans-serif"],
-        display: ["Space Grotesk", "sans-serif"],
+        sans: ["Instrument Sans", "Inter", "sans-serif"],
+        display: ["Bricolage Grotesque", "Space Grotesk", "sans-serif"],
       },
       colors: {
         border: "hsl(var(--border))",
@@ -23,6 +23,44 @@ export default {
         ring: "hsl(var(--ring))",
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
+        ink: {
+          DEFAULT: "hsl(var(--ink))",
+          foreground: "hsl(var(--ink-foreground))",
+        },
+        learn: {
+          DEFAULT: "hsl(var(--learn))",
+          foreground: "hsl(var(--reward-foreground))",
+        },
+        practise: {
+          DEFAULT: "hsl(var(--practise))",
+          foreground: "hsl(var(--reward-foreground))",
+        },
+        build: {
+          DEFAULT: "hsl(var(--build))",
+          foreground: "hsl(var(--spectrum-purple-foreground))",
+        },
+        test: {
+          DEFAULT: "hsl(var(--test))",
+          foreground: "#FFFFFF",
+        },
+        career: {
+          DEFAULT: "hsl(var(--career))",
+          foreground: "hsl(var(--reward-foreground))",
+        },
+        error: {
+          DEFAULT: "hsl(var(--error))",
+          foreground: "hsl(var(--error-foreground))",
+        },
+        spectrum: {
+          gold: "hsl(var(--spectrum-gold))",
+          orange: "hsl(var(--spectrum-orange))",
+          purple: "hsl(var(--spectrum-purple))",
+          "purple-foreground": "hsl(var(--spectrum-purple-foreground))",
+          blue: "hsl(var(--spectrum-blue))",
+          sky: "hsl(var(--spectrum-sky))",
+          mint: "hsl(var(--spectrum-mint))",
+          "mint-foreground": "hsl(var(--spectrum-mint-foreground))",
+        },
         primary: {
           DEFAULT: "hsl(var(--primary))",
           foreground: "hsl(var(--primary-foreground))",
@@ -54,6 +92,7 @@ export default {
         sidebar: {
           DEFAULT: "hsl(var(--sidebar-background))",
           foreground: "hsl(var(--sidebar-foreground))",
+          muted: "hsl(var(--sidebar-muted))",
           primary: "hsl(var(--sidebar-primary))",
           "primary-foreground": "hsl(var(--sidebar-primary-foreground))",
           accent: "hsl(var(--sidebar-accent))",

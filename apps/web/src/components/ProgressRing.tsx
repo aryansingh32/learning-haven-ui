@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { cn } from "@/lib/utils";
 
 interface ProgressRingProps {
@@ -18,8 +19,8 @@ export function ProgressRing({ value, max = 100, size = 120, strokeWidth = 10, c
   const offset = circumference - progress * circumference;
 
   return (
-    <div className={cn("flex flex-col items-center", className)}>
-      <svg width={size} height={size} className="-rotate-90">
+    <div className={cn("relative inline-flex flex-col items-center justify-center", className)} style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
         <circle
           cx={size / 2}
           cy={size / 2}
@@ -38,12 +39,13 @@ export function ProgressRing({ value, max = 100, size = 120, strokeWidth = 10, c
           strokeDasharray={circumference}
           strokeDashoffset={offset}
           strokeLinecap="round"
-          className="transition-all duration-700 ease-out"
+          className="forge-ring-draw"
+          style={{ "--ring-c": circumference, "--ring-offset": offset } as CSSProperties}
         />
       </svg>
-      <div className="absolute flex flex-col items-center justify-center" style={{ width: size, height: size }}>
-        {label && <span className="text-lg font-bold font-display text-foreground">{label}</span>}
-        {sublabel && <span className="text-[10px] text-muted-foreground">{sublabel}</span>}
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+        {label && <span className="font-sans text-lg font-bold leading-none text-foreground tabular-nums">{label}</span>}
+        {sublabel && <span className="mt-0.5 font-sans text-[13px] font-normal leading-4 text-muted-foreground tabular-nums">{sublabel}</span>}
       </div>
     </div>
   );

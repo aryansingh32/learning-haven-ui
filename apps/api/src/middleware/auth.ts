@@ -35,6 +35,17 @@ async function trackSession(req: AuthRequest, userId: string, claims: Record<str
 }
 
 const REVOKED = 'Invalid token: this session was signed out';
+const JWT_SHAPE_RE = /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/;
+function looksLikeJwt(token: string | undefined): token is string {
+  if (!token || !JWT_SHAPE_RE.test(token)) return false;
+  try {
+    const header = JSON.parse(Buffer.from(token.split('.')[0], 'base64url').toString('utf8'));
+    const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64url').toString('utf8'));
+    return Boolean(header && typeof header === 'object' && typeof header.alg === 'string' && payload && typeof payload === 'object');
+  } catch {
+    return false;
+  }
+}
 const suspended = (res: Response) =>
   fail(res, 403, 'ACCOUNT_SUSPENDED', 'This account is suspended. Contact support if you think this is a mistake.');
 
@@ -47,6 +58,9 @@ export const authenticateUser = async (req: AuthRequest, res: Response, next: Ne
     }
 
     const token = authHeader.split(' ')[1];
+    if (!looksLikeJwt(token)) {
+      return unauthorized(res, 'Invalid token');
+    }
 
     // ── Fast path: verify locally using JWKS / JWT secret (zero network latency).
     // Handles the vast majority of requests without any outbound network call.
@@ -136,6 +150,9 @@ export const optionalAuth = async (req: AuthRequest, res: Response, next: NextFu
     }
 
     const token = authHeader.split(' ')[1];
+    if (!looksLikeJwt(token)) {
+      return next();
+    }
 
     // Fast path: local JWT verification (no network call)
     const localVerified = verifySupabaseAccessToken(token);

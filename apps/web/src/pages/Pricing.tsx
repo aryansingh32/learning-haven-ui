@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
 import { useEntitlements } from "@/services/entitlement.service";
 import { orderOf, PaymentPendingError, payOrder } from "@/features/checkout/razorpay";
 import { PublicHeader } from "@/components/PublicHeader";
-import { gsap, MOTION_QUERIES, PUBLIC_EASE, PUBLIC_SOFT_EASE, ScrollTrigger, useGSAP } from "@/lib/gsap";
+import { gsap, MOTION_QUERIES, PUBLIC_SOFT_EASE, useGSAP } from "@/lib/gsap";
 
 const faqs = [
   { q: "Is there a free trial?", a: "We offer a 7-day money-back guarantee on all our paid plans. If you are not satisfied, you can cancel and request a refund." },
@@ -59,6 +59,7 @@ export default function Pricing() {
   const { isPaid, entitlements } = useEntitlements();
   const pageRef = useRef<HTMLDivElement>(null);
 
+  // Notice no slow GSAP entrance hides on Pricing — instant legibility and crisp interaction.
   useGSAP(
     () => {
       const mm = gsap.matchMedia();
@@ -69,29 +70,13 @@ export default function Pricing() {
         },
         (context) => {
           if (context.conditions?.reduceMotion) return;
-
           gsap.from("[data-pricing-hero]", {
-            y: 16,
-            autoAlpha: 0,
-            duration: 0.55,
-            stagger: 0.08,
-            ease: PUBLIC_EASE,
+            y: 8,
+            autoAlpha: 0.94,
+            duration: 0.18,
+            stagger: 0.03,
+            ease: PUBLIC_SOFT_EASE,
             clearProps: "transform,opacity,visibility",
-          });
-
-          ScrollTrigger.batch("[data-pricing-reveal]", {
-            start: "top 90%",
-            once: true,
-            onEnter: (batch) => {
-              gsap.from(batch, {
-                y: 14,
-                autoAlpha: 0,
-                duration: 0.45,
-                stagger: 0.06,
-                ease: PUBLIC_SOFT_EASE,
-                clearProps: "transform,opacity,visibility",
-              });
-            },
           });
         },
       );
@@ -127,6 +112,36 @@ export default function Pricing() {
     return best;
   }, [activePlans]);
 
+  const resolvePlanBilling = (plan: any) => {
+    const monthlyPrice = Number(plan.price_monthly ?? 0);
+    const annualPrice = Number(plan.price_annual ?? 0);
+    const oneTimePrice = Number(plan.price_one_time ?? 0);
+    const lifetimePrice = Number(plan.price_lifetime ?? 0);
+    const isRecurring = monthlyPrice > 0 || annualPrice > 0;
+    const isOneTime = !isRecurring && oneTimePrice > 0;
+    const isLifetime = !isRecurring && !isOneTime && lifetimePrice > 0;
+    const isTrulyFree = !isRecurring && !isOneTime && !isLifetime;
+
+    let billingCycle: "monthly" | "annual" | "one_time" | "lifetime" = isAnnual ? "annual" : "monthly";
+    let priceValue = isAnnual ? annualPrice : monthlyPrice;
+    let suffix = isAnnual ? "/yr" : "/mo";
+    let cycleAvailable = true;
+
+    if (isOneTime) {
+      billingCycle = "one_time";
+      priceValue = oneTimePrice;
+      suffix = " one-time";
+    } else if (isLifetime) {
+      billingCycle = "lifetime";
+      priceValue = lifetimePrice;
+      suffix = " lifetime";
+    } else if (isRecurring) {
+      cycleAvailable = isAnnual ? annualPrice > 0 : monthlyPrice > 0;
+    }
+
+    return { monthlyPrice, annualPrice, oneTimePrice, lifetimePrice, isRecurring, isOneTime, isLifetime, isTrulyFree, billingCycle, priceValue, suffix, cycleAvailable };
+  };
+
   const handleApplyCoupon = async () => {
     const code = couponCode.trim().toUpperCase();
     if (!code) return;
@@ -135,20 +150,25 @@ export default function Pricing() {
       navigate(`/signin?redirect=${encodeURIComponent("/pricing")}`);
       return;
     }
+    const isEligible = (p: any) => {
+      const b = resolvePlanBilling(p);
+      return !b.isTrulyFree && b.cycleAvailable;
+    };
     const targetPlan =
-      activePlans.find((p: any) => p.id === selectedPlanParam && ((isAnnual ? p.price_annual : p.price_monthly) ?? 0) > 0) ||
-      activePlans.find((p: any) => (p.is_highlighted || p.slug === "pro") && ((isAnnual ? p.price_annual : p.price_monthly) ?? 0) > 0) ||
-      activePlans.find((p: any) => ((isAnnual ? p.price_annual : p.price_monthly) ?? 0) > 0);
+      activePlans.find((p: any) => p.id === selectedPlanParam && isEligible(p)) ||
+      activePlans.find((p: any) => (p.is_highlighted || p.slug === "pro") && isEligible(p)) ||
+      activePlans.find((p: any) => isEligible(p));
     if (!targetPlan) {
       toast.error("No eligible paid plan is available on this billing cycle.");
       return;
     }
+    const targetBilling = resolvePlanBilling(targetPlan);
     setCouponLoading(true);
     try {
       const res: any = await api.post("/v2/payments/validate-coupon", {
         code,
         plan_slug: targetPlan.slug,
-        billing_cycle: isAnnual ? "annual" : "monthly",
+        billing_cycle: targetBilling.billingCycle,
       });
       const result = res?.data ?? res;
       // The API answers 200 with { valid: false, reason } for a coupon it won't accept.
@@ -174,20 +194,19 @@ export default function Pricing() {
 
   const handleCheckout = async (plan: any) => {
     const planId = plan.id;
-    const isTrulyFree = (plan.price_monthly ?? 0) <= 0 && (plan.price_annual ?? 0) <= 0;
-    const cycle = isAnnual ? "annual" : "monthly";
+    const billing = resolvePlanBilling(plan);
+    const cycle = billing.billingCycle;
     if (!isAuthenticated) {
       navigate(`/signup?plan=${encodeURIComponent(planId)}&cycle=${cycle}`);
       return;
     }
-    if (isTrulyFree) {
+    if (billing.isTrulyFree) {
       navigate("/dashboard");
       return;
     }
     if (pendingOrder) return;
 
-    const cycleAvailable = isAnnual ? (plan.price_annual ?? 0) > 0 : (plan.price_monthly ?? 0) > 0;
-    if (!cycleAvailable) {
+    if (!billing.cycleAvailable) {
       toast.error(`This plan isn't available on ${isAnnual ? "annual" : "monthly"} billing.`);
       return;
     }
@@ -203,7 +222,7 @@ export default function Pricing() {
         })
       );
       const outcome = await payOrder(order, {
-        title: `${plan.name} Plan (${cycle})`,
+        title: `${plan.name} Plan (${cycle.replace("_", " ")})`,
         name: (user as any)?.full_name || (user as any)?.user_metadata?.full_name || "",
         email: user?.email || "",
         onFailedAttempt: (m) => toast.error(m),
@@ -250,7 +269,7 @@ export default function Pricing() {
         >
           Simple pricing.
           <br />
-          <span className="text-primary">Serious results.</span>
+          <span className="text-spectrum-purple">Serious results.</span>
         </h1>
         <p
           data-pricing-hero
@@ -281,14 +300,14 @@ export default function Pricing() {
           aria-checked={isAnnual}
           aria-label="Toggle annual billing"
           className={cn(
-            "relative flex h-8 w-16 items-center rounded-full p-1 transition-colors duration-300",
+            "relative flex h-8 w-16 items-center rounded-full p-1 transition-colors duration-150",
             isAnnual ? "bg-primary" : "bg-secondary"
           )}
         >
           <motion.div
             className="h-6 w-6 rounded-full bg-white shadow-md"
             layout
-            transition={{ type: "spring", stiffness: 500, damping: 30 }}
+            transition={{ duration: 0.14, ease: [0.2, 0.8, 0.2, 1] }}
             initial={false}
             animate={{ x: isAnnual ? 32 : 0 }}
           />
@@ -385,16 +404,12 @@ export default function Pricing() {
           Plans are not available right now. Please try again shortly.
         </div>
       ) : (
-        <div className="relative z-10 mx-auto grid max-w-6xl grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 lg:gap-8">
-          {activePlans.map((plan: any, i: number) => {
+        <div className="relative z-10 mx-auto flex max-w-6xl flex-wrap justify-center gap-6 lg:gap-8">
+          {activePlans.map((plan: any) => {
             const isHighlighted = plan.is_highlighted || plan.slug === "pro" || selectedPlanParam === plan.id;
             const isCurrentPlan = currentSub?.plan?.slug === plan.slug;
-
-            const monthlyPrice = Number(plan.price_monthly ?? 0);
-            const annualPrice = Number(plan.price_annual ?? 0);
-            const isTrulyFree = monthlyPrice <= 0 && annualPrice <= 0;
-            const cycleAvailable = isTrulyFree || (isAnnual ? annualPrice > 0 : monthlyPrice > 0);
-            const priceValue = isAnnual ? annualPrice : monthlyPrice;
+            const billing = resolvePlanBilling(plan);
+            const { monthlyPrice, isTrulyFree, isOneTime, isLifetime, cycleAvailable, priceValue, suffix } = billing;
 
             // Prefer the admin-authored marketing list; fall back to the
             // derived entitlement limits only when there is no copy to show.
@@ -412,26 +427,29 @@ export default function Pricing() {
               : [...includedCourses, ...includedChallenges, ...derivedFeatureLines(plan.features)];
 
             return (
-              <motion.div
+              <div
                 key={plan.id}
-                initial={{ opacity: 0.92, y: 12 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: Math.min(i, 4) * 0.05, duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
                 className={cn(
-                  "relative flex h-full flex-col rounded-3xl p-6 sm:p-8",
+                  "relative flex w-full flex-col rounded-2xl p-6 sm:w-[calc(50%-0.75rem)] sm:p-7 lg:w-[calc(33.333%-1.34rem)] transition-shadow duration-150",
                   isHighlighted
-                    ? "z-20 border-2 border-primary bg-card shadow-2xl shadow-primary/10 lg:-mt-4 lg:mb-4"
-                    : "z-10 border border-border bg-card shadow-[var(--shadow-card)]"
+                    ? "border-2 border-spectrum-purple bg-card shadow-[var(--shadow-card-hover)]"
+                    : "border border-border/80 bg-card shadow-[var(--shadow-card)]"
                 )}
               >
-                {isHighlighted && (
-                  <div className="gradient-golden absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full px-5 py-1.5 text-xs font-bold uppercase tracking-widest text-reward-foreground shadow-md whitespace-nowrap">
-                    {plan.highlight_label || "Recommended"}
-                  </div>
-                )}
-
                 <div className="mb-5">
-                  <h2 className="font-display text-2xl font-bold tracking-tight">{plan.name}</h2>
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <h2 className="font-display text-2xl font-bold tracking-tight">{plan.name}</h2>
+                    {isHighlighted && (
+                      <span className="shrink-0 rounded-full bg-learn px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-learn-foreground whitespace-nowrap">
+                        {plan.highlight_label || "Recommended"}
+                      </span>
+                    )}
+                    {!isHighlighted && (isOneTime || isLifetime) && (
+                      <span className="shrink-0 rounded-full bg-secondary px-2.5 py-0.5 text-[11px] font-semibold text-foreground whitespace-nowrap">
+                        {isLifetime ? "Lifetime" : "One-time"}
+                      </span>
+                    )}
+                  </div>
                   {plan.tagline && (
                     <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-primary">{plan.tagline}</p>
                   )}
@@ -440,7 +458,7 @@ export default function Pricing() {
 
                 <div className="mb-6">
                   {isTrulyFree ? (
-                    <span className="font-display text-5xl font-extrabold">Free</span>
+                    <span className="font-display text-4xl sm:text-5xl font-extrabold">Free</span>
                   ) : !cycleAvailable ? (
                     <div>
                       <span className="font-display text-2xl font-bold text-muted-foreground">
@@ -453,18 +471,24 @@ export default function Pricing() {
                   ) : (
                     <div className="flex flex-wrap items-baseline gap-1">
                       <span className="text-2xl font-semibold text-muted-foreground">₹</span>
-                      <span className="font-display text-5xl font-extrabold tabular-nums tracking-tight">
+                      <span className="font-display text-4xl sm:text-5xl font-extrabold tabular-nums tracking-tight">
                         {formatPrice(priceValue)}
                       </span>
                       <span className="ml-1 text-sm font-medium text-muted-foreground">
-                        /{isAnnual ? "yr" : "mo"}
+                        {suffix}
                       </span>
                     </div>
                   )}
-                  {!isTrulyFree && cycleAvailable && isAnnual && monthlyPrice > 0 && (
+                  {!isTrulyFree && billing.isRecurring && cycleAvailable && isAnnual && monthlyPrice > 0 && (
                     <p className="mt-1 text-xs text-muted-foreground">
                       Works out to ₹{formatPrice(Math.round(priceValue / 12))}/mo
                     </p>
+                  )}
+                  {isOneTime && (
+                    <p className="mt-1 text-xs text-muted-foreground">Single payment, no recurring charge.</p>
+                  )}
+                  {isLifetime && (
+                    <p className="mt-1 text-xs text-muted-foreground">Pay once, keep access for life.</p>
                   )}
                 </div>
 
@@ -472,12 +496,12 @@ export default function Pricing() {
                   onClick={() => void handleCheckout(plan)}
                   disabled={!!loadingPlan || isCurrentPlan || !cycleAvailable || Boolean(pendingOrder)}
                   className={cn(
-                    "mb-8 w-full rounded-xl py-3.5 text-[15px] font-bold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-60",
+                    "mb-7 w-full min-h-12 rounded-full py-3 text-[15px] font-semibold transition-colors duration-150 disabled:cursor-not-allowed disabled:opacity-60",
                     isCurrentPlan
-                      ? "border border-success/25 bg-success/10 text-success-text"
+                      ? "border border-success/30 bg-success/15 text-success-text"
                       : isHighlighted
-                        ? "bg-primary text-primary-foreground shadow-lg hover:bg-primary/90 hover:shadow-xl"
-                        : "border border-border bg-secondary hover:bg-secondary/70"
+                        ? "bg-build text-build-foreground shadow-sm hover:opacity-95"
+                        : "bg-ink text-ink-foreground hover:bg-ink/90"
                   )}
                 >
                   {verifyingPlan === plan.id ? (
@@ -494,16 +518,18 @@ export default function Pricing() {
                     "Get started free"
                   ) : !cycleAvailable ? (
                     `Available on ${isAnnual ? "monthly" : "annual"}`
+                  ) : isOneTime || isLifetime ? (
+                    `Buy for ₹${formatPrice(priceValue)}`
                   ) : (
                     "Choose plan"
                   )}
                 </button>
 
                 <div className="flex-1">
-                  <p className="mb-4 text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                    What's included
+                  <p className="mb-3.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                    What&apos;s included
                   </p>
-                  <ul className="space-y-3">
+                  <ul className="space-y-2.5">
                     {features.map((feature: string, idx: number) => (
                       <li key={`${feature}-${idx}`} className="flex items-start gap-2.5">
                         <Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
@@ -512,14 +538,14 @@ export default function Pricing() {
                     ))}
                   </ul>
                 </div>
-              </motion.div>
+              </div>
             );
           })}
         </div>
       )}
 
       {/* Single-course alternative */}
-      <div data-pricing-reveal className="relative z-10 mx-auto mt-14 max-w-3xl">
+      <div className="relative z-10 mx-auto mt-14 max-w-3xl">
         <div className="flex flex-col items-start gap-4 rounded-2xl border border-border bg-card p-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
             <BookOpen className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
@@ -553,7 +579,7 @@ export default function Pricing() {
       </div>
 
       {/* FAQ */}
-      <div data-pricing-reveal className="relative z-10 mx-auto mb-16 mt-24 max-w-3xl">
+      <div className="relative z-10 mx-auto mb-16 mt-24 max-w-3xl">
         <h2 className="mb-10 text-center font-display text-3xl font-bold">Frequently asked questions</h2>
         <div className="space-y-3">
           {faqs.map((faq, idx) => (
@@ -566,7 +592,7 @@ export default function Pricing() {
                 <span className="font-semibold">{faq.q}</span>
                 <ChevronDown
                   className={cn(
-                    "h-5 w-5 shrink-0 text-muted-foreground transition-transform duration-300",
+                    "h-5 w-5 shrink-0 text-muted-foreground transition-transform duration-150",
                     openFaq === idx && "rotate-180"
                   )}
                 />

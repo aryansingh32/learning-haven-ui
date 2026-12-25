@@ -17,7 +17,7 @@ export default function CMSControl() {
     const [config, setConfig] = useState<Record<string, any>>({
         hero_title: 'Master Your Craft',
         hero_subtitle: 'The best place to learn and build real-world projects.',
-        primary_color: '#f97316',
+        primary_color: '#2A63BC',
         trending_categories: 'Frontend,Backend,DevOps',
         features_json: '[]'
     });
@@ -38,7 +38,7 @@ export default function CMSControl() {
             const cmsSettings = {
                 hero_title: settings.hero_title || 'Master Your Craft',
                 hero_subtitle: settings.hero_subtitle || 'The best place to learn and build real-world projects.',
-                primary_color: settings.primary_color || '#f97316',
+                primary_color: settings.primary_color || '#2A63BC',
                 trending_categories: settings.trending_categories || 'Frontend,Backend,DevOps',
                 features_json: settings.features_json || '[]',
             };
@@ -207,7 +207,7 @@ export default function CMSControl() {
                                 <div className="space-y-2">
                                     <Label>Primary Color (Hex)</Label>
                                     <div className="flex items-center gap-3">
-                                        <input type="color" value={config.primary_color || '#f97316'} onChange={(e) => handleChange('primary_color', e.target.value)} className="w-10 h-10 rounded cursor-pointer" />
+                                        <input type="color" value={config.primary_color || '#2A63BC'} onChange={(e) => handleChange('primary_color', e.target.value)} className="w-10 h-10 rounded cursor-pointer" />
                                         <Input value={config.primary_color || ''} onChange={(e) => handleChange('primary_color', e.target.value)} className="flex-1 font-mono" />
                                     </div>
                                 </div>

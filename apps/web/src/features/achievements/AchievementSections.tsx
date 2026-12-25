@@ -1,21 +1,24 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Clock, Flame, Gift, Lock, Medal, Trophy, EyeOff } from 'lucide-react';
+import { Award, BookOpen, Check, Clock, Code2, Flame, Lock, EyeOff } from 'lucide-react';
 import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { Label } from '@/components/ui/label';
-import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { useApiQuery } from '@/hooks/useApi';
 import { cn } from '@/lib/utils';
 import {
   claimMission, fetchLeaderboard, setLeaderboardHidden, weekLabel, missionUnit, leaderboardKey, ACHIEVEMENTS_KEY,
   type Achievements, type Mission,
 } from './achievements.service';
 
-const card = 'card-glass rounded-2xl p-4 sm:p-6 border border-border/40';
+function BadgeGlyph({ metric, className }: { metric?: string; className?: string }) {
+  if (metric === 'solved') return <Code2 className={className} aria-hidden="true" />;
+  if (metric === 'chapters') return <BookOpen className={className} aria-hidden="true" />;
+  if (metric === 'coding_streak') return <Flame className={className} aria-hidden="true" />;
+  return <Award className={className} aria-hidden="true" />;
+}
 
 const announced = new Set<string>();
-/** Toasts milestones the server just awarded (once per page load) and refreshes the XP shown in the sidebar. */
 export function useAnnounceMilestones(data: Achievements | undefined) {
   const qc = useQueryClient();
   useEffect(() => {
@@ -23,7 +26,7 @@ export function useAnnounceMilestones(data: Achievements | undefined) {
     if (fresh.length === 0) return;
     fresh.forEach((m) => announced.add(m.id));
     qc.invalidateQueries({ queryKey: ['user-identity'] });
-    toast.success(fresh.length === 1 ? `Milestone reached: ${fresh[0].emoji} ${fresh[0].name}` : `${fresh.length} milestones reached`, {
+    toast.success(fresh.length === 1 ? `Milestone reached: ${fresh[0].name}` : `${fresh.length} milestones reached`, {
       description: `${fresh.map((m) => m.name).join(', ')} · +${fresh.reduce((s, m) => s + m.xp, 0)} XP`,
     });
   }, [data, qc]);
@@ -32,7 +35,7 @@ export function useAnnounceMilestones(data: Achievements | undefined) {
 function Bar({ pct, label, className }: { pct: number; label: string; className?: string }) {
   return (
     <div className="h-1.5 bg-secondary rounded-full overflow-hidden" role="progressbar" aria-label={label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-      <div className={cn('h-full rounded-full bg-primary', className)} style={{ width: `${pct}%` }} />
+      <div className={cn('h-full rounded-full bg-primary', className)} style={{ width: `${Math.max(0, Math.min(100, pct))}%` }} />
     </div>
   );
 }
@@ -52,31 +55,40 @@ export function WeeklyMissions({ data, compact = false }: { data: Achievements; 
     },
     onError: (e: Error) => toast.error(e.message || 'Could not claim this mission'),
   });
-  const done = data.missions.filter((m) => m.state === 'paid' || m.state === 'pending').length;
+  const missions = Array.isArray(data?.missions) ? data.missions : [];
+  const done = missions.filter((m) => m.state === 'paid' || m.state === 'pending').length;
 
   return (
-    <section aria-labelledby="missions-heading" className={card}>
-      <div className="flex items-start justify-between gap-3 mb-4">
+    <section aria-labelledby="missions-heading" className="space-y-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">
         <div className="min-w-0">
-          <h2 id="missions-heading" className="text-lg font-display font-bold text-foreground flex items-center gap-2">
-            <Gift className="w-5 h-5 text-reward" aria-hidden /> Weekly missions
+          <h2 id="missions-heading" className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground">
+            Weekly missions
           </h2>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            {weekLabel(data.week.start, data.week.end)} · {data.week.days_left === 1 ? 'last day' : `${data.week.days_left} days left`} · {done}/{data.missions.length} claimed
-          </p>
+          {data?.week && (
+            <p className="text-sm text-muted-foreground mt-0.5 tabular-nums">
+              {weekLabel(data.week.start, data.week.end)} · {data.week.days_left === 1 ? 'last day' : `${data.week.days_left} days left`} · {done}/{missions.length} claimed
+            </p>
+          )}
         </div>
       </div>
       {!data.rewards_enabled && (
-        <p className="text-xs text-muted-foreground rounded-lg bg-secondary/50 px-3 py-2 mb-3">Rewards are being switched on. Your progress is counted already.</p>
+        <p className="text-sm text-muted-foreground">Rewards are being switched on. Your progress is counted already.</p>
       )}
-      <ul className="space-y-2.5">
-        {data.missions.map((m) => (
-          <MissionRow key={m.key} m={m} compact={compact} disabled={!data.rewards_enabled || claim.isPending}
-            onClaim={() => claim.mutate(m.key)} busy={claim.isPending && claim.variables === m.key} />
+      <ul className="divide-y divide-border">
+        {missions.map((m) => (
+          <MissionRow
+            key={m.key}
+            m={m}
+            compact={compact}
+            disabled={!data.rewards_enabled || claim.isPending}
+            onClaim={() => claim.mutate(m.key)}
+            busy={claim.isPending && claim.variables === m.key}
+          />
         ))}
       </ul>
-      {!compact && (
-        <p className="text-[11px] text-muted-foreground mt-3">
+      {!compact && data?.xp_today && (
+        <p className="text-sm text-muted-foreground tabular-nums">
           Missions reset every Monday (India time). Reward XP today: {data.xp_today.paid} of {data.xp_today.cap}
           {data.xp_today.pending > 0 && ` · ${data.xp_today.pending} XP waiting for tomorrow`}.
         </p>
@@ -88,25 +100,37 @@ export function WeeklyMissions({ data, compact = false }: { data: Achievements; 
 function MissionRow({ m, compact, disabled, busy, onClaim }: { m: Mission; compact: boolean; disabled: boolean; busy: boolean; onClaim: () => void }) {
   const pct = Math.round((m.progress / m.target) * 100);
   return (
-    <li className={cn('rounded-xl border px-3.5 py-3', m.state === 'paid' ? 'bg-success/5 border-success/20' : 'bg-background/50 border-border/50')}>
-      <div className="flex items-center gap-3">
+    <li className="py-3.5 space-y-2">
+      <div className="flex flex-wrap sm:flex-nowrap items-center gap-3">
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-medium text-foreground break-words">{m.label}</p>
-          <p className="text-[11px] text-muted-foreground tabular-nums">{m.progress} / {m.target} {missionUnit(m)} · +{m.xp} XP</p>
+          <p className="text-base leading-6 font-semibold text-foreground">{m.label}</p>
+          <p className="text-sm text-muted-foreground tabular-nums">{m.progress} / {m.target} {missionUnit(m)} · +{m.xp} XP</p>
         </div>
         {m.state === 'claimable' && (
-          <Button size="sm" className="shrink-0" onClick={onClaim} disabled={disabled} aria-label={`Claim ${m.xp} XP for ${m.label}`}>
-            {busy ? 'Claiming…' : `Claim +${m.xp}`}
-          </Button>
+          <button
+            type="button"
+            className="inline-flex min-h-11 shrink-0 items-center rounded-full bg-ink px-5 text-sm font-semibold text-ink-foreground hover:opacity-90 disabled:opacity-60"
+            onClick={onClaim}
+            disabled={disabled}
+            aria-label={`Claim ${m.xp} XP for ${m.label}`}
+          >
+            {busy ? 'Claiming…' : `Claim +${m.xp} XP`}
+          </button>
         )}
-        {m.state === 'paid' && <span className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-success"><Check className="w-3.5 h-3.5" aria-hidden /> Claimed</span>}
+        {m.state === 'paid' && (
+          <span className="shrink-0 inline-flex items-center gap-1.5 text-sm font-semibold text-success-text">
+            <Check className="w-4 h-4" aria-hidden="true" /> Claimed
+          </span>
+        )}
         {m.state === 'pending' && (
-          <span className="shrink-0 inline-flex items-center gap-1 text-xs font-semibold text-reward-text" title="Today's XP limit is reached; this XP is added tomorrow">
-            <Clock className="w-3.5 h-3.5" aria-hidden /> XP tomorrow
+          <span className="shrink-0 inline-flex items-center gap-1.5 text-sm font-semibold text-reward-text">
+            <Clock className="w-4 h-4" aria-hidden="true" /> XP tomorrow
           </span>
         )}
       </div>
-      {!compact || m.state === 'locked' ? <Bar pct={pct} label={`${m.label} progress`} className={m.state === 'paid' ? 'bg-success' : undefined} /> : null}
+      {(!compact || m.state === 'locked') && (
+        <Bar pct={pct} label={`${m.label} progress`} className={m.state === 'paid' ? 'bg-success' : 'bg-learn'} />
+      )}
     </li>
   );
 }
@@ -114,26 +138,91 @@ function MissionRow({ m, compact, disabled, busy, onClaim }: { m: Mission; compa
 // ─── Coding streak ──────────────────────────────────────────────────────────
 
 export function CodingStreakCard({ data }: { data: Achievements }) {
-  const s = data.coding_streak;
+  const s = data?.coding_streak ?? { current: 0, longest: 0, today_done: false, last_day: null };
+  const { data: activity } = useApiQuery<Array<{ date: string; count: number }>>(
+    ['heatmap-activity'],
+    '/users/analytics/activity'
+  );
+
+  // Build the last 7 calendar days ending today for a crisp GitHub-style weekly rhythm strip
+  const activeMap = new Map<string, number>();
+  if (Array.isArray(activity)) {
+    for (const row of activity) {
+      if (row && typeof row.date === 'string') {
+        const key = row.date.slice(0, 10);
+        activeMap.set(key, (activeMap.get(key) || 0) + (Number(row.count) || 0));
+      }
+    }
+  }
+  const today = new Date();
+  today.setHours(0, 0, 0, 0);
+  const last7 = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(today);
+    d.setDate(today.getDate() - (6 - i));
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    const iso = `${y}-${m}-${day}`;
+    const count = activeMap.get(iso) || (i === 6 && s.today_done ? 1 : 0);
+    return {
+      iso,
+      short: d.toLocaleDateString('en-IN', { weekday: 'narrow' }),
+      label: `${count} solved on ${d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}`,
+      active: count > 0,
+      isToday: i === 6,
+    };
+  });
+
   const hint = s.current === 0
     ? 'Solve a problem today to start a coding streak.'
     : s.today_done ? 'You coded today. Come back tomorrow to keep it going.' : 'Solve a problem today to keep your streak.';
   return (
-    <section aria-labelledby="coding-streak-heading" className={card}>
-      <h2 id="coding-streak-heading" className="text-lg font-display font-bold text-foreground flex items-center gap-2 mb-3">
-        <Flame className="w-5 h-5 text-reward" aria-hidden /> Coding streak
+    <section aria-labelledby="coding-streak-heading" className="space-y-4">
+      <h2 id="coding-streak-heading" className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground border-b border-border pb-3">
+        Coding streak
       </h2>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="rounded-xl bg-secondary/40 border border-border/40 p-3">
-          <p className="text-[11px] font-semibold text-muted-foreground">Current</p>
-          <p className="text-2xl font-bold text-foreground tabular-nums">{s.current} <span className="text-sm font-medium text-muted-foreground">{s.current === 1 ? 'day' : 'days'}</span></p>
+      <dl className="grid grid-cols-2 divide-x divide-border">
+        <div className="pr-4">
+          <dt className="text-sm text-muted-foreground">Current</dt>
+          <dd className="text-2xl font-bold text-foreground tabular-nums mt-0.5">
+            {s.current} <span className="text-sm font-normal text-muted-foreground">{s.current === 1 ? 'day' : 'days'}</span>
+          </dd>
         </div>
-        <div className="rounded-xl bg-secondary/40 border border-border/40 p-3">
-          <p className="text-[11px] font-semibold text-muted-foreground">Longest</p>
-          <p className="text-2xl font-bold text-foreground tabular-nums">{s.longest} <span className="text-sm font-medium text-muted-foreground">{s.longest === 1 ? 'day' : 'days'}</span></p>
+        <div className="pl-4">
+          <dt className="text-sm text-muted-foreground">Longest</dt>
+          <dd className="text-2xl font-bold text-foreground tabular-nums mt-0.5">
+            {s.longest} <span className="text-sm font-normal text-muted-foreground">{s.longest === 1 ? 'day' : 'days'}</span>
+          </dd>
+        </div>
+      </dl>
+
+      {/* Last 7 days mini activity dots */}
+      <div className="space-y-1.5" aria-label="Last 7 days activity">
+        <p className="text-[12px] font-semibold text-muted-foreground">Last 7 days</p>
+        <div className="grid grid-cols-7 gap-1.5">
+          {last7.map((d) => (
+            <div key={d.iso} className="flex flex-col items-center gap-1" title={d.label}>
+              <span
+                aria-label={d.label}
+                className={cn(
+                  'h-7 w-7 rounded-lg flex items-center justify-center transition-colors',
+                  d.active
+                    ? 'bg-[#26A641] dark:bg-[#2EA043] text-white'
+                    : 'bg-[#EBEDF0] dark:bg-[#1B1F26] text-muted-foreground/70',
+                  d.isToday && 'ring-1 ring-primary ring-offset-1 ring-offset-background'
+                )}
+              >
+                {d.active && <Check className="h-3.5 w-3.5 stroke-[2.75]" aria-hidden="true" />}
+              </span>
+              <span className={cn('text-[11px] leading-none', d.isToday ? 'font-bold text-foreground' : 'text-muted-foreground')}>
+                {d.short}
+              </span>
+            </div>
+          ))}
         </div>
       </div>
-      <p className="text-xs text-muted-foreground mt-3">{hint} A day counts when you solve at least one problem (India time).</p>
+
+      <p className="text-sm leading-5 text-muted-foreground">{hint} A day counts when you solve at least one problem (India time).</p>
     </section>
   );
 }
@@ -142,24 +231,35 @@ export function CodingStreakCard({ data }: { data: Achievements }) {
 
 export function Milestones({ data }: { data: Achievements }) {
   return (
-    <section aria-labelledby="milestones-heading" className={card}>
-      <h2 id="milestones-heading" className="text-lg font-display font-bold text-foreground flex items-center gap-2 mb-1">
-        <Medal className="w-5 h-5 text-primary" aria-hidden /> Milestones
-      </h2>
-      <p className="text-xs text-muted-foreground mb-3">Each milestone gives a badge and XP, once.</p>
-      <ul className="grid grid-cols-2 gap-2 sm:gap-2.5">
-        {data.milestones.map((m) => (
-          <li key={m.id} className={cn('flex flex-col sm:flex-row sm:items-center gap-1.5 sm:gap-3 rounded-xl border p-2.5 sm:px-3 sm:py-2.5 min-w-0', m.earned ? 'border-reward/30 bg-reward/5' : 'border-border/50 bg-background/50')}>
-            <div className="flex items-center justify-between gap-2 sm:contents">
-              <span className={cn('text-lg sm:text-2xl leading-none shrink-0', !m.earned && 'grayscale opacity-40')} aria-hidden>{m.badge.emoji}</span>
-              <span className="shrink-0 text-[11px] font-semibold tabular-nums text-muted-foreground sm:order-last">
-                {m.earned ? (m.reward === 'pending' ? <span className="text-reward-text">XP tomorrow</span> : <span className="text-success inline-flex items-center gap-0.5"><Check className="w-3.5 h-3.5" aria-hidden />Earned</span>) : `${m.progress}/${m.target}`}
-              </span>
-            </div>
-            <div className="flex-1 min-w-0 space-y-0.5">
-              <p className="text-xs sm:text-sm font-semibold text-foreground leading-tight truncate">{m.badge.name}</p>
-              <p className="text-[11px] text-muted-foreground leading-tight truncate tabular-nums">{m.label} · +{m.xp} XP</p>
-              {!m.earned && <Bar pct={Math.round((m.progress / m.target) * 100)} label={`${m.badge.name} progress`} />}
+    <section aria-labelledby="milestones-heading" className="space-y-3">
+      <div className="border-b border-border pb-3">
+        <h2 id="milestones-heading" className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground">
+          Milestones
+        </h2>
+        <p className="text-sm text-muted-foreground mt-0.5">Each milestone gives a badge and XP, once.</p>
+      </div>
+      <ul className="divide-y divide-border">
+        {(Array.isArray(data?.milestones) ? data.milestones : []).map((m) => (
+          <li key={m.id} className="flex items-start gap-3.5 py-4 min-w-0">
+            <span className={cn(
+              'flex h-9 w-9 shrink-0 items-center justify-center rounded-xl',
+              m.earned ? 'bg-learn text-learn-foreground' : 'bg-secondary text-foreground'
+            )}>
+              <BadgeGlyph metric={m.metric} className="h-4 w-4" />
+            </span>
+            <div className="flex-1 min-w-0 space-y-1.5">
+              <div className="flex flex-wrap items-baseline justify-between gap-2">
+                <p className="text-base leading-6 font-semibold text-foreground">{m.badge.name}</p>
+                <span className="shrink-0 text-sm font-semibold tabular-nums text-muted-foreground">
+                  {m.earned
+                    ? (m.reward === 'pending'
+                        ? <span className="text-reward-text">XP tomorrow</span>
+                        : <span className="text-success-text inline-flex items-center gap-1"><Check className="w-4 h-4" aria-hidden="true" /> Earned</span>)
+                    : `${m.progress}/${m.target}`}
+                </span>
+              </div>
+              <p className="text-sm text-muted-foreground tabular-nums">{m.label} · +{m.xp} XP</p>
+              {!m.earned && <Bar pct={Math.round((m.progress / m.target) * 100)} label={`${m.badge.name} progress`} className="bg-learn" />}
             </div>
           </li>
         ))}
@@ -172,27 +272,34 @@ export function Milestones({ data }: { data: Achievements }) {
 
 export function Collections({ data }: { data: Achievements }) {
   return (
-    <section aria-labelledby="collections-heading" className={card}>
-      <h2 id="collections-heading" className="text-lg font-display font-bold text-foreground flex items-center gap-2 mb-3">
-        <Trophy className="w-5 h-5 text-reward" aria-hidden /> Badge collections
+    <section aria-labelledby="collections-heading" className="space-y-6">
+      <h2 id="collections-heading" className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground border-b border-border pb-3">
+        Badge collections
       </h2>
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4">
+      <div className="space-y-8">
         {data.collections.map((c) => (
-          <article key={c.id} className="rounded-xl border border-border/50 bg-background/50 p-3 sm:p-4" aria-label={`${c.name}: ${c.earned} of ${c.total} badges`}>
-            <div className="flex items-baseline justify-between gap-2 mb-0.5">
-              <h3 className="text-sm font-bold text-foreground">{c.name}</h3>
-              <span className={cn('text-xs font-semibold tabular-nums shrink-0', c.complete ? 'text-success' : 'text-muted-foreground')}>{c.earned} of {c.total}</span>
+          <article key={c.id} className="space-y-2.5" aria-label={`${c.name}: ${c.earned} of ${c.total} badges`}>
+            <div className="flex items-baseline justify-between gap-2">
+              <h3 className="text-base leading-6 font-semibold text-foreground">{c.name}</h3>
+              <span className={cn('text-sm font-semibold tabular-nums shrink-0', c.complete ? 'text-success-text' : 'text-muted-foreground')}>
+                {c.earned} of {c.total}
+              </span>
             </div>
-            <p className="text-[11px] text-muted-foreground mb-1.5">{c.description}</p>
-            <Bar pct={Math.round((c.earned / c.total) * 100)} label={`${c.name} collection progress`} className={c.complete ? 'bg-success' : undefined} />
-            <ul className="flex flex-wrap gap-1.5 mt-2">
-              {c.badges.map((b) => (
-                <li key={b.id} title={b.earned ? `${b.name} — earned` : `${b.name} — ${b.hint}`}
-                  className={cn('flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-medium max-w-full',
-                    b.earned ? 'border-reward/30 bg-reward/10 text-foreground' : 'border-border/50 text-muted-foreground')}>
-                  <span className={cn(!b.earned && 'grayscale opacity-40')} aria-hidden>{b.emoji}</span>
-                  <span className="truncate">{b.name}</span>
-                  {!b.earned && <Lock className="w-3 h-3 shrink-0" aria-label="not earned yet" />}
+            <p className="text-sm text-muted-foreground">{c.description}</p>
+            <Bar pct={Math.round((c.earned / c.total) * 100)} label={`${c.name} collection progress`} className={c.complete ? 'bg-success' : 'bg-learn'} />
+            <ul className="divide-y divide-border pt-1">
+              {(Array.isArray(c.badges) ? c.badges : []).map((b) => (
+                <li key={b.id} className="flex items-start justify-between gap-3 py-2.5">
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <Award className={cn('h-4 w-4 mt-0.5 shrink-0', b.earned ? 'text-reward-text' : 'text-muted-foreground')} aria-hidden="true" />
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-foreground">{b.name}</p>
+                      {!b.earned && b.hint && <p className="text-[13px] text-muted-foreground">{b.hint}</p>}
+                    </div>
+                  </div>
+                  <span className={cn('text-[13px] font-semibold shrink-0', b.earned ? 'text-success-text' : 'text-muted-foreground')}>
+                    {b.earned ? 'Earned' : <span className="inline-flex items-center gap-1"><Lock className="w-3.5 h-3.5" aria-hidden="true" /> Locked</span>}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -220,48 +327,65 @@ export function LeaderboardPanel() {
   const hidden = hide.isPending ? Boolean(hide.variables) : Boolean(data?.me.hidden);
 
   return (
-    <section aria-labelledby="leaderboard-heading" className={card}>
-      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-        <h2 id="leaderboard-heading" className="text-lg font-display font-bold text-foreground flex items-center gap-2">
-          <Trophy className="w-5 h-5 text-primary" aria-hidden /> Leaderboard
+    <section aria-labelledby="leaderboard-heading" className="space-y-4">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">
+        <h2 id="leaderboard-heading" className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground">
+          Leaderboard
         </h2>
-        <Tabs value={period} onValueChange={(v) => setPeriod(v as 'all' | 'week')}>
-          <TabsList aria-label="Leaderboard period">
-            <TabsTrigger value="week">This week</TabsTrigger>
-            <TabsTrigger value="all">All time</TabsTrigger>
-          </TabsList>
-        </Tabs>
+        <div className="flex gap-1" role="tablist" aria-label="Leaderboard period">
+          {([
+            { id: 'week', label: 'This week' },
+            { id: 'all', label: 'All time' },
+          ] as const).map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              role="tab"
+              aria-selected={period === t.id}
+              onClick={() => setPeriod(t.id)}
+              className={cn(
+                'min-h-11 px-3 text-sm font-semibold border-b-2 transition-colors',
+                period === t.id ? 'border-primary text-primary' : 'border-transparent text-muted-foreground hover:text-foreground'
+              )}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {isLoading && <p className="text-sm text-muted-foreground">Loading…</p>}
       {data && !data.available && <p className="text-sm text-muted-foreground">The leaderboard is being switched on. Check back soon.</p>}
       {data?.available && (
         <>
-          <div className="rounded-xl bg-primary/5 border border-primary/20 px-4 py-3 mb-3 flex items-center justify-between gap-3">
+          {/* Achievements page's single filled highlight block */}
+          <div className="rounded-2xl border border-border bg-card px-4 py-3.5 flex items-center justify-between gap-3">
             <p className="text-sm text-foreground">
               {data.me.hidden
-                ? <span className="inline-flex items-center gap-1.5"><EyeOff className="w-4 h-4" aria-hidden /> You're hidden from the leaderboard</span>
-                : data.me.rank ? <>Your rank: <strong className="tabular-nums">#{data.me.rank}</strong> of {data.total}</> : <>Earn XP {period === 'week' ? 'this week ' : ''}to get a rank</>}
+                ? <span className="inline-flex items-center gap-1.5"><EyeOff className="w-4 h-4" aria-hidden="true" /> Hidden from leaderboard</span>
+                : data.me.rank ? <>Your rank: <strong className="font-bold tabular-nums">#{data.me.rank}</strong> of {data.total}</> : <>Earn XP {period === 'week' ? 'this week ' : ''}to get a rank</>}
             </p>
             <span className="text-sm font-semibold text-reward-text tabular-nums shrink-0">{data.me.xp} XP</span>
           </div>
           {data.entries.length === 0
-            ? <p className="text-sm text-muted-foreground py-4 text-center">No one has earned XP {period === 'week' ? 'this week' : ''} yet.</p>
+            ? <p className="text-sm text-muted-foreground py-4">No one has earned XP {period === 'week' ? 'this week' : ''} yet.</p>
             : (
-              <ol className="divide-y divide-border/40" aria-label={period === 'week' ? 'XP earned this week' : 'All-time XP'}>
+              <ol className="divide-y divide-border" aria-label={period === 'week' ? 'XP earned this week' : 'All-time XP'}>
                 {data.entries.map((e) => (
-                  <li key={`${e.rank}-${e.name}-${e.xp}`} className={cn('flex items-center gap-3 py-2.5 px-2 rounded-lg', e.is_me && 'bg-reward/10')} aria-current={e.is_me ? 'true' : undefined}>
-                    <span className={cn('w-8 text-center text-sm font-bold tabular-nums', e.rank <= 3 ? 'text-reward-text' : 'text-muted-foreground')}>{e.rank}</span>
-                    <span className="flex-1 min-w-0 truncate text-sm text-foreground">{e.name}{e.is_me && <span className="text-muted-foreground"> (you)</span>}</span>
+                  <li key={`${e.rank}-${e.name}-${e.xp}`} className="flex min-h-11 items-center gap-3 py-2.5" aria-current={e.is_me ? 'true' : undefined}>
+                    <span className={cn('w-7 text-sm font-semibold tabular-nums', e.rank <= 3 ? 'text-reward-text' : 'text-muted-foreground')}>{e.rank}</span>
+                    <span className={cn('flex-1 min-w-0 text-sm', e.is_me ? 'font-semibold text-foreground' : 'text-foreground')}>
+                      {e.name}{e.is_me && <span className="text-muted-foreground font-normal"> (you)</span>}
+                    </span>
                     <span className="text-sm font-semibold tabular-nums text-foreground">{e.xp} XP</span>
                   </li>
                 ))}
               </ol>
             )}
-          <div className="flex items-center justify-between gap-3 mt-4 pt-4 border-t border-border/40">
-            <Label htmlFor="leaderboard-visible" className="flex-1 min-w-0 text-sm font-normal text-foreground leading-snug cursor-pointer">
+          <div className="flex items-center justify-between gap-3 pt-4 border-t border-border">
+            <Label htmlFor="leaderboard-visible" className="flex-1 min-w-0 text-sm font-normal text-foreground leading-5 cursor-pointer">
               Show me on the leaderboard
-              <span className="block text-[11px] text-muted-foreground">Others see your first name and initial, and your XP. Nothing else.</span>
+              <span className="block text-[13px] text-muted-foreground mt-0.5">Others see your first name, initial, and XP only.</span>
             </Label>
             <Switch id="leaderboard-visible" className="shrink-0" checked={!hidden} disabled={hide.isPending} onCheckedChange={(on) => hide.mutate(!on)} />
           </div>

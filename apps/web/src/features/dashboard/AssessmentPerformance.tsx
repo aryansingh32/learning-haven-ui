@@ -17,18 +17,18 @@ export function AssessmentPerformance() {
 
   if (isError) {
     return (
-      <section aria-labelledby="perf-heading" className="rounded-2xl border border-border/75 bg-card p-4 sm:p-5 text-xs text-muted-foreground space-y-2">
-        <h2 id="perf-heading" className="text-base font-display font-bold text-foreground flex items-center gap-2">
-          <BarChart3 className="w-4 h-4 text-primary" aria-hidden /> Assessment performance
+      <section aria-labelledby="perf-heading" className="space-y-2 border-t border-border pt-6">
+        <h2 id="perf-heading" className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground flex items-center gap-2">
+          <BarChart3 className="w-5 h-5 text-muted-foreground" aria-hidden="true" /> Assessment performance
         </h2>
-        <p>Could not load your assessment results.</p>
-        <button type="button" onClick={() => void refetch()} className="text-primary font-semibold hover:underline">Retry</button>
+        <p className="text-sm text-muted-foreground">Could not load your assessment results.</p>
+        <button type="button" onClick={() => void refetch()} className="min-h-11 inline-flex items-center text-sm text-primary font-semibold hover:underline">Retry</button>
       </section>
     );
   }
 
   const rows: Row[] = [
-    ...(data?.assessments ?? []).map((a, i) => ({
+    ...(Array.isArray(data?.assessments) ? data.assessments : []).map((a, i) => ({
       key: `f${i}`, source: a.kind === 'test_series' ? 'Test series' : 'Course test', title: a.title, percent: a.percent, at: a.at, link: a.link,
     })),
     ...(college ?? []).flatMap((a) => {
@@ -41,32 +41,34 @@ export function AssessmentPerformance() {
   const avg = Math.round(rows.reduce((s, r) => s + r.percent, 0) / rows.length);
 
   return (
-    <section aria-labelledby="perf-heading" className="rounded-2xl border border-border/75 bg-card p-4 sm:p-5">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-        <h2 id="perf-heading" className="text-base sm:text-lg font-display font-bold text-foreground flex items-center gap-2">
-          <BarChart3 className="w-4 h-4 text-primary" aria-hidden /> Assessment performance
+    <section aria-labelledby="perf-heading" className="space-y-3">
+      <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">
+        <h2 id="perf-heading" className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground">
+          Assessments
         </h2>
-        <p className="text-xs text-muted-foreground">Average <span className={cn('font-bold tabular-nums', scoreTextClass(avg))}>{avg}%</span> over last {rows.length}</p>
+        <p className="text-sm text-muted-foreground tabular-nums">
+          Average <span className={cn('font-semibold', scoreTextClass(avg))}>{avg}%</span> over last {rows.length}
+        </p>
       </div>
-      <ul className="space-y-2.5">
+      <ul className="divide-y divide-border">
         {rows.map((r) => {
           const body = (
             <>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-foreground truncate">{r.title}</p>
-                <p className="text-[11px] text-muted-foreground">{r.source} · {ago(r.at)}</p>
+                <p className="text-base leading-6 font-semibold text-foreground">{r.title}</p>
+                <p className="text-sm text-muted-foreground">{r.source} · {ago(r.at)}</p>
               </div>
-              <div className="w-20 sm:w-32 h-2 bg-secondary rounded-full overflow-hidden shrink-0" aria-hidden>
+              <div className="hidden sm:block w-28 h-1.5 bg-secondary rounded-full overflow-hidden shrink-0" aria-hidden="true">
                 <div className={cn('h-full rounded-full', scoreBarClass(r.percent))} style={{ width: `${r.percent}%` }} />
               </div>
-              <span className={cn('w-10 text-right text-sm font-bold tabular-nums shrink-0', scoreTextClass(r.percent))}>{r.percent}%</span>
+              <span className={cn('w-12 text-right text-sm font-semibold tabular-nums shrink-0', scoreTextClass(r.percent))}>{r.percent}%</span>
             </>
           );
           return (
             <li key={r.key}>
               {r.link
-                ? <Link to={r.link} className="flex items-center gap-3 rounded-lg -mx-2 px-2 py-1 hover:bg-secondary/40 transition-colors">{body}</Link>
-                : <div className="flex items-center gap-3">{body}</div>}
+                ? <Link to={r.link} className="flex min-h-11 items-center gap-4 py-3 hover:text-primary transition-colors">{body}</Link>
+                : <div className="flex items-center gap-4 py-3">{body}</div>}
             </li>
           );
         })}

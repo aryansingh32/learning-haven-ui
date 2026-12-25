@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CheckCircle2, Eye, EyeOff, Loader2, ShieldAlert } from 'lucide-react';
+import { Check, CheckCircle2, Eye, EyeOff, Loader2, ShieldAlert } from 'lucide-react';
 import { toast } from 'sonner';
 import { supabase } from '@/lib/supabase';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card';
+import { fireForgeConfetti, PasswordStrengthMeter, recoilShake, useMagnetic } from '@/components/forge-motion/KineticControls';
 
 type RecoveryState = 'checking' | 'ready' | 'invalid' | 'updated';
 
@@ -19,6 +20,8 @@ export default function ResetPasswordPage() {
   const [showConfirm, setShowConfirm] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const submitBtnRef = useMagnetic<HTMLButtonElement>(0.18, 5);
 
   useEffect(() => {
     let active = true;
@@ -98,10 +101,12 @@ export default function ResetPasswordPage() {
 
     if (password.length < 6) {
       setError('Password must be at least 6 characters.');
+      recoilShake(cardRef.current);
       return;
     }
     if (password !== confirm) {
       setError('Passwords do not match.');
+      recoilShake(cardRef.current);
       return;
     }
 
@@ -110,9 +115,11 @@ export default function ResetPasswordPage() {
       const { error: updateErr } = await supabase.auth.updateUser({ password });
       if (updateErr) throw updateErr;
       setState('updated');
+      fireForgeConfetti(0.45);
       toast.success('Password updated. You can now sign in.');
     } catch (err: unknown) {
       setError(err instanceof Error ? err.message : 'Could not update your password. Request a new reset link and try again.');
+      recoilShake(cardRef.current);
     } finally {
       setSubmitting(false);
     }
@@ -120,7 +127,8 @@ export default function ResetPasswordPage() {
 
   if (state === 'checking') {
     return (
-      <Card className="card-glass border-border/40 shadow-lg max-w-md mx-auto">
+      <Card className="card-glass overflow-hidden rounded-[4px_4px_26px_26px] border-border/80 shadow-[var(--shadow-card)] max-w-md mx-auto">
+        <div aria-hidden="true" className="h-1.5 w-full bg-learn" />
         <CardContent className="flex flex-col items-center gap-3 py-12 text-center">
           <Loader2 className="h-7 w-7 animate-spin text-primary" aria-hidden="true" />
           <p className="text-sm text-muted-foreground">Verifying your reset link…</p>
@@ -131,8 +139,9 @@ export default function ResetPasswordPage() {
 
   if (state === 'invalid') {
     return (
-      <Card className="card-glass border-border/40 shadow-lg max-w-md mx-auto">
-        <CardHeader className="text-center space-y-2">
+      <Card className="card-glass overflow-hidden rounded-[4px_4px_26px_26px] border-border/80 shadow-[var(--shadow-card)] max-w-md mx-auto">
+        <div aria-hidden="true" className="h-1.5 w-full bg-destructive" />
+        <CardHeader className="text-center space-y-2 pt-7">
           <ShieldAlert className="mx-auto h-10 w-10 text-destructive" aria-hidden="true" />
           <h1 className="font-display text-2xl font-bold leading-none tracking-tight">Link expired or invalid</h1>
           <CardDescription>{error || 'Request a fresh password reset link to continue.'}</CardDescription>
@@ -151,8 +160,9 @@ export default function ResetPasswordPage() {
 
   if (state === 'updated') {
     return (
-      <Card className="card-glass border-border/40 shadow-lg max-w-md mx-auto">
-        <CardHeader className="text-center space-y-2">
+      <Card className="card-glass overflow-hidden rounded-[4px_4px_26px_26px] border-border/80 shadow-[var(--shadow-card)] max-w-md mx-auto">
+        <div aria-hidden="true" className="h-1.5 w-full bg-success" />
+        <CardHeader className="text-center space-y-2 pt-7">
           <CheckCircle2 className="mx-auto h-10 w-10 text-success" aria-hidden="true" />
           <h1 className="font-display text-2xl font-bold leading-none tracking-tight">Password updated</h1>
           <CardDescription>Your new password is saved. Sign in to pick up where you left off.</CardDescription>
@@ -165,8 +175,9 @@ export default function ResetPasswordPage() {
   }
 
   return (
-    <Card className="card-glass border-border/40 shadow-lg max-w-md mx-auto">
-      <CardHeader className="text-center">
+    <Card ref={cardRef} className="card-glass overflow-hidden rounded-[4px_4px_26px_26px] border-border/80 shadow-[var(--shadow-card)] max-w-md mx-auto">
+      <div aria-hidden="true" className="h-1.5 w-full bg-test" />
+      <CardHeader className="text-center pt-7">
         <h1 className="font-display text-2xl font-bold leading-none tracking-tight">Choose a new password</h1>
         <CardDescription>Make it at least 6 characters long.</CardDescription>
       </CardHeader>
@@ -195,6 +206,7 @@ export default function ResetPasswordPage() {
                 {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
               </button>
             </div>
+            <PasswordStrengthMeter password={password} />
           </div>
           <div className="space-y-2">
             <Label htmlFor="confirm-password">Confirm password</Label>
@@ -219,13 +231,18 @@ export default function ResetPasswordPage() {
                 {showConfirm ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
               </button>
             </div>
+            {confirm && (
+              <p className={confirm === password ? 'flex items-center gap-1 text-[13px] font-semibold text-success-text' : 'text-[13px] font-semibold text-error'}>
+                {confirm === password ? <><Check className="h-3.5 w-3.5" aria-hidden="true" /> Passwords match</> : 'Passwords do not match yet'}
+              </p>
+            )}
           </div>
           {error && (
-            <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+            <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-[13px] font-semibold text-destructive">
               {error}
             </p>
           )}
-          <Button type="submit" className="w-full" disabled={submitting}>
+          <Button ref={submitBtnRef} type="submit" className="forge-press w-full min-h-12 rounded-full bg-ink text-ink-foreground font-semibold hover:bg-ink/90" disabled={submitting}>
             {submitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Updating…</> : 'Update password'}
           </Button>
         </form>

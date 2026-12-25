@@ -96,7 +96,7 @@ const Categories = () => {
                             </div>
                             <div className="space-y-1.5">
                                 <Label className="text-xs">Color</Label>
-                                <Input value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value })} placeholder="#3b82f6" />
+                                <Input value={form.color} onChange={(e) => setForm({ ...form, color: e.target.value })} placeholder="#2A63BC" />
                             </div>
                         </div>
                         <div className="flex gap-2 mt-4">

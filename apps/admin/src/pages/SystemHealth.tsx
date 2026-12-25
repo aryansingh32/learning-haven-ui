@@ -138,9 +138,9 @@ export default function SystemHealth() {
                                         }}
                                         labelStyle={{ color: 'hsl(218 11% 65%)' }}
                                     />
-                                    <Line type="monotone" dataKey="api" name="Core API" stroke="#3b82f6" strokeWidth={2} dot={false} />
-                                    <Line type="monotone" dataKey="db" name="Database" stroke="#10b981" strokeWidth={2} dot={false} />
-                                    <Line type="monotone" dataKey="auth" name="Auth" stroke="#8b5cf6" strokeWidth={2} dot={false} />
+                                    <Line type="monotone" dataKey="api" name="Core API" stroke="var(--color-primary)" strokeWidth={2} dot={false} />
+                                    <Line type="monotone" dataKey="db" name="Database" stroke="var(--color-success)" strokeWidth={2} dot={false} />
+                                    <Line type="monotone" dataKey="auth" name="Auth" stroke="var(--color-career)" strokeWidth={2} dot={false} />
                                 </LineChart>
                             </ResponsiveContainer>
                             )}

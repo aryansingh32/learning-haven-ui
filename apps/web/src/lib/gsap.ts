@@ -50,9 +50,9 @@ export function useCalmEntrance(
   const {
     selector = '[data-app-enter]',
     dependencies = [],
-    y = 8,
-    duration = 0.28,
-    stagger = 0.035,
+    y = 4,
+    duration = 0.16,
+    stagger = 0.015,
   } = options;
 
   useGSAP(
@@ -77,9 +77,9 @@ export function useCalmEntrance(
 
           gsap.from(targets, {
             y,
-            autoAlpha: 0.9,
+            autoAlpha: 0.96,
             duration,
-            stagger: { each: stagger, amount: 0.2 },
+            stagger: { each: stagger, amount: 0.08 },
             ease: APP_EASE,
             clearProps: 'transform,opacity,visibility',
           });

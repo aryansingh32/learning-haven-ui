@@ -42,6 +42,8 @@ export default function PhaseCompletionPage() {
 
   const shareText = `I just completed "${phase?.title || 'a course'}" on Forge!\n\n${missionsTotal} chapters, ${stepsCompleted} steps completed.\n\n#SoftwareEngineering #CodingJourney #LearningInPublic`;
 
+  // Completion moment keeps the spectrum heat bar as a deliberate celebratory signal.
+
   if (isLoading) {
     return (
       <div className="max-w-7xl mx-auto space-y-6 py-4" aria-busy="true">
@@ -90,21 +92,24 @@ export default function PhaseCompletionPage() {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 py-4 pb-20 md:pb-8">
-      {/* Celebration Hero */}
-      <div className="relative rounded-3xl overflow-hidden gradient-golden p-7 sm:p-12 text-center text-reward-foreground">
+      {/* Celebration Hero — completion moment keeps the spectrum heat bar */}
+      <div className="relative rounded-3xl overflow-hidden gradient-golden text-center text-reward-foreground shadow-[var(--shadow-card-hover)]">
+        <div aria-hidden="true" className="forge-heat-rail h-2 w-full" />
+        <div className="p-7 sm:p-12">
         <motion.div
-          initial={{ scale: 0.85 }}
-          animate={{ scale: 1 }}
-          transition={{ type: 'spring', stiffness: 220, damping: 20 }}
+          initial={{ scale: 0.94, opacity: 0.85 }}
+          animate={{ scale: 1, opacity: 1 }}
+          transition={{ duration: 0.2, ease: [0.2, 0.8, 0.2, 1] }}
           className="relative z-10"
         >
-          <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto rounded-full bg-slate-950/10 text-reward-foreground flex items-center justify-center mb-4 ring-4 ring-slate-950/10">
+          <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto rounded-full bg-reward-foreground/10 text-reward-foreground flex items-center justify-center mb-4 ring-4 ring-reward-foreground/10">
             <Trophy className="w-8 h-8 sm:w-10 sm:h-10" aria-hidden="true" />
           </div>
-          <h1 className="font-display text-2xl sm:text-4xl font-extrabold mb-2">Phase Complete!</h1>
+          <h1 className="font-display text-2xl sm:text-4xl font-extrabold tracking-tight mb-2">Phase Complete!</h1>
           <p className="text-lg sm:text-xl font-bold text-reward-foreground/95 mb-1">{phase.title}</p>
           <p className="text-sm text-reward-foreground/80">Congratulations, {userName}! You&apos;ve mastered this course.</p>
         </motion.div>
+        </div>
       </div>
 
       {/* Stats Summary */}

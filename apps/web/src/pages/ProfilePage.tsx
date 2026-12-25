@@ -1,67 +1,128 @@
+import { useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
+import {
+  AlertTriangle,
+  Award,
+  ExternalLink,
+  Flame,
+  Share2,
+  Sparkles,
+  Trophy,
+} from 'lucide-react';
 import { ReadinessCard } from '@/features/dashboard/ReadinessCard';
-import { Award, Flame, Zap, Target, BookOpen, Calendar, Share2, ExternalLink, Trophy, Brain, AlertTriangle, Check } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { AnimatedNumber } from '@/components/forge-motion/KineticControls';
+import { StreakGraph } from '@/components/StreakGraph';
 import { useApiQuery } from '@/hooks/useApi';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
 import { scoreBarClass } from '@/lib/scoreTone';
 import { useRoadmap } from '@/context/RoadmapContext';
-import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { SkillsProfileCard } from '@/features/account/SkillsProfileCard';
 import { accountApi, portfolioUrl } from '@/features/account/account.service';
+import { fetchAchievements, ACHIEVEMENTS_KEY } from '@/features/achievements/achievements.service';
+import {
+  WeeklyMissions,
+  CodingStreakCard,
+  Milestones,
+  Collections,
+  LeaderboardPanel,
+  useAnnounceMilestones,
+} from '@/features/achievements/AchievementSections';
+import { EmptyState } from '@/components/shared';
+
+type ProfileTab = 'overview' | 'achievements' | 'skills' | 'activity';
+
+const PROFILE_TABS: readonly { id: ProfileTab; label: string }[] = [
+  { id: 'overview', label: 'Overview' },
+  { id: 'achievements', label: 'Achievements' },
+  { id: 'skills', label: 'Skills' },
+  { id: 'activity', label: 'Activity' },
+];
+
+function parseTab(raw: string | null): ProfileTab {
+  if (raw === 'achievements' || raw === 'skills' || raw === 'activity' || raw === 'overview') return raw;
+  return 'overview';
+}
 
 const ProfilePage = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
-
+  const [searchParams, setSearchParams] = useSearchParams();
+  const activeTab = parseTab(searchParams.get('tab'));
   const [copiedProfile, setCopiedProfile] = useState(false);
+
+  const setActiveTab = (next: ProfileTab) => {
+    setSearchParams((prev) => {
+      const p = new URLSearchParams(prev);
+      if (next === 'overview') p.delete('tab');
+      else p.set('tab', next);
+      return p;
+    }, { replace: true });
+  };
+
   const { data: portfolio } = useQuery({ queryKey: ['portfolio-editor'], queryFn: accountApi.portfolio, retry: false });
 
-  // Keep ALL existing API calls
   const { data: profileStats, isLoading, isError, refetch, isFetching } = useApiQuery<any>(
     ['user-profile-stats'],
     '/users/me/stats'
   );
 
-  const userName = profileStats?.full_name || (user as any)?.full_name || 'Learner';
+  const {
+    data: achievements,
+    isLoading: achLoading,
+    isError: achError,
+    refetch: refetchAch,
+    isFetching: achFetching,
+  } = useQuery({
+    queryKey: ACHIEVEMENTS_KEY,
+    queryFn: fetchAchievements,
+    staleTime: 30_000,
+    retry: false,
+  });
+  useAnnounceMilestones(achievements);
+
+  const rawName = String(profileStats?.full_name || (user as any)?.full_name || 'Learner').trim();
+  const userName = rawName ? rawName.replace(/\b\w/g, (c) => c.toUpperCase()) : 'Learner';
   const firstName = userName.split(' ')[0];
-  const streak = profileStats?.current_streak || 0;
+  const streak = profileStats?.streak ?? profileStats?.current_streak ?? 0;
   const xp = profileStats?.xp || 0;
   const apprenticeshipXp = profileStats?.apprenticeship_xp || 0;
   const level = profileStats?.level || 1;
   const totalSolved = profileStats?.total_solved || 0;
   const chaptersCompleted = profileStats?.chapters_completed || 0;
   const college = profileStats?.college_name || (user as any)?.college_name || '';
+  const earnedBadges = Array.isArray(profileStats?.badges) ? profileStats.badges : [];
+  const activityTimeline = Array.isArray(profileStats?.timeline) ? profileStats.timeline : [];
 
-  // Build badges from completed chapters
-  const earnedBadges = profileStats?.badges || [];
-
-  // Activity timeline from completed chapters
-  const activityTimeline = profileStats?.timeline || [];
+  const totalEarnedCollections = achievements?.collections?.reduce((s, c) => s + c.earned, 0) ?? 0;
+  const totalCollectionBadges = achievements?.collections?.reduce((s, c) => s + c.total, 0) ?? 0;
+  const claimableMissions = achievements?.missions?.filter((m) => m.state === 'claimable').length ?? 0;
 
   if (isLoading) {
     return (
-    <div className="max-w-7xl mx-auto space-y-4">
-      <Skeleton className="h-40 w-full rounded-2xl" />
-      <Skeleton className="h-24 w-full rounded-2xl" />
-      <Skeleton className="h-32 w-full rounded-2xl" />
-    </div>
+      <div className="w-full max-w-[1560px] mx-auto space-y-6 pb-12" aria-busy="true">
+        <Skeleton className="h-32 w-full rounded-2xl" />
+        <Skeleton className="h-11 w-80 rounded-lg" />
+        <Skeleton className="h-44 w-full rounded-2xl" />
+      </div>
     );
   }
 
   if (isError && !profileStats) {
     return (
-      <div className="max-w-7xl mx-auto py-12">
-        <div role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/5 p-8 text-center space-y-3">
-          <AlertTriangle className="h-6 w-6 text-destructive mx-auto" />
-          <p className="text-sm font-medium text-foreground">Couldn&apos;t load your profile stats right now.</p>
+      <div className="w-full max-w-[1560px] mx-auto py-12">
+        <div role="alert" className="border-y border-border py-8 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <AlertTriangle className="h-5 w-5 text-error shrink-0" aria-hidden="true" />
+            <p className="text-base text-foreground">Could not load your profile stats right now.</p>
+          </div>
           <button
             type="button"
             onClick={() => refetch()}
             disabled={isFetching}
-            className="px-4 py-2 rounded-xl border border-border bg-background text-sm font-medium hover:bg-secondary disabled:opacity-50"
+            className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-semibold text-foreground hover:bg-secondary disabled:opacity-60"
           >
             Try again
           </button>
@@ -70,246 +131,355 @@ const ProfilePage = () => {
     );
   }
 
+  const handleTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    const nextIdx = (idx + (e.key === 'ArrowRight' ? 1 : -1) + PROFILE_TABS.length) % PROFILE_TABS.length;
+    setActiveTab(PROFILE_TABS[nextIdx].id);
+  };
+
   return (
-    <div className="max-w-7xl mx-auto space-y-6 pb-20 lg:pb-8">
-      {/* Profile Header */}
-      <div className="rounded-2xl border border-border/75 bg-card p-5 sm:p-6">
-        <div className="flex items-start gap-4">
-          <div className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl gradient-golden text-reward-foreground shadow-sm flex items-center justify-center font-display font-bold text-2xl overflow-hidden shrink-0">
-            {profileStats?.avatar_url ? (
-              <img
-                src={profileStats.avatar_url}
-                alt={userName}
-                loading="lazy"
-                decoding="async"
-                width={80}
-                height={80}
-                className="w-full h-full object-cover"
-              />
-            ) : (
-              firstName.charAt(0)
-            )}
-          </div>
-          <div className="flex-1 min-w-0">
-            <h1 className="font-display text-xl sm:text-2xl font-bold text-foreground">{userName}</h1>
-            {college && (
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {college}
-              </p>
-            )}
-            {/* Level progress */}
-            <div className="mt-2.5 max-w-[200px]">
-              <div className="h-1.5 bg-secondary rounded-full overflow-hidden">
-                <div
-                  className="h-full gradient-golden rounded-full transition-[width] duration-500"
-                  style={{ width: `${Math.max(0, Math.min(100, profileStats?.level_progress ?? 0))}%` }}
+    <div className="w-full max-w-[1560px] mx-auto space-y-6 pb-14 lg:pb-10">
+      {/* Elevated Profile Command Header */}
+      <header className="rounded-2xl border border-primary/20 bg-gradient-to-br from-card via-card to-primary/[0.05] p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-5">
+          <div className="flex items-start gap-4 min-w-0">
+            <div className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-2xl bg-ink text-ink-foreground flex items-center justify-center font-display font-bold text-2xl sm:text-3xl overflow-hidden shrink-0 ring-2 ring-border">
+              {profileStats?.avatar_url ? (
+                <img
+                  src={profileStats.avatar_url}
+                  alt={userName}
+                  loading="lazy"
+                  decoding="async"
+                  width={72}
+                  height={72}
+                  className="w-full h-full object-cover"
                 />
+              ) : (
+                firstName.charAt(0)
+              )}
+            </div>
+            <div className="min-w-0 space-y-1.5">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="font-display text-[24px] leading-[30px] md:text-[32px] md:leading-[38px] font-bold tracking-[-0.02em] text-foreground">
+                  {userName}
+                </h1>
+                <span className="inline-flex items-center gap-1 rounded-full bg-learn/20 px-2.5 py-0.5 text-[12px] font-semibold text-reward-text tabular-nums">
+                  <Sparkles className="h-3 w-3" aria-hidden="true" /> Level {level}
+                </span>
+                {streak > 0 && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-secondary px-2.5 py-0.5 text-[12px] font-semibold text-foreground tabular-nums">
+                    <Flame className="h-3 w-3 text-reward-text" aria-hidden="true" /> {streak}d streak
+                  </span>
+                )}
               </div>
-              <p className="text-[11px] text-muted-foreground mt-1 tabular-nums">
-                {profileStats?.xp_to_next_level ? `${profileStats.xp_to_next_level} XP to Level ${level + 1}` : 'Keep going!'}
-              </p>
+              {college && <p className="text-sm text-muted-foreground">{college}</p>}
+              <div className="pt-1 flex items-center gap-3 max-w-sm">
+                <div className="h-2 flex-1 bg-secondary rounded-full overflow-hidden">
+                  <div
+                    className="forge-bar-fill h-full w-full bg-gradient-to-r from-primary to-career rounded-full"
+                    style={{ '--bar-scale': Math.max(0, Math.min(100, profileStats?.level_progress ?? 0)) / 100 } as React.CSSProperties}
+                  />
+                </div>
+                <span className="text-[13px] text-muted-foreground tabular-nums shrink-0">
+                  {profileStats?.xp_to_next_level ? `${profileStats.xp_to_next_level} XP to Lv ${level + 1}` : `${xp.toLocaleString('en-IN')} XP`}
+                </span>
+              </div>
             </div>
           </div>
-        </div>
 
-        {/* Share profile: the opt-in public portfolio (W2-A1) */}
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          {portfolio?.portfolio?.is_public ? (
-            <>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            {portfolio?.portfolio?.is_public ? (
+              <>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const url = portfolioUrl(portfolio.portfolio!.handle);
+                    try {
+                      await navigator.clipboard.writeText(url);
+                      setCopiedProfile(true);
+                      setTimeout(() => setCopiedProfile(false), 2000);
+                    } catch {
+                      window.prompt('Copy your portfolio link:', url);
+                    }
+                  }}
+                  className="forge-press inline-flex min-h-11 items-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-ink-foreground hover:opacity-90"
+                >
+                  <Share2 className="w-4 h-4" aria-hidden="true" />
+                  {copiedProfile ? 'Link copied' : 'Copy portfolio link'}
+                </button>
+                <a
+                  href={`/u/${portfolio.portfolio.handle}`}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border px-4 text-sm font-semibold text-foreground hover:bg-secondary"
+                >
+                  View public <ExternalLink className="w-4 h-4" aria-hidden="true" />
+                </a>
+              </>
+            ) : (
               <button
                 type="button"
-                onClick={async () => {
-                  const profileUrl = portfolioUrl(portfolio.portfolio!.handle);
-                  try {
-                    await navigator.clipboard.writeText(profileUrl);
-                    setCopiedProfile(true);
-                    setTimeout(() => setCopiedProfile(false), 2000);
-                  } catch {
-                    window.prompt('Copy your portfolio link:', profileUrl);
-                  }
-                }}
-                className="text-xs min-h-9 px-3 py-2 rounded-lg bg-secondary text-foreground font-semibold flex items-center gap-1.5 hover:bg-secondary/80 transition-colors"
+                onClick={() => navigate('/settings/portfolio')}
+                className="forge-press inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-background px-5 text-sm font-semibold text-primary hover:bg-secondary"
               >
-                {copiedProfile ? <Check className="w-3.5 h-3.5 text-success" aria-hidden="true" /> : <Share2 className="w-3.5 h-3.5" aria-hidden="true" />}
-                {copiedProfile ? 'Link Copied!' : 'Copy portfolio link'}
+                Set up public portfolio
               </button>
-              <a
-                href={`/u/${portfolio.portfolio.handle}`}
-                target="_blank"
-                rel="noreferrer"
-                className="text-xs min-h-9 px-3 py-2 rounded-lg bg-secondary text-muted-foreground font-semibold flex items-center gap-1.5 hover:bg-secondary/80 hover:text-foreground transition-colors"
-              >
-                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" /> View public portfolio
-              </a>
-            </>
-          ) : (
-            <button
-              type="button"
-              onClick={() => navigate('/settings/portfolio')}
-              className="text-xs min-h-9 px-3 py-2 rounded-lg bg-secondary text-foreground font-semibold flex items-center gap-1.5 hover:bg-secondary/80 transition-colors"
-            >
-              <Share2 className="w-3.5 h-3.5" aria-hidden="true" /> Set up a public portfolio
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => navigate('/settings/portfolio')}
-            className="text-xs min-h-9 px-3 py-2 rounded-lg text-muted-foreground font-semibold hover:bg-secondary/60 hover:text-foreground transition-colors"
-          >
-            {portfolio?.portfolio?.is_public ? 'Edit portfolio' : 'Private — only you see this page'}
-          </button>
+            )}
+          </div>
         </div>
+      </header>
+
+      {/* Open underline tabs — Achievements lives directly inside Profile */}
+      <div className="forge-sticky-bar forge-sticky-surface z-10 flex overflow-x-auto hide-scrollbar border-b border-border gap-1 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0" role="tablist" aria-label="Profile sections">
+        {PROFILE_TABS.map((tab, idx) => {
+          const badgeCount =
+            tab.id === 'achievements'
+              ? claimableMissions > 0
+                ? `${claimableMissions} ready`
+                : totalCollectionBadges > 0
+                  ? `${totalEarnedCollections}/${totalCollectionBadges}`
+                  : null
+              : null;
+
+          return (
+            <button
+              key={tab.id}
+              id={`profile-tab-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              aria-controls={`profile-panel-${tab.id}`}
+              tabIndex={activeTab === tab.id ? 0 : -1}
+              onKeyDown={(e) => handleTabKeyDown(e, idx)}
+              onClick={() => setActiveTab(tab.id)}
+              className={cn(
+                'forge-press relative min-h-11 px-4 inline-flex items-center gap-2 text-sm font-semibold whitespace-nowrap shrink-0 transition-colors -mb-px focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+                activeTab === tab.id
+                  ? 'text-primary'
+                  : 'text-muted-foreground hover:text-foreground'
+              )}
+            >
+              <span>{tab.label}</span>
+              {badgeCount && (
+                <span
+                  className={cn(
+                    'rounded-full px-2 py-0.5 text-[11px] font-semibold tabular-nums',
+                    claimableMissions > 0
+                      ? 'bg-learn text-learn-foreground'
+                      : 'bg-secondary text-muted-foreground'
+                  )}
+                >
+                  {badgeCount}
+                </span>
+              )}
+              {activeTab === tab.id && (
+                <span
+                  aria-hidden="true"
+                  className="absolute inset-x-2 bottom-0 h-0.5 rounded-full bg-primary"
+                />
+              )}
+            </button>
+          );
+        })}
       </div>
 
-      {/* Stats Grid or First-Run CTA — placed above SkillsProfileCard for fast mobile scan */}
-      {xp === 0 && totalSolved === 0 ? (
-        <div className="relative rounded-2xl overflow-hidden bg-primary p-6 sm:p-8 text-primary-foreground">
-          <div className="relative z-10 flex flex-col sm:flex-row items-center sm:items-start gap-6">
-            <div className="w-16 h-16 rounded-2xl bg-white/15 flex items-center justify-center shrink-0">
-              <Target className="w-8 h-8 text-primary-foreground" aria-hidden="true" />
-            </div>
-            <div className="text-center sm:text-left flex-1">
-              <h2 className="font-display text-xl font-bold mb-2">Ready to start your journey?</h2>
-              <p className="text-sm text-primary-foreground/90 font-medium mb-5 max-w-md">
-                You haven&apos;t solved any problems yet. That&apos;s exactly why you&apos;re here. Let&apos;s fix that.
-              </p>
-              <button
-                type="button"
-                onClick={() => navigate('/courses')}
-                className="bg-background text-foreground min-h-10 px-6 py-2.5 rounded-xl font-bold text-sm hover:bg-background/90 transition-colors"
-              >
-                Start First Mission
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-          {[
-            { icon: Zap, label: 'Total XP', value: xp, color: 'text-reward-text' },
-            { icon: Flame, label: 'Day Streak', value: streak, color: 'text-reward-text' },
-            { icon: Target, label: 'Problems', value: totalSolved, color: 'text-primary' },
-            { icon: BookOpen, label: 'Chapters', value: chaptersCompleted, color: 'text-success' },
-          ].map((stat) => (
-            <div
-              key={stat.label}
-              className="rounded-xl border border-border/75 bg-card p-3.5 text-center"
-            >
-              <stat.icon className={cn('w-5 h-5 mx-auto mb-1.5', stat.color)} aria-hidden="true" />
-              <p className="font-display text-xl font-bold text-foreground tabular-nums">{stat.value}</p>
-              <p className="text-[11px] text-muted-foreground">{stat.label}</p>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {apprenticeshipXp > 0 && (
-        <div className="rounded-2xl border border-border/75 bg-card p-4 sm:p-5">
-          <h2 className="text-sm font-bold text-foreground mb-3 flex items-center gap-2">
-            <Zap className="w-4 h-4 text-reward-text" aria-hidden="true" />
-            Apprenticeship XP
-          </h2>
-          <div className="rounded-xl border border-reward/20 bg-reward/10 p-4">
-            <p className="text-2xl font-display font-bold text-foreground tabular-nums">{apprenticeshipXp}</p>
-            <p className="text-xs text-muted-foreground mt-1">
-              XP earned from verified apprenticeship project stages and completions.
-            </p>
-          </div>
-        </div>
-      )}
-
-      {/* Career Readiness */}
-      <ReadinessCard />
-
-      {/* Skills Profile Editor */}
-      <SkillsProfileCard />
-
-      {/* Badge Wall */}
-      <div className="rounded-2xl border border-border/75 bg-card p-4 sm:p-5">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <h2 className="text-sm font-bold text-foreground flex items-center gap-2">
-            <Award className="w-4 h-4 text-reward-text" aria-hidden="true" />
-            Badges Earned ({earnedBadges.length})
-          </h2>
-          <Link to="/achievements" className="text-xs font-semibold text-primary hover:underline shrink-0">
-            Collections, missions &amp; leaderboard →
-          </Link>
-        </div>
-        {earnedBadges.length > 0 ? (
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            {earnedBadges.map((badge: { name: string; xp: number }) => (
-              <div
-                key={badge.name}
-                className="rounded-xl bg-secondary/40 border border-border/60 p-3 text-center"
-              >
-                <div className="w-10 h-10 rounded-full gradient-golden text-reward-foreground shadow-sm flex items-center justify-center mx-auto mb-2">
-                  <Trophy className="w-5 h-5" aria-hidden="true" />
-                </div>
-                <p className="text-xs font-bold text-foreground">{badge.name}</p>
-                <p className="text-[11px] text-muted-foreground tabular-nums">{badge.xp} XP</p>
+      {activeTab === 'overview' && (
+        <div role="tabpanel" id="profile-panel-overview" aria-labelledby="profile-tab-overview" className="space-y-8">
+          <dl className="grid grid-cols-2 sm:grid-cols-4 border-b border-border pb-6 gap-y-4 sm:divide-x sm:divide-border">
+            {[
+              { label: 'Total XP', node: <AnimatedNumber value={xp} locale /> },
+              { label: 'Day streak', node: <AnimatedNumber value={streak} /> },
+              { label: 'Problems solved', node: <AnimatedNumber value={totalSolved} /> },
+              { label: 'Chapters done', value: String(chaptersCompleted) },
+            ].map((stat, idx) => (
+              <div key={stat.label} className={cn(idx > 0 && 'sm:pl-6', idx < 3 && 'sm:pr-6')}>
+                <dt className="text-sm text-muted-foreground">{stat.label}</dt>
+                <dd className="text-2xl font-bold text-foreground tabular-nums mt-0.5">{'node' in stat ? stat.node : stat.value}</dd>
               </div>
             ))}
-          </div>
-        ) : (
-          <div className="text-center py-8 px-4 rounded-xl border border-dashed border-border/60 bg-secondary/10">
-            <Trophy className="w-10 h-10 mx-auto mb-3 text-muted-foreground/30" aria-hidden="true" />
-            <p className="text-sm font-semibold text-foreground">No badges yet</p>
-            <p className="text-xs text-muted-foreground mt-1 max-w-xs mx-auto">
-              Complete your first chapter to earn your beginner badge. It will appear right here.
-            </p>
-          </div>
-        )}
-      </div>
+          </dl>
 
-      {/* Knowledge Map */}
-      <ProfileKnowledgeWidget />
+          <StreakGraph
+            streak={streak}
+            longestStreak={profileStats?.longest_streak ?? achievements?.coding_streak?.longest}
+          />
 
-      {/* Activity Timeline */}
-      <div className="rounded-2xl border border-border/75 bg-card p-4 sm:p-5">
-        <h2 className="text-sm font-bold text-foreground mb-3 flex items-center gap-2">
-          <Calendar className="w-4 h-4 text-primary" aria-hidden="true" />
-          Activity Timeline
-        </h2>
-        {activityTimeline.length > 0 ? (
-          <div className="relative">
-            <div className="absolute left-[9px] top-2 bottom-2 w-0.5 bg-border" />
-            <div className="space-y-3">
-              {activityTimeline.map((item: { day: number; action: string; done?: boolean }, i: number) => (
-                <div
-                  key={i}
-                  className="flex items-start gap-3 relative"
-                >
-                  <div className={cn(
-                    'w-5 h-5 rounded-full flex items-center justify-center shrink-0 z-10',
-                    item.done ? 'bg-success' : 'bg-primary'
-                  )}>
-                    <div className="w-2 h-2 rounded-full bg-white" />
-                  </div>
-                  <div>
-                    <p className="text-xs font-bold text-foreground tabular-nums">Day {item.day}</p>
-                    <p className="text-[11px] text-muted-foreground">{item.action}</p>
-                  </div>
-                </div>
-              ))}
+          {/* Quick summary linking straight to the merged Achievements tab */}
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-6">
+            <div className="flex items-start gap-3 min-w-0">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-learn/20 text-reward-text">
+                <Award className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <h2 className="font-sans text-base font-semibold text-foreground">
+                  Missions, badges &amp; leaderboard
+                </h2>
+                <p className="text-sm text-muted-foreground tabular-nums">
+                  {totalCollectionBadges > 0
+                    ? `${totalEarnedCollections} of ${totalCollectionBadges} collection badges earned${claimableMissions > 0 ? ` · ${claimableMissions} mission ready to claim` : ''}`
+                    : 'Track weekly missions, milestones, streaks, and leaderboard rank inside your profile.'}
+                </p>
+              </div>
             </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('achievements')}
+              className="forge-press inline-flex min-h-10 items-center rounded-full border border-border px-4 text-sm font-semibold text-primary hover:bg-secondary shrink-0"
+            >
+              Open achievements
+            </button>
           </div>
-        ) : (
-          <div className="text-center py-8 px-4 rounded-xl border border-dashed border-border/60 bg-secondary/10">
-            <Calendar className="w-10 h-10 mx-auto mb-3 text-muted-foreground/30" aria-hidden="true" />
-            <p className="text-sm font-semibold text-foreground">Your timeline is empty</p>
-            <p className="text-xs text-muted-foreground mt-1 max-w-xs mx-auto">
-              Every problem you solve and chapter you complete will be recorded here to track your consistency.
-            </p>
-          </div>
-        )}
-      </div>
+
+          {xp === 0 && totalSolved === 0 && (
+            <EmptyState
+              icon={<Trophy className="w-5 h-5" aria-hidden="true" />}
+              title="Ready to start your journey?"
+              description="Solve your first problem or open chapter 1 to build your verified progress here."
+              actionLabel="Open courses"
+              actionTo="/courses"
+            />
+          )}
+
+          {apprenticeshipXp > 0 && (
+            <div className="border-b border-border pb-6 space-y-1">
+              <p className="text-sm text-muted-foreground">Apprenticeship XP</p>
+              <p className="text-2xl font-bold text-foreground tabular-nums">{apprenticeshipXp.toLocaleString('en-IN')}</p>
+              <p className="text-sm text-muted-foreground">Earned from verified apprenticeship project stages and completions.</p>
+            </div>
+          )}
+
+          <ReadinessCard />
+        </div>
+      )}
+
+      {activeTab === 'achievements' && (
+        <div role="tabpanel" id="profile-panel-achievements" aria-labelledby="profile-tab-achievements" className="space-y-8">
+          {achLoading && (
+            <div className="space-y-6" aria-busy="true">
+              <Skeleton className="h-32 w-full rounded-2xl" />
+              <Skeleton className="h-44 w-full rounded-lg" />
+              <Skeleton className="h-32 w-full rounded-lg" />
+            </div>
+          )}
+          {achError && !achievements && (
+            <div role="alert" className="border-y border-border py-8 flex flex-wrap items-center justify-between gap-4">
+              <p className="text-base text-foreground">Could not load your achievements right now.</p>
+              <button
+                type="button"
+                onClick={() => void refetchAch()}
+                disabled={achFetching}
+                className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-semibold text-foreground hover:bg-secondary disabled:opacity-60"
+              >
+                Try again
+              </button>
+            </div>
+          )}
+          {achievements && (
+            <div className="grid lg:grid-cols-[minmax(0,1fr)_340px] gap-10 items-start">
+              <div className="space-y-10 min-w-0">
+                <WeeklyMissions data={achievements} />
+                <Milestones data={achievements} />
+                <Collections data={achievements} />
+              </div>
+              <aside className="space-y-10 min-w-0 lg:border-l lg:border-border lg:pl-8">
+                <CodingStreakCard data={achievements} />
+                <LeaderboardPanel />
+              </aside>
+            </div>
+          )}
+        </div>
+      )}
+
+      {activeTab === 'skills' && (
+        <div role="tabpanel" id="profile-panel-skills" aria-labelledby="profile-tab-skills">
+          <SkillsProfileCard />
+        </div>
+      )}
+
+      {activeTab === 'activity' && (
+        <div role="tabpanel" id="profile-panel-activity" aria-labelledby="profile-tab-activity" className="space-y-10">
+          <section className="space-y-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-border pb-3">
+              <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground">
+                Chapter badges ({earnedBadges.length})
+              </h2>
+              <button
+                type="button"
+                onClick={() => setActiveTab('achievements')}
+                className="min-h-11 inline-flex items-center text-sm font-semibold text-primary hover:underline underline-offset-4"
+              >
+                All missions and badges
+              </button>
+            </div>
+            {earnedBadges.length > 0 ? (
+              <ul className="divide-y divide-border">
+                {earnedBadges.map((badge: { name: string; xp: number }) => (
+                  <li key={badge.name} className="flex items-center justify-between gap-3 py-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <span className="w-8 h-8 rounded-full bg-learn text-learn-foreground flex items-center justify-center shrink-0">
+                        <Trophy className="w-4 h-4" aria-hidden="true" />
+                      </span>
+                      <span className="text-base font-semibold text-foreground">{badge.name}</span>
+                    </div>
+                    <span className="text-sm font-semibold text-reward-text tabular-nums shrink-0">{badge.xp} XP</span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState
+                icon={<Trophy className="w-5 h-5" aria-hidden="true" />}
+                title="No chapter badges yet"
+                description="Complete your first chapter to unlock your first badge."
+                actionLabel="Open courses"
+                actionTo="/courses"
+              />
+            )}
+          </section>
+
+          <ProfileKnowledgeWidget />
+
+          <section className="space-y-3">
+            <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground border-b border-border pb-3">
+              Activity timeline
+            </h2>
+            {activityTimeline.length > 0 ? (
+              <ol className="relative space-y-4 pl-7">
+                <div className="absolute left-[9px] top-2 bottom-2 w-0.5 bg-border" aria-hidden="true" />
+                {activityTimeline.map((item: { day: number; action: string; done?: boolean }, i: number) => (
+                  <li key={i} className="relative">
+                    <span
+                      aria-hidden="true"
+                      className={cn(
+                        'absolute -left-7 top-1 w-5 h-5 rounded-full flex items-center justify-center border-2 border-background',
+                        item.done ? 'bg-success' : 'bg-primary'
+                      )}
+                    >
+                      <span className="w-1.5 h-1.5 rounded-full bg-card" />
+                    </span>
+                    <p className="text-sm font-semibold text-foreground tabular-nums">Day {item.day}</p>
+                    <p className="text-sm text-muted-foreground">{item.action}</p>
+                  </li>
+                ))}
+              </ol>
+            ) : (
+              <EmptyState
+                icon={<Trophy className="w-5 h-5" aria-hidden="true" />}
+                title="Your timeline is empty"
+                description="Every problem you solve and chapter you finish appears here."
+                actionLabel="Start practicing"
+                actionTo="/topics"
+              />
+            )}
+          </section>
+        </div>
+      )}
     </div>
   );
 };
 
 export default ProfilePage;
 
-// ─── Profile Knowledge Map Widget ────────────────────────────────────────────
 function ProfileKnowledgeWidget() {
   const { knowledgeGraph, isLoading } = useRoadmap();
   if (isLoading || knowledgeGraph.length === 0) return null;
@@ -317,30 +487,26 @@ function ProfileKnowledgeWidget() {
   const sorted = [...knowledgeGraph].sort((a, b) => b.proficiency - a.proficiency);
 
   return (
-    <div className="rounded-2xl border border-border/75 bg-card p-4 sm:p-5">
-      <h2 className="text-sm font-bold text-foreground mb-4 flex items-center gap-2">
-        <Brain className="w-4 h-4 text-primary" aria-hidden="true" />
-        Knowledge Map ({knowledgeGraph.length} topics)
+    <section className="space-y-3">
+      <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground border-b border-border pb-3">
+        Knowledge map ({knowledgeGraph.length} topics)
       </h2>
-      <div className="space-y-2.5">
+      <ul className="divide-y divide-border">
         {sorted.slice(0, 8).map((topic) => (
-          <div key={topic.topic}>
-            <div className="flex items-center justify-between text-xs mb-1 gap-2">
-              <span className="font-medium text-foreground truncate flex items-center gap-1 min-w-0">
-                {topic.proficiency < 30 && <AlertTriangle className="w-3 h-3 text-reward-text shrink-0" aria-hidden="true" />}
-                <span className="truncate">{topic.topic}</span>
-              </span>
-              <span className="text-[11px] text-muted-foreground tabular-nums shrink-0">{topic.solved}/{topic.total}</span>
+          <li key={topic.topic} className="py-3 space-y-1.5">
+            <div className="flex items-baseline justify-between gap-3 text-sm">
+              <span className="font-semibold text-foreground">{topic.topic}</span>
+              <span className="text-muted-foreground tabular-nums shrink-0">{topic.solved}/{topic.total}</span>
             </div>
             <div className="h-1.5 bg-secondary rounded-full overflow-hidden">
               <div
-                className={cn('h-full rounded-full transition-[width] duration-500', scoreBarClass(topic.proficiency))}
+                className={cn('h-full rounded-full transition-[width] duration-200', scoreBarClass(topic.proficiency))}
                 style={{ width: `${Math.max(0, Math.min(100, topic.proficiency))}%` }}
               />
             </div>
-          </div>
+          </li>
         ))}
-      </div>
-    </div>
+      </ul>
+    </section>
   );
 }

@@ -47,7 +47,7 @@ function getRouteContext(pathname: string): {
   if (pathname.includes('/resume')) return { pageName: 'Resume', hint: 'Suggest improvements', icon: Briefcase };
   if (pathname.includes('/jobs')) return { pageName: 'Jobs', hint: 'Suggest opportunities', icon: Briefcase };
   if (pathname.includes('/referral')) return { pageName: 'Referrals', hint: 'Growth tips', icon: Zap };
-  if (pathname.includes('/topics')) return { pageName: 'Learning Tracks', hint: 'Practice guidance', icon: Brain };
+  if (pathname.includes('/topics')) return { pageName: 'Practice', hint: 'Practice guidance', icon: Brain };
   return { pageName: 'Forge', hint: 'How can I help?', icon: Sparkles };
 }
 
@@ -250,6 +250,8 @@ export function GlobalAIAssistant() {
   if (location.pathname.includes('/ai-coach')) return null; // don't show on full AI page
   if (location.pathname.includes('/workspace')) return null; // don't show in code workspaces
   if (location.pathname.includes('/test-editor')) return null;
+  if (location.pathname.includes('/profile')) return null; // keep toggles and skills inputs unobstructed
+  if (location.pathname.includes('/resume')) return null; // keep resume builder controls unobstructed
 
   // ─── Collapsed State ──────────────────────────────────────────────────
   // On mobile the trigger lives inside the top bar (AppLayout) so it never overlaps cards.
@@ -259,7 +261,7 @@ export function GlobalAIAssistant() {
       <button
         type="button"
         onClick={() => setIsExpanded(true)}
-        className="fixed z-40 right-6 bottom-6 w-12 h-12 rounded-full bg-primary text-primary-foreground shadow-md flex items-center justify-center hover:bg-primary/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+        className="fixed z-40 right-5 bottom-5 w-12 h-12 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center hover:bg-primary/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
         aria-label="Open AI Mentor"
         title="AI Mentor"
       >
@@ -273,16 +275,16 @@ export function GlobalAIAssistant() {
   return (
     <AnimatePresence>
       <motion.div
-        initial={{ opacity: 0, x: 20, scale: 0.95 }}
+        initial={{ opacity: 0, x: 16, scale: 0.98 }}
         animate={{ opacity: 1, x: 0, scale: 1 }}
-        exit={{ opacity: 0, x: 20, scale: 0.95 }}
-        transition={{ type: 'spring', stiffness: 300, damping: 25 }}
+        exit={{ opacity: 0, x: 16, scale: 0.98 }}
+        transition={{ duration: 0.16, ease: [0.2, 0.8, 0.2, 1] }}
         className={cn(
-          'fixed z-50 flex flex-col border border-border/60 shadow-2xl',
+          'fixed z-50 flex flex-col border border-border/80 shadow-2xl',
           isMobile
             ? 'inset-x-3 bottom-20 top-16 rounded-2xl'
-            : 'right-4 bottom-8 w-[380px] max-h-[calc(100vh-6rem)] rounded-2xl',
-          'bg-background/95 backdrop-blur-xl',
+            : 'right-5 bottom-5 w-[380px] max-h-[calc(100vh-5rem)] rounded-2xl',
+          'bg-background',
         )}
       >
         {/* Header */}
@@ -412,9 +414,6 @@ export function GlobalAIAssistant() {
                     </div>
                     <div className="flex-1">
                       <p className="text-[11px] font-semibold text-foreground">{roadmap.careerReadiness.targetRole}</p>
-                      {roadmap.careerReadiness.salaryBand && (
-                        <p className="text-[11px] text-muted-foreground">{roadmap.careerReadiness.salaryBand}</p>
-                      )}
                     </div>
                   </div>
                   {roadmap.careerReadiness.skillsMissing.length > 0 && (

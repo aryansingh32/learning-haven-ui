@@ -1,15 +1,44 @@
-import { NavLink as RouterNavLink, useLocation } from "react-router-dom";
+import { NavLink as RouterNavLink, useLocation, useNavigate } from "react-router-dom";
+import { flushSync } from "react-dom";
 import {
-  LayoutDashboard, BookOpen, Bot, Gift, Award,
-  Menu, X, Moon, Sun, LogOut, Briefcase, FileText, Hammer, Trophy, CreditCard, ListChecks, ClipboardList, GraduationCap, Medal,
-  Globe, ShieldCheck,
-  UsersRound, MoreHorizontal, ChevronDown, Sparkles,
+  LayoutDashboard,
+  BookOpen,
+  Bot,
+  Gift,
+  Award,
+  Menu,
+  X,
+  Moon,
+  Sun,
+  LogOut,
+  Briefcase,
+  FileText,
+  Hammer,
+  Trophy,
+  CreditCard,
+  ListChecks,
+  ClipboardList,
+  GraduationCap,
+  Settings,
+  ShieldCheck,
+  UsersRound,
+  MoreHorizontal,
+  MoreVertical,
+  ChevronDown,
+  Sparkles,
+  Search,
+  Pin,
+  PinOff,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Star,
 } from "lucide-react";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { cn } from "@/lib/utils";
 import { useIsMobile, SHELL_BREAKPOINT } from "@/hooks/use-mobile";
 import { useTheme } from "@/hooks/useTheme";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { startForgeViewTransition } from "@/lib/viewTransition";
 import { useAuth } from "@/context/AuthContext";
 import { useApiQuery } from "@/hooks/useApi";
 import type { Identity } from "@/lib/gamification";
@@ -19,8 +48,64 @@ import { useCampusMe } from "@/hooks/useCampus";
 import { NotificationBell } from "@/features/campus/NotificationBell";
 import { EmailVerifyBanner } from "@/features/account/EmailVerifyBanner";
 import { AnnouncementBar } from "@/features/system/SystemStatus";
+import { CommandSpotlight } from "@/components/CommandSpotlight";
+import { NavScrollGuide } from "@/components/NavScrollGuide";
+
+const PINS_KEY = "forge_rail_pins";
+const DEFAULT_PINS = ["/topics", "/resume"];
+const MAX_PINS = 3;
+const SIDEBAR_COLLAPSED_KEY = "forge_sidebar_collapsed";
+const SIDEBAR_AUTO_COLLAPSE_KEY = "forge_sidebar_auto_collapse";
+const SIDEBAR_TIP_COUNT_KEY = "forge_sidebar_collapse_tip_count";
+const MAX_COLLAPSE_TIPS = 3;
+const LONG_PRESS_MS = 550;
+
+function readPins(): string[] {
+  try {
+    const raw = localStorage.getItem(PINS_KEY);
+    if (!raw) return DEFAULT_PINS;
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed)) return parsed.filter((x) => typeof x === "string").slice(0, MAX_PINS);
+  } catch {
+    /* ignore */
+  }
+  return DEFAULT_PINS;
+}
+
+function readSidebarCollapsed(): boolean {
+  try {
+    const v = localStorage.getItem(SIDEBAR_COLLAPSED_KEY);
+    if (v === "0") return false;
+    return true;
+  } catch {
+    return true;
+  }
+}
+
+function readSidebarAutoCollapse(): boolean {
+  try {
+    return localStorage.getItem(SIDEBAR_AUTO_COLLAPSE_KEY) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+function readCollapseTipCount(): number {
+  try {
+    const n = Number.parseInt(localStorage.getItem(SIDEBAR_TIP_COUNT_KEY) || "0", 10);
+    return Number.isFinite(n) && n >= 0 ? n : 0;
+  } catch {
+    return 0;
+  }
+}
+import { toast } from "sonner";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
 const GlobalAIAssistant = lazy(() =>
@@ -41,10 +126,10 @@ const primaryNav = [
 const collegeNavItem = { to: "/college", icon: GraduationCap, label: "My College" };
 // Doubts, people and project teams of the learner's college.
 const communityNavItem = { to: "/community", icon: UsersRound, label: "Community" };
-// The phone bottom bar: four destinations and "More" (the full menu). Seven tabs didn't fit.
-const mobileTabs = primaryNav.filter((i) => ["/dashboard", "/courses", "/topics", "/test-series"].includes(i.to));
-// Sidebar and drawer only (the mobile bottom bar has no room); reachable from Home and Profile too.
-const achievementsNavItem = { to: "/achievements", icon: Medal, label: "Achievements" };
+// Phone bottom bar: four primary destinations and "More" (the full drawer menu).
+const mobileTabs = primaryNav.filter((i) =>
+  ["/dashboard", "/courses", "/topics", "/projects"].includes(i.to)
+);
 
 const careerNav = [
   { to: "/resume", icon: FileText, label: "Resume" },
@@ -52,12 +137,12 @@ const careerNav = [
   { to: "/referrals", icon: Gift, label: "Referrals" },
   { to: "/certificates", icon: Award, label: "Certificates" },
   { to: "/subscription", icon: CreditCard, label: "Billing" },
-  { to: "/settings/portfolio", icon: Globe, label: "Portfolio" },
-  { to: "/settings/account", icon: ShieldCheck, label: "Account" },
+  { to: "/settings", icon: Settings, label: "Settings" },
 ];
 
 const sectionTitles: Array<[string, string]> = [
   ["/dashboard", "Home"],
+  ["/courses/all", "All Paths"],
   ["/courses", "Learn"],
   ["/course/", "Course"],
   ["/chapter/", "Chapter"],
@@ -65,7 +150,6 @@ const sectionTitles: Array<[string, string]> = [
   ["/test-series", "Test Series"],
   ["/projects", "Build Challenges"],
   ["/ai-coach", "Mentor"],
-  ["/achievements", "Achievements"],
   ["/profile", "Profile"],
   ["/college/drives", "Placement Drives"],
   ["/college/attempts/", "Test Result"],
@@ -77,9 +161,10 @@ const sectionTitles: Array<[string, string]> = [
   ["/referrals", "Referrals"],
   ["/certificates", "Certificates"],
   ["/subscription", "Billing"],
-  ["/settings/portfolio", "Portfolio"],
-  ["/settings/account", "Account & Security"],
-  ["/settings/notifications", "Notifications"],
+  ["/settings/portfolio", "Settings · Portfolio"],
+  ["/settings/account", "Settings · Account"],
+  ["/settings/notifications", "Settings · Notifications"],
+  ["/settings", "Settings"],
   ["/bundles/", "Course Bundle"],
 ];
 
@@ -87,9 +172,9 @@ const MobileAssistantTrigger = () => {
   const { setAssistantOpen } = useRoadmap();
   const location = useLocation();
   if (
-    location.pathname.includes('/ai-coach') ||
-    location.pathname.includes('/workspace') ||
-    location.pathname.includes('/test-editor')
+    location.pathname.includes("/ai-coach") ||
+    location.pathname.includes("/workspace") ||
+    location.pathname.includes("/test-editor")
   ) {
     return null;
   }
@@ -109,27 +194,248 @@ const MobileAssistantTrigger = () => {
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const isMobile = useIsMobile(SHELL_BREAKPOINT);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [mobileQuery, setMobileQuery] = useState("");
+  const [pins, setPins] = useState<string[]>(readPins);
+  const [pinStatus, setPinStatus] = useState("");
   const { theme, toggleTheme } = useTheme();
   const location = useLocation();
+  const navigate = useNavigate();
   const { user, logout } = useAuth();
-  const { data: identity } = useApiQuery<Identity>(['user-identity'], '/users/me/identity');
+  const { data: identity } = useApiQuery<Identity>(["user-identity"], "/users/me/identity");
   const { isStudent } = useCampusMe();
+  const drawerNav = isStudent
+    ? [...primaryNav, collegeNavItem, communityNavItem]
+    : [...primaryNav];
+  // Desktop sidebar already has the bottom profile card pointing to /profile, so omit the duplicate list item.
+  const desktopDrawerNav = drawerNav.filter((item) => item.to !== "/profile");
+  const allMobileNav = [...drawerNav, ...careerNav];
+  const mobileQ = mobileQuery.trim().toLowerCase();
+  const filteredDrawerNav = mobileQ
+    ? drawerNav.filter((item) => item.label.toLowerCase().includes(mobileQ))
+    : drawerNav;
+  const filteredCareerNav = mobileQ
+    ? careerNav.filter((item) => item.label.toLowerCase().includes(mobileQ))
+    : careerNav;
+  const pinnedMobileItems = pins
+    .map((to) => allMobileNav.find((item) => item.to === to))
+    .filter((item): item is (typeof primaryNav)[0] => Boolean(item));
+  const togglePin = useCallback((to: string, label: string) => {
+    setPins((prev) => {
+      if (prev.includes(to)) {
+        const next = prev.filter((p) => p !== to);
+        try { localStorage.setItem(PINS_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+        setPinStatus(`Unpinned ${label}.`);
+        return next;
+      }
+      if (prev.length >= MAX_PINS) {
+        const msg = "Three pins is the limit. Unpin one first.";
+        setPinStatus(msg);
+        toast.info(msg);
+        return prev;
+      }
+      const next = [...prev, to];
+      try { localStorage.setItem(PINS_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+      setPinStatus(`Pinned ${label}.`);
+      return next;
+    });
+  }, []);
   const mainRef = useRef<HTMLElement>(null);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const drawerCloseRef = useRef<HTMLButtonElement>(null);
   const mountedRef = useRef(false);
-  const journeyNav = [...primaryNav.slice(0, -1), achievementsNavItem, primaryNav[primaryNav.length - 1]];
-  const sidebarNav = isStudent ? [journeyNav[0], collegeNavItem, communityNavItem, ...journeyNav.slice(1)] : journeyNav;
-  const currentSection = sectionTitles.find(([prefix]) => location.pathname.startsWith(prefix))?.[1] ?? "Forge";
+  const [headerHidden, setHeaderHidden] = useState(false);
+  const [spotlightOpen, setSpotlightOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(readSidebarCollapsed);
+  const [sidebarAutoCollapse, setSidebarAutoCollapse] = useState<boolean>(readSidebarAutoCollapse);
+  const [collapseTipNumber, setCollapseTipNumber] = useState<number | null>(null);
+  const sidebarRef = useRef<HTMLElement>(null);
+  const autoCollapseTimerRef = useRef<number | null>(null);
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressFiredRef = useRef(false);
+  const tipTimerRef = useRef<number | null>(null);
+  const prefersReduced = useReducedMotion();
+
+  const clearAutoCollapseTimer = useCallback(() => {
+    if (autoCollapseTimerRef.current) {
+      window.clearTimeout(autoCollapseTimerRef.current);
+      autoCollapseTimerRef.current = null;
+    }
+  }, []);
+
+  const showCollapseTipIfNeeded = useCallback(() => {
+    if (!readSidebarAutoCollapse()) return;
+    const seen = readCollapseTipCount();
+    if (seen >= MAX_COLLAPSE_TIPS) return;
+    const nextCount = seen + 1;
+    try {
+      localStorage.setItem(SIDEBAR_TIP_COUNT_KEY, String(nextCount));
+    } catch {
+      /* ignore */
+    }
+    setCollapseTipNumber(nextCount);
+    if (tipTimerRef.current) window.clearTimeout(tipTimerRef.current);
+    tipTimerRef.current = window.setTimeout(() => {
+      setCollapseTipNumber(null);
+      tipTimerRef.current = null;
+    }, 5500);
+  }, []);
+
+  const setSidebarCollapsedPersisted = useCallback((next: boolean) => {
+    setSidebarCollapsed((prev) => {
+      if (prev === next) return prev;
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      if (next) {
+        showCollapseTipIfNeeded();
+      } else {
+        setCollapseTipNumber(null);
+      }
+      return next;
+    });
+  }, [showCollapseTipIfNeeded]);
+
+  const toggleSidebarCollapsed = useCallback(() => {
+    clearAutoCollapseTimer();
+    setSidebarCollapsed((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_COLLAPSED_KEY, next ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      if (next) {
+        showCollapseTipIfNeeded();
+      } else {
+        setCollapseTipNumber(null);
+      }
+      return next;
+    });
+  }, [clearAutoCollapseTimer, showCollapseTipIfNeeded]);
+
+  const toggleAutoCollapse = useCallback(() => {
+    setSidebarAutoCollapse((prev) => {
+      const next = !prev;
+      try {
+        localStorage.setItem(SIDEBAR_AUTO_COLLAPSE_KEY, next ? "1" : "0");
+      } catch {
+        /* ignore */
+      }
+      if (!next) {
+        clearAutoCollapseTimer();
+        setCollapseTipNumber(null);
+        toast.info("Auto-collapse turned off — sidebar stays as you set it.");
+      } else {
+        toast.info("Auto-collapse turned on — hold expand or collapse to turn it off.");
+      }
+      return next;
+    });
+  }, [clearAutoCollapseTimer]);
+
+  const startLongPress = useCallback((e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    longPressFiredRef.current = false;
+    if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressFiredRef.current = true;
+      longPressTimerRef.current = null;
+      toggleAutoCollapse();
+    }, LONG_PRESS_MS);
+  }, [toggleAutoCollapse]);
+
+  const cancelLongPress = useCallback(() => {
+    if (longPressTimerRef.current) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+  }, []);
+
+  const handleToggleClick = useCallback(() => {
+    if (longPressFiredRef.current) {
+      longPressFiredRef.current = false;
+      return;
+    }
+    toggleSidebarCollapsed();
+  }, [toggleSidebarCollapsed]);
 
   useEffect(() => {
+    return () => {
+      clearAutoCollapseTimer();
+      if (longPressTimerRef.current) window.clearTimeout(longPressTimerRef.current);
+      if (tipTimerRef.current) window.clearTimeout(tipTimerRef.current);
+    };
+  }, [clearAutoCollapseTimer]);
+
+  // Desktop keyboard shortcut: "[" / "]" collapses or expands the sidebar.
+  useEffect(() => {
+    if (isMobile) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inEditable =
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable ||
+          Boolean(target.closest(".monaco-editor")));
+      if (inEditable || e.metaKey || e.ctrlKey || e.altKey || spotlightOpen) return;
+      if (e.key === "[") {
+        clearAutoCollapseTimer();
+        setSidebarCollapsedPersisted(true);
+      } else if (e.key === "]") {
+        clearAutoCollapseTimer();
+        setSidebarCollapsedPersisted(false);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [clearAutoCollapseTimer, isMobile, setSidebarCollapsedPersisted, spotlightOpen]);
+
+  // Desktop auto-collapse when clicking outside the expanded sidebar.
+  useEffect(() => {
+    if (isMobile || sidebarCollapsed || !sidebarAutoCollapse || spotlightOpen) return;
+    const onOutsidePointer = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (!target) return;
+      if (sidebarRef.current?.contains(target)) return;
+      clearAutoCollapseTimer();
+      setSidebarCollapsedPersisted(true);
+    };
+    document.addEventListener("pointerdown", onOutsidePointer);
+    return () => document.removeEventListener("pointerdown", onOutsidePointer);
+  }, [clearAutoCollapseTimer, isMobile, setSidebarCollapsedPersisted, sidebarAutoCollapse, sidebarCollapsed, spotlightOpen]);
+
+  const currentSection =
+    sectionTitles.find(([prefix]) => location.pathname.startsWith(prefix))?.[1] ?? "Forge";
+
+  // Reset header, close mobile drawer, and auto-collapse desktop sidebar on route change.
+  useEffect(() => {
+    setHeaderHidden(false);
+    setSidebarOpen(false);
+    setMobileQuery("");
     if (!mountedRef.current) {
       mountedRef.current = true;
       return;
     }
+    if (!isMobile && sidebarAutoCollapse) {
+      clearAutoCollapseTimer();
+      setSidebarCollapsedPersisted(true);
+    }
     mainRef.current?.focus({ preventScroll: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.pathname]);
 
+  // Sync pins if changed from desktop ForgeRail or another tab.
+  useEffect(() => {
+    if (sidebarOpen) {
+      setPins(readPins());
+      setPinStatus("");
+    }
+  }, [sidebarOpen]);
+
+  // Lock background scroll and allow Escape close while the mobile drawer is open.
   useEffect(() => {
     if (!sidebarOpen) return;
     const prevOverflow = document.body.style.overflow;
@@ -148,13 +454,65 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     };
   }, [sidebarOpen]);
 
+  // Hide the top header bar on downward scroll across every page; reveal on upward scroll or near top.
+  useEffect(() => {
+    let lastY = window.scrollY || 0;
+    let rafId = 0;
+
+    const update = () => {
+      rafId = 0;
+      const y = window.scrollY || 0;
+      if (spotlightOpen || sidebarOpen || y <= 32) {
+        setHeaderHidden(false);
+        lastY = y;
+        return;
+      }
+      const delta = y - lastY;
+      if (delta >= 8 && y > 72) {
+        setHeaderHidden(true);
+        lastY = y;
+      } else if (delta <= -8) {
+        setHeaderHidden(false);
+        lastY = y;
+      }
+    };
+
+    const onScroll = () => {
+      if (!rafId) rafId = window.requestAnimationFrame(update);
+    };
+
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll);
+      if (rafId) window.cancelAnimationFrame(rafId);
+    };
+  }, [spotlightOpen, sidebarOpen]);
+
+  const headerOffset = headerHidden ? "0px" : isMobile ? "56px" : "64px";
+  const sidebarWidth = isMobile ? "0px" : sidebarCollapsed ? "72px" : "260px";
+
+  const handleRailNavigate = useCallback(
+    (to: string) => {
+      if (location.pathname === to) return;
+      startForgeViewTransition(() => {
+        flushSync(() => {
+          navigate(to);
+        });
+      });
+    },
+    [location.pathname, navigate]
+  );
+
   const themeButton = (className?: string) => (
     <button
       type="button"
       onClick={toggleTheme}
       aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
       title={theme === "light" ? "Dark mode" : "Light mode"}
-      className={cn("min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", className)}
+      className={cn(
+        "min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary",
+        className
+      )}
     >
       <AnimatePresence mode="wait" initial={false}>
         <motion.span
@@ -165,320 +523,792 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           transition={{ duration: 0.14 }}
           className="block"
         >
-          {theme === "light" ? <Moon className="h-[18px] w-[18px]" aria-hidden="true" /> : <Sun className="h-[18px] w-[18px]" aria-hidden="true" />}
+          {theme === "light" ? (
+            <Moon className="h-[18px] w-[18px]" aria-hidden="true" />
+          ) : (
+            <Sun className="h-[18px] w-[18px]" aria-hidden="true" />
+          )}
         </motion.span>
       </AnimatePresence>
     </button>
   );
 
-  const initial = (user?.full_name?.[0] || user?.email?.[0] || "U").toUpperCase();
+  const displayName = (user?.full_name || "User")
+    .trim()
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+  const initial = (displayName[0] || user?.email?.[0] || "U").toUpperCase();
+
   const accountMenu = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" aria-label="Account menu" className="flex items-center gap-1.5 rounded-xl p-1 pr-2 hover:bg-secondary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
-          <span className="h-8 w-8 rounded-lg bg-primary flex items-center justify-center text-primary-foreground font-display font-bold text-sm">{initial}</span>
-          <ChevronDown className="h-3.5 w-3.5 text-muted-foreground hidden sm:block" aria-hidden="true" />
+        <button
+          type="button"
+          aria-label="Account menu"
+          title="Account menu"
+          className={cn(
+            "flex min-h-11 min-w-11 items-center justify-center rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            isMobile ? "gap-1.5 p-1 hover:bg-secondary" : "text-muted-foreground hover:text-foreground hover:bg-secondary"
+          )}
+        >
+          {isMobile ? (
+            <>
+              <span className="h-8 w-8 rounded-full bg-ink flex items-center justify-center text-ink-foreground font-sans font-bold text-sm">
+                {initial}
+              </span>
+              <ChevronDown className="h-3.5 w-3.5 text-muted-foreground hidden sm:block" aria-hidden="true" />
+            </>
+          ) : (
+            <MoreVertical className="h-[18px] w-[18px]" aria-hidden="true" />
+          )}
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <DropdownMenuLabel className="font-normal">
-          <p className="text-sm font-medium truncate">{user?.full_name || "User"}</p>
-          <p className="text-xs text-muted-foreground truncate">{user?.email}</p>
+          <p className="text-sm font-semibold">{displayName}</p>
+          <p className="text-[13px] text-muted-foreground break-all">{user?.email}</p>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
-        <DropdownMenuItem asChild><RouterNavLink to="/profile"><Trophy className="mr-2 h-4 w-4" />Profile</RouterNavLink></DropdownMenuItem>
-        <DropdownMenuItem asChild><RouterNavLink to="/settings/account"><ShieldCheck className="mr-2 h-4 w-4" />Account &amp; security</RouterNavLink></DropdownMenuItem>
-        <DropdownMenuItem asChild><RouterNavLink to="/subscription"><CreditCard className="mr-2 h-4 w-4" />Billing</RouterNavLink></DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <RouterNavLink to="/profile">
+            <Trophy className="mr-2 h-4 w-4" />
+            Profile
+          </RouterNavLink>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <RouterNavLink to="/settings">
+            <Settings className="mr-2 h-4 w-4" />
+            Settings
+          </RouterNavLink>
+        </DropdownMenuItem>
+        <DropdownMenuItem asChild>
+          <RouterNavLink to="/subscription">
+            <CreditCard className="mr-2 h-4 w-4" />
+            Billing
+          </RouterNavLink>
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={() => logout()} className="text-destructive focus:text-destructive"><LogOut className="mr-2 h-4 w-4" />Sign out</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => logout()} className="text-destructive focus:text-destructive">
+          <LogOut className="mr-2 h-4 w-4" />
+          Sign out
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
 
-  const renderNavItem = (item: typeof primaryNav[0], onClick?: () => void) => (
-    <RouterNavLink
-      key={item.to}
-      to={item.to}
-      end={item.to === "/dashboard"}
-      onClick={onClick}
-      aria-label={item.label}
-      className={({ isActive }) =>
-        cn(
-          "flex min-h-11 items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 group relative",
-          isActive
-            ? "text-primary-foreground"
-            : "text-muted-foreground hover:bg-secondary/80 hover:text-foreground"
-        )
-      }
-    >
-      {({ isActive }) => (
-        <>
-          {isActive && (
-            <motion.div
-              layoutId="sidebar-active"
-              className="absolute inset-0 rounded-xl bg-primary shadow-md shadow-primary/20"
-              transition={{ type: "spring", stiffness: 350, damping: 30 }}
-            />
-          )}
-          <span className="relative z-10 flex items-center gap-3">
-            <item.icon className="h-[18px] w-[18px] transition-transform group-hover:scale-110" aria-hidden="true" />
-            {item.label}
-          </span>
-        </>
-      )}
-    </RouterNavLink>
-  );
-
   return (
     <EntitlementProvider>
-    <RoadmapProvider>
-    <div className="min-h-screen bg-depth overflow-x-clip">
-      <a
-        href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground"
-      >
-        Skip to main content
-      </a>
-      {/* Desktop Sidebar */}
-      {!isMobile && (
-        <aside className="fixed left-0 top-0 bottom-0 w-[260px] bg-sidebar z-30 flex flex-col border-r border-border/40">
-          <div className="h-16 px-6 border-b border-border/40 flex items-center">
-            <div>
-              <RouterNavLink to="/dashboard" className="font-display text-xl font-bold text-primary tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md">
-                FORGE
-              </RouterNavLink>
-              <p className="text-meta text-muted-foreground mt-0.5 tracking-wide">From zero to hired</p>
-            </div>
-          </div>
+      <RoadmapProvider>
+        <div
+          className="min-h-screen bg-depth overflow-x-clip"
+          style={
+            {
+              "--forge-header-offset": headerOffset,
+              "--forge-sidebar-width": sidebarWidth,
+            } as CSSProperties
+          }
+        >
+          <a
+            href="#main-content"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground"
+          >
+            Skip to main content
+          </a>
 
-          <nav aria-label="Main" className="flex-1 min-h-0 p-3 space-y-0.5 overflow-y-auto">
-            <p className="text-caption font-bold text-muted-foreground uppercase tracking-widest px-4 pt-2 pb-1">Journey</p>
-            {sidebarNav.map((item) => renderNavItem(item))}
-
-            <div className="pt-3 mt-3 border-t border-border/30">
-              <p className="text-caption font-bold text-muted-foreground uppercase tracking-widest px-4 pt-1 pb-1">Career Center</p>
-              {careerNav.map((item) => (
-                <RouterNavLink
-                  key={item.to}
-                  to={item.to}
-                  aria-label={item.label}
-                  className={({ isActive }) =>
-                    cn(
-                      "flex items-center gap-3 px-4 py-2 rounded-xl text-sm font-medium transition-all duration-200",
-                      isActive
-                        ? "bg-secondary text-foreground"
-                        : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
-                    )
-                  }
+          {/* Desktop only: Classic Sidebar (collapsible 260px <-> 72px) + Find Spotlight */}
+          {!isMobile && (
+            <>
+              <aside
+                ref={sidebarRef}
+                aria-label="Sidebar"
+                onPointerEnter={clearAutoCollapseTimer}
+                onPointerLeave={() => {
+                  if (!sidebarAutoCollapse || sidebarCollapsed || spotlightOpen) return;
+                  if (sidebarRef.current?.contains(document.activeElement)) return;
+                  clearAutoCollapseTimer();
+                  autoCollapseTimerRef.current = window.setTimeout(() => {
+                    autoCollapseTimerRef.current = null;
+                    setSidebarCollapsedPersisted(true);
+                  }, 280);
+                }}
+                style={{
+                  width: sidebarWidth,
+                  transition: prefersReduced
+                    ? "none"
+                    : "width 220ms cubic-bezier(0.16, 1, 0.3, 1)",
+                  viewTransitionName: "forge-sidebar",
+                }}
+                className="fixed left-0 top-0 bottom-0 bg-background text-foreground z-40 flex flex-col border-r border-border overflow-x-hidden"
+              >
+                {/* Header: Brand + Collapse Toggle */}
+                <div
+                  className={cn(
+                    "h-16 border-b border-border/80 flex items-center shrink-0",
+                    sidebarCollapsed ? "justify-center px-2" : "justify-between pl-5 pr-2.5"
+                  )}
                 >
-                  <item.icon className="h-4 w-4" aria-hidden="true" />
-                  {item.label}
-                </RouterNavLink>
-              ))}
-            </div>
-          </nav>
+                  {!sidebarCollapsed ? (
+                    <div className="min-w-0">
+                      <RouterNavLink
+                        to="/dashboard"
+                        className="font-display text-xl font-bold text-foreground tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
+                      >
+                        Forge
+                      </RouterNavLink>
+                      <p className="text-[13px] text-muted-foreground truncate">From zero to hired</p>
+                    </div>
+                  ) : (
+                    <RouterNavLink
+                      to="/dashboard"
+                      aria-label="Forge Home"
+                      title="Forge Home"
+                      className="flex h-10 w-10 items-center justify-center rounded-xl bg-ink font-display text-lg font-bold text-ink-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    >
+                      F
+                    </RouterNavLink>
+                  )}
+                  {!sidebarCollapsed && (
+                    <button
+                      type="button"
+                      onClick={handleToggleClick}
+                      onPointerDown={startLongPress}
+                      onPointerUp={cancelLongPress}
+                      onPointerLeave={cancelLongPress}
+                      onPointerCancel={cancelLongPress}
+                      data-testid="sidebar-collapse-btn"
+                      aria-label="Collapse sidebar (hold to toggle auto-collapse)"
+                      title={`Collapse sidebar ([) · Hold to turn auto-collapse ${sidebarAutoCollapse ? "off" : "on"}`}
+                      className="relative min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground active:scale-95 active:ring-2 active:ring-primary/60 active:bg-secondary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring select-none touch-none"
+                    >
+                      <PanelLeftClose className="h-[18px] w-[18px]" aria-hidden="true" />
+                      {sidebarAutoCollapse && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-primary"
+                        />
+                      )}
+                    </button>
+                  )}
+                </div>
 
-          <RouterNavLink to="/profile" className="m-3 flex items-center gap-3 p-2 rounded-xl border border-border/40 hover:bg-secondary/80 transition-colors">
-            <span className="h-9 w-9 shrink-0 rounded-xl bg-primary flex items-center justify-center text-primary-foreground font-display font-bold text-sm">{initial}</span>
-            <span className="flex-1 min-w-0">
-              <span className="block text-sm font-medium text-foreground truncate">{user?.full_name || "User"}</span>
-              <span className="block text-caption text-muted-foreground truncate">
-                <span className="text-reward-text font-semibold">{identity?.identity.title || 'Novice Coder'}</span> · Lv {identity?.level || (user as any)?.level || 1} · {identity?.xp || (user as any)?.xp || 0} XP
-              </span>
-            </span>
-          </RouterNavLink>
-        </aside>
-      )}
+                {/* Find trigger (opens centered Spotlight Command Palette via Ctrl+K) */}
+                <div className={cn("pt-3 pb-1 shrink-0", sidebarCollapsed ? "px-2.5" : "px-3")}>
+                  <button
+                    type="button"
+                    onClick={() => setSpotlightOpen(true)}
+                    aria-label="Find any page"
+                    title="Find any page ( Ctrl+K )"
+                    className={cn(
+                      "flex min-h-11 w-full items-center rounded-xl border border-border bg-secondary/50 text-muted-foreground hover:border-input hover:bg-secondary hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      sidebarCollapsed ? "justify-center px-0" : "justify-between px-3 gap-2"
+                    )}
+                  >
+                    <span className="flex items-center gap-2.5 min-w-0">
+                      <Search className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                      {!sidebarCollapsed && (
+                        <span className="text-sm font-semibold truncate">Find page…</span>
+                      )}
+                    </span>
+                    {!sidebarCollapsed && (
+                      <kbd className="rounded bg-background border border-border px-1.5 py-0.5 font-mono text-[13px] leading-none text-foreground shrink-0">
+                        Ctrl+K
+                      </kbd>
+                    )}
+                  </button>
+                </div>
 
-      {/* Mobile Top Bar */}
-      {isMobile && (
-        <header className="fixed top-0 left-0 right-0 h-14 surface-chrome z-30 flex items-center justify-between px-3 border-b border-border/60">
-          <div className="flex items-center">
-            <button
-              ref={menuButtonRef}
-              type="button"
-              onClick={() => setSidebarOpen(!sidebarOpen)}
-              aria-label={sidebarOpen ? "Close menu" : "Open menu"}
-              aria-expanded={sidebarOpen}
-              className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl hover:bg-secondary transition-colors"
-            >
-              {sidebarOpen ? <X className="h-5 w-5 text-foreground" /> : <Menu className="h-5 w-5 text-foreground" />}
-            </button>
-            <RouterNavLink to="/dashboard" className="ml-2 font-display text-lg font-bold text-primary">
-              FORGE
-            </RouterNavLink>
-          </div>
-          <div className="flex items-center gap-0.5">
-            <MobileAssistantTrigger />
-            {themeButton()}
-            <NotificationBell />
-            {accountMenu}
-          </div>
-        </header>
-      )}
-
-      {/* Mobile Drawer */}
-      <AnimatePresence>
-        {isMobile && sidebarOpen && (
-          <>
-            <motion.div
-              aria-hidden="true"
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="fixed inset-0 bg-foreground/20 backdrop-blur-sm z-40"
-              onClick={() => setSidebarOpen(false)}
-            />
-            <motion.aside
-              role="dialog"
-              aria-modal="true"
-              aria-label="Navigation menu"
-              initial={{ x: -280 }}
-              animate={{ x: 0 }}
-              exit={{ x: -280 }}
-              transition={{ duration: 0.16, ease: "easeOut" }}
-              className="fixed left-0 top-0 bottom-0 w-64 bg-card z-50 shadow-card-hover flex flex-col border-r border-border/70"
-            >
-              <div className="p-5 border-b border-border/40 flex items-center justify-between">
-                <p className="font-display text-xl font-bold text-primary">FORGE</p>
-                <button
-                  ref={drawerCloseRef}
-                  type="button"
-                  onClick={() => { setSidebarOpen(false); menuButtonRef.current?.focus(); }}
-                  aria-label="Close navigation menu"
-                  className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl hover:bg-secondary transition-colors"
+                {/* Classic Journey & Career center nav */}
+                <NavScrollGuide
+                  ariaLabel="Main"
+                  compact={sidebarCollapsed}
+                  className={cn(
+                    "py-2 space-y-0.5",
+                    sidebarCollapsed ? "px-2.5" : "px-3"
+                  )}
                 >
-                  <X className="h-5 w-5 text-foreground" />
-                </button>
-              </div>
-              <nav aria-label="Main" className="flex-1 min-h-0 overflow-y-auto p-3 space-y-0.5">
-                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest px-4 pt-2 pb-1">Journey</p>
-                {sidebarNav.map((item) => renderNavItem(item, () => setSidebarOpen(false)))}
-                <div className="pt-3 mt-3 border-t border-border/30">
-                  <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest px-4 pt-1 pb-1">Career Center</p>
-                  {careerNav.map((item) => (
+                  {!sidebarCollapsed && (
+                    <p className="text-[13px] font-semibold text-muted-foreground px-3 pt-1 pb-1">
+                      Journey
+                    </p>
+                  )}
+                  {desktopDrawerNav.map((item) => (
                     <RouterNavLink
                       key={item.to}
                       to={item.to}
-                      onClick={() => setSidebarOpen(false)}
+                      end={item.to === "/dashboard"}
+                      aria-label={item.to === "/projects" ? `${item.label} (Most loved)` : item.label}
+                      title={
+                        sidebarCollapsed
+                          ? item.to === "/projects"
+                            ? `${item.label} — Most loved`
+                            : item.label
+                          : undefined
+                      }
                       className={({ isActive }) =>
                         cn(
-                          "flex min-h-11 items-center gap-3 px-4 py-2 rounded-xl text-[13px] font-medium transition-all",
+                          "flex min-h-11 items-center rounded-xl text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                          sidebarCollapsed ? "justify-center px-0" : "gap-3 px-3 py-2",
                           isActive
-                            ? "bg-secondary text-foreground"
-                            : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
+                            ? "bg-primary text-primary-foreground shadow-sm"
+                            : "text-muted-foreground hover:bg-secondary/80 hover:text-foreground"
                         )
                       }
                     >
-                      <item.icon className="h-4 w-4" aria-hidden="true" />
-                      {item.label}
+                      <span className="relative inline-flex shrink-0">
+                        <item.icon className="h-[18px] w-[18px]" aria-hidden="true" />
+                        {item.to === "/projects" && (
+                          <Star
+                            className="h-2.5 w-2.5 fill-learn text-learn absolute -top-1 -right-1.5 drop-shadow-[0_0_2px_rgba(0,0,0,0.45)]"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </span>
+                      {!sidebarCollapsed && (
+                        <span className="flex flex-1 min-w-0 items-center justify-between gap-2">
+                          <span className="truncate">{item.label}</span>
+                          {item.to === "/projects" && (
+                            <span className="text-[11px] font-semibold opacity-80 shrink-0">Loved</span>
+                          )}
+                        </span>
+                      )}
                     </RouterNavLink>
                   ))}
+
+                  <div className="pt-3 mt-3 border-t border-border/80">
+                    {!sidebarCollapsed && (
+                      <p className="text-[13px] font-semibold text-muted-foreground px-3 pt-1 pb-1">
+                        Career center
+                      </p>
+                    )}
+                    {careerNav.map((item) => (
+                      <RouterNavLink
+                        key={item.to}
+                        to={item.to}
+                        aria-label={item.label}
+                        title={sidebarCollapsed ? item.label : undefined}
+                        className={({ isActive }) =>
+                          cn(
+                            "flex min-h-11 items-center rounded-xl text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                            sidebarCollapsed ? "justify-center px-0" : "gap-3 px-3 py-2",
+                            isActive
+                              ? "bg-secondary text-foreground"
+                              : "text-muted-foreground hover:bg-secondary/80 hover:text-foreground"
+                          )
+                        }
+                      >
+                        <item.icon className="h-[18px] w-[18px] shrink-0" aria-hidden="true" />
+                        {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                      </RouterNavLink>
+                    ))}
+                  </div>
+                </NavScrollGuide>
+
+                {/* Expand button shown neatly at bottom when collapsed */}
+                {sidebarCollapsed && (
+                  <div className="px-2.5 pt-2">
+                    <button
+                      type="button"
+                      onClick={handleToggleClick}
+                      onPointerDown={startLongPress}
+                      onPointerUp={cancelLongPress}
+                      onPointerLeave={cancelLongPress}
+                      onPointerCancel={cancelLongPress}
+                      data-testid="sidebar-expand-btn"
+                      aria-label="Expand sidebar (hold to toggle auto-collapse)"
+                      title={`Expand sidebar (]) · Hold to turn auto-collapse ${sidebarAutoCollapse ? "off" : "on"}`}
+                      className="relative min-h-11 w-full inline-flex items-center justify-center rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground active:scale-95 active:ring-2 active:ring-primary/60 active:bg-secondary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring select-none touch-none"
+                    >
+                      <PanelLeftOpen className="h-[18px] w-[18px]" aria-hidden="true" />
+                      {sidebarAutoCollapse && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute right-2.5 top-2 h-1.5 w-1.5 rounded-full bg-primary"
+                        />
+                      )}
+                    </button>
+                  </div>
+                )}
+
+                {/* Bottom Profile Card */}
+                <RouterNavLink
+                  to="/profile"
+                  title={
+                    sidebarCollapsed
+                      ? `${displayName} · Lv ${identity?.level || (user as any)?.level || 1}`
+                      : undefined
+                  }
+                  className={({ isActive }) =>
+                    cn(
+                      "m-2.5 flex items-center rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      isActive
+                        ? "border-primary/50 bg-primary/10"
+                        : "border-border bg-secondary/40 hover:bg-secondary/80",
+                      sidebarCollapsed ? "justify-center p-1.5" : "gap-3 p-2"
+                    )
+                  }
+                >
+                  <span className="h-9 w-9 shrink-0 rounded-full bg-primary flex items-center justify-center text-primary-foreground font-sans font-bold text-sm">
+                    {initial}
+                  </span>
+                  {!sidebarCollapsed && (
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-sm font-semibold text-foreground truncate">
+                        {displayName}
+                      </span>
+                      <span className="block text-[13px] text-muted-foreground truncate tabular-nums">
+                        {identity?.identity.title || "Novice Coder"} · Lv{" "}
+                        {identity?.level || (user as any)?.level || 1} ·{" "}
+                        {identity?.xp || (user as any)?.xp || 0} XP
+                      </span>
+                    </span>
+                  )}
+                </RouterNavLink>
+              </aside>
+
+              {/* Desktop-only tip shown on the 1st, 2nd, and 3rd time the sidebar collapses */}
+              {sidebarCollapsed && collapseTipNumber !== null && (
+                <div
+                  role="status"
+                  data-testid="sidebar-autocollapse-tip"
+                  className="fixed left-[84px] bottom-[72px] z-50 flex items-start gap-2.5 max-w-[264px] rounded-xl border border-border bg-card px-3.5 py-2.5 text-[13px] leading-5 text-foreground shadow-card-hover animate-forge-pop"
+                >
+                  <p className="min-w-0 flex-1">
+                    <span className="font-semibold">Tip ({collapseTipNumber}/{MAX_COLLAPSE_TIPS}):</span>{" "}
+                    Hold the expand or collapse button to turn auto-collapse off.
+                  </p>
+                  <button
+                    type="button"
+                    aria-label="Dismiss tip"
+                    onClick={() => setCollapseTipNumber(null)}
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-secondary hover:text-foreground"
+                  >
+                    <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
                 </div>
+              )}
+
+              <CommandSpotlight
+                open={spotlightOpen}
+                onOpenChange={setSpotlightOpen}
+                onNavigate={handleRailNavigate}
+                sidebarCollapsed={sidebarCollapsed}
+                onToggleSidebar={toggleSidebarCollapsed}
+              />
+            </>
+          )}
+
+          {/* Mobile Top Bar (classic hamburger + drawer) */}
+          {isMobile && (
+            <header
+              onFocusCapture={() => setHeaderHidden(false)}
+              className={cn(
+                "fixed top-0 left-0 right-0 h-14 surface-chrome z-30 flex items-center justify-between px-3 border-b border-border/60 transition-transform duration-200 ease-out will-change-transform",
+                headerHidden ? "-translate-y-full pointer-events-none" : "translate-y-0"
+              )}
+            >
+              <div className="flex items-center">
+                <button
+                  ref={menuButtonRef}
+                  type="button"
+                  onClick={() => setSidebarOpen(!sidebarOpen)}
+                  aria-label={sidebarOpen ? "Close menu" : "Open menu"}
+                  aria-expanded={sidebarOpen}
+                  className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl hover:bg-secondary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  {sidebarOpen ? (
+                    <X className="h-5 w-5 text-foreground" aria-hidden="true" />
+                  ) : (
+                    <Menu className="h-5 w-5 text-foreground" aria-hidden="true" />
+                  )}
+                </button>
+                <RouterNavLink
+                  to="/dashboard"
+                  className="ml-1.5 inline-flex min-h-11 items-center gap-2 font-display text-lg font-bold text-foreground tracking-tight"
+                >
+                  Forge
+                </RouterNavLink>
+              </div>
+              <div className="flex items-center gap-0.5">
+                <MobileAssistantTrigger />
+                {themeButton()}
+                <NotificationBell />
+                {accountMenu}
+              </div>
+            </header>
+          )}
+
+          {/* Mobile Slide-In Drawer (reverted classic mobile nav) */}
+          <AnimatePresence>
+            {isMobile && sidebarOpen && (
+              <>
+                <motion.div
+                  aria-hidden="true"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1 }}
+                  exit={{ opacity: 0 }}
+                  className="fixed inset-0 bg-foreground/20 backdrop-blur-sm z-40"
+                  onClick={() => setSidebarOpen(false)}
+                />
+                <motion.aside
+                  role="dialog"
+                  aria-modal="true"
+                  aria-label="Navigation menu"
+                  initial={{ x: -280 }}
+                  animate={{ x: 0 }}
+                  exit={{ x: -280 }}
+                  transition={{ duration: 0.16, ease: "easeOut" }}
+                  className="fixed left-0 top-0 bottom-0 w-72 max-w-[85vw] bg-card z-50 shadow-card-hover flex flex-col border-r border-border/70"
+                >
+                  <div className="p-4 pb-3 border-b border-border/40 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <p className="font-display text-xl font-bold text-foreground tracking-tight">Forge</p>
+                      <button
+                        ref={drawerCloseRef}
+                        type="button"
+                        onClick={() => {
+                          setSidebarOpen(false);
+                          menuButtonRef.current?.focus();
+                        }}
+                        aria-label="Close navigation menu"
+                        className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl hover:bg-secondary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                      >
+                        <X className="h-5 w-5 text-foreground" aria-hidden="true" />
+                      </button>
+                    </div>
+                    <div className="relative">
+                      <Search
+                        className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                      <input
+                        type="search"
+                        value={mobileQuery}
+                        onChange={(e) => setMobileQuery(e.target.value)}
+                        placeholder="Find any page"
+                        aria-label="Find any page"
+                        className="w-full min-h-11 rounded-xl border border-input bg-background pl-9 pr-3 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-ring"
+                      />
+                    </div>
+                  </div>
+                  <NavScrollGuide ariaLabel="Main" className="p-3 space-y-0.5">
+                    <p
+                      role="status"
+                      aria-live="polite"
+                      className={cn(
+                        "px-3 text-[13px] font-semibold text-primary",
+                        pinStatus ? "pb-2" : "sr-only"
+                      )}
+                    >
+                      {pinStatus}
+                    </p>
+
+                    {!mobileQ && pinnedMobileItems.length > 0 && (
+                      <div className="pb-2 mb-2 border-b border-border/40">
+                        <div className="flex items-center justify-between px-3 pt-1 pb-1">
+                          <p className="text-[13px] font-semibold text-muted-foreground">Pinned</p>
+                          <span className="text-[13px] text-muted-foreground tabular-nums">
+                            {pins.length}/{MAX_PINS}
+                          </span>
+                        </div>
+                        {pinnedMobileItems.map((item) => (
+                          <div key={`pin-${item.to}`} className="flex items-center gap-1">
+                            <RouterNavLink
+                              to={item.to}
+                              end={item.to === "/dashboard"}
+                              onClick={() => setSidebarOpen(false)}
+                              className={({ isActive }) =>
+                                cn(
+                                  "flex flex-1 min-h-11 items-center gap-3 px-3 py-2 rounded-xl text-sm font-semibold transition-colors",
+                                  isActive
+                                    ? "bg-primary text-primary-foreground"
+                                    : "text-foreground hover:bg-secondary/80"
+                                )
+                              }
+                            >
+                              <item.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                              <span className="truncate">{item.label}</span>
+                            </RouterNavLink>
+                            <button
+                              type="button"
+                              onClick={() => togglePin(item.to, item.label)}
+                              aria-label={`Unpin ${item.label}`}
+                              aria-pressed={true}
+                              className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl text-primary hover:bg-secondary transition-colors"
+                            >
+                              <PinOff className="h-4 w-4" aria-hidden="true" />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    {filteredDrawerNav.length > 0 && (
+                      <>
+                        <p className="text-[13px] font-semibold text-muted-foreground px-3 pt-1 pb-1">
+                          Journey
+                        </p>
+                        {filteredDrawerNav.map((item) => {
+                          const pinned = pins.includes(item.to);
+                          return (
+                            <div key={item.to} className="flex items-center gap-1">
+                              <RouterNavLink
+                                to={item.to}
+                                end={item.to === "/dashboard"}
+                                onClick={() => setSidebarOpen(false)}
+                                className={({ isActive }) =>
+                                  cn(
+                                    "flex flex-1 min-h-11 items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-semibold transition-colors duration-150",
+                                    isActive
+                                      ? "bg-primary text-primary-foreground shadow-sm"
+                                      : "text-muted-foreground hover:bg-secondary/80 hover:text-foreground"
+                                  )
+                                }
+                              >
+                                <span className="relative inline-flex shrink-0">
+                                  <item.icon className="h-[18px] w-[18px]" aria-hidden="true" />
+                                  {item.to === "/projects" && (
+                                    <Star
+                                      className="h-2.5 w-2.5 fill-learn text-learn absolute -top-1 -right-1.5 drop-shadow-[0_0_2px_rgba(0,0,0,0.45)]"
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                </span>
+                                <span className="truncate">{item.label}</span>
+                              </RouterNavLink>
+                              <button
+                                type="button"
+                                onClick={() => togglePin(item.to, item.label)}
+                                aria-label={`${pinned ? "Unpin" : "Pin"} ${item.label}`}
+                                aria-pressed={pinned}
+                                className={cn(
+                                  "min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center rounded-xl transition-colors",
+                                  pinned
+                                    ? "text-primary hover:bg-secondary"
+                                    : "text-muted-foreground hover:bg-secondary hover:text-primary"
+                                )}
+                              >
+                                {pinned ? (
+                                  <PinOff className="h-4 w-4" aria-hidden="true" />
+                                ) : (
+                                  <Pin className="h-4 w-4" aria-hidden="true" />
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </>
+                    )}
+
+                    {filteredCareerNav.length > 0 && (
+                      <div className="pt-3 mt-3 border-t border-border/40">
+                        <p className="text-[13px] font-semibold text-muted-foreground px-3 pt-1 pb-1">
+                          Career center
+                        </p>
+                        {filteredCareerNav.map((item) => {
+                          const pinned = pins.includes(item.to);
+                          return (
+                            <div key={item.to} className="flex items-center gap-1">
+                              <RouterNavLink
+                                to={item.to}
+                                onClick={() => setSidebarOpen(false)}
+                                className={({ isActive }) =>
+                                  cn(
+                                    "flex flex-1 min-h-11 items-center gap-3 px-3 py-2 rounded-xl text-[13px] font-semibold transition-all",
+                                    isActive
+                                      ? "bg-secondary text-foreground"
+                                      : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
+                                  )
+                                }
+                              >
+                                <item.icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                                <span className="truncate">{item.label}</span>
+                              </RouterNavLink>
+                              <button
+                                type="button"
+                                onClick={() => togglePin(item.to, item.label)}
+                                aria-label={`${pinned ? "Unpin" : "Pin"} ${item.label}`}
+                                aria-pressed={pinned}
+                                className={cn(
+                                  "min-h-11 min-w-11 shrink-0 inline-flex items-center justify-center rounded-xl transition-colors",
+                                  pinned
+                                    ? "text-primary hover:bg-secondary"
+                                    : "text-muted-foreground hover:bg-secondary hover:text-primary"
+                                )}
+                              >
+                                {pinned ? (
+                                  <PinOff className="h-4 w-4" aria-hidden="true" />
+                                ) : (
+                                  <Pin className="h-4 w-4" aria-hidden="true" />
+                                )}
+                              </button>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {filteredDrawerNav.length === 0 && filteredCareerNav.length === 0 && (
+                      <p className="px-3 py-8 text-center text-sm text-muted-foreground">
+                        No page matches “{mobileQuery}”. Try another word.
+                      </p>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSidebarOpen(false);
+                        logout();
+                      }}
+                      className="mt-3 w-full flex min-h-11 items-center gap-3 px-3 py-2 rounded-xl text-[13px] font-semibold text-muted-foreground hover:text-destructive"
+                    >
+                      <LogOut className="h-4 w-4" aria-hidden="true" /> Sign out
+                    </button>
+                  </NavScrollGuide>
+                  <RouterNavLink
+                    to="/profile"
+                    onClick={() => setSidebarOpen(false)}
+                    className="m-3 flex items-center gap-3 p-2 rounded-xl border border-border/60 hover:bg-secondary/80 transition-colors"
+                  >
+                    <span className="h-9 w-9 shrink-0 rounded-xl bg-primary flex items-center justify-center text-primary-foreground font-display font-bold text-sm">
+                      {initial}
+                    </span>
+                    <span className="flex-1 min-w-0">
+                      <span className="block text-sm font-semibold text-foreground truncate">
+                        {displayName}
+                      </span>
+                      <span className="block text-[13px] text-muted-foreground truncate">
+                        <span className="text-reward-text font-semibold">
+                          {identity?.identity.title || "Novice Coder"}
+                        </span>{" "}
+                        · Lv {identity?.level || (user as any)?.level || 1} ·{" "}
+                        {identity?.xp || (user as any)?.xp || 0} XP
+                      </span>
+                    </span>
+                  </RouterNavLink>
+                </motion.aside>
+              </>
+            )}
+          </AnimatePresence>
+
+          {/* Mobile Floating Bottom Nav — classic pill bar */}
+          {isMobile && (
+            <nav
+              aria-label="Quick"
+              className="fixed bottom-3 left-0 right-0 z-30 flex justify-center pb-[env(safe-area-inset-bottom)]"
+            >
+              <div className="surface-chrome floating-nav border border-border/60 flex justify-around gap-1 py-1.5 px-2 w-[calc(100%-1.5rem)] max-w-md">
+                {mobileTabs.map((item) => (
+                  <RouterNavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.to === "/dashboard"}
+                    className={({ isActive }) =>
+                      cn(
+                        "flex flex-1 flex-col items-center gap-0.5 py-1.5 rounded-xl text-[11px] font-medium transition-all duration-200 relative min-w-0",
+                        isActive ? "text-primary" : "text-muted-foreground"
+                      )
+                    }
+                  >
+                    {({ isActive }) => (
+                      <>
+                        {isActive && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute -top-1 w-6 h-1 rounded-full bg-primary"
+                          />
+                        )}
+                        <span className="relative inline-flex shrink-0">
+                          <item.icon
+                            className={cn("h-5 w-5 transition-transform", isActive && "scale-110")}
+                            aria-hidden="true"
+                          />
+                          {item.to === "/projects" && (
+                            <Star
+                              className="h-2.5 w-2.5 fill-learn text-learn absolute -top-1 -right-1.5 drop-shadow-[0_0_2px_rgba(0,0,0,0.4)]"
+                              aria-hidden="true"
+                            />
+                          )}
+                        </span>
+                        <span className="truncate max-w-full">{item.label}</span>
+                      </>
+                    )}
+                  </RouterNavLink>
+                ))}
                 <button
                   type="button"
-                  onClick={() => { setSidebarOpen(false); logout(); }}
-                  className="mt-3 w-full flex min-h-11 items-center gap-3 px-4 py-2 rounded-xl text-[13px] font-medium text-muted-foreground hover:text-destructive"
+                  onClick={() => setSidebarOpen(true)}
+                  aria-label="More: all sections"
+                  className="flex flex-1 flex-col items-center gap-0.5 py-1.5 rounded-xl text-[11px] font-medium text-muted-foreground min-w-0"
                 >
-                  <LogOut className="h-4 w-4" aria-hidden="true" /> Sign out
+                  <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
+                  More
                 </button>
-              </nav>
-              <RouterNavLink
-                to="/profile"
-                onClick={() => setSidebarOpen(false)}
-                className="m-3 flex items-center gap-3 p-2 rounded-xl border border-border/40 hover:bg-secondary/80 transition-colors"
-              >
-                <span className="h-9 w-9 shrink-0 rounded-xl bg-primary flex items-center justify-center text-primary-foreground font-display font-bold text-sm">{initial}</span>
-                <span className="flex-1 min-w-0">
-                  <span className="block text-sm font-medium text-foreground truncate">{user?.full_name || "User"}</span>
-                  <span className="block text-caption text-muted-foreground truncate">
-                    <span className="text-reward-text font-semibold">{identity?.identity.title || 'Novice Coder'}</span> · Lv {identity?.level || (user as any)?.level || 1} · {identity?.xp || (user as any)?.xp || 0} XP
-                  </span>
-                </span>
-              </RouterNavLink>
-            </motion.aside>
-          </>
-        )}
-      </AnimatePresence>
+              </div>
+            </nav>
+          )}
 
-      {/* Mobile Floating Bottom Nav — primary only */}
-      {isMobile && (
-        <nav aria-label="Quick" className="fixed bottom-3 left-0 right-0 z-30 flex justify-center pb-[env(safe-area-inset-bottom)]">
-          <div className="surface-chrome floating-nav border border-border/60 flex justify-around gap-1 py-1.5 px-2 w-[calc(100%-1.5rem)] max-w-md">
-            {mobileTabs.map((item) => (
-              <RouterNavLink
-                key={item.to}
-                to={item.to}
-                end={item.to === "/dashboard"}
-                className={({ isActive }) =>
-                  cn(
-                    "flex flex-1 flex-col items-center gap-0.5 py-1.5 rounded-xl text-[11px] font-medium transition-all duration-200 relative min-w-0",
-                    isActive ? "text-primary" : "text-muted-foreground"
-                  )
-                }
-              >
-                {({ isActive }) => (
-                  <>
-                    {isActive && (
-                      <motion.div
-                        layoutId="mobile-tab"
-                        className="absolute -top-1 w-6 h-1 rounded-full bg-primary"
-                        transition={{ type: "spring", stiffness: 400, damping: 30 }}
-                      />
-                    )}
-                    <item.icon className={cn("h-5 w-5 transition-transform", isActive && "scale-110")} aria-hidden="true" />
-                    <span className="truncate max-w-full">{item.label === "Test Series" ? "Tests" : item.label}</span>
-                  </>
-                )}
-              </RouterNavLink>
-            ))}
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(true)}
-              aria-label="More: all sections"
-              className="flex flex-1 flex-col items-center gap-0.5 py-1.5 rounded-xl text-[11px] font-medium text-muted-foreground min-w-0"
+          {/* Desktop Top Bar — classic header, tracks collapsible sidebar width */}
+          {!isMobile && (
+            <header
+              onFocusCapture={() => setHeaderHidden(false)}
+              className={cn(
+                "fixed top-0 right-0 h-16 z-30 flex items-center justify-between px-6 lg:px-8 xl:px-10 bg-background/95 backdrop-blur-sm border-b border-border/80 will-change-transform",
+                headerHidden ? "-translate-y-full pointer-events-none" : "translate-y-0"
+              )}
+              style={{
+                left: "var(--forge-sidebar-width)",
+                transition: prefersReduced
+                  ? "none"
+                  : "left 220ms cubic-bezier(0.16, 1, 0.3, 1), transform 200ms cubic-bezier(0.16, 1, 0.3, 1)",
+                viewTransitionName: "forge-topbar",
+              }}
             >
-              <MoreHorizontal className="h-5 w-5" aria-hidden="true" />
-              More
-            </button>
-          </div>
-        </nav>
-      )}
+              <p className="font-sans text-sm font-semibold text-foreground truncate">
+                {currentSection}
+              </p>
+              <div className="flex items-center gap-1">
+                {themeButton()}
+                <NotificationBell />
+                <div className="ml-2">{accountMenu}</div>
+              </div>
+              <div aria-hidden="true" className="forge-scroll-progress" />
+            </header>
+          )}
 
-      {/* Main Content */}
-      {/* Desktop top bar: section context on left, theme + notifications + account on right */}
-      {!isMobile && (
-        <header className="fixed top-0 right-0 left-[260px] h-16 z-20 flex items-center justify-between px-6 lg:px-8 bg-background/85 backdrop-blur border-b border-border/40">
-          <p className="text-sm font-semibold text-muted-foreground truncate">{currentSection}</p>
-          <div className="flex items-center gap-1">
-            {themeButton()}
-            <NotificationBell />
-            <div className="ml-2">{accountMenu}</div>
-          </div>
-        </header>
-      )}
+          {/* Main Content — tracks desktop collapsible sidebar width smoothly */}
+          <main
+            ref={mainRef}
+            id="main-content"
+            tabIndex={-1}
+            className={cn(
+              "min-h-screen min-w-0 focus:outline-none",
+              isMobile
+                ? "pt-14 pb-28 px-4"
+                : "pt-16 pl-6 pr-20 lg:pl-8 lg:pr-20 2xl:px-12 pb-12"
+            )}
+            style={{
+              marginLeft: isMobile ? undefined : "var(--forge-sidebar-width)",
+              transition:
+                isMobile || prefersReduced
+                  ? undefined
+                  : "margin-left 220ms cubic-bezier(0.16, 1, 0.3, 1)",
+              viewTransitionName: "forge-main",
+            }}
+          >
+            <div className={cn(isMobile ? "-mx-4" : "-ml-6 -mr-20 lg:-ml-8 lg:-mr-20 2xl:-mx-12")}>
+              <AnnouncementBar />
+            </div>
+            <div className={isMobile ? "pt-3" : "pt-5 lg:pt-6"} />
+            <div key={location.pathname} className="animate-route-enter">
+              <EmailVerifyBanner />
+              {children}
+            </div>
+          </main>
 
-      <main
-        ref={mainRef}
-        id="main-content"
-        tabIndex={-1}
-        className={cn(
-          "min-h-screen min-w-0 focus:outline-none",
-          isMobile ? "pt-14 pb-28 px-4" : "ml-[260px] pt-16 px-6 lg:px-8 pb-16"
-        )}
-      >
-        <div className={cn(isMobile ? "-mx-4" : "-mx-6 lg:-mx-8")}><AnnouncementBar /></div>
-        <div className={isMobile ? "pt-4" : "pt-6 lg:pt-8"} />
-        <div key={location.pathname} className="animate-route-enter">
-          <EmailVerifyBanner />
-          {children}
+          <Suspense fallback={null}>
+            <GlobalAIAssistant />
+          </Suspense>
         </div>
-      </main>
-      <Suspense fallback={null}>
-        <GlobalAIAssistant />
-      </Suspense>
-    </div>
-    </RoadmapProvider>
+      </RoadmapProvider>
     </EntitlementProvider>
   );
 }

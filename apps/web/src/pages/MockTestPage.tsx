@@ -132,7 +132,7 @@ export default function MockTestPage() {
 
       {phase === 'in_progress' && test && (
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-5">
-          <div className="sticky top-16 z-10 flex items-center justify-between gap-3 rounded-xl bg-card border border-border px-4 sm:px-5 py-3 shadow-sm">
+          <div className="forge-sticky-bar forge-sticky-surface z-10 flex items-center justify-between gap-3 rounded-xl border border-border px-4 sm:px-5 py-3 shadow-sm">
             <span className="text-sm font-semibold text-foreground truncate">{test.course_title}</span>
             <span className={cn('inline-flex items-center gap-1.5 text-sm font-bold tabular-nums shrink-0', remaining < 60 ? 'text-destructive' : 'text-reward-text')}>
               <Clock className="h-4 w-4" aria-hidden="true" /> {formatTime(remaining)}

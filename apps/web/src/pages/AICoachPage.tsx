@@ -226,7 +226,7 @@ const AICoachPage = () => {
   };
 
   return (
-    <div className="max-w-4xl mx-auto flex flex-col min-h-[calc(100vh-6rem)]">
+    <div className="w-full max-w-[1440px] mx-auto flex flex-col min-h-[calc(100vh-6rem)]">
       {/* Header */}
       <div className="mb-5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">

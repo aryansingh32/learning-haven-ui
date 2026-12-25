@@ -69,7 +69,7 @@ function paletteClass(status: AnswerStatus | undefined, current: boolean) {
   return cn(
     'h-9 w-9 rounded-lg flex items-center justify-center text-xs font-bold border transition-all relative',
     current && 'ring-2 ring-offset-2 ring-offset-background ring-primary',
-    status === 'answered' && 'bg-success text-white border-success',
+    status === 'answered' && 'bg-success text-success-foreground border-success',
     status === 'answered_marked' && 'bg-purple-500 text-white border-purple-600',
     status === 'marked_for_review' && 'bg-purple-200 text-purple-900 border-purple-300 dark:bg-purple-900/60 dark:text-purple-100 dark:border-purple-700',
     status === 'visited' && 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/40',
