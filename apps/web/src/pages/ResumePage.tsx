@@ -148,7 +148,7 @@ export default function ResumePage() {
                     return;
                 }
                 setSaveStatus('error');
-                toast.error(err?.response?.data?.error || 'Failed to save resume — check your connection.');
+                toast.error(err?.response?.data?.error || 'Failed to save resume. Check your connection.');
             }
         }, 1500);
     }, [data, hasLoadedInitialData]);
@@ -279,7 +279,7 @@ export default function ResumePage() {
                               ? 'Ready to export and share.'
                               : atsScore >= 40
                                 ? 'Add projects, skills, and experience to complete it.'
-                                : 'Draft started — add education, projects, and skills.'}
+                                : 'Draft started. Add education, projects, and skills.'}
                         </span>
                     </div>
                     <AnimatePresence mode="wait" initial={false}>

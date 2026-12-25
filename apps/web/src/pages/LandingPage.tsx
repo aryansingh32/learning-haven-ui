@@ -530,7 +530,7 @@ export default function LandingPage() {
           >
             <p style={{ fontSize: 18, lineHeight: 1.55, color: '#393E59' }}>
               Courses, coding practice, multi-stage build challenges, mock tests, and job tools in
-              one calm workspace — with an AI Mentor beside you.
+              one calm workspace, with an AI Mentor beside you.
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
               <button

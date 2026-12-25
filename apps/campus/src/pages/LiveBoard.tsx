@@ -296,7 +296,7 @@ export default function LiveBoard() {
           </tbody>
         </table>
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">"Offline" means no signal from the student's browser for a minute — their answers are safe; the timer keeps running.</p>
+      <p className="mt-2 text-xs text-muted-foreground">"Offline" means no signal from the student's browser for a minute. Their answers are safe, and the timer keeps running.</p>
 
       {action?.kind === 'timeline' && <TimelineDialog orgId={orgId!} assignmentId={assignmentId!} row={action.row} onClose={() => setAction(null)} />}
       {action && action.kind !== 'timeline' && (
@@ -326,8 +326,8 @@ function TimelineDialog({ orgId, assignmentId, row, onClose }: { orgId: string; 
                 <p className="text-xs tabular text-muted-foreground">{time(i.at)}</p>
                 {i.kind === 'started' && <p>Started the test</p>}
                 {i.kind === 'event' && <p>{EVENT[i.type] ?? i.type} <span className={i.severity === 'violation' ? 'font-medium text-destructive' : 'text-warning'}>({i.severity})</span></p>}
-                {i.kind === 'extend' && <p>+{i.minutes} min extra time{i.by ? ` by ${i.by}` : ''} — <span className="text-muted-foreground">{i.reason}</span></p>}
-                {i.kind === 'force_submit' && <p className="font-medium">Ended by {i.by ?? 'an invigilator'} — <span className="font-normal text-muted-foreground">{i.reason}</span></p>}
+                {i.kind === 'extend' && <p>+{i.minutes} min extra time{i.by ? ` by ${i.by}` : ''}: <span className="text-muted-foreground">{i.reason}</span></p>}
+                {i.kind === 'force_submit' && <p className="font-medium">Ended by {i.by ?? 'an invigilator'}: <span className="font-normal text-muted-foreground">{i.reason}</span></p>}
                 {i.kind === 'review' && <p>Reviewed: <span className={cn('font-medium', OUTCOME[i.outcome].className)}>{OUTCOME[i.outcome].label}</span>{i.by ? ` by ${i.by}` : ''}{i.note && <span className="block text-muted-foreground">{i.note}</span>}</p>}
                 {i.kind === 'submitted' && <p className="font-medium">{i.reason ? ENDED[i.reason] : 'Submitted'}</p>}
               </li>
@@ -360,7 +360,7 @@ function ActionDialog({ orgId, assignmentId, action, onClose }: {
     onError: (e) => toast.error(e.message),
   });
   const needsReason = action.kind !== 'review';
-  const submit = (e: FormEvent) => { e.preventDefault(); if (needsReason && text.trim().length < 3) { toast.error('Write a short reason — it goes on the record.'); return; } run.mutate(); };
+  const submit = (e: FormEvent) => { e.preventDefault(); if (needsReason && text.trim().length < 3) { toast.error('Write a short reason. It goes on the record.'); return; } run.mutate(); };
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>

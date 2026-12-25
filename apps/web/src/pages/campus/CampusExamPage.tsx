@@ -27,11 +27,11 @@ import { cameraSupported, requestCamera, stopCamera, useWebcamSnapshots } from '
 
 /** What the student is told when an integrity check fires (the invigilator sees it too). */
 const SIGNAL_NOTICE: Partial<Record<ProctoringEvent, string>> = {
-  multiple_screens: 'A second screen is connected. Disconnect it — your invigilator can see this.',
+  multiple_screens: 'A second screen is connected. Disconnect it. Your invigilator can see this.',
   devtools_open: "Developer tools aren't allowed during the test. This was noted for your invigilator.",
   screenshot_key: "Screenshots aren't allowed during the test. This was noted for your invigilator.",
   large_paste: 'A large block of text appeared at once. This was noted for your invigilator.',
-  camera_off: 'Your camera is off. This test takes webcam photos — your invigilator can see that the camera was off.',
+  camera_off: 'Your camera is off. This test takes webcam photos, so your invigilator can see that the camera was off.',
 };
 
 type SavePayload = {
@@ -139,7 +139,7 @@ function ExamIntro({ a, onStart, starting, camera, onCamera }: {
           {a.timedSections && a.timedSections.length > 0 && (
             <div className="rounded-xl border border-primary/20 bg-background/50 p-4 space-y-2 text-sm">
               <p className="font-bold text-foreground flex items-center gap-2"><Layers className="w-4 h-4 text-primary" /> Timed sections</p>
-              <p className="text-muted-foreground">You'll take one section at a time. When a section's time is up — or you finish it — the next one starts, and you can't go back.</p>
+              <p className="text-muted-foreground">You'll take one section at a time. When a section's time is up (or you finish it), the next one starts, and you can't go back.</p>
               <ol className="space-y-1">
                 {a.timedSections.map((x, i) => (
                   <li key={i} className="flex justify-between rounded-lg bg-secondary/40 px-3 py-1.5">
@@ -235,7 +235,7 @@ function CameraCheck({ camera, onCamera }: { camera: MediaStream | null; onCamer
             {!cameraSupported()
               ? "This browser can't use a camera. You can still take the test; your invigilator will see that the camera was off."
               : refused
-                ? 'The camera was blocked. Allow it from the camera icon in the address bar and try again — or begin without it; your invigilator will see that the camera was off.'
+                ? 'The camera was blocked. Allow it from the camera icon in the address bar and try again, or begin without it. Your invigilator will see that the camera was off.'
                 : 'This test takes a few webcam photos. Allow your camera before you begin.'}
           </p>
           {cameraSupported() && (
@@ -262,10 +262,10 @@ function BrowserCheck({ needsFullscreen }: { needsFullscreen: boolean }) {
     try { localStorage.setItem('__campus_check', '1'); localStorage.removeItem('__campus_check'); return true; } catch { return false; }
   }, []);
   const checks = [
-    { ok: online, label: online ? 'Connected to the internet' : "You're offline — connect before you begin" },
+    { ok: online, label: online ? 'Connected to the internet' : "You're offline. Connect before you begin" },
     { ok: storage, label: storage ? 'Browser storage works' : 'Your browser blocks storage (private mode?). Answers still save to the server, but use a normal window if you can.', warn: true },
-    ...(needsFullscreen ? [{ ok: fullscreenSupported(), label: fullscreenSupported() ? 'Full screen is available' : "This browser can't go full screen — the test will run in a normal window", warn: true }] : []),
-    { ok: window.innerWidth >= 360, label: window.innerWidth >= 360 ? 'Screen is wide enough' : 'Your screen is very narrow — turn your phone sideways or use a laptop', warn: true },
+    ...(needsFullscreen ? [{ ok: fullscreenSupported(), label: fullscreenSupported() ? 'Full screen is available' : "This browser can't go full screen. The test will run in a normal window", warn: true }] : []),
+    { ok: window.innerWidth >= 360, label: window.innerWidth >= 360 ? 'Screen is wide enough' : 'Your screen is very narrow. Turn your phone sideways or use a laptop', warn: true },
   ];
   return (
     <div className="rounded-xl border border-border/50 bg-background/50 p-4 text-sm" aria-live="polite">
@@ -355,12 +355,12 @@ function QuestionView({
 
       {q.type === 'descriptive' && (
         <div className="space-y-1.5">
-          <label htmlFor={`essay-${q.id}`} className="text-xs font-semibold text-muted-foreground">Write your answer — an evaluator marks it after you submit</label>
+          <label htmlFor={`essay-${q.id}`} className="text-xs font-semibold text-muted-foreground">Write your answer (an evaluator marks it after you submit)</label>
           <textarea id={`essay-${q.id}`} rows={10} value={textDraft} onChange={(e) => onText(e.target.value)}
             className="w-full rounded-xl border border-border/60 bg-background/60 p-3 text-base leading-relaxed text-foreground focus:outline-none focus:ring-2 focus:ring-primary" />
           <p className={cn('text-xs', q.maxWords && countWords(textDraft) > q.maxWords ? 'text-red-600 dark:text-red-400 font-semibold' : 'text-muted-foreground')} aria-live="polite">
             {countWords(textDraft)} {countWords(textDraft) === 1 ? 'word' : 'words'}{q.maxWords ? ` of ${q.maxWords}` : ''}
-            {q.maxWords && countWords(textDraft) > q.maxWords ? ' — shorten it to save' : ''}
+            {q.maxWords && countWords(textDraft) > q.maxWords ? ' · shorten it to save' : ''}
           </p>
         </div>
       )}
@@ -655,7 +655,7 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
         setFinishing(false);
         return;
       }
-      if (mode === 'timeout') toast.info(`Time's up for ${section?.name ?? 'that section'} — on to the next one.`);
+      if (mode === 'timeout') toast.info(`Time's up for ${section?.name ?? 'that section'}. On to the next one.`);
       onSectionChange?.(view);
     } catch (e) {
       finished.current = false;
@@ -848,7 +848,7 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
       setRemaining(left);
       const where = sections ? ' in this section' : '';
       if (left <= 300 && left > 60 && !warned.current.five) { warned.current.five = true; toast.warning(`5 minutes left${where}.`); }
-      if (left <= 60 && left > 0 && !warned.current.one) { warned.current.one = true; toast.warning(`1 minute left${where} — your answers are saved.`); }
+      if (left <= 60 && left > 0 && !warned.current.one) { warned.current.one = true; toast.warning(`1 minute left${where}. Your answers are saved.`); }
       // A short grace lets the server's clock decide, so the attempt is recorded as timed out, not submitted early.
       if (left <= -1.5) void (sections ? leaveSection('timeout') : finish('timeout'));
     }, 1000);
@@ -1087,7 +1087,7 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
           {saveState === 'saved' && <><CheckCircle2 className="w-3.5 h-3.5 text-success" /> All answers saved</>}
           {saveState === 'error' && (
             <span className="text-red-600 dark:text-red-400 flex items-center gap-2">
-              <CloudOff className="w-3.5 h-3.5" aria-hidden="true" /> Not saved — retrying
+              <CloudOff className="w-3.5 h-3.5" aria-hidden="true" /> Not saved, retrying
               <button
                 type="button"
                 onClick={() => void retrySaves()}
@@ -1215,7 +1215,7 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
                   <div className="rounded-xl bg-purple-500/10 p-2"><p className="text-lg font-bold text-purple-600 dark:text-purple-300">{markedCount}</p><p className="text-[11px]">For review</p></div>
                 </div>
                 {midSections ? (
-                  <p>You still have <strong className="text-foreground">{formatClock(remaining)}</strong> in this section. You can't come back to it — <strong className="text-foreground">{nextSection?.name}</strong> starts right away with its own {Math.round((nextSection?.durationSeconds ?? 0) / 60)} {Math.round((nextSection?.durationSeconds ?? 0) / 60) === 1 ? 'minute' : 'minutes'}.</p>
+                  <p>You still have <strong className="text-foreground">{formatClock(remaining)}</strong> in this section. You can't come back to it. <strong className="text-foreground">{nextSection?.name}</strong> starts right away with its own {Math.round((nextSection?.durationSeconds ?? 0) / 60)} {Math.round((nextSection?.durationSeconds ?? 0) / 60) === 1 ? 'minute' : 'minutes'}.</p>
                 ) : (
                   <p>You still have <strong className="text-foreground">{formatClock(remaining)}</strong>. Once you submit, you can't change your answers.</p>
                 )}
@@ -1269,9 +1269,9 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
             <AlertDialogDescription>
               {warning?.kind === 'violation'
                 ? warning.max !== null
-                  ? `You left the test window. That's ${warning.count} of ${warning.max} — at ${warning.max} your test is submitted automatically.`
+                  ? `You left the test window. That's ${warning.count} of ${warning.max}. At ${warning.max}, your test is submitted automatically.`
                   : 'You left the test window. Your faculty can see this in the report.'
-                : 'You left the test window. This time it is only a warning — next time it counts as a violation.'}
+                : 'You left the test window. This time it is only a warning. Next time it counts as a violation.'}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
@@ -1292,7 +1292,7 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
             </h2>
             <p className="text-sm text-muted-foreground">
               {hasBeenFullscreen
-                ? 'This test runs in full screen. Your timer is still running — go back to keep answering.'
+                ? 'This test runs in full screen. Your timer is still running, so go back to keep answering.'
                 : 'This test is proctored and runs in full screen. Your timer has started.'}
             </p>
             <p className="text-xs text-muted-foreground">

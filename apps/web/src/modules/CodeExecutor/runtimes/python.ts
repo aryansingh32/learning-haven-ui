@@ -21,7 +21,7 @@ export const runPython = (code: string, testCases: TestCase[]): Promise<Executio
             logger.warn("Python execution timed out");
             resolve({
                 status: 'Time Limit Exceeded',
-                output: 'Execution timed out (15s limit). Pyodide takes a few seconds on first run — please try again.',
+                output: 'Execution timed out (15s limit). Pyodide takes a few seconds on first run, so please try again.',
                 executionTime: 15000
             });
         }, 15000);
@@ -39,7 +39,7 @@ export const runPython = (code: string, testCases: TestCase[]): Promise<Executio
                 });
             } else if (freeForm) {
                 // Free-form mode: show raw print() output
-                const consoleOut = (logs || '').trim() || (results?.[0]?.actualOutput ?? '(no output — try adding a print() statement)');
+                const consoleOut = (logs || '').trim() || (results?.[0]?.actualOutput ?? '(no output; try adding a print() statement)');
                 resolve({
                     status: 'Accepted',
                     output: consoleOut,

@@ -100,8 +100,7 @@ export const LinkedInAchievementCard = forwardRef<HTMLDivElement, LinkedInAchiev
               <span className="font-bold text-white">&ldquo;{chapterTitle}&rdquo;</span>
               {chapterNumber != null && courseTitle ? (
                 <>
-                  {' '}
-                  — Chapter {chapterNumber} on {courseTitle}.
+                  , Chapter {chapterNumber} on {courseTitle}.
                 </>
               ) : (
                 <> on FORGE.</>

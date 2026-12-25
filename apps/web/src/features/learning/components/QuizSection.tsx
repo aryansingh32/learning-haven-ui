@@ -267,7 +267,7 @@ export const QuizSection: React.FC<QuizSectionProps> = ({
             <span className="text-2xl text-muted-foreground"> / {total}</span>
           </p>
           <p className="text-sm font-semibold text-muted-foreground mt-2">
-            {scorePercent}% — {passed ? 'Passed' : 'Keep practicing'}
+            {scorePercent}% · {passed ? 'Passed' : 'Keep practicing'}
           </p>
 
           <div className="mt-4 h-2 w-full max-w-xs mx-auto rounded-full bg-secondary overflow-hidden">

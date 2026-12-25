@@ -158,7 +158,7 @@ export function scorePasswordStrength(password: string): { score: 0 | 1 | 2 | 3 
   const clamped = Math.min(4, Math.max(1, points)) as 1 | 2 | 3 | 4;
   const labels: Record<1 | 2 | 3 | 4, string> = {
     1: 'Basic',
-    2: 'Fair — add length or numbers',
+    2: 'Fair: add length or numbers',
     3: 'Good',
     4: 'Strong',
   };

@@ -17,7 +17,7 @@ export function BillingDetailsCard() {
   useEffect(() => { if (data) setForm(data); }, [data]);
   const save = useMutation({
     mutationFn: () => saveBillingProfile(form),
-    onSuccess: (p) => { qc.setQueryData(['billing-profile'], p); setForm(p); toast.success('Billing details saved — they appear on your next invoices'); },
+    onSuccess: (p) => { qc.setQueryData(['billing-profile'], p); setForm(p); toast.success('Billing details saved. They appear on your next invoices.'); },
     onError: (e: Error) => toast.error(e.message || 'Could not save your billing details'),
   });
   const set = (k: keyof BillingProfile) => (v: string) => setForm((f) => ({ ...f, [k]: v || null }));

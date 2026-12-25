@@ -271,7 +271,7 @@ const CouponsPage = () => {
               </>
             ) : (
               <div className="space-y-2">
-                <p className="text-xs text-muted-foreground flex items-center gap-1"><AlertCircle className="w-3 h-3" /> Advanced — monetary values in paise (e.g. ₹100 = 10000)</p>
+                <p className="text-xs text-muted-foreground flex items-center gap-1"><AlertCircle className="w-3 h-3" /> Advanced: monetary values in paise (e.g. ₹100 = 10000)</p>
                 <Textarea value={jsonRaw} onChange={(e) => setJsonRaw(e.target.value)} className="font-mono text-xs min-h-[200px] bg-accent/30" spellCheck={false} />
               </div>
             )}

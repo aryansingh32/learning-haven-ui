@@ -151,7 +151,7 @@ function Doubts({ orgId }: { orgId: string }) {
       {error && <p className="text-sm text-destructive">{(error as Error).message}</p>}
       {data && data.length === 0 && (
         <div className="rounded-2xl border border-dashed border-border/60 p-10 text-center text-sm text-muted-foreground">
-          {filter === 'all' && !search ? 'No doubts yet. Stuck on something? Ask — someone in your college has probably solved it.' : 'Nothing matches.'}
+          {filter === 'all' && !search ? 'No doubts yet. Stuck on something? Ask. Someone in your college has probably solved it.' : 'Nothing matches.'}
         </div>
       )}
       <ul className="space-y-2">{data?.map((t, idx) => <ThreadRow key={t.id} orgId={orgId} t={t} idx={idx} />)}</ul>

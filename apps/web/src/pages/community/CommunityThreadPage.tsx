@@ -104,7 +104,7 @@ export default function CommunityThreadPage() {
         <form className="card-glass space-y-2 rounded-2xl border border-border/40 p-4" onSubmit={(e) => { e.preventDefault(); if (reply.trim()) send.mutate(); }}>
           <label htmlFor="reply" className="text-sm font-medium">Your reply</label>
           <Textarea id="reply" rows={4} maxLength={20000} value={reply} onChange={(e) => setReply(e.target.value)}
-            placeholder={t.kind === 'doubt' ? 'Explain the idea, not just the code — that helps everyone learn.' : 'Add to the discussion'} />
+            placeholder={t.kind === 'doubt' ? 'Explain the idea, not just the code. That helps everyone learn.' : 'Add to the discussion'} />
           <div className="flex justify-end"><Button type="submit" disabled={!reply.trim() || send.isPending}>{send.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Reply</Button></div>
         </form>
       )}

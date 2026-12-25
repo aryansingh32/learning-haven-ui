@@ -1,1 +1,27 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="8" fill="#4f46e5"/><path d="M9 22V10h14M9 16h10" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <defs>
+    <clipPath id="forge-tile">
+      <rect width="32" height="32" rx="7.5" />
+    </clipPath>
+    <linearGradient id="forge-heat" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F2C14E" />
+      <stop offset="28%" stop-color="#E8954A" />
+      <stop offset="56%" stop-color="#6B3FA0" />
+      <stop offset="80%" stop-color="#2A63BC" />
+      <stop offset="100%" stop-color="#A9D3EF" />
+    </linearGradient>
+    <style>
+      .tile { fill: #171A35; }
+      .glyph { fill: #FFFFFF; }
+      @media (prefers-color-scheme: dark) {
+        .tile { fill: #EEF0F6; }
+        .glyph { fill: #171A35; }
+      }
+    </style>
+  </defs>
+  <g clip-path="url(#forge-tile)">
+    <rect class="tile" width="32" height="32" />
+    <path class="glyph" d="M9.5 7.2c0-.66.54-1.2 1.2-1.2h11.1c.66 0 1.2.54 1.2 1.2v1.8c0 .66-.54 1.2-1.2 1.2h-8.1v2.6h5.1c.66 0 1.2.54 1.2 1.2v1.5c0 .66-.54 1.2-1.2 1.2h-5.1v4.7c0 .66-.54 1.2-1.2 1.2h-1.8c-.66 0-1.2-.54-1.2-1.2V7.2Z" />
+    <rect x="0" y="28.2" width="32" height="3.8" fill="url(#forge-heat)" />
+  </g>
+</svg>

@@ -298,7 +298,7 @@ const Plans = () => {
               <div className="space-y-2">
                 <div className="flex items-center gap-2 text-xs text-muted-foreground">
                   <AlertCircle className="w-3 h-3" />
-                  Advanced mode — edit the raw plan JSON directly
+                  Advanced mode: edit the raw plan JSON directly
                 </div>
                 <Textarea
                   value={jsonRaw}

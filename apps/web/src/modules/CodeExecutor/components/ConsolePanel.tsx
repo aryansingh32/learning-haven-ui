@@ -31,7 +31,7 @@ function RunStats({ result }: { result: ExecutionResult }) {
           <span className="text-zinc-500">(whole run)</span></span>
       ) : (
         <span className="inline-flex items-center gap-1 text-zinc-500"><Info className="h-3 w-3" aria-hidden />
-          {result.ranIn === 'browser' ? 'Memory isn\'t measured when code runs in your browser — Submit to see it.' : 'Memory not reported for this run.'}
+          {result.ranIn === 'browser' ? 'Memory isn\'t measured when code runs in your browser. Submit to see it.' : 'Memory not reported for this run.'}
         </span>
       )}
     </p>
@@ -49,7 +49,7 @@ function CustomInputForm({ onRun, isExecuting, inputExample }: { onRun: (c: Cust
   return (
     <form onSubmit={submit} className="p-4 sm:p-6 space-y-3" aria-label="Run with custom input">
       <p className="text-xs text-zinc-400 leading-relaxed">
-        Your function is called with these arguments — write them like the examples, e.g.
+        Your function is called with these arguments. Write them like the examples, e.g.
         <code className="ml-1 font-mono text-emerald-400 break-all">{inputExample || 'nums = [1,2,3], target = 4'}</code>.
         Leave <span className="font-semibold text-zinc-300">Expected output</span> empty to just see what it returns.
       </p>

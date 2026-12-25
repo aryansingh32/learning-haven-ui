@@ -226,10 +226,10 @@ function CheckoutDialog({ request, onClose }: { request: CheckoutRequest | null;
         setPendingMessage(null);
         setError('That payment did not go through. You can try again safely.');
       } else {
-        setPendingMessage('Still waiting for confirmation from the bank. Check Billing in a minute — please don\'t pay again.');
+        setPendingMessage('Still waiting for confirmation from the bank. Check Billing in a minute. Please don\'t pay again.');
       }
     } catch {
-      setPendingMessage('Status check isn\'t available right now. Check Billing in a minute — please don\'t pay again.');
+      setPendingMessage('Status check isn\'t available right now. Check Billing in a minute. Please don\'t pay again.');
     } finally {
       setCheckingStatus(false);
     }

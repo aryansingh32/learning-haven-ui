@@ -250,7 +250,7 @@ const ImportPanel: React.FC<ImportPanelProps> = ({ contentType }) => {
         onSuccess: (data) => {
             setStaged(data);
             setLocalRows(data.rows);
-            toast.success(`Parsed ${data.total_rows} rows — ${data.valid_rows} valid, ${data.error_rows} errors`);
+            toast.success(`Parsed ${data.total_rows} rows: ${data.valid_rows} valid, ${data.error_rows} errors`);
         },
         onError: (err: any) => {
             toast.error(err.response?.data?.error || 'Failed to parse');
@@ -636,7 +636,7 @@ const ContentImport: React.FC = () => {
                         <div>
                             <h3 className="text-lg font-semibold">Chapter Metadata</h3>
                             <p className="text-sm text-muted-foreground">
-                                8-column file — one row per chapter (roadmap_slug, chapter_number,
+                                8-column file: one row per chapter (roadmap_slug, chapter_number,
                                 title, topic_tag, difficulty, est_minutes, story_hook, whatsapp_msg).
                             </p>
                         </div>
@@ -650,7 +650,7 @@ const ContentImport: React.FC = () => {
                         <div>
                             <h3 className="text-lg font-semibold">Chapter Steps</h3>
                             <p className="text-sm text-muted-foreground">
-                                6-column file — one row per step (roadmap_slug, chapter_number,
+                                6-column file: one row per step (roadmap_slug, chapter_number,
                                 step_number, step_type, step_title, step_content_json). Uploading
                                 replaces <em>all</em> existing steps for each chapter in the batch.
                             </p>
@@ -706,7 +706,7 @@ const ContentImport: React.FC = () => {
                             </code>
                         </p>
                         <p className="text-xs opacity-60">
-                            These paths write directly to live tables with no staging step — use
+                            These paths write directly to live tables with no staging step. Use
                             them only when you trust the data source completely.
                         </p>
                     </div>

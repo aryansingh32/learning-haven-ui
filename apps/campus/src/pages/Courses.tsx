@@ -40,7 +40,7 @@ export default function Courses() {
 
   return (
     <>
-      <PageHeader title="Courses" description="Give a Learn course — or a few of its chapters — to a batch, and follow each student's progress." />
+      <PageHeader title="Courses" description="Give a Learn course (or a few of its chapters) to a batch, and follow each student's progress." />
 
       <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Assigned</h2>
       {assigned.data!.length === 0 ? (
@@ -96,7 +96,7 @@ export default function Courses() {
               <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground"><BookOpen className="h-3.5 w-3.5" /> {c.chapters} chapters · {hours(c.minutes)}</p>
               <div className="mt-auto pt-4">
                 {!c.licensed ? (
-                  <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Lock className="h-3.5 w-3.5" /> Needs a Forge licence — ask Forge to add it to your plan.</p>
+                  <p className="flex items-center gap-1.5 text-xs text-muted-foreground"><Lock className="h-3.5 w-3.5" /> Needs a Forge licence. Ask Forge to add it to your plan.</p>
                 ) : author && c.chapters > 0 ? (
                   <Button size="sm" variant="outline" onClick={() => setAssigning(c)}>Assign to a batch</Button>
                 ) : null}
@@ -149,7 +149,7 @@ function AssignCourse({ course, orgId, onClose, onCreated }: { course: CollegeCo
       dueAt: dueAt ? new Date(dueAt).toISOString() : null,
       chapterIds: whole ? null : chapters.filter((c) => picked.has(c.id)).map((c) => c.id), publish,
     }),
-    onSuccess: (_d, publish) => { toast.success(publish ? 'Assigned — students see it in the Forge app' : 'Saved as draft'); onCreated(); onClose(); },
+    onSuccess: (_d, publish) => { toast.success(publish ? 'Assigned. Students see it in the Forge app.' : 'Saved as draft'); onCreated(); onClose(); },
     onError: (e) => toast.error(e.message),
   });
 

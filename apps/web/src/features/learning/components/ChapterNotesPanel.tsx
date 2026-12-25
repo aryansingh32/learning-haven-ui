@@ -69,7 +69,7 @@ export function ChapterNotesPanel({ open, onOpenChange, chapterId, chapterTitle,
           ) : (
             <>
               <p className="text-xs text-muted-foreground mb-2">
-                Write down key takeaways. Markdown supported — these notes are saved into your course notebook.
+                Write down key takeaways. Markdown is supported, and these notes are saved into your course notebook.
               </p>
               <Textarea
                 placeholder="e.g. The key insight from this chapter is..."

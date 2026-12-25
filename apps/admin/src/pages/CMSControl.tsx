@@ -243,7 +243,7 @@ export default function CMSControl() {
                         </CardTitle>
                         <CardDescription className="flex items-center gap-1.5">
                             <AlertCircle className="w-3 h-3" />
-                            Advanced — edit the CMS JSON directly
+                            Advanced: edit the CMS JSON directly
                         </CardDescription>
                     </CardHeader>
                     <CardContent>

@@ -117,7 +117,7 @@ export default function Settings() {
             <span>·</span>
             <span className="tabular">On white: {whiteContrast.toFixed(2)}:1</span>
             {fgContrast < 4.5 && (
-              <span className="font-medium text-warning">Low text contrast — choose a darker or lighter shade (aim for 4.5:1 or higher).</span>
+              <span className="font-medium text-warning">Low text contrast. Choose a darker or lighter shade (aim for 4.5:1 or higher).</span>
             )}
             {whiteContrast < 3 && (
               <span className="font-medium text-warning">Focus rings will use the default indigo so keyboard focus stays visible on white.</span>

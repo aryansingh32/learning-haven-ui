@@ -110,7 +110,7 @@ class ApiService {
             msg.includes('no token');
 
           if (hadSession && isTerminal) {
-            logger.warn('Session ended — clearing stored tokens');
+            logger.warn('Session ended: clearing stored tokens');
             clearStoredSession();
           }
         }

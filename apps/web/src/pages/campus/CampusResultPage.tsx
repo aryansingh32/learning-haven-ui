@@ -19,10 +19,10 @@ const REASON: Record<string, { icon: React.ElementType; text: string; tone: stri
 };
 
 function encouragement(percent: number) {
-  if (percent >= 85) return 'Outstanding work — you clearly know this material.';
+  if (percent >= 85) return 'Outstanding work. You clearly know this material.';
   if (percent >= 60) return 'Solid result. Review the questions you missed to lock it in.';
   if (percent >= 35) return "You're getting there. A little focused practice will move this up fast.";
-  return "Tough one. Go through the topics again — your next attempt will show the difference.";
+  return "Tough one. Go through the topics again, and your next attempt will show the difference.";
 }
 
 export default function CampusResultPage() {
@@ -202,12 +202,12 @@ export default function CampusResultPage() {
               <p className="mt-3 rounded-lg bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
                 <Hourglass className="mr-1 inline w-3.5 h-3.5" aria-hidden />
                 Written {markingPending.length === 1 ? 'answer' : 'answers'} to question {markingPending.map(({ i }) => i + 1).join(', ')} {markingPending.length === 1 ? 'is' : 'are'} waiting for an evaluator.
-                They count as 0 until marked — your score will update.
+                They count as 0 until marked, and your score will update.
               </p>
             )}
             {gradingPending && (
               <p className="mt-3 text-xs text-muted-foreground">
-                Some code hasn't been graded yet because the code judge was busy. Those questions count as 0 until your faculty grades them — your score will update.
+                Some code hasn't been graded yet because the code judge was busy. Those questions count as 0 until your faculty grades them, and your score will update.
               </p>
             )}
           </section>

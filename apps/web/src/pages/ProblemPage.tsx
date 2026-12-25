@@ -54,7 +54,7 @@ export default function ProblemPage() {
         void confetti({ particleCount: 110, spread: 75, origin: { y: 0.25 } });
         toast.success(outcome.xpGained > 0 ? `Solved! +${outcome.xpGained} XP` : 'Solved!');
       } else {
-        toast.success('Accepted again — nice and solid.');
+        toast.success('Accepted again. Nice and solid.');
       }
     }
     refreshLists();

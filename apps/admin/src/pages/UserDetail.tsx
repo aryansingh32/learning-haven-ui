@@ -75,7 +75,7 @@ const UserDetail = () => {
         mutationFn: () => api.put(`/admin/users/${id}/xp`, { delta: Number(xpDelta), reason: xpReason }),
         onSuccess: (res: any) => {
             queryClient.invalidateQueries({ queryKey: ['user', id] });
-            toast.success(`XP updated — new balance: ${res.data.user?.xp ?? '?'} XP`);
+            toast.success(`XP updated. New balance: ${res.data.user?.xp ?? '?'} XP`);
             setXpDelta(''); setXpReason('');
         },
         onError: (e: any) => toast.error(e.response?.data?.error || e.message),

@@ -87,7 +87,7 @@ export async function payOrder(
           // Charged, but not confirmed yet: never say it failed, or they may pay twice.
           reject(
             new PaymentPendingError(
-              'Your payment went through and is still being confirmed. It will show up in a minute — please don\'t pay again.',
+              'Your payment went through and is still being confirmed. It will show up in a minute. Please don\'t pay again.',
               response.razorpay_order_id,
             ),
           );

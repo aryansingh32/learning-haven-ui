@@ -111,7 +111,7 @@ function NewTest({ open, onClose, orgId }: { open: boolean; onClose: () => void;
       <DialogContent>
         <DialogHeader><DialogTitle>New test</DialogTitle></DialogHeader>
         <form onSubmit={submit} className="space-y-4">
-          <Field label="Title" htmlFor="test-title"><Input id="test-title" required minLength={3} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Arrays — weekly test 3" /></Field>
+          <Field label="Title" htmlFor="test-title"><Input id="test-title" required minLength={3} maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Arrays: weekly test 3" /></Field>
           <Field label="Duration (minutes)" htmlFor="test-min" hint="You can give an assignment a different time limit later.">
             <Input id="test-min" type="number" min={1} max={600} required value={minutes} onChange={(e) => setMinutes(e.target.value)} className="w-32" />
           </Field>

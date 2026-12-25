@@ -36,7 +36,7 @@ export default function AssignmentResults() {
   const regrade = useMutation({
     mutationFn: () => post<{ attempts: number; judged: number; pending: number }>(`/orgs/${orgId}/assignments/${assignmentId}/regrade`, {}),
     onSuccess: (r) => {
-      if (r.pending) toast.warning(`${r.judged} graded; ${r.pending} still pending — the code judge stopped responding.`);
+      if (r.pending) toast.warning(`${r.judged} graded; ${r.pending} still pending. The code judge stopped responding.`);
       else toast.success(r.judged ? `Graded ${r.judged} coding ${r.judged === 1 ? 'answer' : 'answers'}` : 'Nothing was waiting to be graded');
       qc.invalidateQueries({ queryKey: ['results', assignmentId] });
     },
@@ -97,7 +97,7 @@ export default function AssignmentResults() {
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning/40 bg-warning/10 px-4 py-3 text-sm">
           <p className="flex items-center gap-2">
             <Hourglass className="h-4 w-4 text-warning" aria-hidden />
-            {summary.gradingPending} {summary.gradingPending === 1 ? 'student has' : 'students have'} coding answers waiting to be graded — the code judge was unavailable when they submitted. Their scores count those questions as 0 for now.
+            {summary.gradingPending} {summary.gradingPending === 1 ? 'student has' : 'students have'} coding answers waiting to be graded. The code judge was unavailable when they submitted. Their scores count those questions as 0 for now.
           </p>
           {can('assessments.grade') && can('reports.view') && (
             <Button size="sm" onClick={() => regrade.mutate()} disabled={regrade.isPending}>
@@ -188,7 +188,7 @@ function ExtraTime({ orgId, assignmentId, rows }: { orgId: string; assignmentId:
   const base = `/orgs/${orgId}/assignments/${assignmentId}/accommodations`;
   const save = useMutation({
     mutationFn: () => put(`${base}/${studentId}`, { extraPercent: percent, note: note || null }),
-    onSuccess: () => { toast.success('Extra time saved — it applies when the student starts'); setStudentId(''); setNote(''); qc.invalidateQueries({ queryKey: key }); },
+    onSuccess: () => { toast.success('Extra time saved. It applies when the student starts.'); setStudentId(''); setNote(''); qc.invalidateQueries({ queryKey: key }); },
     onError: (e) => toast.error(e.message),
   });
   const remove = useMutation({

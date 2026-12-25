@@ -95,7 +95,7 @@ export async function judgeOnServer(p: ProblemDetail, code: string, language: Su
     const err = e as Error & { status?: number };
     const message = err.status === 403
       ? 'This problem is part of Forge Pro. Upgrade to submit it.'
-      : err.message || 'Could not reach the judge. Your code is saved — try again.';
+      : err.message || 'Could not reach the judge. Your code is saved. Please try again.';
     return { result: { status: 'Runtime Error', output: message, executionTime: 0 }, xpGained: 0, firstSolve: false };
   }
 

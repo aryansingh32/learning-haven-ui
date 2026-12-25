@@ -331,9 +331,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       if (!next) {
         clearAutoCollapseTimer();
         setCollapseTipNumber(null);
-        toast.info("Auto-collapse turned off — sidebar stays as you set it.");
+        toast.info("Auto-collapse turned off. Sidebar stays as you set it.");
       } else {
-        toast.info("Auto-collapse turned on — hold expand or collapse to turn it off.");
+        toast.info("Auto-collapse turned on. Hold expand or collapse to turn it off.");
       }
       return next;
     });
@@ -759,7 +759,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                       title={
                         sidebarCollapsed
                           ? item.to === "/projects"
-                            ? `${item.label} — Most loved`
+                            ? `${item.label} (Most loved)`
                             : item.label
                           : undefined
                       }

@@ -499,7 +499,7 @@ function TopicProblems({ topicName, onOpenNotes }: { topicName: string; onOpenNo
       },
       onError: (e: any, vars) => {
         if (e?.status === 409) {
-          toast.info("Submit your code to mark it solved — opening the problem.");
+          toast.info("Submit your code to mark it solved. Opening the problem.");
           navigate(`/problems/${vars.slug}`);
           return;
         }
@@ -696,9 +696,9 @@ function AdaptiveDifficultyBanner() {
 
   let message = '';
   if (momentum?.churnRisk === 'high') {
-    message = `Ease back in with ${focus.topic} — currently at ${focus.proficiency}% proficiency.`;
+    message = `Ease back in with ${focus.topic}, currently at ${focus.proficiency}% proficiency.`;
   } else if (focus.proficiency < 20) {
-    message = `Start with ${focus.topic} — it anchors the next set of problems in your path.`;
+    message = `Start with ${focus.topic}. It anchors the next set of problems in your path.`;
   } else if (strongAreas.length > 0) {
     message = `Strong momentum on ${strongAreas[0].topic}. Strengthen ${focus.topic} next.`;
   } else {

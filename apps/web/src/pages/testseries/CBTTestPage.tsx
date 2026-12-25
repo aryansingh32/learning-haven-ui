@@ -114,7 +114,7 @@ export default function CBTTestPage() {
   useEffect(() => {
     if (phase === 'in_progress' && remainingSeconds === 0 && !autoSubmittedRef.current) {
       autoSubmittedRef.current = true;
-      toast.info("Time's up — submitting your test.");
+      toast.info("Time's up. Submitting your test.");
       submitMutation.mutate();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -173,7 +173,7 @@ export default function CBTTestPage() {
             <div className="rounded-md border bg-amber-50 border-amber-200 p-4 text-sm text-amber-900 space-y-1">
               <p className="font-medium">Before you begin:</p>
               <ul className="list-disc list-inside space-y-0.5">
-                <li>The timer is set server-side and starts the moment you click "Begin Test" — it keeps running even if you refresh or lose connection.</li>
+                <li>The timer is set server-side and starts the moment you click "Begin Test". It keeps running even if you refresh or lose connection.</li>
                 <li>Use <strong>Save & Next</strong> to record an answer, <strong>Mark for Review & Next</strong> to flag a question, and <strong>Clear Response</strong> to remove your answer.</li>
                 <li>The test auto-submits the instant time runs out, using whatever you last saved.</li>
               </ul>
@@ -248,7 +248,7 @@ export default function CBTTestPage() {
       }));
       if (advance && currentIndex < attempt.questions.length - 1) setCurrentIndex((i) => i + 1);
     } catch (e: any) {
-      toast.error(e?.message || 'Could not save your answer — time may be up.');
+      toast.error(e?.message || 'Could not save your answer. Time may be up.');
     }
   };
 

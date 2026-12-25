@@ -59,7 +59,7 @@ export function xlsxToCsv(data: Uint8Array): string {
 export async function readSpreadsheet(file: File): Promise<string> {
   const name = file.name.toLowerCase();
   if (name.endsWith('.xlsx')) return xlsxToCsv(new Uint8Array(await file.arrayBuffer()));
-  if (name.endsWith('.xls')) throw new Error('Old .xls files aren\'t supported — in Excel, use File → Save As → .xlsx or .csv.');
+  if (name.endsWith('.xls')) throw new Error('Old .xls files aren\'t supported. In Excel, use File → Save As → .xlsx or .csv.');
   return file.text();
 }
 

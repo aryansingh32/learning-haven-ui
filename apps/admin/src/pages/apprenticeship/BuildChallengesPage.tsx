@@ -1019,7 +1019,7 @@ export default function BuildChallengesPage() {
                           onChange={() => setStageForm((s) => ({ ...s, verification_type: 'docker_test' }))}
                         />
                         🛠 Docker Test
-                        <span className="text-xs text-muted-foreground">(Traditional — run a command, check exit code)</span>
+                        <span className="text-xs text-muted-foreground">(Traditional: run a command, check exit code)</span>
                       </label>
                       <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
                         <input
@@ -1030,7 +1030,7 @@ export default function BuildChallengesPage() {
                           onChange={() => setStageForm((s) => ({ ...s, verification_type: 'contract' }))}
                         />
                         ⚡ Acceptance Contract
-                        <span className="text-xs text-muted-foreground">(Vibe — Playwright proof gates)</span>
+                        <span className="text-xs text-muted-foreground">(Vibe: Playwright proof gates)</span>
                       </label>
                     </div>
                   </div>
@@ -1175,7 +1175,7 @@ export default function BuildChallengesPage() {
               </CardHeader>
               <CardContent className="space-y-3">
                 <Input
-                  placeholder="language key (python, nodejs, java — one per row)"
+                  placeholder="language key (one per row: python, nodejs, java)"
                   value={languageForm.language}
                   onChange={(e) => setLanguageForm((s) => ({ ...s, language: e.target.value }))}
                 />
@@ -1317,7 +1317,7 @@ export default function BuildChallengesPage() {
                   />
                 </div>
                 <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 p-3 text-xs text-muted-foreground">
-                  <p className="font-semibold text-sky-300 mb-1">⚡ Vibe Mode — How it works</p>
+                  <p className="font-semibold text-sky-300 mb-1">⚡ Vibe Mode: How it works</p>
                   <ul className="list-disc pl-4 space-y-1">
                     <li>Learner reads the Product Contract and builds using any tool (Claude, Cursor, Lovable, etc.)</li>
                     <li>Learner submits a GitHub repo URL or live deployment URL</li>

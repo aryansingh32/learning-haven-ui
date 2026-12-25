@@ -108,7 +108,7 @@ function BatchMembers({ orgId, batch, canManage }: { orgId: string; batch: Batch
     <div className="space-y-4 px-11 pb-4">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <span className="text-muted-foreground">Sections:</span>
-        {batch.sections.length === 0 && <span className="text-muted-foreground">none — tests go to the whole batch</span>}
+        {batch.sections.length === 0 && <span className="text-muted-foreground">none (tests go to the whole batch)</span>}
         {batch.sections.map((x) => (
           <span key={x.id} className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1">
             <span className="font-medium">{x.name}</span> <span className="text-xs text-muted-foreground">{x.students}</span>
@@ -140,7 +140,7 @@ function BatchMembers({ orgId, batch, canManage }: { orgId: string; batch: Batch
         <>
           {canManage && batch.sections.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 text-sm">
-              <span className="text-muted-foreground">{picked.size ? `${picked.size} selected — move to` : 'Select students to move them between sections'}</span>
+              <span className="text-muted-foreground">{picked.size ? `${picked.size} selected · move to` : 'Select students to move them between sections'}</span>
               {picked.size > 0 && batch.sections.map((x) => (
                 <Button key={x.id} size="sm" variant="outline" disabled={move.isPending} onClick={() => move.mutate(x.id)}>Section {x.name}</Button>
               ))}

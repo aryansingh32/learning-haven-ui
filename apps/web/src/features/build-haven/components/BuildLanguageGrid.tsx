@@ -12,7 +12,7 @@ export function BuildLanguageGrid({
   onSelect: (lang: string) => void;
 }) {
   if (!languages.length) {
-    return <p className="text-sm text-muted-foreground">No languages configured yet — admins can add starters in the panel.</p>;
+    return <p className="text-sm text-muted-foreground">No languages configured yet. Admins can add starters in the panel.</p>;
   }
 
   return (

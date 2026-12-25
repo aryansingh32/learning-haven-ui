@@ -38,7 +38,7 @@ const Problems = () => {
         onSuccess: (data) => {
             queryClient.invalidateQueries({ queryKey: ['problems'] });
             setImportOpen(false);
-            toast.success(`Import complete — imported: ${data.imported}, skipped: ${data.skipped}`);
+            toast.success(`Import complete. Imported: ${data.imported}, skipped: ${data.skipped}`);
         },
         onError: (err: any) => {
             toast.error(`Import failed: ${err.response?.data?.error || err.message}`);

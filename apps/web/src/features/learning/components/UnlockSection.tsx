@@ -121,7 +121,7 @@ export const UnlockSection: React.FC<UnlockSectionProps> = ({
             className="inline-flex items-center gap-2 text-sm font-bold text-muted-foreground hover:text-primary transition-colors px-4 py-2 rounded-lg hover:bg-primary/10"
           >
             {skipLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Zap className="w-4 h-4 text-amber-500" />}
-            Or use a Skip Token — you have {skipTokens} remaining
+            Or use a Skip Token ({skipTokens} remaining)
           </button>
         </div>
       )}

@@ -99,7 +99,7 @@ export function BuildModePicker({
       <div>
         <h2 className="font-display text-xl font-bold text-foreground">Choose how you want to build</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Both modes tackle the same challenge — pick the workflow that fits you.
+          Both modes tackle the same challenge. Pick the workflow that fits you.
         </p>
       </div>
 
@@ -118,7 +118,7 @@ export function BuildModePicker({
             features={[
               'Clone a private GitHub repo provisioned for you',
               'Write code in your local editor or IDE',
-              'Push commits — we run Docker-isolated tests instantly',
+              'Push commits and we run Docker-isolated tests instantly',
               'Standard progression: one stage at a time',
             ]}
             ctaLabel="Start with code"
@@ -135,10 +135,10 @@ export function BuildModePicker({
             onClick={() => onSelect('vibe')}
             icon={<Sparkles className="h-full w-full" />}
             title="Vibe Coded"
-            subtitle="Build with AI tools — we verify the product, not the code"
+            subtitle="Build with AI tools. We verify the product, not the code"
             features={[
               'Use Cursor, Claude, Bolt, Lovable, or any AI builder',
-              'Read the Product Contract — we tell you WHAT to build',
+              'Read the Product Contract: we tell you WHAT to build',
               'Submit your live URL or GitHub repo when ready',
               'We run browser-based proof gates to verify functionality',
             ]}

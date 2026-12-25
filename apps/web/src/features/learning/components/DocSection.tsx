@@ -857,7 +857,7 @@ export function DocSection({
             {!selection && highlights.length === 0 && (
               <p className="text-[12.5px] text-muted-foreground">
                 {autoSave
-                  ? 'Select any text or heading below — highlights save automatically with your chosen marker.'
+                  ? 'Select any text or heading below. Highlights save automatically with your chosen marker.'
                   : 'Select any text or heading below, then click Highlight or Notes.'}
               </p>
             )}

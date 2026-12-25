@@ -144,7 +144,7 @@ const QuestionEditor = ({ form, setForm }: { form: QuestionForm; setForm: (f: Qu
             ) : (
                 <div className="space-y-2">
                     <Label className="text-xs">
-                        Options — check the correct one{form.questionType === 'msq' ? '(s)' : ''}. Leave unused letters blank.
+                        Options: check the correct one{form.questionType === 'msq' ? '(s)' : ''}. Leave unused letters blank.
                     </Label>
                     {OPTION_LETTERS.map((letter) => (
                         <div key={letter} className="flex items-center gap-2">
@@ -162,7 +162,7 @@ const QuestionEditor = ({ form, setForm }: { form: QuestionForm; setForm: (f: Qu
                     <Input type="number" step="0.01" value={form.marks} onChange={(e) => setForm({ ...form, marks: e.target.value })} />
                 </div>
                 <div className="space-y-1.5">
-                    <Label className="text-xs">Negative Marks (wrong, MCQ only — subtracted)</Label>
+                    <Label className="text-xs">Negative Marks (wrong MCQ only, subtracted)</Label>
                     <Input type="number" step="0.01" value={form.negativeMarks} onChange={(e) => setForm({ ...form, negativeMarks: e.target.value })} disabled={form.questionType !== 'mcq'} />
                 </div>
             </div>

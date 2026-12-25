@@ -46,7 +46,7 @@ export function ActivityFeed() {
         Recent activity
       </h2>
       {items.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nothing yet — solve a problem or finish a chapter and it shows up here.</p>
+        <p className="text-sm text-muted-foreground">Nothing yet. Solve a problem or finish a chapter and it shows up here.</p>
       ) : (
         <ol className="divide-y divide-border">
           {items.map((a, i) => {

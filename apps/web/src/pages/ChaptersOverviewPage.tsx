@@ -492,7 +492,7 @@ export default function ChaptersOverviewPage() {
                     : gate?.prerequisites_exemption === "already_started"
                       ? "You had already started this course. These courses are recommended first:"
                       : gate?.prerequisites_exemption === "admin"
-                        ? "Admin preview — learners must finish these first:"
+                        ? "Admin preview (learners must finish these first):"
                         : "You've finished everything this course needs."}
               </p>
               <ul className="mt-3 space-y-2">

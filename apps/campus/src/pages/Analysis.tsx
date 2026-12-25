@@ -82,7 +82,7 @@ export default function Analysis() {
                       <ul className="space-y-0.5 text-xs">
                         {x.options.map((o, i) => (
                           <li key={o.id} className={o.correct ? 'font-medium text-success' : 'text-muted-foreground'}>
-                            {LETTERS[i]}{o.correct ? ' ✓' : ''} · {x.optionPicks![o.id] ?? 0} <span className="hidden xl:inline">— {o.text.slice(0, 40)}</span>
+                            {LETTERS[i]}{o.correct ? ' ✓' : ''} · {x.optionPicks![o.id] ?? 0} <span className="hidden xl:inline">· {o.text.slice(0, 40)}</span>
                           </li>
                         ))}
                       </ul>

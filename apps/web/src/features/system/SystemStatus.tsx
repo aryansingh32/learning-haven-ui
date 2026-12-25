@@ -143,7 +143,7 @@ export function AnnouncementBar() {
             <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
             <p className="flex-1">
               <span className="font-semibold">{a.title}</span>
-              {a.body && <span> — {a.body}</span>}
+              {a.body && <span>: {a.body}</span>}
               {a.linkUrl && <> <a href={a.linkUrl} target="_blank" rel="noopener noreferrer" className="font-medium underline">{a.linkLabel || 'Learn more'}</a></>}
             </p>
             {a.level !== 'critical' && (

@@ -46,7 +46,7 @@ export default function TestEditor() {
 
   const publish = useMutation({
     mutationFn: (published: boolean) => patch(`/orgs/${orgId}/tests/${testId}`, { published }),
-    onSuccess: (_d, published) => { toast.success(published ? 'Published — you can assign it now' : 'Moved back to draft'); refresh(); },
+    onSuccess: (_d, published) => { toast.success(published ? 'Published. You can assign it now.' : 'Moved back to draft'); refresh(); },
     onError: (e) => toast.error(e.message),
   });
   const remove = useMutation({
@@ -247,7 +247,7 @@ function CodingFields({ starter, setStarter, compare, setCompare, tests, setTest
 
       {LANGUAGES.filter((l) => starter[l.id] !== undefined).map((l) => (
         <Field key={l.id} label={`${l.label} starter code`} htmlFor={`q-starter-${l.id}`}
-          hint="Students start from this. Keep the function name and parameter names — tests call it with them.">
+          hint="Students start from this. Keep the function name and parameter names. Tests call it with them.">
           <Textarea id={`q-starter-${l.id}`} rows={6} spellCheck={false} className="font-mono text-xs"
             value={starter[l.id]} onChange={(e) => setStarter({ ...starter, [l.id]: e.target.value })} />
         </Field>
@@ -260,7 +260,7 @@ function CodingFields({ starter, setStarter, compare, setCompare, tests, setTest
       </Field>
 
       <fieldset className="space-y-2">
-        <legend className="text-sm font-medium">Test cases <span className="font-normal text-muted-foreground">— inputs as <code>name = value</code>, e.g. <code>nums = [2,7,11,15], target = 9</code>. Samples are shown to students; the rest stay hidden. Marks are split across all tests.</span></legend>
+        <legend className="text-sm font-medium">Test cases<span className="font-normal text-muted-foreground">: inputs as <code>name = value</code>, e.g. <code>nums = [2,7,11,15], target = 9</code>. Samples are shown to students; the rest stay hidden. Marks are split across all tests.</span></legend>
         {tests.map((t, i) => (
           <div key={i} className="flex flex-wrap items-center gap-2">
             <Input value={t.input} placeholder="Input, e.g. nums = [1,2,3]" aria-label={`Test ${i + 1} input`} className="min-w-48 flex-1 font-mono text-xs"
@@ -339,7 +339,7 @@ function SectionsPanel({ orgId, testId, test, onChange }: { orgId: string; testI
               {x.drawCount && x.drawCount > x.questionCount && <Badge variant="outline" className="text-warning">pool too small</Badge>}
               {test.sectionTimeLocked && !x.durationMinutes && <Badge variant="outline" className="text-warning">needs a time limit</Badge>}
               <Button size="icon" variant="ghost" className="ml-auto" aria-label={`Remove section ${x.name}`}
-                onClick={() => void run(() => del(`${base}/sections/${x.id}`), 'Section removed — its questions stay in the test')}>
+                onClick={() => void run(() => del(`${base}/sections/${x.id}`), 'Section removed. Its questions stay in the test.')}>
                 <Trash2 className="h-4 w-4" />
               </Button>
             </li>
@@ -502,7 +502,7 @@ function AddQuestion({ orgId, testId, onAdded, number, sections }: { orgId: stri
         </div>
       ) : type !== 'nat' ? (
         <fieldset className="space-y-2">
-          <legend className="text-sm font-medium">Options <span className="font-normal text-muted-foreground">— {type === 'mcq' ? 'tick the one correct answer' : 'tick every correct answer'}</span></legend>
+          <legend className="text-sm font-medium">Options<span className="font-normal text-muted-foreground">: {type === 'mcq' ? 'tick the one correct answer' : 'tick every correct answer'}</span></legend>
           {options.map((o, i) => (
             <div key={i} className="flex items-center gap-2">
               <input type={type === 'mcq' ? 'radio' : 'checkbox'} name="correct" aria-label={`Option ${i + 1} is correct`}
@@ -582,7 +582,7 @@ function SharePanel({ orgId, testId, published }: { orgId: string; testId: strin
             </ul>
           )}
           <form className="flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (slug.trim()) add.mutate(); }}>
-            <Field label="Their short name" htmlFor="share-slug" hint="Ask the other college — they see it on their Settings page.">
+            <Field label="Their short name" htmlFor="share-slug" hint="Ask the other college. They see it on their Settings page.">
               <Input id="share-slug" value={slug} onChange={(e) => setSlug(e.target.value.toLowerCase())} placeholder="e.g. svce" className="w-56" />
             </Field>
             <Button type="submit" variant="outline" disabled={add.isPending}>Share</Button>

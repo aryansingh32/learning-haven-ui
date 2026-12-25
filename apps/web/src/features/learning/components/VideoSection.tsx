@@ -215,7 +215,7 @@ export const VideoSection: React.FC<VideoSectionProps> = ({
 
       {cinemaMode && playing && (
         <p className="text-center text-xs text-muted-foreground">
-          Cinema mode — timeline and notes stay below. Use &ldquo;Normal layout&rdquo; to restore the default view.
+          Cinema mode: timeline and notes stay below. Use &ldquo;Normal layout&rdquo; to restore the default view.
         </p>
       )}
 
@@ -237,7 +237,7 @@ export const VideoSection: React.FC<VideoSectionProps> = ({
                   rel="noopener noreferrer"
                   className="text-sm text-orange-600 hover:underline"
                 >
-                  {Math.floor(ts.seconds / 60)}:{(ts.seconds % 60).toString().padStart(2, '0')} — {ts.title}
+                  {Math.floor(ts.seconds / 60)}:{(ts.seconds % 60).toString().padStart(2, '0')} · {ts.title}
                 </a>
               </li>
             ))}

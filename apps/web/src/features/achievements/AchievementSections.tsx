@@ -57,7 +57,7 @@ export function WeeklyMissions({ data, compact = false }: { data: Achievements; 
       qc.setQueryData(ACHIEVEMENTS_KEY, r.achievements);
       qc.invalidateQueries({ queryKey: ['user-identity'] });
       qc.invalidateQueries({ queryKey: ['leaderboard'] });
-      if (r.result === 'capped') toast.message('Reward saved', { description: "You've reached today's XP limit — this XP is added tomorrow." });
+      if (r.result === 'capped') toast.message('Reward saved', { description: "You've reached today's XP limit. This XP is added tomorrow." });
       else toast.success('Mission reward claimed');
     },
     onError: (e: Error) => toast.error(e.message || 'Could not claim this mission'),

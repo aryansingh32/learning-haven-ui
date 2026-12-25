@@ -46,7 +46,7 @@ function buildLinkedInCaption(props: {
 ⚡ +${props.xpEarned} XP earned
 🔥 ${props.streakDay}-day learning streak
 
-Structured DSA courses built for engineers from Tier 2/3 colleges — if you're preparing for tech interviews, this platform is worth exploring.
+Structured DSA courses built for engineers from Tier 2/3 colleges. If you're preparing for tech interviews, this platform is worth exploring.
 
 ${tags}`;
 }
@@ -197,7 +197,7 @@ export default function CelebrationOverlay({
 
       if (navigator.share && navigator.canShare?.({ files: [file] })) {
         await navigator.share({
-          title: 'FORGE — Chapter complete',
+          title: 'FORGE · Chapter complete',
           text: caption,
           files: [file],
         });

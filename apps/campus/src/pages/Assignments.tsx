@@ -183,7 +183,7 @@ function NewAssignment({ open, onClose, orgId, onCreated }: { open: boolean; onC
       shuffleQuestions: shuffle, shuffleOptions: shuffle, resultRelease: release, publish,
       proctoring: { enabled: proctored, requireFullscreen: proctored, blockClipboard: proctored, warnFirst: true, maxViolations: proctored ? Number(maxViolations) : null, webcamSnapshots: proctored && webcam },
     }),
-    onSuccess: (_d, publish) => { toast.success(publish ? 'Assigned — students will see it when it opens' : 'Saved as draft'); onCreated(); onClose(); },
+    onSuccess: (_d, publish) => { toast.success(publish ? 'Assigned. Students will see it when it opens.' : 'Saved as draft'); onCreated(); onClose(); },
     onError: (e) => toast.error(e.message),
   });
 
@@ -230,7 +230,7 @@ function NewAssignment({ open, onClose, orgId, onCreated }: { open: boolean; onC
               </Field>
             )}
             <Field label="Title students see" htmlFor="as-title">
-              <Input id="as-title" maxLength={200} value={title} placeholder={chosen?.title ?? 'e.g. Week 3 — Arrays'} onChange={(e) => setTitle(e.target.value)} />
+              <Input id="as-title" maxLength={200} value={title} placeholder={chosen?.title ?? 'e.g. Week 3: Arrays'} onChange={(e) => setTitle(e.target.value)} />
             </Field>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Opens" htmlFor="as-open"><Input id="as-open" type="datetime-local" required value={opensAt} onChange={(e) => setOpensAt(e.target.value)} /></Field>

@@ -95,7 +95,7 @@ export function CourseLearningSettingsDialog({ course, courses, onClose }: {
                     <div className="space-y-5">
                         <div className="space-y-1.5">
                             <Label htmlFor="drip-days">Drip release (days between chapters)</Label>
-                            <Input id="drip-days" type="number" min={1} max={365} inputMode="numeric" placeholder="No drip — all chapters open"
+                            <Input id="drip-days" type="number" min={1} max={365} inputMode="numeric" placeholder="No drip (all chapters open)"
                                 value={drip} onChange={(e) => setDrip(e.target.value)} aria-invalid={dripInvalid} className="w-56" />
                             <p className="text-xs text-muted-foreground">
                                 {dripInvalid ? 'Use a whole number from 1 to 365, or leave it empty.'

@@ -51,7 +51,7 @@ function SnapshotsDialog({ orgId, assignmentId, attempt, onClose }: {
   return (
     <Dialog open={Boolean(attempt)} onOpenChange={(o) => { if (!o) onClose(); }}>
       <DialogContent className="max-w-3xl">
-        <DialogHeader><DialogTitle>Webcam photos — {attempt ? who(attempt) : ''}</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>Webcam photos · {attempt ? who(attempt) : ''}</DialogTitle></DialogHeader>
         {q.isLoading ? <Loading /> : q.error && !q.data ? <ErrorNote error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} /> : (q.data ?? []).length === 0 ? (
           <p className="text-sm text-muted-foreground">No photos yet.</p>
         ) : (
@@ -121,7 +121,7 @@ export default function Integrity() {
           <h2 className="mb-2 flex items-center gap-2 font-semibold text-destructive"><ShieldAlert className="h-4 w-4" />One device, several students</h2>
           <p className="mb-2 text-sm text-muted-foreground">The strongest sign of someone taking a test for another student. Check these first.</p>
           <ul className="space-y-1 text-sm">
-            {sharedDevices.map((d) => <li key={d.device}><span className="font-mono text-xs">{d.device}…</span> — {d.students.map(who).join(', ')}</li>)}
+            {sharedDevices.map((d) => <li key={d.device}><span className="font-mono text-xs">{d.device}…</span> · {d.students.map(who).join(', ')}</li>)}
           </ul>
         </section>
       )}
@@ -152,9 +152,9 @@ export default function Integrity() {
       {fastFinishers.length > 0 && (
         <section className="mb-6 rounded-lg border p-4" aria-label="Unusually fast">
           <h2 className="mb-1 flex items-center gap-2 font-semibold"><Timer className="h-4 w-4" />Top scores in unusually little time</h2>
-          <p className="mb-2 text-sm text-muted-foreground">Finished in about a third of the class's typical time with a top-quarter score. Often just a strong student — worth a look alongside the other signals.</p>
+          <p className="mb-2 text-sm text-muted-foreground">Finished in about a third of the class's typical time with a top-quarter score. Often just a strong student, worth a look alongside the other signals.</p>
           <ul className="space-y-1 text-sm">
-            {fastFinishers.map((f) => <li key={f.userId}>{who(f)} — {f.minutes} min, {f.scorePercent}%</li>)}
+            {fastFinishers.map((f) => <li key={f.userId}>{who(f)} · {f.minutes} min, {f.scorePercent}%</li>)}
           </ul>
         </section>
       )}
@@ -164,7 +164,7 @@ export default function Integrity() {
           <h2 className="mb-1 flex items-center gap-2 font-semibold"><Network className="h-4 w-4" />Same network address</h2>
           <p className="mb-2 text-sm text-muted-foreground">Usually a college lab or hostel Wi-Fi. Worth a look for a take-home test.</p>
           <ul className="space-y-1 text-sm">
-            {sharedIps.slice(0, 20).map((g) => <li key={g.ip}><span className="font-mono text-xs">{g.ip}</span> — {g.students.length} students: {g.students.slice(0, 8).map(who).join(', ')}{g.students.length > 8 ? '…' : ''}</li>)}
+            {sharedIps.slice(0, 20).map((g) => <li key={g.ip}><span className="font-mono text-xs">{g.ip}</span> · {g.students.length} students: {g.students.slice(0, 8).map(who).join(', ')}{g.students.length > 8 ? '…' : ''}</li>)}
           </ul>
         </section>
       )}

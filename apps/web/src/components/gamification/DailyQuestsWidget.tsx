@@ -99,7 +99,7 @@ export function DailyQuestsWidget({ data, className }: Props) {
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-success-text"
         >
           <Sparkles className="h-4 w-4" aria-hidden="true" />
-          {data.rewardClaimed ? 'Daily bonus claimed.' : 'All quests complete — bonus XP awarded.'}
+          {data.rewardClaimed ? 'Daily bonus claimed.' : 'All quests complete. Bonus XP awarded.'}
         </motion.p>
       )}
     </section>

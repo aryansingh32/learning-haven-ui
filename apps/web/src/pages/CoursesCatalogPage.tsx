@@ -118,9 +118,9 @@ export default function CoursesCatalogPage() {
       return `You finished ${completedEnrollment.courses.title}. Ready for your next step?`;
     }
     if (enrollments.length > 0) {
-      return 'Continues directly from the course you started — stay on one focused path.';
+      return 'Continues directly from the course you started. Stay on one focused path.';
     }
-    return 'Recommended starting point — try Chapter 1 free with interactive checkpoints.';
+    return 'Recommended starting point. Try Chapter 1 free with interactive checkpoints.';
   }, [completedEnrollment, enrollments.length]);
 
   const careers = useMemo(
@@ -418,7 +418,7 @@ export default function CoursesCatalogPage() {
                 Build challenges
               </h2>
               <p className="text-sm text-muted-foreground">
-                Real multi-stage projects checked by automated tests — ship them straight to your portfolio.
+                Real multi-stage projects checked by automated tests. Ship them straight to your portfolio.
               </p>
             </div>
             <button

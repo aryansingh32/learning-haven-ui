@@ -343,7 +343,7 @@ export default function BuildChallengeUsersPage() {
               Enrollments
               {selectedChallenge && (
                 <span className="ml-2 font-normal text-muted-foreground">
-                  — {selectedChallenge.title}
+                  · {selectedChallenge.title}
                 </span>
               )}
             </CardTitle>

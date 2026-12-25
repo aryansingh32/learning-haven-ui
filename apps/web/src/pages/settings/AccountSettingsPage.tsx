@@ -66,7 +66,7 @@ function EmailSection() {
       ) : (
         <div className="space-y-3 text-sm">
           <p className="text-muted-foreground">
-            Until you confirm this address you can't pay for a plan, earn certificates or make your portfolio public — receipts,
+            Until you confirm this address you can't pay for a plan, earn certificates or make your portfolio public. Receipts,
             invoices and certificates are tied to it. Open the link we emailed you, or send a new one.
           </p>
           <Button size="sm" onClick={() => send.mutate()} disabled={send.isPending}>

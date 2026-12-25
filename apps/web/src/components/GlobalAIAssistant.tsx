@@ -295,7 +295,7 @@ export function GlobalAIAssistant() {
           <div className="flex-1 min-w-0">
             <h3 className="text-sm font-bold text-foreground">AI Mentor</h3>
             <p className="text-[11px] text-muted-foreground truncate">
-              {routeCtx.pageName} — {routeCtx.hint}
+              {routeCtx.pageName} · {routeCtx.hint}
             </p>
           </div>
           <button
@@ -491,7 +491,7 @@ export function GlobalAIAssistant() {
                   <span>
                     {roadmap.momentum.churnRisk === 'high'
                       ? `You haven't been active for ${roadmap.momentum.daysInactive} days. Practice today to restart your streak.`
-                      : 'Keep your momentum — practice today to maintain your streak.'}
+                      : 'Keep your momentum. Practice today to maintain your streak.'}
                   </span>
                 </div>
               )}

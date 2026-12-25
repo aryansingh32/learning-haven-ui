@@ -72,7 +72,7 @@ export function ImportQuestions({ orgId, testId, onImported }: { orgId: string; 
               </Button>
               <input ref={fileRef} type="file" accept={SPREADSHEET_ACCEPT} className="hidden" aria-label="Question sheet" onChange={(e) => void onFile(e.target.files?.[0])} />
             </div>
-            {fileName && <p className="text-xs text-muted-foreground">{fileName}{check.isPending ? ' — checking…' : ''}</p>}
+            {fileName && <p className="text-xs text-muted-foreground">{fileName}{check.isPending ? ' · checking…' : ''}</p>}
 
             {preview && (
               <>

@@ -336,7 +336,7 @@ export const AuthLayout = () => {
                         className="mb-6 text-center"
                     >
                         <p className="text-sm font-normal text-muted-foreground">
-                            Courses, practice, projects, tests &amp; AI Mentor — in one place.
+                            Courses, practice, projects, tests &amp; AI Mentor, in one place.
                         </p>
                     </motion.div>
                     <motion.div

@@ -21,8 +21,8 @@ export function YourPathSection({ reason }: { reason?: string }) {
   const contextLine =
     reason ||
     (nextStep.completedCount > 0 && nextStep.totalCount > 0
-      ? `You've finished ${nextStep.completedCount} of ${nextStep.totalCount} chapters — keep your streak moving.`
-      : 'Recommended starting point — Chapter 1 is free to try before unlocking the full path.');
+      ? `You've finished ${nextStep.completedCount} of ${nextStep.totalCount} chapters. Keep your streak moving.`
+      : 'Recommended starting point: Chapter 1 is free to try before unlocking the full path.');
 
   return (
     <section

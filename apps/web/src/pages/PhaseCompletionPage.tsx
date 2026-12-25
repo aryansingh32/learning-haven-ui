@@ -145,7 +145,7 @@ export default function PhaseCompletionPage() {
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(shareText);
-                toast.success('Caption copied — paste it into your post.');
+                toast.success('Caption copied. Paste it into your post.');
               } catch {
                 toast.error('Could not copy caption.');
               }
@@ -160,7 +160,7 @@ export default function PhaseCompletionPage() {
               // clipboard first — otherwise the text shown above is never posted.
               try {
                 await navigator.clipboard.writeText(shareText);
-                toast.success('Caption copied — paste it into your LinkedIn post.');
+                toast.success('Caption copied. Paste it into your LinkedIn post.');
               } catch {
                 /* clipboard can be blocked; still open the composer */
               }

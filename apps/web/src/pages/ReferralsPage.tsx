@@ -133,7 +133,7 @@ const ReferralsPage = () => {
           </h2>
           {isPrivatePreviewUrl && (
             <span className="rounded-full bg-practise/20 px-3 py-1 text-[13px] font-semibold text-reward-text">
-              Local preview URL — set VITE_PUBLIC_APP_URL
+              Local preview URL: set VITE_PUBLIC_APP_URL
             </span>
           )}
         </div>
@@ -165,9 +165,9 @@ const ReferralsPage = () => {
           </button>
         </div>
         <ol className="grid gap-3 sm:grid-cols-3 border-t border-border/70 pt-4 text-sm text-muted-foreground">
-          <li><strong className="text-foreground font-semibold">1. Share link</strong> — send to friends preparing for placements.</li>
-          <li><strong className="text-foreground font-semibold">2. Friend upgrades</strong> — they sign up and pick Pro.</li>
-          <li><strong className="text-foreground font-semibold">3. Earn ₹100</strong> — withdraw via UPI from ₹100.</li>
+          <li><strong className="text-foreground font-semibold">1. Share link:</strong> send to friends preparing for placements.</li>
+          <li><strong className="text-foreground font-semibold">2. Friend upgrades:</strong> they sign up and pick Pro.</li>
+          <li><strong className="text-foreground font-semibold">3. Earn ₹100:</strong> withdraw via UPI from ₹100.</li>
         </ol>
       </motion.section>
 

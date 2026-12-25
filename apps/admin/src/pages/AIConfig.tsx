@@ -349,7 +349,7 @@ const AIConfig = () => {
               Raw JSON
             </CardTitle>
             <CardDescription className="flex items-center gap-1.5">
-              <AlertCircle className="w-3 h-3" /> Advanced — edit the complete AI configuration JSON
+              <AlertCircle className="w-3 h-3" /> Advanced: edit the complete AI configuration JSON
             </CardDescription>
           </CardHeader>
           <CardContent>

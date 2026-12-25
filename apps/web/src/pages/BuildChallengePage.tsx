@@ -127,7 +127,7 @@ function RecentAttempts({
       })}
       {!sorted.length && (
         <p className="py-4 text-center text-xs text-muted-foreground">
-          No attempts yet — be the first!
+          No attempts yet. Be the first!
         </p>
       )}
     </div>
@@ -337,7 +337,7 @@ export default function BuildChallengePage() {
   const startMutation = useMutation({
     mutationFn: () => buildHavenService.startChallenge(slug, language, buildMode),
     onSuccess: () => {
-      toast.success(buildMode === 'vibe' ? 'Ready — start vibe coding!' : 'Repository ready — let\'s build!');
+      toast.success(buildMode === 'vibe' ? 'Ready. Start vibe coding!' : 'Repository ready. Let\'s build!');
       void refetch();
       navigate(`/projects/${slug}/workspace?language=${encodeURIComponent(language)}&mode=${buildMode}`);
     },
@@ -545,17 +545,17 @@ export default function BuildChallengePage() {
                   <div className="flex flex-col items-center text-center relative z-10">
                     <div className="w-10 h-10 rounded-full bg-background border-2 border-primary flex items-center justify-center text-primary font-bold shadow-sm mb-3">1</div>
                     <h4 className="font-medium text-sm text-foreground">Read the brief</h4>
-                    <p className="text-xs text-muted-foreground mt-1">Study the Product Contract — we tell you WHAT to build, not HOW.</p>
+                    <p className="text-xs text-muted-foreground mt-1">Study the Product Contract. We tell you WHAT to build, not HOW.</p>
                   </div>
                   <div className="flex flex-col items-center text-center relative z-10">
                     <div className="w-10 h-10 rounded-full bg-background border-2 border-primary/40 flex items-center justify-center text-primary/70 font-bold shadow-sm mb-3">2</div>
                     <h4 className="font-medium text-sm text-foreground">Build with AI</h4>
-                    <p className="text-xs text-muted-foreground mt-1">Use Cursor, Claude, Bolt, Lovable — any tool you like.</p>
+                    <p className="text-xs text-muted-foreground mt-1">Use Cursor, Claude, Bolt, Lovable, or any tool you like.</p>
                   </div>
                   <div className="flex flex-col items-center text-center relative z-10">
                     <div className="w-10 h-10 rounded-full bg-background border-2 border-primary/40 flex items-center justify-center text-primary/70 font-bold shadow-sm mb-3">3</div>
                     <h4 className="font-medium text-sm text-foreground">Submit &amp; prove it</h4>
-                    <p className="text-xs text-muted-foreground mt-1">Submit your repo or live URL — we run browser proof gates to verify each milestone.</p>
+                    <p className="text-xs text-muted-foreground mt-1">Submit your repo or live URL. We run browser proof gates to verify each milestone.</p>
                   </div>
                 </div>
               ) : (

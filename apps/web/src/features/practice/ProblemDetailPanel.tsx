@@ -116,7 +116,7 @@ function Hints({ problem }: { problem: ProblemDetail }) {
 
   return (
     <div className="px-6 py-6 space-y-3">
-      <p className="text-xs text-zinc-500">Reveal one hint at a time — try again after each one.</p>
+      <p className="text-xs text-zinc-500">Reveal one hint at a time. Try again after each one.</p>
       {Array.from({ length: total }).map((_, i) => (
         <div key={i} className={cn('rounded-xl border p-4', i < shown ? 'border-amber-500/20 bg-amber-500/5' : 'border-white/5 bg-zinc-900/40')}>
           <p className="text-[11px] font-bold uppercase tracking-wider text-amber-400/80 mb-1.5">Hint {i + 1}</p>
@@ -223,7 +223,7 @@ function CodeActions({ code, language, label, editor, onCompare }: {
       {editor && (
         <Button size="sm" variant="secondary" className="h-7 bg-zinc-800 hover:bg-zinc-700 text-zinc-200 text-xs disabled:opacity-50"
           disabled={!sameLanguage} title={sameLanguage ? undefined : `Switch the editor to ${LANG_LABEL[language] ?? language} first`}
-          onClick={() => { editor.setCode(code); toast.success('Loaded into the editor — Ctrl/⌘+Z undoes it.'); }}>
+          onClick={() => { editor.setCode(code); toast.success('Loaded into the editor. Ctrl/⌘+Z undoes it.'); }}>
           <Undo2 className="w-3.5 h-3.5 mr-1.5" /> Load into editor
         </Button>
       )}
@@ -307,7 +307,7 @@ function Runs({ problem, editor }: { problem: ProblemDetail; editor?: WorkspaceE
   if (query.isError) return <p className="p-6 text-sm text-zinc-500">Couldn't load your runs.</p>;
   const list = query.data?.runs ?? [];
   if (list.length === 0) {
-    return <p className="p-6 text-center text-sm text-zinc-500">No runs yet. Press <span className="text-zinc-300 font-semibold">Run</span> or try a custom input — your last 25 runs are kept here.</p>;
+    return <p className="p-6 text-center text-sm text-zinc-500">No runs yet. Press <span className="text-zinc-300 font-semibold">Run</span> or try a custom input. Your last 25 runs are kept here.</p>;
   }
   if (diff) return <DiffScreen diff={diff} onBack={() => setDiff(null)} backLabel="Back to runs" />;
   return (

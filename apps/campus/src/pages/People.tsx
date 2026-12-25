@@ -425,7 +425,7 @@ function Roles({ orgId }: { orgId: string }) {
   });
   const remove = useMutation({
     mutationFn: (id: string) => del(`/orgs/${orgId}/roles/${id}`),
-    onSuccess: () => { toast.success('Role removed — its members are back on their base role'); setRemovingRole(null); qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ['members', orgId] }); },
+    onSuccess: () => { toast.success('Role removed. Its members are back on their base role.'); setRemovingRole(null); qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ['members', orgId] }); },
     onError: (e) => toast.error(e.message),
   });
   const label = (p: Permission) => PERMISSION_INFO.find((x) => x.id === p)?.label ?? p;

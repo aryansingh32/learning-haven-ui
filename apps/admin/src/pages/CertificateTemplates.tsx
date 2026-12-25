@@ -25,7 +25,7 @@ const TEXT_FIELDS: Array<[keyof Layout, string, string]> = [
   ['subtitle', 'Under the title', 'Forge'],
   ['intro', 'Before the name', 'This is to certify that'],
   ['body', 'After the name', 'has successfully completed all problems in'],
-  ['footer', 'Footer', 'Forge — from zero to hired'],
+  ['footer', 'Footer', 'Forge · from zero to hired'],
   ['signatoryName', 'Signed by (name)', ''],
   ['signatoryTitle', 'Signed by (title)', ''],
   ['logoUrl', 'Logo (https PNG or JPG)', ''],

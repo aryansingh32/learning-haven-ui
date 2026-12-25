@@ -46,7 +46,7 @@ function FlashcardCard({ event }: { event: VideoTimelineEvent }) {
       className="w-full text-left rounded-xl border border-primary/30 bg-primary/5 p-4 min-h-[90px] flex flex-col justify-center"
     >
       <p className="text-[10px] font-bold uppercase tracking-widest text-primary mb-1.5">
-        {flipped ? 'Answer — tap to flip back' : 'Flashcard — tap to reveal'}
+        {flipped ? 'Answer · tap to flip back' : 'Flashcard · tap to reveal'}
       </p>
       <p className="text-sm font-semibold text-foreground">{flipped ? event.body : event.front || event.title || event.body}</p>
     </button>
@@ -87,7 +87,7 @@ function QuizCard({ event }: { event: VideoTimelineEvent }) {
       {selected !== null && (
         <p className={cn('text-xs font-bold flex items-center gap-1', isCorrect ? 'text-emerald-600' : 'text-red-500')}>
           {isCorrect ? <CheckCircle2 className="h-3.5 w-3.5" /> : <XCircle className="h-3.5 w-3.5" />}
-          {isCorrect ? 'Correct!' : 'Not quite — keep watching.'}
+          {isCorrect ? 'Correct!' : 'Not quite. Keep watching.'}
         </p>
       )}
     </div>

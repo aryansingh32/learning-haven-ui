@@ -88,7 +88,7 @@ function NewDrive({ orgId, onClose, onCreated }: { orgId: string; onClose: () =>
       eligibility: Object.fromEntries(Object.entries({ minCgpa: num(f.minCgpa), maxBacklogs: num(f.maxBacklogs), minTenth: num(f.minTenth),
         minTwelfth: num(f.minTwelfth), departmentIds: deptIds.length ? deptIds : undefined }).filter(([, v]) => v !== undefined)),
     }),
-    onSuccess: (_r, open) => { toast.success(open ? 'Drive opened — eligible students have been told' : 'Saved as draft'); onCreated(); onClose(); },
+    onSuccess: (_r, open) => { toast.success(open ? 'Drive opened. Eligible students have been told.' : 'Saved as draft'); onCreated(); onClose(); },
     onError: (e) => toast.error(e.message),
   });
   const submit = (e: FormEvent, open: boolean) => { e.preventDefault(); create.mutate(open); };
@@ -169,9 +169,9 @@ function DriveDetail({ orgId, driveId }: { orgId: string; driveId: string }) {
   const refresh = () => { qc.invalidateQueries({ queryKey: ['drives', orgId] }); qc.invalidateQueries({ queryKey: ['drive-students', driveId] }); };
   const fail = (e: Error) => toast.error(e.message);
   const setStatus = useMutation({ mutationFn: (status: Drive['status']) => patch(`/orgs/${orgId}/drives/${driveId}`, { status }),
-    onSuccess: (_r, s) => { toast.success(s === 'open' ? 'Opened — eligible students have been told' : 'Saved'); refresh(); }, onError: fail });
+    onSuccess: (_r, s) => { toast.success(s === 'open' ? 'Opened. Eligible students have been told.' : 'Saved'); refresh(); }, onError: fail });
   const decide = useMutation({ mutationFn: (status: DriveDecision) => post<{ changed: number }>(`/orgs/${orgId}/drives/${driveId}/decisions`, { userIds: [...picked], status }),
-    onSuccess: (r) => { toast.success(`${r.changed} updated — they've been notified`); setPicked(new Set()); refresh(); }, onError: fail });
+    onSuccess: (r) => { toast.success(`${r.changed} updated. They've been notified.`); setPicked(new Set()); refresh(); }, onError: fail });
   const addRound = useMutation({ mutationFn: () => post(`/orgs/${orgId}/drives/${driveId}/rounds`, {
     name: round.name, kind: round.kind, assignmentId: round.assignmentId || null, scheduledAt: round.scheduledAt ? new Date(round.scheduledAt).toISOString() : null }),
     onSuccess: () => { setRound({ name: '', kind: 'test', assignmentId: '', scheduledAt: '' }); refresh(); }, onError: fail });
@@ -204,7 +204,7 @@ function DriveDetail({ orgId, driveId }: { orgId: string; driveId: string }) {
 
       <section className="mt-6 rounded-lg border bg-card p-4">
         <h2 className="mb-2 font-semibold">Rounds</h2>
-        {d.rounds.length === 0 ? <p className="text-sm text-muted-foreground">No rounds yet. A round can be one of your college tests — assign it to the batch with these eligibility rules.</p> : (
+        {d.rounds.length === 0 ? <p className="text-sm text-muted-foreground">No rounds yet. A round can be one of your college tests. Assign it to the batch with these eligibility rules.</p> : (
           <ol className="space-y-1 text-sm">
             {d.rounds.map((r, i) => (
               <li key={r.id} className="flex items-center justify-between gap-2 rounded-md bg-secondary/40 px-3 py-1.5">

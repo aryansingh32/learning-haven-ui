@@ -17,7 +17,7 @@ import { gsap, MOTION_QUERIES, PUBLIC_SOFT_EASE, useGSAP } from "@/lib/gsap";
 
 const faqs = [
   { q: "Is there a free trial?", a: "We offer a 7-day money-back guarantee on all our paid plans. If you are not satisfied, you can cancel and request a refund." },
-  { q: "Can I buy a single course instead of a plan?", a: "Yes. Any course with a listed price can be bought on its own from its course page — that gives you lifetime access to that course. A plan is the better value if you want the whole catalogue." },
+  { q: "Can I buy a single course instead of a plan?", a: "Yes. Any course with a listed price can be bought on its own from its course page, giving you lifetime access to that course. A plan is the better value if you want the whole catalogue." },
   { q: "Can I switch plans?", a: "Yes! You can upgrade or downgrade your plan at any time. Your billing will be prorated automatically." },
   { q: "What payment methods are supported?", a: "We accept all major credit cards, UPI, and Netbanking via our secure Razorpay integration." },
   { q: "Do you store my card details?", a: "No, we don't store your card details. All payments are securely processed by Razorpay." },
@@ -568,7 +568,7 @@ export default function Pricing() {
             <div>
               <h2 className="font-display text-lg font-bold">Only need one course?</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Buy any priced course on its own and keep lifetime access to it — no subscription needed.
+                Buy any priced course on its own and keep lifetime access to it. No subscription needed.
               </p>
             </div>
           </div>

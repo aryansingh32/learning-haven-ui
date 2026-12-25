@@ -39,7 +39,7 @@ export const runCpp = (
                 });
             } else if (freeForm) {
                 // Free-form mode: the output IS the program's stdout
-                const progOutput = (logs || '').trim() || (results?.[0]?.actualOutput ?? '(no output — try adding cout << "hello";)');
+                const progOutput = (logs || '').trim() || (results?.[0]?.actualOutput ?? '(no output; try adding cout << "hello";)');
                 resolve({
                     status: 'Accepted',
                     output: progOutput,

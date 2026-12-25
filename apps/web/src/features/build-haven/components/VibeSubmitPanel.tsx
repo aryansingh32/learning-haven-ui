@@ -123,14 +123,14 @@ function verdictBanner(result: VibeVerificationResult) {
     return {
       icon: Clock3,
       tone: 'border-primary/40 bg-primary/10 text-primary',
-      text: 'Submitted for manual review — automated repo verification is coming soon.',
+      text: 'Submitted for manual review. Automated repo verification is coming soon.',
     };
   }
   if (result.verdict === 'partial') {
     return {
       icon: XCircle,
       tone: 'border-warning/40 bg-warning/10 text-warning',
-      text: `${result.gates_passed}/${result.gates_total} gates passed — keep going.`,
+      text: `${result.gates_passed}/${result.gates_total} gates passed. Keep going.`,
     };
   }
   return { icon: XCircle, tone: 'border-destructive/40 bg-destructive/10 text-destructive', text: 'Gates did not pass yet.' };
@@ -167,7 +167,7 @@ export function VibeSubmitPanel({ enrollmentId, stageId, journeys, initialResult
   // message, so read `.message` rather than an axios-shaped `.response`.
   const errorMessage = submitMutation.isError
     ? (submitMutation.error instanceof Error && submitMutation.error.message) ||
-      'Submission failed — please try again.'
+      'Submission failed. Please try again.'
     : null;
 
   return (
@@ -175,7 +175,7 @@ export function VibeSubmitPanel({ enrollmentId, stageId, journeys, initialResult
       <section className="rounded-xl border border-border/50 bg-card/40 p-5">
         <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-primary">
           <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-          Product Contract — proof gates
+          Product Contract: proof gates
         </h3>
         {publicJourneys.length === 0 ? (
           <p className="text-sm text-muted-foreground">No proof gates configured for this stage yet.</p>
@@ -262,7 +262,7 @@ export function VibeSubmitPanel({ enrollmentId, stageId, journeys, initialResult
         </div>
         {source === 'live_url' && (
           <p className="mt-2 text-[11px] text-muted-foreground">
-            We run a real headless browser against this URL — it must be publicly reachable (no localhost or private
+            We run a real headless browser against this URL. It must be publicly reachable (no localhost or private
             addresses).
           </p>
         )}

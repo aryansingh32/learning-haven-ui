@@ -42,7 +42,7 @@ const VERIFIED_FALLBACK_CHALLENGES: ShowcaseChallenge[] = [
       { stage: '#1', msg: 'Evaluate basic add, subtract, multiply, divide expressions', time: '0.18s' },
       { stage: '#1', msg: 'Return clear error output on division by zero', time: '0.09s' },
       { stage: '#2', msg: 'Respect operator precedence and nested parentheses', time: '0.24s' },
-      { stage: '#2', msg: 'All CLI stage checks passed — ready for next step', time: '0.06s' },
+      { stage: '#2', msg: 'All CLI stage checks passed, ready for next step', time: '0.06s' },
     ],
   },
   {
@@ -455,7 +455,7 @@ export function BuildShowcaseSection() {
                     className="fl-term-done"
                   >
                     <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    Preview complete — sign up to start coding on your own repo.
+                    Preview complete. Sign up to start coding on your own repo.
                   </motion.p>
                 )}
               </div>

@@ -80,7 +80,7 @@ export function CodingQuestion({
         )}
 
         <div className="rounded-xl border border-primary/20 bg-primary/5 p-3 text-xs text-muted-foreground space-y-1">
-          <p><strong className="text-foreground">Run</strong> checks your code on the examples. When you submit, it is also checked on hidden tests — you get marks for every test that passes.</p>
+          <p><strong className="text-foreground">Run</strong> checks your code on the examples. When you submit, it is also checked on hidden tests. You get marks for every test that passes.</p>
           <p>Your code saves automatically. Keep the function name from the starter code.</p>
         </div>
       </section>

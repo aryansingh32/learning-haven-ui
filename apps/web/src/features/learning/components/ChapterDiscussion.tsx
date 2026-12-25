@@ -127,7 +127,7 @@ function PostItem({ post, chapterId, canModerate, onChanged, isReply = false }: 
   const edit = useMutation({ mutationFn: () => editPost(post.id, text), onSuccess: done('Post updated'), onError: onError('Could not save your edit.') });
   const reply = useMutation({ mutationFn: () => createPost(chapterId, text, post.id), onSuccess: done('Reply posted'), onError: onError('Could not post your reply.') });
   const remove = useMutation({ mutationFn: () => deletePost(post.id), onSuccess: done('Post deleted'), onError: onError('Could not delete the post.') });
-  const report = useMutation({ mutationFn: () => reportPost(post.id, reason), onSuccess: done('Thanks — a moderator will take a look'), onError: onError('Could not send the report.') });
+  const report = useMutation({ mutationFn: () => reportPost(post.id, reason), onSuccess: done('Thanks, a moderator will take a look'), onError: onError('Could not send the report.') });
   const moderate = useMutation({
     mutationFn: (hidden: boolean) => moderatePost(post.id, hidden),
     onSuccess: (r) => done(r.hidden ? 'Post hidden' : 'Post visible again')(),

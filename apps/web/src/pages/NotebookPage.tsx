@@ -353,7 +353,7 @@ export default function NotebookPage() {
                         <ReactMarkdown remarkPlugins={[remarkGfm]}>{page.entry.notes}</ReactMarkdown>
                       </div>
                     ) : (
-                      <p className="text-xs text-[#6b5f45] italic">No notes yet — click Edit to add some.</p>
+                      <p className="text-xs text-[#6b5f45] italic">No notes yet. Click Edit to add some.</p>
                     )}
                   </div>
 

@@ -294,7 +294,7 @@ export function DocsCodeCard({
         <div className="bg-background p-3 space-y-2.5">
           <div data-doc-chrome="true" className="flex flex-wrap items-center justify-between gap-2 select-none">
             <p className="text-[13px] font-semibold text-foreground">
-              Interactive sandbox — edit and run locally
+              Interactive sandbox: edit and run locally
             </p>
             <div className="flex items-center gap-1.5">
               <button

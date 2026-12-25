@@ -173,7 +173,7 @@ export function SkillsProfileCard() {
             <h3 className="text-sm font-semibold text-foreground mb-1">Shown by your work on Forge</h3>
             <p className="text-xs text-muted-foreground mb-2">Problems the judge accepted, certificates you earned and projects you finished.</p>
             {evidence.length === 0 ? (
-              <p className="text-sm text-muted-foreground">Nothing yet — solve problems, finish a project or earn a certificate and it shows up here.</p>
+              <p className="text-sm text-muted-foreground">Nothing yet. Solve problems, finish a project or earn a certificate and it shows up here.</p>
             ) : (
               <ul className="flex flex-wrap gap-2" aria-label="Skills shown by your work">
                 {practice.map((e) => (

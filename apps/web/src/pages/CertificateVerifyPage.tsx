@@ -26,7 +26,7 @@ export default function CertificateVerifyPage() {
   });
 
   useEffect(() => {
-    document.title = data?.valid ? "Verified Certificate — FORGE" : "Certificate Verification — FORGE";
+    document.title = data?.valid ? "Verified Certificate · FORGE" : "Certificate Verification · FORGE";
   }, [data]);
 
   return (

@@ -226,7 +226,7 @@ export function BuildStageSidebar({
                     key={stage.id}
                     type="button"
                     onClick={() => selectStage(stage.stage_number)}
-                    aria-label={`${stage.title} — ${STATUS_LABEL[st]}`}
+                    aria-label={`${stage.title}: ${STATUS_LABEL[st]}`}
                     aria-current={active ? 'step' : undefined}
                     className={cn(
                       'flex h-8 w-8 items-center justify-center rounded-lg transition-all',

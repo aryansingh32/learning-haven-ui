@@ -13,18 +13,18 @@ const QUESTIONS: QuestionData[] = [
 
 Write **any code** and click **Run** to see the output instantly.
 
-This is a real compiler running in your browser — no servers, no sign-up needed.
+This is a real compiler running in your browser: no servers, no sign-up needed.
 
 ---
 
 ### What you can do here:
-- ✅ **Variables** — store and print values
-- ✅ **Loops** — for, while, range
-- ✅ **Functions** — define and call your own
-- ✅ **Recursion** — functions that call themselves
-- ✅ **Data structures** — arrays, lists, dicts
-- ✅ **Logic** — if/else, comparisons
-- ✅ **Math** — arithmetic, built-in functions
+- ✅ **Variables**: store and print values
+- ✅ **Loops**: for, while, range
+- ✅ **Functions**: define and call your own
+- ✅ **Recursion**: functions that call themselves
+- ✅ **Data structures**: arrays, lists, dicts
+- ✅ **Logic**: if/else, comparisons
+- ✅ **Math**: arithmetic, built-in functions
 
 > 💡 **Tip:** Switch between Python, JavaScript, and C++ using the dropdown above the editor!
 
@@ -111,7 +111,7 @@ print("Person:", person)
 #include <iostream>
 using namespace std;
 
-// Function (use int params — JSCPP has limited string support)
+// Function (use int params; JSCPP has limited string support)
 int add(int a, int b) {
     return a + b;
 }

@@ -118,7 +118,7 @@ export function AssignedCourseBanner({ courseId }: { courseId?: string }) {
             </p>
             <p className="text-xs text-muted-foreground mt-0.5">
               {a.wholeCourse ? 'The whole course' : `Chapters: ${a.chapters.map((c) => `${c.number}. ${c.title}${c.done ? ' ✓' : ''}`).join(' · ')}`}
-              {a.instructions ? ` — ${a.instructions}` : ''}
+              {a.instructions ? ` · ${a.instructions}` : ''}
             </p>
           </div>
           <div className="w-full sm:w-40 space-y-1">

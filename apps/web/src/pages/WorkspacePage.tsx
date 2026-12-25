@@ -400,7 +400,7 @@ export default function WorkspacePage() {
               disabled={startProjectMutation.isPending}
             >
               {startProjectMutation.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <PlayCircle className="mr-2 h-4 w-4" />}
-              Start Project — Get Your Repository
+              Start Project: Get Your Repository
             </Button>
           </CardContent>
         </Card>
@@ -564,7 +564,7 @@ export default function WorkspacePage() {
               );
             })}
             <div className="rounded-xl border bg-white/70 p-4 text-sm">
-              Fix the issue and push again — no limit on attempts!
+              Fix the issue and push again. No limit on attempts!
             </div>
             <Button variant="outline" onClick={openAIHelpWithError}>
               <MessageSquare className="mr-2 h-4 w-4" />
