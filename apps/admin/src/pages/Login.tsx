@@ -61,7 +61,7 @@ const Login = () => {
                     <div className="w-14 h-14 rounded-2xl gradient-primary flex items-center justify-center mx-auto mb-4 shadow-lg shadow-primary/30">
                         <Zap className="w-7 h-7 text-white" />
                     </div>
-                    <h1 className="text-2xl font-bold text-white">Learning Haven</h1>
+                    <h1 className="text-2xl font-bold text-white">Forge Admin</h1>
                     <p className="text-sm text-gray-400 mt-1">Admin Control Panel</p>
                 </div>
 
@@ -77,7 +77,7 @@ const Login = () => {
                             <div className="space-y-2">
                                 <Label htmlFor="email" className="text-sm text-gray-300">Email Address</Label>
                                 <div className="relative">
-                                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500" />
+                                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
                                     <Input
                                         id="email"
                                         type="email"
@@ -85,7 +85,7 @@ const Login = () => {
                                         value={email}
                                         onChange={(e) => setEmail(e.target.value)}
                                         required
-                                        className="pl-10 h-11 bg-white/5 border-white/10 text-white placeholder:text-gray-500 focus:border-primary/50 focus:ring-primary/20"
+                                        className="pl-10 h-11 bg-white/5 border-white/10 text-white placeholder:text-gray-400 focus:border-primary/50 focus:ring-primary/20"
                                     />
                                 </div>
                             </div>
@@ -93,14 +93,14 @@ const Login = () => {
                             <div className="space-y-2">
                                 <Label htmlFor="password" className="text-sm text-gray-300">Password</Label>
                                 <div className="relative">
-                                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-500" />
+                                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-gray-400" />
                                     <Input
                                         id="password"
                                         type="password"
                                         value={password}
                                         onChange={(e) => setPassword(e.target.value)}
                                         required
-                                        className="pl-10 h-11 bg-white/5 border-white/10 text-white placeholder:text-gray-500 focus:border-primary/50 focus:ring-primary/20"
+                                        className="pl-10 h-11 bg-white/5 border-white/10 text-white placeholder:text-gray-400 focus:border-primary/50 focus:ring-primary/20"
                                     />
                                 </div>
                             </div>
@@ -122,7 +122,7 @@ const Login = () => {
                         </form>
 
                         <div className="mt-6 pt-5 border-t border-white/5 text-center">
-                            <p className="text-xs text-gray-500">
+                            <p className="text-xs text-gray-400">
                                 Secured admin access · Only authorized personnel
                             </p>
                         </div>

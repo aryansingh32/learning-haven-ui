@@ -4,10 +4,51 @@ import { api, fetchPublicCollege, loadSession, onSessionChange, signOut as clear
 import { hostCollegeSlug } from '@/lib/collegeHost';
 import type { Me, Membership, Permission } from '@/api/types';
 
+export const DEFAULT_BRAND_COLOR = '#4f46e5';
+const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
+
+export function isValidHexColor(color: string | null | undefined): color is string {
+  return Boolean(color && HEX_COLOR_RE.test(color));
+}
+
+function channelLuminance(byte: number): number {
+  const srgb = byte / 255;
+  return srgb <= 0.03928 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+}
+
+export function relativeLuminance(hex: string): number {
+  const clean = hex.slice(1);
+  const r = parseInt(clean.slice(0, 2), 16);
+  const g = parseInt(clean.slice(2, 4), 16);
+  const b = parseInt(clean.slice(4, 6), 16);
+  return 0.2126 * channelLuminance(r) + 0.7152 * channelLuminance(g) + 0.0722 * channelLuminance(b);
+}
+
+export function contrastRatio(hexA: string, hexB: string): number {
+  const la = relativeLuminance(hexA);
+  const lb = relativeLuminance(hexB);
+  const lighter = Math.max(la, lb);
+  const darker = Math.min(la, lb);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
+export function getBrandForeground(hex: string): '#0f172a' | '#ffffff' {
+  const whiteContrast = contrastRatio(hex, '#ffffff');
+  const slateContrast = contrastRatio(hex, '#0f172a');
+  return slateContrast > whiteContrast ? '#0f172a' : '#ffffff';
+}
+
+export function getSafeRingColor(hex: string): string {
+  return contrastRatio(hex, '#ffffff') >= 3 ? hex : DEFAULT_BRAND_COLOR;
+}
+
 interface CampusState {
   session: Session | null;
   me: Me | undefined;
   loadingMe: boolean;
+  collegeLookupFailed: boolean;
+  retryingCollegeLookup: boolean;
+  retryCollegeLookup: () => void;
   /** Colleges where this person has any staff permission. */
   staffOrgs: Membership[];
   signOut: () => void;
@@ -41,17 +82,29 @@ export function CampusProvider({ children }: { children: ReactNode }) {
     staleTime: 5 * 60_000,
   });
 
+  const { refetch: refetchMe } = meQuery;
+  const { refetch: refetchHost } = hostQuery;
+  const collegeLookupFailed = (Boolean(session) && meQuery.isError && !meQuery.data)
+    || (Boolean(hostCollegeSlug) && hostQuery.isError && hostQuery.data === undefined);
+  const retryingCollegeLookup = meQuery.isFetching || hostQuery.isFetching;
+
   const value = useMemo<CampusState>(() => ({
     session,
     me: meQuery.data,
     loadingMe: meQuery.isLoading || hostQuery.isLoading,
+    collegeLookupFailed,
+    retryingCollegeLookup,
+    retryCollegeLookup: () => {
+      if (session) void refetchMe();
+      if (hostCollegeSlug) void refetchHost();
+    },
     // On a college's own address, the portal is that college's workspace only.
     staffOrgs: (meQuery.data?.memberships ?? []).filter((m) => m.type === 'college' && m.permissions.length > 0
       && (!hostCollegeSlug || m.slug === hostCollegeSlug)),
     signOut: clearSession,
     hostSlug: hostCollegeSlug,
     hostCollege: hostQuery.data,
-  }), [session, meQuery.data, meQuery.isLoading, hostQuery.isLoading, hostQuery.data]);
+  }), [session, meQuery.data, meQuery.isLoading, hostQuery.isLoading, hostQuery.data, collegeLookupFailed, retryingCollegeLookup, refetchMe, refetchHost]);
 
   return <CampusContext.Provider value={value}>{children}</CampusContext.Provider>;
 }
@@ -70,14 +123,23 @@ export function useOrg(orgId: string | undefined) {
   return { membership, can };
 }
 
-/** Apply a college's brand colour to the accent tokens. */
+/** Apply a college's brand colour to the accent tokens with WCAG-safe foreground & focus ring. */
 export function useBrandColor(color: string | null | undefined) {
   useEffect(() => {
     const root = document.documentElement;
-    if (color && /^#[0-9a-fA-F]{6}$/.test(color)) root.style.setProperty('--brand', color);
-    else root.style.removeProperty('--brand');
+    if (isValidHexColor(color)) {
+      root.style.setProperty('--brand', color);
+      root.style.setProperty('--color-primary-foreground', getBrandForeground(color));
+      root.style.setProperty('--color-ring', getSafeRingColor(color));
+    } else {
+      root.style.removeProperty('--brand');
+      root.style.removeProperty('--color-primary-foreground');
+      root.style.removeProperty('--color-ring');
+    }
     return () => {
       root.style.removeProperty('--brand');
+      root.style.removeProperty('--color-primary-foreground');
+      root.style.removeProperty('--color-ring');
     };
   }, [color]);
 }

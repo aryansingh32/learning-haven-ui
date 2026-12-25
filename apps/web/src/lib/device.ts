@@ -7,6 +7,7 @@
  */
 
 let cached: Promise<{ id: string; info: string } | null> | null = null;
+let cachedSync: { id: string; info: string } | null = null;
 
 function traits() {
   const n = navigator as Navigator & { deviceMemory?: number; userAgentData?: { platform?: string } };
@@ -42,12 +43,19 @@ export function deviceIdentity(): Promise<{ id: string; info: string } | null> {
     try {
       if (!crypto?.subtle) return null;
       const t = traits();
-      return { id: await sha256(t.stable), info: JSON.stringify(t.info) };
+      const result = { id: await sha256(t.stable), info: JSON.stringify(t.info) };
+      cachedSync = result;
+      return result;
     } catch {
       return null;
     }
   })();
   return cached;
+}
+
+/** Returns the already-computed device identity synchronously (for pagehide keepalive). */
+export function peekDeviceIdentity(): { id: string; info: string } | null {
+  return cachedSync;
 }
 
 /** Whether the browser reports a second display right now (Chrome, Edge). */

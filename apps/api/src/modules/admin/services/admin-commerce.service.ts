@@ -1,5 +1,50 @@
+import { z } from 'zod';
 import { supabase, pool } from '../../../config/database';
 import logger from '../../../config/logger';
+
+const couponBaseSchema = z.object({
+    code: z.string().trim().min(2).max(64).transform((s) => s.toUpperCase()),
+    name: z.string().trim().max(120).optional().nullable(),
+    type: z.enum(['percentage', 'fixed_amount']),
+    value: z.number().int().positive(),
+    max_discount: z.number().int().nonnegative().optional().nullable(),
+    max_uses: z.number().int().positive().optional().nullable(),
+    min_order_amount: z.number().int().nonnegative().optional().nullable(),
+    applicable_plan_slugs: z.array(z.string().trim().min(1)).optional().nullable(),
+    applicable_billing_cycles: z.array(z.string().trim().min(1)).optional().nullable(),
+    one_use_per_user: z.boolean().optional(),
+    valid_from: z.string().optional().nullable(),
+    expires_at: z.string().optional().nullable(),
+    is_active: z.boolean().optional(),
+    is_public: z.boolean().optional(),
+    description: z.string().max(500).optional().nullable(),
+}).superRefine((val, ctx) => {
+    if (val.type === 'percentage' && val.value > 100) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Percentage discount cannot exceed 100', path: ['value'] });
+    }
+});
+
+const couponUpdateSchema = z.object({
+    code: z.string().trim().min(2).max(64).transform((s) => s.toUpperCase()).optional(),
+    name: z.string().trim().max(120).optional().nullable(),
+    type: z.enum(['percentage', 'fixed_amount']).optional(),
+    value: z.number().int().positive().optional(),
+    max_discount: z.number().int().nonnegative().optional().nullable(),
+    max_uses: z.number().int().positive().optional().nullable(),
+    min_order_amount: z.number().int().nonnegative().optional().nullable(),
+    applicable_plan_slugs: z.array(z.string().trim().min(1)).optional().nullable(),
+    applicable_billing_cycles: z.array(z.string().trim().min(1)).optional().nullable(),
+    one_use_per_user: z.boolean().optional(),
+    valid_from: z.string().optional().nullable(),
+    expires_at: z.string().optional().nullable(),
+    is_active: z.boolean().optional(),
+    is_public: z.boolean().optional(),
+    description: z.string().max(500).optional().nullable(),
+}).superRefine((val, ctx) => {
+    if (val.type === 'percentage' && val.value !== undefined && val.value > 100) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Percentage discount cannot exceed 100', path: ['value'] });
+    }
+});
 
 export class AdminCommerceService {
     // ── Plans ─────────────────────────────────────────────────────────────
@@ -55,10 +100,33 @@ export class AdminCommerceService {
         return data;
     }
 
-    static async createCoupon(data: any) {
+    static async createCoupon(rawData: any) {
+        const parsed = couponBaseSchema.safeParse(rawData);
+        if (!parsed.success) {
+            const err = new Error(parsed.error.issues.map((i) => i.message).join('; ')) as Error & { statusCode?: number };
+            err.statusCode = 400;
+            throw err;
+        }
+        const data = parsed.data;
         const { data: created, error } = await supabase
             .from('coupons')
-            .insert([data])
+            .insert([{
+                code: data.code,
+                name: data.name ?? data.code,
+                type: data.type,
+                value: data.value,
+                max_discount: data.max_discount ?? null,
+                max_uses: data.max_uses ?? null,
+                min_order_amount: data.min_order_amount ?? 0,
+                applicable_plan_slugs: data.applicable_plan_slugs ?? null,
+                applicable_billing_cycles: data.applicable_billing_cycles ?? null,
+                one_use_per_user: data.one_use_per_user ?? true,
+                valid_from: data.valid_from || null,
+                expires_at: data.expires_at || null,
+                is_active: data.is_active ?? true,
+                is_public: data.is_public ?? false,
+                description: data.description ?? null,
+            }])
             .select()
             .single();
 
@@ -66,10 +134,22 @@ export class AdminCommerceService {
         return created;
     }
 
-    static async updateCoupon(id: string, data: any) {
+    static async updateCoupon(id: string, rawData: any) {
+        const parsed = couponUpdateSchema.safeParse(rawData);
+        if (!parsed.success) {
+            const err = new Error(parsed.error.issues.map((i) => i.message).join('; ')) as Error & { statusCode?: number };
+            err.statusCode = 400;
+            throw err;
+        }
+        const data = parsed.data;
+        const updatePayload: Record<string, unknown> = { updated_at: new Date().toISOString() };
+        for (const [k, v] of Object.entries(data)) {
+            if (v !== undefined) updatePayload[k] = v;
+        }
+
         const { data: updated, error } = await supabase
             .from('coupons')
-            .update({ ...data, updated_at: new Date().toISOString() })
+            .update(updatePayload)
             .eq('id', id)
             .select()
             .single();
@@ -91,17 +171,17 @@ export class AdminCommerceService {
     // ── Revenue Analytics ─────────────────────────────────────────────────
     static async getRevenueStats() {
         try {
-            // Get total revenue from payments
+            // Get total revenue from payments (stored in paise; convert to rupees for admin UI).
             const paymentsResult = await pool.query(`
                 SELECT 
-                    SUM(amount) as total_revenue,
-                    SUM(CASE WHEN created_at >= CURRENT_DATE THEN amount ELSE 0 END) as revenue_today,
-                    SUM(CASE WHEN created_at >= date_trunc('month', CURRENT_DATE) THEN amount ELSE 0 END) as revenue_this_month,
+                    SUM(COALESCE(final_amount, amount)) / 100.0 as total_revenue,
+                    SUM(CASE WHEN created_at >= CURRENT_DATE THEN COALESCE(final_amount, amount) ELSE 0 END) / 100.0 as revenue_today,
+                    SUM(CASE WHEN created_at >= date_trunc('month', CURRENT_DATE) THEN COALESCE(final_amount, amount) ELSE 0 END) / 100.0 as revenue_this_month,
                     SUM(CASE WHEN created_at >= date_trunc('month', CURRENT_DATE - INTERVAL '1 month') 
-                             AND created_at < date_trunc('month', CURRENT_DATE) THEN amount ELSE 0 END) as revenue_last_month,
+                             AND created_at < date_trunc('month', CURRENT_DATE) THEN COALESCE(final_amount, amount) ELSE 0 END) / 100.0 as revenue_last_month,
                     COUNT(*) as total_orders
                 FROM public.payments
-                WHERE status = 'captured' OR status = 'paid'
+                WHERE status = 'captured'
             `);
             
             const stats = paymentsResult.rows[0];
@@ -113,11 +193,11 @@ export class AdminCommerceService {
                 WHERE status = 'active'
             `);
 
-            // Compute daily revenue for chart
+            // Compute daily revenue for chart (rupees)
             const dailyResult = await pool.query(`
-                SELECT date_trunc('day', created_at) as date, SUM(amount) as amount
+                SELECT date_trunc('day', created_at) as date, SUM(COALESCE(final_amount, amount)) / 100.0 as amount
                 FROM public.payments
-                WHERE (status = 'captured' OR status = 'paid') 
+                WHERE status = 'captured'
                   AND created_at >= CURRENT_DATE - INTERVAL '30 days'
                 GROUP BY date_trunc('day', created_at)
                 ORDER BY date ASC

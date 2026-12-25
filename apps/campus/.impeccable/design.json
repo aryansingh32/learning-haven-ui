@@ -1,0 +1,506 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-23T14:05:00Z",
+  "title": "Design System: Forge Campus",
+  "extensions": {
+    "colorMeta": {
+      "primary": {
+        "role": "primary",
+        "displayName": "Default Institutional Indigo",
+        "canonical": "hsl(243 75% 59%)",
+        "runtimeVar": "--brand",
+        "tonalRamp": [
+          "oklch(18% 0.102 277.0)",
+          "oklch(30% 0.144 277.0)",
+          "oklch(42% 0.186 277.0)",
+          "oklch(54% 0.228 277.0)",
+          "oklch(66% 0.170 277.0)",
+          "oklch(78% 0.113 277.0)",
+          "oklch(89% 0.061 277.0)",
+          "oklch(96% 0.027 277.0)"
+        ]
+      },
+      "primary-foreground": {
+        "role": "primary",
+        "displayName": "Chalk White",
+        "canonical": "hsl(0 0% 100%)",
+        "tonalRamp": [
+          "oklch(18% 0.000 0)",
+          "oklch(30% 0.000 0)",
+          "oklch(42% 0.000 0)",
+          "oklch(54% 0.000 0)",
+          "oklch(66% 0.000 0)",
+          "oklch(78% 0.000 0)",
+          "oklch(89% 0.000 0)",
+          "oklch(96% 0.000 0)"
+        ]
+      },
+      "ring": {
+        "role": "primary",
+        "displayName": "Brand Focus Ring",
+        "canonical": "hsl(243 75% 59%)",
+        "runtimeVar": "--brand",
+        "tonalRamp": [
+          "oklch(18% 0.102 277.0)",
+          "oklch(30% 0.144 277.0)",
+          "oklch(42% 0.186 277.0)",
+          "oklch(54% 0.228 277.0)",
+          "oklch(66% 0.170 277.0)",
+          "oklch(78% 0.113 277.0)",
+          "oklch(89% 0.061 277.0)",
+          "oklch(96% 0.027 277.0)"
+        ]
+      },
+      "background": {
+        "role": "neutral",
+        "displayName": "Cool Ledger Canvas",
+        "canonical": "hsl(220 20% 98%)",
+        "tonalRamp": [
+          "oklch(18% 0.001 0)",
+          "oklch(30% 0.001 264.5)",
+          "oklch(42% 0.002 264.5)",
+          "oklch(54% 0.002 264.5)",
+          "oklch(66% 0.001 264.5)",
+          "oklch(78% 0.001 0)",
+          "oklch(89% 0.001 0)",
+          "oklch(96% 0.000 0)"
+        ]
+      },
+      "foreground": {
+        "role": "neutral",
+        "displayName": "Ledger Ink",
+        "canonical": "hsl(222 47% 11%)",
+        "tonalRamp": [
+          "oklch(18% 0.017 265.5)",
+          "oklch(30% 0.025 265.5)",
+          "oklch(42% 0.032 265.5)",
+          "oklch(54% 0.039 265.5)",
+          "oklch(66% 0.029 265.5)",
+          "oklch(78% 0.019 265.5)",
+          "oklch(89% 0.010 265.5)",
+          "oklch(96% 0.005 265.5)"
+        ]
+      },
+      "card": {
+        "role": "neutral",
+        "displayName": "Pure Sheet White",
+        "canonical": "hsl(0 0% 100%)",
+        "tonalRamp": [
+          "oklch(18% 0.000 0)",
+          "oklch(30% 0.000 0)",
+          "oklch(42% 0.000 0)",
+          "oklch(54% 0.000 0)",
+          "oklch(66% 0.000 0)",
+          "oklch(78% 0.000 0)",
+          "oklch(89% 0.000 0)",
+          "oklch(96% 0.000 0)"
+        ]
+      },
+      "card-foreground": {
+        "role": "neutral",
+        "displayName": "Card Ledger Ink",
+        "canonical": "hsl(222 47% 11%)",
+        "tonalRamp": [
+          "oklch(18% 0.017 265.5)",
+          "oklch(30% 0.025 265.5)",
+          "oklch(42% 0.032 265.5)",
+          "oklch(54% 0.039 265.5)",
+          "oklch(66% 0.029 265.5)",
+          "oklch(78% 0.019 265.5)",
+          "oklch(89% 0.010 265.5)",
+          "oklch(96% 0.005 265.5)"
+        ]
+      },
+      "popover": {
+        "role": "neutral",
+        "displayName": "Popover Sheet White",
+        "canonical": "hsl(0 0% 100%)",
+        "tonalRamp": [
+          "oklch(18% 0.000 0)",
+          "oklch(30% 0.000 0)",
+          "oklch(42% 0.000 0)",
+          "oklch(54% 0.000 0)",
+          "oklch(66% 0.000 0)",
+          "oklch(78% 0.000 0)",
+          "oklch(89% 0.000 0)",
+          "oklch(96% 0.000 0)"
+        ]
+      },
+      "popover-foreground": {
+        "role": "neutral",
+        "displayName": "Popover Ledger Ink",
+        "canonical": "hsl(222 47% 11%)",
+        "tonalRamp": [
+          "oklch(18% 0.017 265.5)",
+          "oklch(30% 0.025 265.5)",
+          "oklch(42% 0.032 265.5)",
+          "oklch(54% 0.039 265.5)",
+          "oklch(66% 0.029 265.5)",
+          "oklch(78% 0.019 265.5)",
+          "oklch(89% 0.010 265.5)",
+          "oklch(96% 0.005 265.5)"
+        ]
+      },
+      "secondary": {
+        "role": "neutral",
+        "displayName": "Soft Slate Track",
+        "canonical": "hsl(220 14% 95%)",
+        "tonalRamp": [
+          "oklch(18% 0.002 264.5)",
+          "oklch(30% 0.002 264.5)",
+          "oklch(42% 0.003 264.5)",
+          "oklch(54% 0.003 264.5)",
+          "oklch(66% 0.003 264.5)",
+          "oklch(78% 0.002 264.5)",
+          "oklch(89% 0.001 0)",
+          "oklch(96% 0.000 0)"
+        ]
+      },
+      "secondary-foreground": {
+        "role": "neutral",
+        "displayName": "Secondary Ledger Ink",
+        "canonical": "hsl(222 47% 11%)",
+        "tonalRamp": [
+          "oklch(18% 0.017 265.5)",
+          "oklch(30% 0.025 265.5)",
+          "oklch(42% 0.032 265.5)",
+          "oklch(54% 0.039 265.5)",
+          "oklch(66% 0.029 265.5)",
+          "oklch(78% 0.019 265.5)",
+          "oklch(89% 0.010 265.5)",
+          "oklch(96% 0.005 265.5)"
+        ]
+      },
+      "muted": {
+        "role": "neutral",
+        "displayName": "Muted Slate Track",
+        "canonical": "hsl(220 14% 95%)",
+        "tonalRamp": [
+          "oklch(18% 0.002 264.5)",
+          "oklch(30% 0.002 264.5)",
+          "oklch(42% 0.003 264.5)",
+          "oklch(54% 0.003 264.5)",
+          "oklch(66% 0.003 264.5)",
+          "oklch(78% 0.002 264.5)",
+          "oklch(89% 0.001 0)",
+          "oklch(96% 0.000 0)"
+        ]
+      },
+      "muted-foreground": {
+        "role": "neutral",
+        "displayName": "Graphite Metadata",
+        "canonical": "hsl(220 9% 40%)",
+        "tonalRamp": [
+          "oklch(18% 0.009 264.4)",
+          "oklch(30% 0.013 264.4)",
+          "oklch(42% 0.017 264.4)",
+          "oklch(54% 0.021 264.4)",
+          "oklch(66% 0.016 264.4)",
+          "oklch(78% 0.010 264.4)",
+          "oklch(89% 0.006 264.4)",
+          "oklch(96% 0.003 264.4)"
+        ]
+      },
+      "accent": {
+        "role": "neutral",
+        "displayName": "Hover Wash",
+        "canonical": "hsl(220 14% 93%)",
+        "tonalRamp": [
+          "oklch(18% 0.002 264.5)",
+          "oklch(30% 0.003 264.5)",
+          "oklch(42% 0.004 264.5)",
+          "oklch(54% 0.005 264.5)",
+          "oklch(66% 0.004 264.5)",
+          "oklch(78% 0.002 264.5)",
+          "oklch(89% 0.001 264.5)",
+          "oklch(96% 0.001 0)"
+        ]
+      },
+      "accent-foreground": {
+        "role": "neutral",
+        "displayName": "Hover Ledger Ink",
+        "canonical": "hsl(222 47% 11%)",
+        "tonalRamp": [
+          "oklch(18% 0.017 265.5)",
+          "oklch(30% 0.025 265.5)",
+          "oklch(42% 0.032 265.5)",
+          "oklch(54% 0.039 265.5)",
+          "oklch(66% 0.029 265.5)",
+          "oklch(78% 0.019 265.5)",
+          "oklch(89% 0.010 265.5)",
+          "oklch(96% 0.005 265.5)"
+        ]
+      },
+      "border": {
+        "role": "neutral",
+        "displayName": "Hairline Rule",
+        "canonical": "hsl(220 13% 89%)",
+        "tonalRamp": [
+          "oklch(18% 0.003 264.5)",
+          "oklch(30% 0.004 264.5)",
+          "oklch(42% 0.006 264.5)",
+          "oklch(54% 0.007 264.5)",
+          "oklch(66% 0.005 264.5)",
+          "oklch(78% 0.004 264.5)",
+          "oklch(89% 0.002 264.5)",
+          "oklch(96% 0.001 0)"
+        ]
+      },
+      "input": {
+        "role": "neutral",
+        "displayName": "Field Stroke",
+        "canonical": "hsl(220 13% 85%)",
+        "tonalRamp": [
+          "oklch(18% 0.004 264.5)",
+          "oklch(30% 0.006 264.5)",
+          "oklch(42% 0.008 264.5)",
+          "oklch(54% 0.010 264.5)",
+          "oklch(66% 0.007 264.5)",
+          "oklch(78% 0.005 264.5)",
+          "oklch(89% 0.003 264.5)",
+          "oklch(96% 0.001 264.5)"
+        ]
+      },
+      "destructive": {
+        "role": "status",
+        "displayName": "Alert Crimson",
+        "canonical": "hsl(0 72% 45%)",
+        "tonalRamp": [
+          "oklch(18% 0.090 27.4)",
+          "oklch(30% 0.126 27.4)",
+          "oklch(42% 0.162 27.4)",
+          "oklch(54% 0.199 27.4)",
+          "oklch(66% 0.149 27.4)",
+          "oklch(78% 0.099 27.4)",
+          "oklch(89% 0.053 27.4)",
+          "oklch(96% 0.024 27.4)"
+        ]
+      },
+      "destructive-foreground": {
+        "role": "status",
+        "displayName": "Destructive Chalk White",
+        "canonical": "hsl(0 0% 100%)",
+        "tonalRamp": [
+          "oklch(18% 0.000 0)",
+          "oklch(30% 0.000 0)",
+          "oklch(42% 0.000 0)",
+          "oklch(54% 0.000 0)",
+          "oklch(66% 0.000 0)",
+          "oklch(78% 0.000 0)",
+          "oklch(89% 0.000 0)",
+          "oklch(96% 0.000 0)"
+        ]
+      },
+      "success": {
+        "role": "status",
+        "displayName": "Verified Forest",
+        "canonical": "hsl(152 60% 32%)",
+        "tonalRamp": [
+          "oklch(18% 0.051 158.0)",
+          "oklch(30% 0.072 158.0)",
+          "oklch(42% 0.093 158.0)",
+          "oklch(54% 0.114 158.0)",
+          "oklch(66% 0.085 158.0)",
+          "oklch(78% 0.057 158.0)",
+          "oklch(89% 0.030 158.0)",
+          "oklch(96% 0.014 158.0)"
+        ]
+      },
+      "warning": {
+        "role": "status",
+        "displayName": "Review Amber",
+        "canonical": "hsl(32 90% 40%)",
+        "tonalRamp": [
+          "oklch(18% 0.064 59.4)",
+          "oklch(30% 0.090 59.4)",
+          "oklch(42% 0.116 59.4)",
+          "oklch(54% 0.143 59.4)",
+          "oklch(66% 0.107 59.4)",
+          "oklch(78% 0.071 59.4)",
+          "oklch(89% 0.038 59.4)",
+          "oklch(96% 0.017 59.4)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "headline": { "displayName": "Headline", "purpose": "Primary page h1 inside PageHeader and CardTitle." },
+      "stat-value": { "displayName": "Stat Value", "purpose": "Tabular numeric KPI display inside Stat cards." },
+      "subhead": { "displayName": "Subhead", "purpose": "Sign-in screen h1 and root access-error heading." },
+      "title": { "displayName": "Title", "purpose": "Modal DialogTitle headings." },
+      "section-title": { "displayName": "Section Title", "purpose": "In-page section h2 headings." },
+      "body": { "displayName": "Body", "purpose": "Default prose, descriptions, table cells, inputs, and form hints." },
+      "body-medium": { "displayName": "Body Medium", "purpose": "Workhorse UI emphasis for buttons, nav links, labels, and row titles." },
+      "label": { "displayName": "Label", "purpose": "Uppercase table headers, Stat labels, badges, metadata, and tooltips." },
+      "micro": { "displayName": "Micro", "purpose": "Chart X/Y axis ticks inside ColumnChart only." },
+      "mono": { "displayName": "Monospace", "purpose": "Device ID prefixes, IP addresses, CSV line numbers, code starters, and test I/O." }
+    },
+    "shadows": [
+      { "name": "flat", "value": "none", "purpose": "Default resting state for cards, Stat tiles, table containers, sidebars, and EmptyState panels." },
+      { "name": "shadow-sm", "value": "0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1)", "purpose": "Active TabsTrigger pill, sticky bulk-action toolbar, and unused ui/card.tsx." },
+      { "name": "shadow-md", "value": "0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1)", "purpose": "Chart hover/focus tooltip, SelectContent, DropdownMenuContent, and TooltipContent." },
+      { "name": "shadow-lg", "value": "0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -4px rgba(0, 0, 0, 0.1)", "purpose": "DialogContent, DropdownMenuSubContent, Toaster notifications, and Switch thumb." },
+      { "name": "shadow-xl", "value": "0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1)", "purpose": "Mobile slide-over navigation drawer in Layout.tsx." }
+    ],
+    "motion": [
+      { "name": "transition-default", "value": "150ms cubic-bezier(0.4, 0, 0.2, 1)", "purpose": "Tailwind v4 default timing used by transition-colors, transition-opacity, transition-all, and transition-transform." },
+      { "name": "animate-spin", "value": "spin 1s linear infinite", "purpose": "Loader2 progress indicators and RefreshCw regrade action." },
+      { "name": "animate-pulse", "value": "pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite", "purpose": "Live invigilation indicator dot in LiveBoard.tsx." },
+      { "name": "dialog-animate-classes-unbacked", "value": "none (missing tailwindcss-animate / tw-animate-css)", "purpose": "animate-in, fade-in-0, zoom-in-95, and slide-in-from-* classes in ui/dialog.tsx, select.tsx, dropdown-menu.tsx, and tooltip.tsx currently compile to no keyframes." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px" },
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" },
+      { "name": "xl", "value": "1280px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Main call to action inheriting the active college --brand color.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M5 12h14\"/><path d=\"M12 5v14\"/></svg>New assignment</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 8px 16px; border: none; border-radius: 6px; background: var(--color-primary, hsl(243 75% 59%)); color: var(--color-primary-foreground, hsl(0 0% 100%)); font-family: 'Inter', system-ui, -apple-system, sans-serif; font-size: 14px; font-weight: 500; line-height: 1.429; white-space: nowrap; cursor: pointer; transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), opacity 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-primary .ds-icon { width: 16px; height: 16px; flex-shrink: 0; } .ds-btn-primary:hover { background: color-mix(in srgb, var(--color-primary, hsl(243 75% 59%)) 90%, transparent); } .ds-btn-primary:active { background: color-mix(in srgb, var(--color-primary, hsl(243 75% 59%)) 82%, transparent); } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-ring, hsl(243 75% 59%)); outline-offset: 2px; } .ds-btn-primary:disabled { opacity: 0.5; pointer-events: none; }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Secondary framed action used for exports, drafts, and cancellations.",
+      "html": "<button class=\"ds-btn-outline\" type=\"button\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"7 10 12 15 17 10\"/><line x1=\"12\" x2=\"12\" y1=\"15\" y2=\"3\"/></svg>Applicants CSV</button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 8px 16px; border: 1px solid var(--color-input, hsl(220 13% 85%)); border-radius: 6px; background: var(--color-background, hsl(220 20% 98%)); color: var(--color-foreground, hsl(222 47% 11%)); font-family: 'Inter', system-ui, -apple-system, sans-serif; font-size: 14px; font-weight: 500; line-height: 1.429; white-space: nowrap; cursor: pointer; transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-outline .ds-icon { width: 16px; height: 16px; flex-shrink: 0; } .ds-btn-outline:hover { background: var(--color-accent, hsl(220 14% 93%)); color: var(--color-accent-foreground, hsl(222 47% 11%)); } .ds-btn-outline:active { background: color-mix(in srgb, var(--color-accent, hsl(220 14% 93%)) 85%, hsl(222 47% 11%) 5%); } .ds-btn-outline:focus-visible { outline: 2px solid var(--color-ring, hsl(243 75% 59%)); outline-offset: 2px; } .ds-btn-outline:disabled { opacity: 0.5; pointer-events: none; }"
+    },
+    {
+      "name": "Destructive Button",
+      "kind": "button",
+      "refersTo": "button-destructive",
+      "description": "Irreversible confirmation action such as ending a live attempt.",
+      "html": "<button class=\"ds-btn-destructive\" type=\"button\"><svg class=\"ds-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M12 2v10\"/><path d=\"M18.4 6.6a9 9 0 1 1-12.77.04\"/></svg>End attempt</button>",
+      "css": ".ds-btn-destructive { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 8px 16px; border: none; border-radius: 6px; background: var(--color-destructive, hsl(0 72% 45%)); color: var(--color-destructive-foreground, hsl(0 0% 100%)); font-family: 'Inter', system-ui, -apple-system, sans-serif; font-size: 14px; font-weight: 500; line-height: 1.429; white-space: nowrap; cursor: pointer; transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-btn-destructive .ds-icon { width: 16px; height: 16px; flex-shrink: 0; } .ds-btn-destructive:hover { background: color-mix(in srgb, var(--color-destructive, hsl(0 72% 45%)) 90%, transparent); } .ds-btn-destructive:active { background: color-mix(in srgb, var(--color-destructive, hsl(0 72% 45%)) 82%, transparent); } .ds-btn-destructive:focus-visible { outline: 2px solid var(--color-ring, hsl(243 75% 59%)); outline-offset: 2px; } .ds-btn-destructive:disabled { opacity: 0.5; pointer-events: none; }"
+    },
+    {
+      "name": "Text Input Field",
+      "kind": "input",
+      "refersTo": "input",
+      "description": "Standard Field wrapper combining a label, hairline input, and helper hint.",
+      "html": "<div class=\"ds-field\"><label class=\"ds-field-label\" for=\"ds-roll-search\">Search members</label><div class=\"ds-input-wrap\"><svg class=\"ds-input-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg><input id=\"ds-roll-search\" class=\"ds-input ds-input-pl\" type=\"text\" placeholder=\"Search name, email or roll number\" /></div><p class=\"ds-field-hint\">Matches active students and staff in this college.</p></div>",
+      "css": ".ds-field { display: flex; flex-direction: column; gap: 6px; max-width: 340px; font-family: 'Inter', system-ui, -apple-system, sans-serif; } .ds-field-label { font-size: 14px; font-weight: 500; color: var(--color-foreground, hsl(222 47% 11%)); } .ds-input-wrap { position: relative; } .ds-input-icon { position: absolute; left: 10px; top: 12px; width: 16px; height: 16px; color: var(--color-muted-foreground, hsl(220 9% 40%)); pointer-events: none; } .ds-input { width: 100%; height: 40px; padding: 8px 12px; border: 1px solid var(--color-input, hsl(220 13% 85%)); border-radius: 6px; background: var(--color-background, hsl(220 20% 98%)); color: var(--color-foreground, hsl(222 47% 11%)); font-family: inherit; font-size: 14px; line-height: 1.429; transition: border-color 150ms cubic-bezier(0.4, 0, 0.2, 1), background-color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-input-pl { padding-left: 32px; } .ds-input::placeholder { color: var(--color-muted-foreground, hsl(220 9% 40%)); } .ds-input:hover { border-color: color-mix(in srgb, var(--color-foreground, hsl(222 47% 11%)) 28%, transparent); } .ds-input:focus-visible { outline: 2px solid var(--color-ring, hsl(243 75% 59%)); outline-offset: 2px; background: var(--color-card, hsl(0 0% 100%)); } .ds-input:disabled { opacity: 0.5; cursor: not-allowed; } .ds-field-hint { margin: 0; font-size: 12px; color: var(--color-muted-foreground, hsl(220 9% 40%)); }"
+    },
+    {
+      "name": "Status Badges",
+      "kind": "chip",
+      "refersTo": "badge-default",
+      "description": "Four built-in pill badge variants from ui/badge.tsx for test, drive, and risk states.",
+      "html": "<div class=\"ds-badge-row\"><span class=\"ds-badge ds-badge-default\">Open now</span><span class=\"ds-badge ds-badge-secondary\">Scheduled</span><span class=\"ds-badge ds-badge-destructive\">At risk</span><span class=\"ds-badge ds-badge-outline\">Draft</span></div>",
+      "css": ".ds-badge-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-family: 'Inter', system-ui, -apple-system, sans-serif; } .ds-badge { display: inline-flex; align-items: center; border-radius: 9999px; border: 1px solid transparent; padding: 2px 10px; font-size: 12px; font-weight: 600; line-height: 1.333; transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), border-color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-badge-default { background: var(--color-primary, hsl(243 75% 59%)); color: var(--color-primary-foreground, hsl(0 0% 100%)); } .ds-badge-default:hover { background: color-mix(in srgb, var(--color-primary, hsl(243 75% 59%)) 80%, transparent); } .ds-badge-secondary { background: var(--color-secondary, hsl(220 14% 95%)); color: var(--color-secondary-foreground, hsl(222 47% 11%)); } .ds-badge-secondary:hover { background: color-mix(in srgb, var(--color-secondary, hsl(220 14% 95%)) 80%, transparent); } .ds-badge-destructive { background: var(--color-destructive, hsl(0 72% 45%)); color: var(--color-destructive-foreground, hsl(0 0% 100%)); } .ds-badge-destructive:hover { background: color-mix(in srgb, var(--color-destructive, hsl(0 72% 45%)) 80%, transparent); } .ds-badge-outline { background: transparent; border-color: var(--color-border, hsl(220 13% 89%)); color: var(--color-foreground, hsl(222 47% 11%)); } .ds-badge-outline:hover { background: var(--color-accent, hsl(220 14% 93%)); }"
+    },
+    {
+      "name": "Stat Tile",
+      "kind": "card",
+      "refersTo": "stat-card",
+      "description": "Flat hairline KPI card from common.tsx with tabular numerals and optional warning tone.",
+      "html": "<div class=\"ds-stat-grid\"><div class=\"ds-stat\"><p class=\"ds-stat-label\">Active students</p><p class=\"ds-stat-value\">482</p><p class=\"ds-stat-hint\">of 500 seats</p></div><div class=\"ds-stat\"><p class=\"ds-stat-label\">Needs review</p><p class=\"ds-stat-value ds-stat-warning\">7</p><p class=\"ds-stat-hint\">Violations nobody has reviewed</p></div></div>",
+      "css": ".ds-stat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; font-family: 'Inter', system-ui, -apple-system, sans-serif; } .ds-stat { border: 1px solid var(--color-border, hsl(220 13% 89%)); border-radius: 8px; background: var(--color-card, hsl(0 0% 100%)); padding: 16px; transition: border-color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-stat:hover { border-color: color-mix(in srgb, var(--color-primary, hsl(243 75% 59%)) 35%, var(--color-border, hsl(220 13% 89%))); } .ds-stat-label { margin: 0; font-size: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.025em; color: var(--color-muted-foreground, hsl(220 9% 40%)); } .ds-stat-value { margin: 4px 0 0; font-size: 24px; font-weight: 600; line-height: 1.333; font-variant-numeric: tabular-nums; color: var(--color-foreground, hsl(222 47% 11%)); } .ds-stat-warning { color: var(--color-warning, hsl(32 90% 40%)); } .ds-stat-hint { margin: 2px 0 0; font-size: 12px; color: var(--color-muted-foreground, hsl(220 9% 40%)); }"
+    },
+    {
+      "name": "Sidebar Navigation",
+      "kind": "nav",
+      "refersTo": "nav-item-active",
+      "description": "Permission-gated white-label sidebar shell with monogram fallback and tinted active link.",
+      "html": "<aside class=\"ds-sidebar\" aria-label=\"Main\"><div class=\"ds-sidebar-head\"><div class=\"ds-org-mark\">VC</div><div class=\"ds-org-meta\"><p class=\"ds-org-name\">Sample Engineering College</p><p class=\"ds-org-role\">Admin</p></div></div><nav class=\"ds-nav\"><a class=\"ds-nav-link ds-nav-active\" href=\"#overview\"><svg class=\"ds-nav-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\"/></svg>Overview</a><a class=\"ds-nav-link\" href=\"#assignments\"><svg class=\"ds-nav-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"8\" height=\"4\" x=\"8\" y=\"2\" rx=\"1\" ry=\"1\"/><path d=\"M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2\"/><path d=\"M12 11h4\"/><path d=\"M12 16h4\"/><path d=\"M8 11h.01\"/><path d=\"M8 16h.01\"/></svg>Assignments</a><a class=\"ds-nav-link\" href=\"#insights\"><svg class=\"ds-nav-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M3 3v18h18\"/><path d=\"M18 17V9\"/><path d=\"M13 17V5\"/><path d=\"M8 17v-3\"/></svg>Insights</a><a class=\"ds-nav-link\" href=\"#placements\"><svg class=\"ds-nav-icon\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><rect width=\"20\" height=\"14\" x=\"2\" y=\"7\" rx=\"2\" ry=\"2\"/><path d=\"M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16\"/></svg>Placements</a></nav></aside>",
+      "css": ".ds-sidebar { width: 240px; border: 1px solid var(--color-border, hsl(220 13% 89%)); border-radius: 8px; background: var(--color-card, hsl(0 0% 100%)); font-family: 'Inter', system-ui, -apple-system, sans-serif; overflow: hidden; } .ds-sidebar-head { display: flex; align-items: center; gap: 12px; padding: 16px; border-bottom: 1px solid var(--color-border, hsl(220 13% 89%)); } .ds-org-mark { display: flex; width: 36px; height: 36px; flex-shrink: 0; align-items: center; justify-content: center; border-radius: 6px; background: var(--color-primary, hsl(243 75% 59%)); color: var(--color-primary-foreground, hsl(0 0% 100%)); font-size: 14px; font-weight: 600; } .ds-org-meta { min-width: 0; } .ds-org-name { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.375; color: var(--color-foreground, hsl(222 47% 11%)); } .ds-org-role { margin: 0; font-size: 12px; color: var(--color-muted-foreground, hsl(220 9% 40%)); } .ds-nav { display: flex; flex-direction: column; gap: 4px; padding: 12px; } .ds-nav-link { display: flex; align-items: center; gap: 10px; border-radius: 6px; padding: 8px 12px; font-size: 14px; font-weight: 500; text-decoration: none; color: var(--color-muted-foreground, hsl(220 9% 40%)); transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-nav-icon { width: 16px; height: 16px; flex-shrink: 0; } .ds-nav-link:hover { background: var(--color-accent, hsl(220 14% 93%)); color: var(--color-foreground, hsl(222 47% 11%)); } .ds-nav-link:focus-visible { outline: 2px solid var(--color-ring, hsl(243 75% 59%)); outline-offset: 2px; } .ds-nav-active, .ds-nav-active:hover { background: color-mix(in srgb, var(--color-primary, hsl(243 75% 59%)) 10%, transparent); color: var(--color-primary, hsl(243 75% 59%)); }"
+    },
+    {
+      "name": "Data Table",
+      "kind": "card",
+      "refersTo": "data-table-header",
+      "description": "Dominant flat ledger table with uppercase headers, hairline dividers, and tabular columns.",
+      "html": "<div class=\"ds-table-wrap\"><table class=\"ds-table\"><thead><tr><th>Assignment</th><th>Status</th><th class=\"ds-num\">Submitted</th></tr></thead><tbody><tr><td><p class=\"ds-row-title\">Week 3 — Arrays</p><p class=\"ds-row-sub\">CSE 2027 · Section A</p></td><td><span class=\"ds-pill-open\">Open now</span></td><td class=\"ds-num ds-tabular\">48/60</td></tr><tr><td><p class=\"ds-row-title\">SQL Joins Quiz</p><p class=\"ds-row-sub\">IT 2026</p></td><td><span class=\"ds-pill-sched\">Scheduled</span></td><td class=\"ds-num ds-tabular\">0/54</td></tr></tbody></table></div>",
+      "css": ".ds-table-wrap { overflow-x: auto; border: 1px solid var(--color-border, hsl(220 13% 89%)); border-radius: 8px; background: var(--color-card, hsl(0 0% 100%)); font-family: 'Inter', system-ui, -apple-system, sans-serif; } .ds-table { width: 100%; border-collapse: collapse; font-size: 14px; } .ds-table thead { border-bottom: 1px solid var(--color-border, hsl(220 13% 89%)); text-align: left; } .ds-table th { padding: 10px 16px; font-size: 12px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.025em; color: var(--color-muted-foreground, hsl(220 9% 40%)); } .ds-table tbody tr { border-bottom: 1px solid var(--color-border, hsl(220 13% 89%)); transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-table tbody tr:last-child { border-bottom: none; } .ds-table tbody tr:hover { background: color-mix(in srgb, var(--color-accent, hsl(220 14% 93%)) 40%, transparent); } .ds-table td { padding: 12px 16px; color: var(--color-foreground, hsl(222 47% 11%)); vertical-align: middle; } .ds-row-title { margin: 0; font-weight: 500; } .ds-row-sub { margin: 2px 0 0; font-size: 12px; color: var(--color-muted-foreground, hsl(220 9% 40%)); } .ds-num { text-align: right; } .ds-tabular { font-variant-numeric: tabular-nums; } .ds-pill-open { display: inline-flex; border-radius: 9999px; padding: 2px 10px; font-size: 12px; font-weight: 600; background: var(--color-primary, hsl(243 75% 59%)); color: var(--color-primary-foreground, hsl(0 0% 100%)); } .ds-pill-sched { display: inline-flex; border-radius: 9999px; padding: 2px 10px; font-size: 12px; font-weight: 600; background: var(--color-secondary, hsl(220 14% 95%)); color: var(--color-secondary-foreground, hsl(222 47% 11%)); }"
+    },
+    {
+      "name": "Empty State",
+      "kind": "custom",
+      "refersTo": "empty-state",
+      "description": "Dashed hairline empty container from common.tsx inviting the first institutional action.",
+      "html": "<div class=\"ds-empty\"><p class=\"ds-empty-title\">No drives yet</p><p class=\"ds-empty-body\">Add a company, say who may apply (batches, CGPA, backlogs, departments) and open it.</p><div class=\"ds-empty-action\"><button class=\"ds-empty-btn\" type=\"button\">Add the first drive</button></div></div>",
+      "css": ".ds-empty { border: 1px dashed var(--color-border, hsl(220 13% 89%)); border-radius: 8px; background: var(--color-card, hsl(0 0% 100%)); padding: 48px 24px; text-align: center; font-family: 'Inter', system-ui, -apple-system, sans-serif; } .ds-empty-title { margin: 0; font-size: 14px; font-weight: 500; color: var(--color-foreground, hsl(222 47% 11%)); } .ds-empty-body { margin: 4px auto 0; max-width: 448px; font-size: 14px; line-height: 1.429; color: var(--color-muted-foreground, hsl(220 9% 40%)); } .ds-empty-action { margin-top: 16px; } .ds-empty-btn { height: 40px; padding: 8px 16px; border: 1px solid var(--color-input, hsl(220 13% 85%)); border-radius: 6px; background: var(--color-background, hsl(220 20% 98%)); color: var(--color-foreground, hsl(222 47% 11%)); font-family: inherit; font-size: 14px; font-weight: 500; cursor: pointer; transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-empty-btn:hover { background: var(--color-accent, hsl(220 14% 93%)); } .ds-empty-btn:focus-visible { outline: 2px solid var(--color-ring, hsl(243 75% 59%)); outline-offset: 2px; }"
+    },
+    {
+      "name": "Column Chart",
+      "kind": "custom",
+      "description": "Dependency-free single-series chart from charts.tsx with Show table toggle and focus tooltip.",
+      "html": "<figure class=\"ds-chart\"><figcaption class=\"ds-chart-cap\"><span>Participation</span><button class=\"ds-chart-toggle\" type=\"button\" aria-pressed=\"false\">Show table</button></figcaption><div class=\"ds-chart-body\"><div class=\"ds-chart-y\" aria-hidden=\"true\"><span>100%</span><span>50%</span><span>0%</span></div><div class=\"ds-chart-plot-wrap\"><div class=\"ds-chart-plot\" role=\"list\" aria-label=\"Participation\"><div class=\"ds-chart-line\" style=\"top:0%\"></div><div class=\"ds-chart-line\" style=\"top:50%\"></div><div class=\"ds-bar-slot\" role=\"listitem\" tabindex=\"0\" aria-label=\"Aug: 72%\"><div class=\"ds-bar\" style=\"height:72%\"></div><span class=\"ds-tip\">72% · Aug</span></div><div class=\"ds-bar-slot\" role=\"listitem\" tabindex=\"0\" aria-label=\"Sep: 84%\"><div class=\"ds-bar\" style=\"height:84%\"></div><span class=\"ds-tip\">84% · Sep</span></div><div class=\"ds-bar-slot\" role=\"listitem\" tabindex=\"0\" aria-label=\"Oct: 68%\"><div class=\"ds-bar\" style=\"height:68%\"></div><span class=\"ds-tip\">68% · Oct</span></div><div class=\"ds-bar-slot\" role=\"listitem\" tabindex=\"0\" aria-label=\"Nov: 91%\"><div class=\"ds-bar\" style=\"height:91%\"></div><span class=\"ds-tip\">91% · Nov</span></div></div><div class=\"ds-chart-x\" aria-hidden=\"true\"><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span></div></div></div></figure>",
+      "css": ".ds-chart { margin: 0; border: 1px solid var(--color-border, hsl(220 13% 89%)); border-radius: 8px; background: var(--color-card, hsl(0 0% 100%)); padding: 16px; font-family: 'Inter', system-ui, -apple-system, sans-serif; } .ds-chart-cap { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 14px; font-weight: 500; color: var(--color-foreground, hsl(222 47% 11%)); margin-bottom: 20px; } .ds-chart-toggle { border: none; background: transparent; padding: 2px 4px; font-family: inherit; font-size: 12px; color: var(--color-muted-foreground, hsl(220 9% 40%)); cursor: pointer; border-radius: 4px; } .ds-chart-toggle:hover { color: var(--color-foreground, hsl(222 47% 11%)); } .ds-chart-toggle:focus-visible { outline: 2px solid var(--color-ring, hsl(243 75% 59%)); outline-offset: 2px; } .ds-chart-body { display: flex; gap: 8px; } .ds-chart-y { display: flex; flex-direction: column; justify-content: space-between; width: 32px; height: 128px; text-align: right; font-size: 10px; font-variant-numeric: tabular-nums; color: var(--color-muted-foreground, hsl(220 9% 40%)); } .ds-chart-plot-wrap { flex: 1; min-width: 0; } .ds-chart-plot { position: relative; display: flex; align-items: flex-end; gap: 8px; height: 128px; border-bottom: 1px solid var(--color-border, hsl(220 13% 89%)); } .ds-chart-line { position: absolute; left: 0; right: 0; border-top: 1px solid color-mix(in srgb, var(--color-border, hsl(220 13% 89%)) 70%, transparent); pointer-events: none; } .ds-bar-slot { position: relative; z-index: 1; display: flex; flex: 1; height: 100%; align-items: flex-end; justify-content: center; outline: none; } .ds-bar { width: 100%; max-width: 24px; border-radius: 4px 4px 0 0; background: var(--color-primary, hsl(243 75% 59%)); transition: opacity 150ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-chart-plot:hover .ds-bar-slot:not(:hover) .ds-bar { opacity: 0.6; } .ds-tip { position: absolute; bottom: 104%; display: none; white-space: nowrap; border: 1px solid var(--color-border, hsl(220 13% 89%)); border-radius: 6px; background: var(--color-card, hsl(0 0% 100%)); padding: 4px 8px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--color-foreground, hsl(222 47% 11%)); box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1); } .ds-bar-slot:hover .ds-tip, .ds-bar-slot:focus-visible .ds-tip { display: block; } .ds-bar-slot:focus-visible .ds-bar { outline: 2px solid var(--color-ring, hsl(243 75% 59%)); outline-offset: 2px; } .ds-chart-x { display: flex; gap: 8px; margin-top: 4px; font-size: 10px; color: var(--color-muted-foreground, hsl(220 9% 40%)); text-align: center; } .ds-chart-x span { flex: 1; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Registrar's Ledger",
+    "overview": "Forge Campus is a light, classroom-friendly administrative ledger engineered for rapid scanning across rosters, timed exams, live invigilation boards, marking queues, integrity reports, and placement drives. Surfaces stay calm, matte, and white-or-cool-paper neutral so dense operational data, tabular figures, and status signals carry the hierarchy without decorative clutter.\n\nEvery institution receives its own white-label stamp inside the shared shell: a single dynamic brand color (`--brand`, applied to `--color-primary` and `--color-ring`), its square logo or two-letter monogram, and an optional dedicated subdomain (`<slug>.<CAMPUS_BASE_DOMAIN>`) that brands sign-in before authentication. Staff spend long desktop sessions completing bulk tasks — importing spreadsheets, reviewing human-judgment integrity anomalies, and monitoring live exams — so restraint, predictable placement, and legible hairline structure outrank expressive marketing flourish.\n\nThere is no dark mode, no decorative illustration system, no gradient treatment, and no display typography scale in the incumbent implementation. Visual authority comes strictly from `apps/campus/src/index.css` (`hsl(...)` tokens inside Tailwind v4 `@theme`), `src/components/Layout.tsx`, `src/components/common.tsx`, `src/components/charts.tsx`, and the local `src/components/ui/*` primitives (`packages/ui` exists in the monorepo but is not yet consumed).",
+    "keyCharacteristics": [
+      "Light, cool-neutral paper canvas with pure white hairline-bordered data containers and flat resting depth.",
+      "Single dynamic white-label brand accent (`--brand` overriding `--color-primary` and `--color-ring`) defaulting to Forge indigo.",
+      "Inter sans-serif UI hierarchy capped at `24px` (`1.5rem`) and weight `600` (`font-semibold`), paired with `.tabular` numeric alignment and system monospace for technical identifiers and code.",
+      "Three restrained semantic status hues (`success`, `warning`, `destructive`) delivered as tinted pills, crisp text labels, and subtle row highlights for human review rather than punitive banners.",
+      "Single-series, dependency-free SVG/HTML charts paired with keyboard-focusable tooltips and accessible table toggles."
+    ],
+    "rules": [
+      {
+        "name": "The Single-Ink Rule",
+        "body": "One chromatic accent (`--color-primary`, dynamically set to the college's `--brand`) drives actions, active navigation, progress bars, focus rings, and chart series. Never introduce a second decorative brand accent; semantic hues (`--color-success`, `--color-warning`, `--color-destructive`) are reserved strictly for live state, risk, and integrity evidence.",
+        "section": "colors"
+      },
+      {
+        "name": "The Brand-Safe Contrast Rule",
+        "body": "Dynamic college colors replace `--brand` directly with `--color-primary-foreground` fixed at white (`hsl(0 0% 100%)`); until automatic contrast clamping exists, settings guidance and preview swatches must verify readable foreground contrast against every college color.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Ledger Rule",
+        "body": "Every score, rank, count, CGPA, timestamp delta, roll number, and percentage column carries `.tabular` (`font-variant-numeric: tabular-nums`) and right alignment inside tables so vertical digits scan cleanly.",
+        "section": "typography"
+      },
+      {
+        "name": "The Neutral-Weight Ceiling Rule",
+        "body": "Visual hierarchy relies on size, uppercase micro-labels, and `500`/`600` weights (`font-medium` / `font-semibold`). Avoid `700` (`font-bold`) even though Inter 700 is requested by the font stylesheet — it is unused across the portal.",
+        "section": "typography"
+      },
+      {
+        "name": "The Hairline-First Rule",
+        "body": "At-rest surfaces sit flat on `--color-background` separated by `1px` `--color-border` hairlines rather than drop shadows. Shadows appear only on floating layers (tooltips, popovers, dialogs, sticky bulk-action bars, and mobile drawer).",
+        "section": "elevation"
+      },
+      {
+        "name": "The White-Label Shell Rule",
+        "body": "Every institutional workflow — including future roadmap modules (Placement Readiness Index, Skill Gap Analysis, Company-Specific Prep, Digital Programming Labs, Remediation Plans, Faculty AI Assistant, Institutional Employability Reports, Recruiter Portal, Capstone/Hackathons) — mounts inside the existing permission-gated sidebar shell, `PageHeader`, `Stat`, `EmptyState`, `ErrorNote`, and dynamic `--color-primary` tokens without introducing parallel shells, hardcoded brand colors, or un-gated routes.",
+        "section": "components"
+      },
+      {
+        "name": "The Human-Judgment Signal Rule",
+        "body": "Integrity anomalies, at-risk badges, and AI-drafted content visually inform review — never render punitive \"cheater\"/\"blocked\" red banners or automated accusation states, and pair every chart visualization with keyboard-accessible details or a `Show table` toggle.",
+        "section": "components"
+      }
+    ],
+    "dos": [
+      "Do derive all brand-colored buttons, active nav states, progress tracks, chart series, check states, and focus rings from `--color-primary` / `--color-ring` so per-college `--brand` overrides re-theme the entire workspace automatically.",
+      "Do build every new page and future roadmap module (Placement Readiness Index, Skill Gap Analysis, Company-Specific Prep, Digital Programming Labs, Remediation Plans, Faculty AI Assistant, Institutional Employability Reports, Recruiter Portal, Capstone/Hackathons) inside `Layout.tsx` using permission-gated `NAV` items, `PageHeader`, `Stat`, `EmptyState`, `ErrorNote`, `Field`, and `charts.tsx` while preserving all existing routes and features.",
+      "Do apply `.tabular` (`font-variant-numeric: tabular-nums`) and right alignment to all numeric table columns, ranks, percentages, timers, counts, and KPI values.",
+      "Do keep resting cards, tables, stat tiles, and empty states flat (`1px solid` `--color-border`, `8px` radius, `--color-card`) and reserve shadows (`shadow-sm` through `shadow-xl`) for active tabs, sticky toolbars, tooltips, popovers, dialogs, toasts, and the mobile drawer.",
+      "Do pair every data visualization with keyboard-reachable values and a `Show table` fallback following `ColumnChart`, and keep `charts.tsx` single-series in `--color-primary` unless a genuinely comparative multi-series chart introduces an accessible, non-color-only legend.",
+      "Do label AI-drafted outputs, integrity anomalies, and readiness/at-risk indicators as evidence for human review with explicit reason strings (e.g. `Why: …`, `Reviewed: No issue / Warning / Malpractice`).",
+      "Do verify white-label foreground contrast against any custom `brandColor`, and standardize new warning pills/text at `>= 4.5:1` contrast (darkening `--color-warning` text for `12px–14px` copy when updating tokens).",
+      "Do prefer existing `src/components/ui/*` primitives (`Dialog` instead of `window.confirm()`, semantic `Badge` variants instead of ad-hoc `<span>` pills, unified `Table` styling) as modules evolve."
+    ],
+    "donts": [
+      "Don't hardcode indigo (`#4f46e5`, `#5048e5`) or any tenant color inside new UI components, charts, icons, or CSS — always use `--color-primary` / `bg-primary` / `text-primary`.",
+      "Don't introduce a parallel layout shell, marketing hero, dark theme toggle, decorative gradient background, or display font size (`> 24px`) inside authenticated Campus staff screens.",
+      "Don't use `font-bold` (`700`) for headings or table emphasis; stay within `400`, `500`, and `600` per the Neutral-Weight Ceiling Rule.",
+      "Don't add un-gated navigation entries or bypass `useOrg(orgId).can(permission)` checks when integrating roadmap modules such as Recruiter Portal, Faculty AI Assistant, or Institutional Employability Reports.",
+      "Don't rely on `--radius` (`0.625rem`) in Tailwind v4 classes — it is unused; use the actual compiled scale (`4px` `rounded-sm`, `6px` `rounded-md`, `8px` `rounded-lg`, `9999px` `rounded-full`).",
+      "Don't assume `animate-in` / `fade-in-0` / `zoom-in-95` / `slide-in-from-*` utility classes animate — no animation plugin is installed in `apps/campus`.",
+      "Don't mix raw `<span>` status pills, ad-hoc `<select>` heights, and inconsistent table headers inside the same workflow; pick the portal's dominant compact uppercase header (`px-4 py-2.5`) or migrate consistently across `ui/table.tsx`.",
+      "Don't frame readiness metrics, skill gaps, or proctoring signals with punitive crimson accusation banners, unreviewed auto-penalties, or fabricated benchmark/placement figures."
+    ]
+  }
+}

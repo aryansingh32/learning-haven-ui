@@ -47,7 +47,7 @@ export default function Community() {
 
       <section className="mb-8">
         <h2 className="mb-3 font-medium">Reports {reports.data && reports.data.length > 0 && <span className="ml-1 rounded-full bg-destructive/10 px-2 py-0.5 text-xs text-destructive">{reports.data.length}</span>}</h2>
-        {reports.isLoading ? <Loading /> : reports.error ? <ErrorNote error={reports.error} /> : reports.data!.length === 0 ? (
+        {reports.isLoading ? <Loading /> : reports.error && !reports.data ? <ErrorNote error={reports.error} onRetry={() => void reports.refetch()} retrying={reports.isFetching} /> : reports.data!.length === 0 ? (
           <EmptyState title="Nothing reported">When a student reports a thread or reply, it shows up here.</EmptyState>
         ) : (
           <ul className="space-y-3">
@@ -73,10 +73,10 @@ export default function Community() {
 
       <section>
         <h2 className="mb-3 font-medium">Latest threads</h2>
-        {threads.isLoading ? <Loading /> : threads.error ? <ErrorNote error={threads.error} /> : threads.data!.length === 0 ? (
+        {threads.isLoading ? <Loading /> : threads.error && !threads.data ? <ErrorNote error={threads.error} onRetry={() => void threads.refetch()} retrying={threads.isFetching} /> : threads.data!.length === 0 ? (
           <EmptyState title="No threads yet">Students ask doubts and start discussions from the Forge app.</EmptyState>
         ) : (
-          <div className="overflow-hidden rounded-lg border bg-card">
+          <div className="overflow-x-auto rounded-lg border bg-card">
             <table className="w-full text-sm">
               <thead className="bg-secondary/50 text-left text-xs text-muted-foreground">
                 <tr><th className="px-3 py-2">Thread</th><th className="px-3 py-2">By</th><th className="px-3 py-2">Replies</th><th className="px-3 py-2">Last activity</th><th className="px-3 py-2" /></tr>

@@ -1,3 +1,4 @@
+import fs from 'fs';
 import { createClient } from '@supabase/supabase-js';
 import { Pool } from 'pg';
 import { env } from './env';
@@ -71,6 +72,29 @@ export function createAuthClient() {
   });
 }
 
+function buildPgSslConfig() {
+  const requiresTls = Boolean(
+    databaseUrl?.includes('supabase.co') ||
+    databaseUrl?.includes('supabase.com') ||
+    env.DATABASE_SSL_CA ||
+    env.DATABASE_SSL_REJECT_UNAUTHORIZED
+  );
+  if (!requiresTls) return undefined;
+
+  const ca = env.DATABASE_SSL_CA
+    ? env.DATABASE_SSL_CA.includes('BEGIN CERTIFICATE')
+      ? env.DATABASE_SSL_CA.replace(/\\n/g, '\n')
+      : fs.readFileSync(env.DATABASE_SSL_CA, 'utf8')
+    : undefined;
+
+  const rejectUnauthorized =
+    env.DATABASE_SSL_REJECT_UNAUTHORIZED !== undefined
+      ? env.DATABASE_SSL_REJECT_UNAUTHORIZED === 'true'
+      : Boolean(ca);
+
+  return ca ? { ca, rejectUnauthorized } : { rejectUnauthorized };
+}
+
 export const pool = new Pool({
     connectionString: databaseUrl,
     max: env.PG_POOL_MAX,
@@ -80,7 +104,7 @@ export const pool = new Pool({
     // drop idle connections, which causes "Connection terminated" errors.
     keepAlive: true,
     keepAliveInitialDelayMillis: 10_000,
-    ssl: databaseUrl?.includes('supabase.co') ? { rejectUnauthorized: false } : undefined,
+    ssl: buildPgSslConfig(),
 });
 
 // Cap per-query execution time at 15s to ensure pool connections are

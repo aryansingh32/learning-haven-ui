@@ -36,7 +36,7 @@ const AuditLogs = () => {
         return () => clearTimeout(timer);
     }, [actionFilter, adminIdFilter, fromDate, toDate]);
 
-    const { data, isLoading } = useQuery({
+    const { data, isLoading, isError, isFetching, refetch } = useQuery({
         queryKey: ['admin-logs', page, debouncedFilters],
         queryFn: async () => {
             // Using adminService.api to fetch with params
@@ -56,10 +56,10 @@ const AuditLogs = () => {
     const logs = Array.isArray(data) ? data : data?.logs ?? data?.data ?? [];
 
     const getActionColor = (action: string) => {
-        if (action?.includes('delete') || action?.includes('ban')) return 'bg-red-100 text-red-800';
-        if (action?.includes('create') || action?.includes('add')) return 'bg-green-100 text-green-800';
-        if (action?.includes('update') || action?.includes('edit')) return 'bg-blue-100 text-blue-800';
-        return 'bg-gray-100 text-gray-800';
+        if (action?.includes('delete') || action?.includes('ban')) return 'bg-destructive/15 text-red-300 border-destructive/30';
+        if (action?.includes('create') || action?.includes('add')) return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+        if (action?.includes('update') || action?.includes('edit')) return 'bg-blue-500/15 text-blue-300 border-blue-500/30';
+        return 'bg-muted text-muted-foreground border-border';
     };
 
     const clearFilters = () => {
@@ -131,6 +131,13 @@ const AuditLogs = () => {
                         <TableBody>
                             {isLoading ? (
                                 <TableRow><TableCell colSpan={5} className="h-24 text-center"><Loader2 className="h-6 w-6 animate-spin mx-auto" /></TableCell></TableRow>
+                            ) : isError ? (
+                                <TableRow><TableCell colSpan={5} className="h-24 text-center space-y-2">
+                                    <p role="alert" className="text-sm text-red-200">Could not load audit logs.</p>
+                                    <Button size="sm" variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+                                        {isFetching ? 'Retrying…' : 'Retry'}
+                                    </Button>
+                                </TableCell></TableRow>
                             ) : !logs.length ? (
                                 <TableRow><TableCell colSpan={5} className="h-24 text-center text-muted-foreground">
                                     <Shield className="mx-auto h-8 w-8 mb-2 opacity-30" />
@@ -157,9 +164,9 @@ const AuditLogs = () => {
             </Card>
 
             <div className="flex items-center justify-end space-x-2">
-                <Button variant="outline" size="sm" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1}>Previous</Button>
-                <div className="text-sm font-medium">Page {page}</div>
-                <Button variant="outline" size="sm" onClick={() => setPage((p) => p + 1)} disabled={!logs.length || logs.length < 25}>Next</Button>
+                <Button variant="outline" size="sm" onClick={() => setPage((p) => Math.max(1, p - 1))} disabled={page === 1 || isLoading}>Previous</Button>
+                <div className="text-sm font-medium tabular-nums">Page {page}</div>
+                <Button variant="outline" size="sm" onClick={() => setPage((p) => p + 1)} disabled={isLoading || !logs.length || logs.length < 25}>Next</Button>
             </div>
         </div>
     );

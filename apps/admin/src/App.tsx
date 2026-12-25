@@ -1,8 +1,9 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, Outlet } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, Outlet, Link } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Loader2 } from 'lucide-react';
 import { Toaster } from '@/components/ui/sonner';
+import { Button } from '@/components/ui/button';
 import DashboardLayout from './layouts/DashboardLayout';
 
 // Lazy-load every route page so Vite can split them into separate chunks —
@@ -70,6 +71,21 @@ function PageLoader() {
   return (
     <div className="flex items-center justify-center min-h-[60vh]">
       <Loader2 className="h-8 w-8 animate-spin text-primary" />
+    </div>
+  );
+}
+
+function NotFound() {
+  return (
+    <div className="flex flex-col items-center justify-center min-h-[60vh] text-center space-y-4 px-4">
+      <p className="text-sm font-medium uppercase tracking-wider text-muted-foreground tabular-nums">404</p>
+      <h2 className="text-2xl font-bold tracking-tight">Page not found</h2>
+      <p className="text-sm text-muted-foreground max-w-md">
+        The route you opened does not exist in Forge Admin or may have moved.
+      </p>
+      <Button asChild variant="outline">
+        <Link to="/">Back to Mission Control</Link>
+      </Button>
     </div>
   );
 }
@@ -188,10 +204,11 @@ function App() {
               <Route path="/logs" element={<AuditLogs />} />
               <Route path="/cms" element={<CMSControl />} />
               <Route path="/network" element={<NetworkMonitoring />} />
+              <Route path="*" element={<NotFound />} />
             </Route>
           </Route>
 
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<Navigate to="/login" replace />} />
         </Routes>
         </Suspense>
         <Toaster richColors position="top-right" />

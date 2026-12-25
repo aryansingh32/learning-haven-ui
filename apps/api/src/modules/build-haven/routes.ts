@@ -5,7 +5,13 @@ import { BuildHavenController } from './controller';
 import { GitHubController } from '../github/github.controller';
 import { requireIdempotencyKey } from '../../middleware/idempotency';
 import { webhookRateLimit, writeRateLimit } from '../../middleware/rateLimit';
-import { requireEntitlement } from '../entitlements/entitlements.middleware';
+import {
+  celebrateBodySchema,
+  celebrateParamsSchema,
+  validateBuildRequest,
+  vibeSubmitBodySchema,
+  vibeSubmitParamsSchema,
+} from './validation';
 
 const router = Router();
 
@@ -16,13 +22,18 @@ router.get('/challenges/:slug/workspace', authenticateUser, BuildHavenController
 router.post(
   '/challenges/:slug/start',
   authenticateUser,
-  requireEntitlement('challenge_limit'),
   writeRateLimit,
   requireIdempotencyKey,
   BuildHavenController.startChallenge
 );
 router.get('/enrollments', authenticateUser, BuildHavenController.getMyEnrollments);
-router.post('/challenges/:slug/stages/:stageNumber/celebrate', authenticateUser, BuildHavenController.celebrateStage);
+router.post(
+  '/challenges/:slug/stages/:stageNumber/celebrate',
+  authenticateUser,
+  validateBuildRequest(celebrateParamsSchema, 'params'),
+  validateBuildRequest(celebrateBodySchema, 'body'),
+  BuildHavenController.celebrateStage
+);
 router.get('/progress/:username/:slug/badge.svg', BuildHavenController.getProgressBadge);
 router.post('/webhooks/github', optionalAuth, webhookRateLimit, requireIdempotencyKey, GitHubController.webhookReceiver);
 // Vibe mode: authenticated user submits their build for gate verification
@@ -30,6 +41,8 @@ router.post(
   '/enrollments/:enrollmentId/stages/:stageId/vibe-submit',
   authenticateUser,
   writeRateLimit,
+  validateBuildRequest(vibeSubmitParamsSchema, 'params'),
+  validateBuildRequest(vibeSubmitBodySchema, 'body'),
   BuildHavenController.vibeSubmitStage
 );
 

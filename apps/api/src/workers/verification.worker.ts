@@ -258,12 +258,92 @@ worker.on('failed', async (job, error) => {
   });
 });
 
+const MAX_OUTPUT_BYTES = 1024 * 1024;
+const TRUNCATION_MARKER = '\n[output truncated at 1 MB]\n';
+const GITHUB_REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
+const COMMIT_HASH_RE = /^[0-9a-fA-F]{7,40}$/;
+
+interface OutputAccumulator {
+  text: string;
+  bytes: number;
+  truncated: boolean;
+}
+
+function createOutputAccumulator(): OutputAccumulator {
+  return { text: '', bytes: 0, truncated: false };
+}
+
+function appendOutput(acc: OutputAccumulator, chunk: Buffer | string): void {
+  if (acc.truncated) return;
+  const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), 'utf8');
+  const remaining = MAX_OUTPUT_BYTES - acc.bytes;
+  if (buf.length <= remaining) {
+    acc.text += buf.toString('utf8');
+    acc.bytes += buf.length;
+  } else {
+    if (remaining > 0) {
+      acc.text += buf.subarray(0, remaining).toString('utf8');
+      acc.bytes += remaining;
+    }
+    acc.text += TRUNCATION_MARKER;
+    acc.truncated = true;
+  }
+}
+
+function buildGitAuthEnv(token: string): NodeJS.ProcessEnv {
+  const envVars: NodeJS.ProcessEnv = {
+    ...process.env,
+    GIT_TERMINAL_PROMPT: '0',
+  };
+  if (token) {
+    const basic = Buffer.from(`x-access-token:${token}`).toString('base64');
+    envVars.GIT_CONFIG_COUNT = '1';
+    envVars.GIT_CONFIG_KEY_0 = 'http.https://github.com/.extraheader';
+    envVars.GIT_CONFIG_VALUE_0 = `Authorization: Basic ${basic}`;
+  }
+  return envVars;
+}
+
+function redactSecrets(text: string, extraSecrets: string[] = []): string {
+  let out = String(text)
+    .replace(/https:\/\/[^@/\s]+@/gi, 'https://[REDACTED]@')
+    .replace(/Authorization:\s*Basic\s+[A-Za-z0-9+/=]+/gi, 'Authorization: Basic [REDACTED]')
+    .replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]+\b/g, '[REDACTED_TOKEN]')
+    .replace(/\bgithub_pat_[A-Za-z0-9_]+\b/g, '[REDACTED_TOKEN]');
+  for (const secret of extraSecrets) {
+    if (!secret || secret.length < 4) continue;
+    out = out.split(secret).join('[REDACTED]');
+    const basic = Buffer.from(`x-access-token:${secret}`).toString('base64');
+    out = out.split(basic).join('[REDACTED]');
+  }
+  return out;
+}
+
 async function cloneExactCommit(repoFullName: string, commitHash: string, workdir: string, githubToken?: string) {
+  if (!GITHUB_REPO_RE.test(repoFullName)) {
+    throw new Error('Invalid repository name');
+  }
+  if (!COMMIT_HASH_RE.test(commitHash)) {
+    throw new Error('Invalid commit hash');
+  }
   const token = githubToken || process.env.GITHUB_BOT_TOKEN || '';
-  const authPrefix = token ? `${token}@` : '';
-  await runProcess('git', ['clone', '--depth=1', `https://${authPrefix}github.com/${repoFullName}`, workdir]);
-  await runProcess('git', ['-C', workdir, 'fetch', '--depth=1', 'origin', commitHash]);
-  await runProcess('git', ['-C', workdir, 'checkout', commitHash]);
+  const secretsToRedact = token ? [token] : [];
+  const gitEnv = buildGitAuthEnv(token);
+  await runProcess('git', ['clone', '--depth=1', `https://github.com/${repoFullName}`, workdir], {
+    env: gitEnv,
+    timeoutMs: 180_000,
+    secretsToRedact,
+  });
+  await runProcess('git', ['-C', workdir, 'fetch', '--depth=1', 'origin', commitHash], {
+    env: gitEnv,
+    timeoutMs: 120_000,
+    secretsToRedact,
+  });
+  await runProcess('git', ['-C', workdir, 'checkout', commitHash], {
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0' },
+    timeoutMs: 60_000,
+    secretsToRedact,
+  });
 }
 
 async function streamVerificationContainer(
@@ -276,6 +356,8 @@ async function streamVerificationContainer(
   }
 
   const startedAt = Date.now();
+  // Note: --user is omitted because existing test images may rely on their default
+  // user for tool caches and read-only workspace access.
   const child = spawn('docker', [
     'run',
     '--rm',
@@ -283,8 +365,23 @@ async function streamVerificationContainer(
     'none',
     '--memory',
     '512m',
+    '--memory-swap',
+    '512m',
     '--cpus',
     '0.5',
+    '--pids-limit',
+    '128',
+    '--cap-drop',
+    'ALL',
+    '--security-opt',
+    'no-new-privileges:true',
+    '--read-only',
+    '--tmpfs',
+    '/tmp:rw,noexec,nosuid,size=64m',
+    '--ulimit',
+    'nofile=256:256',
+    '-e',
+    'HOME=/tmp',
     '-v',
     `${workdir}:/workspace:ro`,
     '-e',
@@ -346,6 +443,23 @@ async function runEslintQuality(image: string, workdir: string) {
       '--rm',
       '--network',
       'none',
+      '--memory',
+      '512m',
+      '--memory-swap',
+      '512m',
+      '--cpus',
+      '0.5',
+      '--pids-limit',
+      '128',
+      '--cap-drop',
+      'ALL',
+      '--security-opt',
+      'no-new-privileges:true',
+      '--read-only',
+      '--tmpfs',
+      '/tmp:rw,noexec,nosuid,size=64m',
+      '--ulimit',
+      'nofile=256:256',
       '-v',
       `${workdir}:/workspace:ro`,
       '-w',
@@ -354,7 +468,7 @@ async function runEslintQuality(image: string, workdir: string) {
       'sh',
       '-lc',
       'if command -v eslint >/dev/null 2>&1; then eslint --format json .; else echo "[]"; fi',
-    ]);
+    ], { timeoutMs: 60_000 });
 
     const parsed = JSON.parse(output.stdout || '[]');
     if (!Array.isArray(parsed) || parsed.length === 0) {
@@ -568,26 +682,46 @@ async function broadcast(channelName: string, event: string, payload: Record<str
   }
 }
 
-async function runProcess(command: string, args: string[]) {
+async function runProcess(
+  command: string,
+  args: string[],
+  options?: { env?: NodeJS.ProcessEnv; timeoutMs?: number; secretsToRedact?: string[] }
+) {
+  const secrets = options?.secretsToRedact || [];
+  const timeoutMs = options?.timeoutMs ?? 60_000;
   return await new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
-    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-    let stdout = '';
-    let stderr = '';
+    const child = spawn(command, args, {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: options?.env,
+    });
+    const stdoutAcc = createOutputAccumulator();
+    const stderrAcc = createOutputAccumulator();
+    const timer = setTimeout(() => {
+      child.kill('SIGKILL');
+      reject(new Error(`${command} timed out`));
+    }, timeoutMs);
 
     child.stdout.on('data', (chunk) => {
-      stdout += String(chunk);
+      appendOutput(stdoutAcc, chunk);
     });
 
     child.stderr.on('data', (chunk) => {
-      stderr += String(chunk);
+      appendOutput(stderrAcc, chunk);
     });
 
-    child.on('error', reject);
+    child.on('error', (error) => {
+      clearTimeout(timer);
+      reject(new Error(redactSecrets(error.message, secrets)));
+    });
     child.on('close', (code) => {
+      clearTimeout(timer);
       if (code === 0) {
-        resolve({ stdout, stderr });
+        resolve({ stdout: stdoutAcc.text, stderr: stderrAcc.text });
       } else {
-        reject(new Error(stderr || `Command failed: ${command} ${args.join(' ')}`));
+        const safeArgs = args.map((arg) => redactSecrets(arg, secrets));
+        const safeStderr = redactSecrets(stderrAcc.text, secrets);
+        logger.warn('Process failed', { command, args: safeArgs, code, stderr: safeStderr });
+        reject(new Error(safeStderr || `Command failed: ${command} ${safeArgs.join(' ')}`));
       }
     });
   });

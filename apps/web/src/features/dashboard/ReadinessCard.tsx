@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import { ArrowRight, Target } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { scoreBarClass } from '@/lib/scoreTone';
 import { api } from '@/services/api.svc';
 
 export type ReadinessKey = 'practice' | 'assessments' | 'learning' | 'projects' | 'profile' | 'consistency';
@@ -21,7 +21,6 @@ export function useReadiness() {
   return useQuery({ queryKey: READINESS_KEY, queryFn: fetchReadiness, staleTime: 5 * 60_000, retry: false });
 }
 
-const bar = (s: number) => (s >= 70 ? 'bg-success' : s >= 40 ? 'bg-primary' : 'bg-reward');
 
 /** Tiny line of the weekly scores (last snapshot of each week). */
 function Trend({ history }: { history: Readiness['history'] }) {
@@ -48,22 +47,31 @@ function Trend({ history }: { history: Readiness['history'] }) {
  * things that would raise it most. `compact` hides the per-part details.
  */
 export function ReadinessCard({ compact = false }: { compact?: boolean }) {
-  const { data } = useReadiness();
+  const { data, isError, refetch } = useReadiness();
+  if (isError) {
+    return (
+      <section aria-label="Placement readiness" className="rounded-2xl border border-border/60 bg-card p-5 text-xs text-muted-foreground space-y-2">
+        <p className="flex items-center gap-2 font-display text-sm font-bold text-foreground">
+          <Target className="h-4 w-4 text-primary" aria-hidden="true" />Placement readiness
+        </p>
+        <p>Could not load your readiness score right now.</p>
+        <button type="button" onClick={() => void refetch()} className="text-primary font-semibold hover:underline">Retry</button>
+      </section>
+    );
+  }
   if (!data) return null;
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
+    <section
       aria-label="Placement readiness"
-      className="rounded-2xl border border-purple-500/20 bg-gradient-to-br from-purple-500/5 via-indigo-500/5 to-transparent p-5"
+      className="rounded-2xl border border-primary/20 bg-card p-4 sm:p-5"
     >
       <h3 className="mb-3 flex items-center gap-2 text-sm font-display font-bold text-foreground">
-        <Target className="h-4 w-4 text-purple-500" />Placement readiness
+        <Target className="h-4 w-4 text-primary" />Placement readiness
       </h3>
       <div className="mb-3 flex flex-wrap items-end justify-between gap-2">
         <div>
-          <p className="text-3xl font-display font-bold text-foreground">{data.score}<span className="text-base text-muted-foreground">/100</span></p>
-          <p className="text-xs font-semibold text-purple-500">{data.level}</p>
+          <p className="text-3xl font-display font-bold text-foreground tabular-nums">{data.score}<span className="text-base text-muted-foreground">/100</span></p>
+          <p className="text-xs font-semibold text-primary">{data.level}</p>
         </div>
         <Trend history={data.history} />
       </div>
@@ -72,10 +80,10 @@ export function ReadinessCard({ compact = false }: { compact?: boolean }) {
           <li key={p.key}>
             <div className="mb-0.5 flex justify-between text-xs">
               <span className="font-medium text-foreground">{p.label} <span className="text-muted-foreground">· {Math.round(p.weight * 100)}%</span></span>
-              <span className="font-semibold text-foreground">{p.score}</span>
+              <span className="font-semibold text-foreground tabular-nums">{p.score}</span>
             </div>
             <div className="h-1.5 overflow-hidden rounded-full bg-secondary" role="progressbar" aria-label={p.label} aria-valuenow={p.score} aria-valuemin={0} aria-valuemax={100}>
-              <div className={cn('h-full rounded-full', bar(p.score))} style={{ width: `${p.score}%` }} />
+              <div className={cn('h-full rounded-full', scoreBarClass(p.score))} style={{ width: `${p.score}%` }} />
             </div>
             {!compact && <p className="mt-0.5 text-[11px] text-muted-foreground">{p.detail}</p>}
           </li>
@@ -83,13 +91,13 @@ export function ReadinessCard({ compact = false }: { compact?: boolean }) {
       </ul>
       {data.nextSteps.length > 0 && (
         <div className="mt-4">
-          <p className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Raise it next</p>
+          <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Raise it next</p>
           <ul className="space-y-1">
             {data.nextSteps.map((s) => (
               <li key={s.label}>
-                <Link to={s.link} className="flex items-center justify-between rounded-lg bg-secondary/40 px-2.5 py-1.5 text-xs hover:bg-secondary">
+                <Link to={s.link} className="flex items-center justify-between rounded-lg bg-secondary/40 px-2.5 py-2 text-xs hover:bg-secondary">
                   <span className="text-foreground">{s.label}</span>
-                  <span className="inline-flex items-center gap-1 font-semibold text-success">up to +{s.gain}<ArrowRight className="h-3 w-3" /></span>
+                  <span className="inline-flex items-center gap-1 font-semibold text-success tabular-nums">up to +{s.gain}<ArrowRight className="h-3 w-3" /></span>
                 </Link>
               </li>
             ))}
@@ -98,12 +106,12 @@ export function ReadinessCard({ compact = false }: { compact?: boolean }) {
       )}
       {data.weakTopics.length > 0 && (
         <div className="mt-3">
-          <p className="mb-1.5 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">Topics to work on</p>
-          <div className="flex flex-wrap gap-1">
-            {data.weakTopics.map((t) => <span key={t} className="rounded-full bg-reward/10 px-2 py-0.5 text-[10px] font-semibold text-reward">{t}</span>)}
+          <p className="mb-1.5 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">Topics to work on</p>
+          <div className="flex flex-wrap gap-1.5">
+            {data.weakTopics.map((t) => <span key={t} className="rounded-full bg-reward/10 px-2.5 py-0.5 text-[11px] font-semibold text-reward-text">{t}</span>)}
           </div>
         </div>
       )}
-    </motion.section>
+    </section>
   );
 }

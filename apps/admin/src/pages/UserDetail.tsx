@@ -7,13 +7,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { Laptop } from 'lucide-react';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { UserDevices } from '../features/security/UserDevices';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
-    Loader2, ArrowLeft, User as UserIcon, ShieldAlert, Activity, CreditCard,
+    Loader2, ArrowLeft, ShieldAlert, Activity, CreditCard, Laptop, AlertCircle,
     Bot, Clock, AlertTriangle, ShieldCheck, Mail, Calendar, Zap, Crown, Award
 } from 'lucide-react';
 import { toast } from 'sonner';
@@ -30,10 +30,10 @@ function relativeTime(ts?: string | null): string {
 }
 
 const PLAN_COLORS: Record<string, string> = {
-    free: 'bg-gray-100 text-gray-700',
-    basic: 'bg-blue-100 text-blue-700',
-    pro: 'bg-purple-100 text-purple-700',
-    ultra: 'bg-amber-100 text-amber-700',
+    free: 'bg-muted text-muted-foreground border-border',
+    basic: 'bg-blue-500/15 text-blue-300 border-blue-500/30',
+    pro: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+    ultra: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
 };
 
 const UserDetail = () => {
@@ -47,14 +47,15 @@ const UserDetail = () => {
     const [newPlan, setNewPlan] = useState('');
     const [planReason, setPlanReason] = useState('');
     const [certTopic, setCertTopic] = useState('');
+    const [confirmBanOpen, setConfirmBanOpen] = useState(false);
 
-    const { data: user, isLoading } = useQuery({
+    const { data: user, isLoading, isError: userError, error: userErrorObj, refetch: refetchUser, isFetching: userFetching } = useQuery({
         queryKey: ['user', id],
         queryFn: () => usersService.getUser(id!),
         enabled: !!id
     });
 
-    const { data: intel, isLoading: intelLoading } = useQuery({
+    const { data: intel, isLoading: intelLoading, isError: intelError, refetch: refetchIntel, isFetching: intelFetching } = useQuery({
         queryKey: ['user-intel', id],
         queryFn: () => usersService.getUserIntelligence(id!),
         enabled: !!id
@@ -63,6 +64,7 @@ const UserDetail = () => {
     const banMut = useMutation({
         mutationFn: () => usersService.setBanned(id!, !(user as any)?.is_banned),
         onSuccess: (res: any) => {
+            setConfirmBanOpen(false);
             queryClient.invalidateQueries({ queryKey: ['user', id] });
             toast.success(res.banned ? 'Account suspended' : 'Account restored');
         },
@@ -98,7 +100,7 @@ const UserDetail = () => {
         onError: (e: any) => toast.error(e.response?.data?.error || e.message),
     });
 
-    if (isLoading || !user) {
+    if (isLoading) {
         return (
             <div className="flex flex-col items-center justify-center py-20 space-y-4">
                 <Loader2 className="w-8 h-8 animate-spin text-primary" />
@@ -107,88 +109,141 @@ const UserDetail = () => {
         );
     }
 
-    const intelligence = intel || {
-        fraudScore: 0, ltv: 0, lastActive: null,
-        purchases: [], timeline: [],
-        aiUsage: { totalTokens: 0, interactions: 0 }
-    };
+    if (userError || !user) {
+        const statusCode = (userErrorObj as any)?.response?.status;
+        return (
+            <div className="flex flex-col items-center justify-center py-20 space-y-4 text-center">
+                <AlertCircle className="w-8 h-8 text-red-300" />
+                <div className="space-y-1">
+                    <h2 className="text-xl font-semibold">
+                        {statusCode === 404 ? 'User not found' : 'Could not load user profile'}
+                    </h2>
+                    <p className="text-sm text-muted-foreground">
+                        {statusCode === 404
+                            ? 'This account may have been removed or the URL is incorrect.'
+                            : 'Check your connection and try loading this account again.'}
+                    </p>
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                    <Button variant="outline" onClick={() => navigate('/users')}>
+                        <ArrowLeft className="w-4 h-4 mr-2" /> Back to Users
+                    </Button>
+                    {statusCode !== 404 && (
+                        <Button onClick={() => void refetchUser()} disabled={userFetching}>
+                            {userFetching ? 'Retrying…' : 'Retry'}
+                        </Button>
+                    )}
+                </div>
+            </div>
+        );
+    }
 
-    const isHighRisk = intelligence.fraudScore > 75;
-    const isMediumRisk = intelligence.fraudScore > 40 && intelligence.fraudScore <= 75;
-    const ltv = intelligence.ltv ?? intelligence.purchases?.reduce((acc: number, p: any) => acc + (p.amount || 0), 0) ?? 0;
+    const hasIntel = Boolean(intel) && !intelError;
+    const isHighRisk = hasIntel && intel.fraudScore > 75;
+    const isMediumRisk = hasIntel && intel.fraudScore > 40 && intel.fraudScore <= 75;
+    const ltv = hasIntel
+        ? (intel.ltv ?? intel.purchases?.reduce((acc: number, p: any) => acc + (p.amount || 0), 0) ?? 0)
+        : null;
     const currentPlan = (user as any).current_plan ?? 'free';
+    const isBanned = Boolean((user as any).is_banned);
 
     return (
         <div className="space-y-6 max-w-6xl pb-10">
             {/* Header */}
-            <div className="flex items-center justify-between">
-                <div className="flex items-center gap-4">
-                    <Button variant="outline" size="icon" onClick={() => navigate('/users')}>
+            <div className="flex flex-wrap items-start justify-between gap-4">
+                <div className="flex items-start gap-4 min-w-0">
+                    <Button variant="outline" size="icon" aria-label="Back to users" onClick={() => navigate('/users')} className="shrink-0">
                         <ArrowLeft className="w-4 h-4" />
                     </Button>
-                    <div>
-                        <div className="flex items-center gap-3">
-                            <h2 className="text-3xl font-bold tracking-tight">{(user as any).full_name || 'Unknown User'}</h2>
-                            <Badge variant={(user as any).role === 'admin' ? 'default' : 'secondary'}>{(user as any).role}</Badge>
+                    <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight break-words">{(user as any).full_name || 'Unknown User'}</h2>
+                            <Badge variant={(user as any).role === 'admin' || (user as any).role === 'super_admin' ? 'default' : 'secondary'}>{(user as any).role}</Badge>
                             <Badge variant="outline" className={PLAN_COLORS[currentPlan] ?? PLAN_COLORS.free}>
                                 {currentPlan.toUpperCase()}
                             </Badge>
-                            {(user as any).is_banned
-                                ? <Badge variant="destructive">Banned</Badge>
-                                : <Badge className="bg-emerald-100 text-emerald-800 hover:bg-emerald-100">Active</Badge>
+                            {isBanned
+                                ? <Badge variant="outline" className="bg-destructive/15 text-red-300 border-destructive/30">Banned</Badge>
+                                : <Badge variant="outline" className="bg-emerald-500/15 text-emerald-300 border-emerald-500/30">Active</Badge>
                             }
                         </div>
-                        <div className="flex items-center gap-4 mt-1 text-muted-foreground text-sm">
-                            <span className="flex items-center gap-1.5"><Mail className="w-3.5 h-3.5" /> {(user as any).email}</span>
-                            <span className="flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5" /> Joined {(user as any).created_at ? new Date((user as any).created_at).toLocaleDateString('en-IN') : '—'}</span>
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 mt-1 text-muted-foreground text-sm">
+                            <span className="flex items-center gap-1.5 break-all"><Mail className="w-3.5 h-3.5 shrink-0" /> {(user as any).email}</span>
+                            <span className="flex items-center gap-1.5"><Calendar className="w-3.5 h-3.5 shrink-0" /> Joined {(user as any).created_at ? new Date((user as any).created_at).toLocaleDateString('en-IN') : '—'}</span>
                         </div>
                     </div>
                 </div>
-                <Button variant="destructive" onClick={() => banMut.mutate()} disabled={banMut.isPending}>
+                <Button variant={isBanned ? 'outline' : 'destructive'} onClick={() => setConfirmBanOpen(true)} disabled={banMut.isPending}>
                     {banMut.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <ShieldAlert className="w-4 h-4 mr-2" />}
-                    {(user as any).is_banned ? 'Unban User' : 'Ban User'}
+                    {isBanned ? 'Unban User' : 'Ban User'}
                 </Button>
             </div>
 
+            {intelError && (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-red-200">
+                    <span className="flex items-center gap-2">
+                        <AlertCircle className="h-4 w-4 shrink-0" />
+                        Could not load risk score, LTV, purchases, or activity intelligence.
+                    </span>
+                    <Button size="sm" variant="outline" disabled={intelFetching} onClick={() => void refetchIntel()}>
+                        {intelFetching ? 'Retrying…' : 'Retry'}
+                    </Button>
+                </div>
+            )}
+
             {/* Quick Stats Grid */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-4">
                 <Card>
                     <CardContent className="p-4 flex items-center gap-4">
-                        <div className={`p-3 rounded-full ${isHighRisk ? 'bg-red-100 text-red-600' : isMediumRisk ? 'bg-yellow-100 text-yellow-600' : 'bg-emerald-100 text-emerald-600'}`}>
+                        <div className={`p-3 rounded-full border ${
+                            !hasIntel
+                                ? 'bg-muted text-muted-foreground border-border'
+                                : isHighRisk
+                                    ? 'bg-destructive/15 text-red-300 border-destructive/30'
+                                    : isMediumRisk
+                                        ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                                        : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                        }`}>
                             {isHighRisk ? <AlertTriangle className="w-5 h-5" /> : <ShieldCheck className="w-5 h-5" />}
                         </div>
                         <div>
                             <p className="text-sm text-muted-foreground font-medium">Risk score</p>
-                            <h3 className="text-2xl font-bold">{intelLoading || !intel ? '—' : `${intelligence.fraudScore}/100`}</h3>
-                            {intel?.riskReasons?.length > 0 && <p className="text-xs text-muted-foreground">{intel.riskReasons.join(' · ')}</p>}
+                            <h3 className="text-2xl font-bold tabular-nums">
+                                {intelLoading ? '—' : !hasIntel ? 'Unavailable' : `${intel.fraudScore}/100`}
+                            </h3>
+                            {hasIntel && intel?.riskReasons?.length > 0 && <p className="text-xs text-muted-foreground">{intel.riskReasons.join(' · ')}</p>}
                         </div>
                     </CardContent>
                 </Card>
                 <Card>
                     <CardContent className="p-4 flex items-center gap-4">
-                        <div className="p-3 rounded-full bg-blue-100 text-blue-600"><CreditCard className="w-5 h-5" /></div>
+                        <div className="p-3 rounded-full bg-blue-500/15 text-blue-300 border border-blue-500/30"><CreditCard className="w-5 h-5" /></div>
                         <div>
                             <p className="text-sm text-muted-foreground font-medium">LTV</p>
-                            <h3 className="text-2xl font-bold">{intelLoading ? '—' : `₹${ltv.toLocaleString('en-IN')}`}</h3>
+                            <h3 className="text-2xl font-bold tabular-nums">
+                                {intelLoading ? '—' : ltv === null ? 'Unavailable' : `₹${ltv.toLocaleString('en-IN')}`}
+                            </h3>
                         </div>
                     </CardContent>
                 </Card>
                 <Card>
                     <CardContent className="p-4 flex items-center gap-4">
-                        <div className="p-3 rounded-full bg-purple-100 text-purple-600"><Bot className="w-5 h-5" /></div>
+                        <div className="p-3 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30"><Bot className="w-5 h-5" /></div>
                         <div>
                             <p className="text-sm text-muted-foreground font-medium">AI Interactions</p>
-                            <h3 className="text-2xl font-bold">{intelLoading ? '—' : intelligence.aiUsage?.interactions ?? 0}</h3>
+                            <h3 className="text-2xl font-bold tabular-nums">
+                                {intelLoading ? '—' : !hasIntel ? 'Unavailable' : (intel.aiUsage?.interactions ?? 0)}
+                            </h3>
                         </div>
                     </CardContent>
                 </Card>
                 <Card>
                     <CardContent className="p-4 flex items-center gap-4">
-                        <div className="p-3 rounded-full bg-orange-100 text-orange-600"><Activity className="w-5 h-5" /></div>
+                        <div className="p-3 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30"><Activity className="w-5 h-5" /></div>
                         <div>
                             <p className="text-sm text-muted-foreground font-medium">Last Active</p>
                             <h3 className="text-lg font-bold mt-1">
-                                {intelLoading ? '—' : relativeTime(intelligence.lastActive)}
+                                {intelLoading ? '—' : !hasIntel ? 'Unavailable' : relativeTime(intel.lastActive)}
                             </h3>
                         </div>
                     </CardContent>
@@ -197,12 +252,12 @@ const UserDetail = () => {
 
             {/* Tabs */}
             <Tabs defaultValue="timeline" className="w-full">
-                <TabsList>
-                    <TabsTrigger value="timeline" className="flex gap-2"><Clock className="w-4 h-4" /> Activity</TabsTrigger>
-                    <TabsTrigger value="purchases" className="flex gap-2"><CreditCard className="w-4 h-4" /> Purchases</TabsTrigger>
-                    <TabsTrigger value="ai" className="flex gap-2"><Bot className="w-4 h-4" /> AI Usage</TabsTrigger>
-                    <TabsTrigger value="devices" className="flex gap-2"><Laptop className="w-4 h-4" /> Devices &amp; sign-ins</TabsTrigger>
-                    <TabsTrigger value="controls" className="flex gap-2"><ShieldCheck className="w-4 h-4" /> Admin Controls</TabsTrigger>
+                <TabsList className="w-full justify-start overflow-x-auto">
+                    <TabsTrigger value="timeline" className="flex gap-2 shrink-0"><Clock className="w-4 h-4" /> Activity</TabsTrigger>
+                    <TabsTrigger value="purchases" className="flex gap-2 shrink-0"><CreditCard className="w-4 h-4" /> Purchases</TabsTrigger>
+                    <TabsTrigger value="ai" className="flex gap-2 shrink-0"><Bot className="w-4 h-4" /> AI Usage</TabsTrigger>
+                    <TabsTrigger value="devices" className="flex gap-2 shrink-0"><Laptop className="w-4 h-4" /> Devices &amp; sign-ins</TabsTrigger>
+                    <TabsTrigger value="controls" className="flex gap-2 shrink-0"><ShieldCheck className="w-4 h-4" /> Admin Controls</TabsTrigger>
                 </TabsList>
 
                 {/* Activity Timeline */}
@@ -215,19 +270,21 @@ const UserDetail = () => {
                         <CardContent>
                             {intelLoading ? (
                                 <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin" /></div>
-                            ) : intelligence.timeline.length === 0 ? (
+                            ) : !hasIntel ? (
+                                <p className="text-sm text-muted-foreground">Activity timeline is unavailable right now.</p>
+                            ) : (intel.timeline ?? []).length === 0 ? (
                                 <p className="text-sm text-muted-foreground">No recent activity recorded.</p>
                             ) : (
                                 <div className="space-y-4">
-                                    {intelligence.timeline.map((event: any, i: number) => (
+                                    {intel.timeline.map((event: any, i: number) => (
                                         <div key={i} className="flex gap-4">
                                             <div className="flex flex-col items-center">
                                                 <div className="w-2 h-2 rounded-full bg-primary mt-1.5" />
-                                                {i !== intelligence.timeline.length - 1 && <div className="w-0.5 h-full bg-border my-1" />}
+                                                {i !== intel.timeline.length - 1 && <div className="w-0.5 h-full bg-border my-1" />}
                                             </div>
                                             <div className="pb-4">
                                                 <p className="text-sm font-medium">{event.action}</p>
-                                                <p className="text-xs text-muted-foreground">{new Date(event.timestamp).toLocaleString()}</p>
+                                                <p className="text-xs text-muted-foreground tabular-nums">{new Date(event.timestamp).toLocaleString()}</p>
                                             </div>
                                         </div>
                                     ))}
@@ -247,19 +304,21 @@ const UserDetail = () => {
                         <CardContent>
                             {intelLoading ? (
                                 <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin" /></div>
-                            ) : intelligence.purchases.length === 0 ? (
+                            ) : !hasIntel ? (
+                                <p className="text-sm text-muted-foreground">Purchase history is unavailable right now.</p>
+                            ) : (intel.purchases ?? []).length === 0 ? (
                                 <p className="text-sm text-muted-foreground">No purchases found.</p>
                             ) : (
                                 <div className="space-y-3">
-                                    {intelligence.purchases.map((p: any, i: number) => (
+                                    {intel.purchases.map((p: any, i: number) => (
                                         <div key={i} className="flex items-center justify-between p-3 rounded-lg border bg-muted/20">
                                             <div>
                                                 <p className="font-medium text-sm">{p.plan_name}</p>
-                                                <p className="text-xs text-muted-foreground">{new Date(p.date).toLocaleDateString()}</p>
+                                                <p className="text-xs text-muted-foreground tabular-nums">{new Date(p.date).toLocaleDateString()}</p>
                                             </div>
                                             <div className="text-right">
-                                                <p className="font-bold text-sm">₹{(p.amount || 0).toLocaleString('en-IN')}</p>
-                                                <Badge variant="outline" className="mt-1 bg-emerald-50 text-emerald-700 border-emerald-200">Paid</Badge>
+                                                <p className="font-bold text-sm tabular-nums">₹{(p.amount || 0).toLocaleString('en-IN')}</p>
+                                                <Badge variant="outline" className="mt-1 bg-emerald-500/15 text-emerald-300 border-emerald-500/30">Paid</Badge>
                                             </div>
                                         </div>
                                     ))}
@@ -279,15 +338,17 @@ const UserDetail = () => {
                         <CardContent>
                             {intelLoading ? (
                                 <div className="flex justify-center py-8"><Loader2 className="h-6 w-6 animate-spin" /></div>
+                            ) : !hasIntel ? (
+                                <p className="text-sm text-muted-foreground">AI usage metrics are unavailable right now.</p>
                             ) : (
                                 <div className="grid grid-cols-2 gap-4">
                                     <div className="p-4 border rounded-lg">
                                         <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider mb-1">Total AI Queries</p>
-                                        <p className="text-3xl font-bold">{intelligence.aiUsage?.interactions ?? 0}</p>
+                                        <p className="text-3xl font-bold tabular-nums">{intel.aiUsage?.interactions ?? 0}</p>
                                     </div>
                                     <div className="p-4 border rounded-lg">
                                         <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider mb-1">Tokens Used</p>
-                                        <p className="text-3xl font-bold">{(intelligence.aiUsage?.totalTokens ?? 0).toLocaleString()}</p>
+                                        <p className="text-3xl font-bold tabular-nums">{(intel.aiUsage?.totalTokens ?? 0).toLocaleString()}</p>
                                     </div>
                                 </div>
                             )}
@@ -303,13 +364,13 @@ const UserDetail = () => {
                 <TabsContent value="controls" className="mt-4">
                     <div className="grid gap-4 md:grid-cols-3">
                         {/* XP Adjustment */}
-                        <Card className="border-amber-200">
+                        <Card className="border-amber-500/30">
                             <CardHeader className="pb-3">
                                 <CardTitle className="text-base flex items-center gap-2">
-                                    <Zap className="w-4 h-4 text-amber-500" /> XP Adjustment
+                                    <Zap className="w-4 h-4 text-amber-400" /> XP Adjustment
                                 </CardTitle>
                                 <CardDescription>
-                                    Current XP: <strong>{(user as any).xp ?? 0}</strong>
+                                    Current XP: <strong className="tabular-nums">{(user as any).xp ?? 0}</strong>
                                 </CardDescription>
                             </CardHeader>
                             <CardContent className="space-y-3">
@@ -342,10 +403,10 @@ const UserDetail = () => {
                         </Card>
 
                         {/* Plan Override */}
-                        <Card className="border-purple-200">
+                        <Card className="border-amber-500/30">
                             <CardHeader className="pb-3">
                                 <CardTitle className="text-base flex items-center gap-2">
-                                    <Crown className="w-4 h-4 text-purple-500" /> Plan Override
+                                    <Crown className="w-4 h-4 text-amber-400" /> Plan Override
                                 </CardTitle>
                                 <CardDescription>
                                     Current plan: <strong className="capitalize">{currentPlan}</strong>
@@ -384,10 +445,10 @@ const UserDetail = () => {
                         </Card>
 
                         {/* Grant Certificate */}
-                        <Card className="border-emerald-200">
+                        <Card className="border-emerald-500/30">
                             <CardHeader className="pb-3">
                                 <CardTitle className="text-base flex items-center gap-2">
-                                    <Award className="w-4 h-4 text-emerald-500" /> Grant Certificate
+                                    <Award className="w-4 h-4 text-emerald-400" /> Grant Certificate
                                 </CardTitle>
                                 <CardDescription>Manually award a certificate to this user</CardDescription>
                             </CardHeader>
@@ -413,6 +474,19 @@ const UserDetail = () => {
                     </div>
                 </TabsContent>
             </Tabs>
+
+            <ConfirmDialog
+                open={confirmBanOpen}
+                onOpenChange={setConfirmBanOpen}
+                title={isBanned ? 'Restore user account?' : 'Suspend user account?'}
+                description={isBanned
+                    ? `Restore sign-in and platform access for ${(user as any).email}?`
+                    : `Suspend ${(user as any).email}? They will lose access until restored.`}
+                confirmLabel={isBanned ? 'Restore account' : 'Ban User'}
+                variant={isBanned ? 'default' : 'destructive'}
+                loading={banMut.isPending}
+                onConfirm={() => banMut.mutate()}
+            />
         </div>
     );
 };

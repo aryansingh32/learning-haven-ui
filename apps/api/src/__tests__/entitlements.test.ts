@@ -164,6 +164,28 @@ describe('Entitlements Service & Endpoints', () => {
       expect(res.allowed).toBe(true);
       expect(res.used).toBe(2);
       expect(res.remaining).toBe(1);
+      expect(mockQuery).toHaveBeenCalledWith(
+        expect.stringContaining('deleted_at IS NULL'),
+        [TEST_USER.id]
+      );
+    });
+
+    it('should report Plan limit (not Daily limit) when challenge_limit is exceeded', async () => {
+      mockQuery.mockResolvedValueOnce({
+        rows: [{ plan_slug: 'free', plan_name: 'Free' }]
+      });
+      mockQuery.mockResolvedValueOnce({
+        rows: [{ feature_key: 'challenge_limit', entitlement_type: 'numeric_limit', numeric_value: 2, label: 'Challenges' }]
+      });
+      mockQuery.mockResolvedValueOnce({ rows: [] });
+      mockQuery.mockResolvedValueOnce({ rows: [{ count: '2' }] });
+      mockQuery.mockResolvedValueOnce({
+        rows: [{ plan_slug: 'pro', plan_name: 'Pro', price_monthly: 9900 }]
+      });
+
+      const res = await EntitlementsService.checkEntitlement(TEST_USER.id, 'challenge_limit');
+      expect(res.allowed).toBe(false);
+      expect(res.reason).toMatch(/^Plan limit of 2 reached/);
     });
   });
 

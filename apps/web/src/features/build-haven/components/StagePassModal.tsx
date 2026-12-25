@@ -20,7 +20,7 @@ type Props = {
 };
 
 /**
- * Two-step completion modal matching CodeCrafters' dopamine loop:
+ * Two-step completion modal:
  * Phase 1 — "Tests Passed!" with refactor/mark-complete options
  * Phase 2 — "Stage Complete!" with rank display + confetti trigger
  */
@@ -173,7 +173,7 @@ export function StagePassModal({
 
             {/* CTA */}
             <Button
-              className="w-full gradient-golden text-primary-foreground shadow-lg shadow-primary/15"
+              className="w-full bg-primary text-primary-foreground hover:bg-primary/90 shadow-lg shadow-primary/15"
               size="lg"
               onClick={handleViewNext}
             >

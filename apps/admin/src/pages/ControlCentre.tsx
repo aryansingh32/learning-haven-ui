@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { AlertTriangle, Loader2, Megaphone, Plus, Power, Save, ToggleRight, Trash2 } from 'lucide-react';
+import { AlertCircle, AlertTriangle, Loader2, Megaphone, Plus, Power, Save, ToggleRight, Trash2 } from 'lucide-react';
 import api from '../services/api';
 import { collegesService } from '../services/colleges.service';
+import { useConfirm } from '@/components/ConfirmDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -25,7 +26,11 @@ const MODULE_LABEL: Record<string, string> = {
   'module.test_series': 'Test series', 'module.discussions': 'Course discussions', 'module.community': 'College community',
 };
 const AUDIENCE_LABEL = { everyone: 'Everyone', signed_in: 'Signed-in learners', colleges: 'College students' };
-const LEVEL_CLASS = { info: 'bg-blue-100 text-blue-800', warning: 'bg-amber-100 text-amber-900', critical: 'bg-red-100 text-red-800' };
+const LEVEL_CLASS = {
+  info: 'bg-blue-500/15 text-blue-300 border border-blue-500/30',
+  warning: 'bg-amber-500/15 text-amber-300 border border-amber-500/30',
+  critical: 'bg-destructive/15 text-red-300 border border-destructive/30',
+};
 /** <input type="datetime-local"> value ↔ ISO */
 const toLocal = (iso: string | null) => (iso ? new Date(new Date(iso).getTime() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16) : '');
 const fromLocal = (v: string) => (v ? new Date(v).toISOString() : null);
@@ -36,25 +41,41 @@ const fromLocal = (v: string) => (v ? new Date(v).toISOString() : null);
  */
 export default function ControlCentre() {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ['control'], queryFn: async () => (await api.get<Control>('/admin/control')).data });
+  const { confirm, dialog: confirmDialog } = useConfirm();
+  const { data, isLoading, isError, isFetching, refetch, error } = useQuery({ queryKey: ['control'], queryFn: async () => (await api.get<Control>('/admin/control')).data });
   const refresh = () => qc.invalidateQueries({ queryKey: ['control'] });
 
-  if (isLoading || !data) return <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin" /></div>;
+  if (isLoading) return <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin" /></div>;
+  if (isError || !data) {
+    return (
+      <div role="alert" className="max-w-lg mx-auto my-20 rounded-lg border border-destructive/40 bg-destructive/10 p-6 text-center space-y-3">
+        <AlertCircle className="h-7 w-7 text-red-300 mx-auto" />
+        <h2 className="text-lg font-semibold">Could not load Control Centre</h2>
+        <p className="text-sm text-muted-foreground">{errorOf(error)}</p>
+        <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+          {isFetching ? 'Retrying…' : 'Retry'}
+        </Button>
+      </div>
+    );
+  }
   return (
     <div className="max-w-5xl space-y-6">
       <div>
         <h2 className="text-3xl font-bold tracking-tight">Control Centre</h2>
         <p className="text-muted-foreground">Changes apply to everyone within about ten seconds.</p>
       </div>
-      <SystemCard data={data} onSaved={refresh} />
-      <KillSwitches flags={data.flags.filter((f) => f.kind === 'kill_switch')} onSaved={refresh} />
-      <ReleaseFlags flags={data.flags.filter((f) => f.kind === 'release')} onSaved={refresh} />
-      <Announcements items={data.announcements} onSaved={refresh} />
+      <SystemCard data={data} onSaved={refresh} confirm={confirm} />
+      <KillSwitches flags={data.flags.filter((f) => f.kind === 'kill_switch')} onSaved={refresh} confirm={confirm} />
+      <ReleaseFlags flags={data.flags.filter((f) => f.kind === 'release')} onSaved={refresh} confirm={confirm} />
+      <Announcements items={data.announcements} onSaved={refresh} confirm={confirm} />
+      {confirmDialog}
     </div>
   );
 }
 
-function SystemCard({ data, onSaved }: { data: Control; onSaved: () => void }) {
+type ConfirmFn = ReturnType<typeof useConfirm>['confirm'];
+
+function SystemCard({ data, onSaved, confirm }: { data: Control; onSaved: () => void; confirm: ConfirmFn }) {
   const [message, setMessage] = useState(data.maintenanceMessage);
   useEffect(() => setMessage(data.maintenanceMessage), [data.maintenanceMessage]);
   const save = useMutation({
@@ -76,7 +97,14 @@ function SystemCard({ data, onSaved }: { data: Control; onSaved: () => void }) {
         )}
         <label className="flex items-center gap-3 text-sm font-medium">
           <Switch checked={data.maintenance} aria-label="Maintenance mode" disabled={save.isPending}
-            onCheckedChange={(v) => { if (!v || window.confirm('Turn on maintenance mode? Learners will be locked out until you turn it off.')) save.mutate({ maintenance: v }); }} />
+            onCheckedChange={async (v) => {
+              if (!v || await confirm({
+                title: 'Turn on maintenance mode?',
+                description: 'Learners will be locked out until you turn it off.',
+                confirmLabel: 'Enable maintenance',
+                variant: 'destructive',
+              })) save.mutate({ maintenance: v });
+            }} />
           Maintenance mode
         </label>
         <div className="space-y-1.5">
@@ -96,7 +124,7 @@ function SystemCard({ data, onSaved }: { data: Control; onSaved: () => void }) {
   );
 }
 
-function KillSwitches({ flags, onSaved }: { flags: Flag[]; onSaved: () => void }) {
+function KillSwitches({ flags, onSaved, confirm }: { flags: Flag[]; onSaved: () => void; confirm: ConfirmFn }) {
   const toggle = useMutation({
     mutationFn: ({ key, enabled }: { key: string; enabled: boolean }) => api.put(`/admin/control/flags/${key}`, { enabled }),
     onSuccess: (_r, v) => { toast.success(`${MODULE_LABEL[v.key] ?? v.key} ${v.enabled ? 'back on' : 'switched off'}`); onSaved(); },
@@ -112,7 +140,14 @@ function KillSwitches({ flags, onSaved }: { flags: Flag[]; onSaved: () => void }
         {flags.map((f) => (
           <label key={f.key} className={`flex items-start gap-3 rounded-md border px-3 py-2 ${f.enabled ? '' : 'border-destructive bg-destructive/5'}`}>
             <Switch className="mt-0.5" checked={f.enabled} aria-label={MODULE_LABEL[f.key] ?? f.key} disabled={toggle.isPending}
-              onCheckedChange={(enabled) => { if (enabled || window.confirm(`Switch off ${MODULE_LABEL[f.key] ?? f.key} for everyone?`)) toggle.mutate({ key: f.key, enabled }); }} />
+              onCheckedChange={async (enabled) => {
+                if (enabled || await confirm({
+                  title: `Switch off ${MODULE_LABEL[f.key] ?? f.key}?`,
+                  description: 'This switches the module off for everyone immediately.',
+                  confirmLabel: 'Switch off',
+                  variant: 'destructive',
+                })) toggle.mutate({ key: f.key, enabled });
+              }} />
             <span className="text-sm">
               <span className="font-medium">{MODULE_LABEL[f.key] ?? f.key}</span> {!f.enabled && <Badge variant="destructive" className="ml-1">Off</Badge>}
               {f.description && <span className="block text-xs text-muted-foreground">{f.description}</span>}
@@ -127,7 +162,7 @@ function KillSwitches({ flags, onSaved }: { flags: Flag[]; onSaved: () => void }
 
 type FlagDraft = { key: string; description: string; enabled: boolean; rollout: number; orgIds: string[]; isNew: boolean };
 
-function ReleaseFlags({ flags, onSaved }: { flags: Flag[]; onSaved: () => void }) {
+function ReleaseFlags({ flags, onSaved, confirm }: { flags: Flag[]; onSaved: () => void; confirm: ConfirmFn }) {
   const [draft, setDraft] = useState<FlagDraft | null>(null);
   const { data: colleges } = useQuery({ queryKey: ['colleges'], queryFn: collegesService.list, enabled: Boolean(draft), retry: false });
   const save = useMutation({
@@ -162,7 +197,14 @@ function ReleaseFlags({ flags, onSaved }: { flags: Flag[]; onSaved: () => void }
             <span className="flex-1 text-xs text-muted-foreground">{f.description}</span>
             <Button size="sm" variant="ghost" onClick={() => setDraft({ key: f.key, description: f.description ?? '', enabled: f.enabled, rollout: f.rollout, orgIds: f.orgIds, isNew: false })}>Edit</Button>
             <Button size="sm" variant="ghost" className="text-destructive" aria-label={`Delete ${f.key}`}
-              onClick={() => { if (window.confirm(`Delete the flag ${f.key}? Code that checks it will treat it as off.`)) remove.mutate(f.key); }}><Trash2 className="h-3.5 w-3.5" /></Button>
+              onClick={async () => {
+                if (await confirm({
+                  title: `Delete flag "${f.key}"?`,
+                  description: 'Code that checks it will treat it as off.',
+                  confirmLabel: 'Delete flag',
+                  variant: 'destructive',
+                })) remove.mutate(f.key);
+              }}><Trash2 className="h-3.5 w-3.5" /></Button>
           </div>
         ))}
         {flags.length === 0 && !draft && <p className="text-sm text-muted-foreground">No roll-outs yet.</p>}
@@ -217,7 +259,7 @@ function annState(a: Announcement) {
   return 'Showing';
 }
 
-function Announcements({ items, onSaved }: { items: Announcement[]; onSaved: () => void }) {
+function Announcements({ items, onSaved, confirm }: { items: Announcement[]; onSaved: () => void; confirm: ConfirmFn }) {
   const [draft, setDraft] = useState<AnnDraft | null>(null);
   const save = useMutation({
     mutationFn: ({ id, ...a }: AnnDraft) => (id ? api.put(`/admin/control/announcements/${id}`, a) : api.post('/admin/control/announcements', a)),
@@ -247,7 +289,14 @@ function Announcements({ items, onSaved }: { items: Announcement[]; onSaved: () 
             <Badge variant={annState(a) === 'Showing' ? 'default' : 'outline'}>{annState(a)}</Badge>
             <Button size="sm" variant="ghost" onClick={() => setDraft({ ...a })}>Edit</Button>
             <Button size="sm" variant="ghost" className="text-destructive" aria-label={`Delete ${a.title}`}
-              onClick={() => { if (window.confirm(`Delete "${a.title}"?`)) remove.mutate(a.id); }}><Trash2 className="h-3.5 w-3.5" /></Button>
+              onClick={async () => {
+                if (await confirm({
+                  title: `Delete "${a.title}"?`,
+                  description: 'This announcement will be removed immediately.',
+                  confirmLabel: 'Delete',
+                  variant: 'destructive',
+                })) remove.mutate(a.id);
+              }}><Trash2 className="h-3.5 w-3.5" /></Button>
           </div>
         ))}
         {items.length === 0 && !draft && <p className="text-sm text-muted-foreground">No announcements.</p>}

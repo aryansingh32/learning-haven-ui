@@ -22,12 +22,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Users, Search, CheckCircle, ArrowRight, ExternalLink, Shield, Loader2 } from 'lucide-react';
+import { Users, Search, CheckCircle, ArrowRight, ExternalLink, Shield, Loader2, Clock, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                           */
 /* ------------------------------------------------------------------ */
+
+type StatusFilter = 'all' | 'in_progress' | 'pending_review' | 'completed';
 
 function relativeTime(dateStr?: string): string {
   if (!dateStr) return '—';
@@ -68,6 +70,32 @@ function userInitials(name?: string): string {
     .toUpperCase();
 }
 
+function statusBadgeClass(status?: string): string {
+  switch (status) {
+    case 'completed':
+      return 'border-emerald-500/30 bg-emerald-500/15 text-emerald-300';
+    case 'in_progress':
+      return 'border-blue-500/30 bg-blue-500/15 text-blue-300';
+    case 'pending_review':
+      return 'border-amber-500/30 bg-amber-500/15 text-amber-300';
+    default:
+      return 'border-border bg-muted text-muted-foreground';
+  }
+}
+
+function statusLabel(status?: string): string {
+  switch (status) {
+    case 'in_progress':
+      return 'In Progress';
+    case 'pending_review':
+      return 'Pending Review';
+    case 'completed':
+      return 'Completed';
+    default:
+      return status || '—';
+  }
+}
+
 /* ------------------------------------------------------------------ */
 /*  Page Component                                                    */
 /* ------------------------------------------------------------------ */
@@ -76,12 +104,14 @@ export default function BuildChallengeUsersPage() {
   const qc = useQueryClient();
   const [selectedChallengeId, setSelectedChallengeId] = useState<string>('');
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [passDialog, setPassDialog] = useState<{
     open: boolean;
     enrollmentId: string;
     stageId: string;
+    stageLabel: string;
     userName: string;
-  }>({ open: false, enrollmentId: '', stageId: '', userName: '' });
+  }>({ open: false, enrollmentId: '', stageId: '', stageLabel: '', userName: '' });
 
   /* ---- Challenges list ---- */
   const challengesQuery = useQuery({
@@ -93,24 +123,27 @@ export default function BuildChallengeUsersPage() {
 
   /* ---- Enrollments for selected challenge ---- */
   const enrollmentsQuery = useQuery({
-    queryKey: ['admin-build-enrollments', selectedChallengeId, search],
+    queryKey: ['admin-build-enrollments', selectedChallengeId, search, statusFilter],
     queryFn: () =>
       buildHavenAdminApi.getEnrollments(selectedChallengeId, {
         ...(search ? { search } : {}),
+        ...(statusFilter !== 'all' ? { status: statusFilter } : {}),
       }),
     enabled: Boolean(selectedChallengeId),
     refetchInterval: 15000,
   });
 
+  const allEnrollments = enrollmentsQuery.data?.enrollments || [];
+
   const enrollments = useMemo(() => {
-    const items = enrollmentsQuery.data?.enrollments || [];
-    if (!search) return items;
-    const term = search.toLowerCase();
-    return items.filter((e: any) => {
-      const haystack = `${e.user?.full_name || ''} ${e.user?.email || ''} ${e.language || ''}`.toLowerCase();
+    const term = search.trim().toLowerCase();
+    return allEnrollments.filter((e: any) => {
+      if (statusFilter !== 'all' && e.status !== statusFilter) return false;
+      if (!term) return true;
+      const haystack = `${e.user?.full_name || ''} ${e.user?.email || ''} ${e.language || ''} ${e.build_mode || ''}`.toLowerCase();
       return haystack.includes(term);
     });
-  }, [enrollmentsQuery.data?.enrollments, search]);
+  }, [allEnrollments, search, statusFilter]);
 
   /* ---- Manual pass stage mutation ---- */
   const passStage = useMutation({
@@ -118,7 +151,7 @@ export default function BuildChallengeUsersPage() {
       buildHavenAdminApi.manualPassStage(enrollmentId, stageId),
     onSuccess: () => {
       toast.success('Stage passed successfully');
-      setPassDialog({ open: false, enrollmentId: '', stageId: '', userName: '' });
+      setPassDialog({ open: false, enrollmentId: '', stageId: '', stageLabel: '', userName: '' });
       qc.invalidateQueries({ queryKey: ['admin-build-enrollments', selectedChallengeId] });
     },
     onError: (e: Error) => toast.error(e.message),
@@ -130,16 +163,24 @@ export default function BuildChallengeUsersPage() {
   const stats = useMemo(() => {
     const total = enrollments.length;
     const completed = enrollments.filter((e: any) => e.status === 'completed').length;
+    const pendingReview = enrollments.filter((e: any) => e.status === 'pending_review').length;
     const inProgress = enrollments.filter((e: any) => e.status === 'in_progress').length;
-    return { total, completed, inProgress };
+    return { total, completed, pendingReview, inProgress };
   }, [enrollments]);
+
+  const filterTabs: { key: StatusFilter; label: string }[] = [
+    { key: 'all', label: 'All' },
+    { key: 'in_progress', label: 'In Progress' },
+    { key: 'pending_review', label: 'Pending Review' },
+    { key: 'completed', label: 'Completed' },
+  ];
 
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg gradient-primary">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg gradient-primary shrink-0">
             <Users className="h-5 w-5 text-white" />
           </div>
           <div>
@@ -151,10 +192,23 @@ export default function BuildChallengeUsersPage() {
         </div>
       </div>
 
+      {/* Challenge load error */}
+      {challengesQuery.isError && (
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-red-200">
+          <span className="flex items-center gap-2">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            Failed to load build challenges.
+          </span>
+          <Button size="sm" variant="outline" disabled={challengesQuery.isFetching} onClick={() => void challengesQuery.refetch()}>
+            {challengesQuery.isFetching ? 'Retrying…' : 'Retry'}
+          </Button>
+        </div>
+      )}
+
       {/* Controls */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <Select value={selectedChallengeId} onValueChange={setSelectedChallengeId}>
-          <SelectTrigger className="w-full sm:w-[320px]">
+          <SelectTrigger className="w-full sm:w-[320px]" aria-label="Select a challenge">
             <SelectValue placeholder="Select a challenge…" />
           </SelectTrigger>
           <SelectContent>
@@ -162,6 +216,8 @@ export default function BuildChallengeUsersPage() {
               <div className="flex items-center justify-center py-4">
                 <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
               </div>
+            ) : challengesQuery.isError ? (
+              <div className="px-3 py-4 text-sm text-red-200">Could not load challenges</div>
             ) : challenges.length === 0 ? (
               <div className="px-3 py-4 text-sm text-muted-foreground">No challenges found</div>
             ) : (
@@ -180,15 +236,36 @@ export default function BuildChallengeUsersPage() {
         </Select>
 
         {selectedChallengeId && (
-          <div className="relative flex-1 sm:max-w-sm">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name or email…"
-              className="pl-9"
-            />
-          </div>
+          <>
+            <div className="relative flex-1 sm:max-w-sm">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search by name or email…"
+                className="pl-9"
+              />
+            </div>
+
+            <div className="flex flex-wrap gap-1 rounded-md border bg-muted/40 p-1" role="tablist" aria-label="Filter by status">
+              {filterTabs.map((t) => (
+                <button
+                  key={t.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={statusFilter === t.key}
+                  onClick={() => setStatusFilter(t.key)}
+                  className={`rounded px-2.5 py-1 text-xs font-medium transition-colors ${
+                    statusFilter === t.key
+                      ? 'bg-background text-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground'
+                  }`}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </>
         )}
       </div>
 
@@ -208,38 +285,49 @@ export default function BuildChallengeUsersPage() {
         </Card>
       )}
 
-      {/* Stats summary */}
-      {selectedChallengeId && !enrollmentsQuery.isLoading && (
-        <div className="grid gap-4 sm:grid-cols-3">
+      {/* Stats summary — hidden on load/error so we never show fake 0/0/0 KPIs */}
+      {selectedChallengeId && !enrollmentsQuery.isLoading && !enrollmentsQuery.isError && enrollmentsQuery.data && (
+        <div className="grid gap-4 grid-cols-2 lg:grid-cols-4">
           <Card className="border-0 shadow-sm">
             <CardContent className="flex items-center gap-4 p-4">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/10">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/15 border border-primary/25">
                 <Users className="h-5 w-5 text-primary" />
               </div>
               <div>
-                <p className="text-2xl font-bold">{stats.total}</p>
+                <p className="text-2xl font-bold tabular-nums">{stats.total}</p>
                 <p className="text-xs text-muted-foreground">Total Enrolled</p>
               </div>
             </CardContent>
           </Card>
           <Card className="border-0 shadow-sm">
             <CardContent className="flex items-center gap-4 p-4">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-500/10">
-                <ArrowRight className="h-5 w-5 text-blue-500" />
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-500/15 border border-blue-500/30">
+                <ArrowRight className="h-5 w-5 text-blue-300" />
               </div>
               <div>
-                <p className="text-2xl font-bold">{stats.inProgress}</p>
+                <p className="text-2xl font-bold tabular-nums">{stats.inProgress}</p>
                 <p className="text-xs text-muted-foreground">In Progress</p>
               </div>
             </CardContent>
           </Card>
           <Card className="border-0 shadow-sm">
             <CardContent className="flex items-center gap-4 p-4">
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-green-500/10">
-                <CheckCircle className="h-5 w-5 text-green-500" />
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-amber-500/15 border border-amber-500/30">
+                <Clock className="h-5 w-5 text-amber-300" />
               </div>
               <div>
-                <p className="text-2xl font-bold">{stats.completed}</p>
+                <p className="text-2xl font-bold tabular-nums">{stats.pendingReview}</p>
+                <p className="text-xs text-muted-foreground">Pending Review</p>
+              </div>
+            </CardContent>
+          </Card>
+          <Card className="border-0 shadow-sm">
+            <CardContent className="flex items-center gap-4 p-4">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-500/15 border border-emerald-500/30">
+                <CheckCircle className="h-5 w-5 text-emerald-300" />
+              </div>
+              <div>
+                <p className="text-2xl font-bold tabular-nums">{stats.completed}</p>
                 <p className="text-xs text-muted-foreground">Completed</p>
               </div>
             </CardContent>
@@ -281,7 +369,7 @@ export default function BuildChallengeUsersPage() {
               <TableBody>
                 {enrollmentsQuery.isLoading ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="h-32 text-center">
+                    <TableCell colSpan={9} className="h-32 text-center">
                       <div className="flex flex-col items-center gap-2">
                         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
                         <span className="text-sm text-muted-foreground">Loading enrollments…</span>
@@ -290,23 +378,26 @@ export default function BuildChallengeUsersPage() {
                   </TableRow>
                 ) : enrollmentsQuery.isError ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="h-32 text-center">
-                      <div className="flex flex-col items-center gap-2">
-                        <Shield className="h-6 w-6 text-destructive" />
-                        <span className="text-sm text-destructive">
+                    <TableCell colSpan={9} className="h-32 text-center">
+                      <div role="alert" className="flex flex-col items-center gap-2">
+                        <Shield className="h-6 w-6 text-red-300" />
+                        <span className="text-sm text-red-200">
                           Failed to load enrollments. Please try again.
                         </span>
+                        <Button size="sm" variant="outline" disabled={enrollmentsQuery.isFetching} onClick={() => void enrollmentsQuery.refetch()}>
+                          {enrollmentsQuery.isFetching ? 'Retrying…' : 'Retry'}
+                        </Button>
                       </div>
                     </TableCell>
                   </TableRow>
                 ) : enrollments.length === 0 ? (
                   <TableRow>
-                    <TableCell colSpan={8} className="h-32 text-center">
+                    <TableCell colSpan={9} className="h-32 text-center">
                       <div className="flex flex-col items-center gap-2">
                         <Users className="h-6 w-6 text-muted-foreground/50" />
                         <span className="text-sm text-muted-foreground">
-                          {search
-                            ? 'No users match your search.'
+                          {search || statusFilter !== 'all'
+                            ? 'No users match your search or status filter.'
                             : 'No enrollments found for this challenge.'}
                         </span>
                       </div>
@@ -316,10 +407,25 @@ export default function BuildChallengeUsersPage() {
                   enrollments.map((enrollment: any) => {
                     const currentStage = enrollment.current_stage_number ?? enrollment.current_stage ?? 0;
                     const totalStages = enrollment.total_stages ?? 0;
+                    const completedCount = Array.isArray(enrollment.completed_stages)
+                      ? enrollment.completed_stages.length
+                      : typeof enrollment.completed_stages_count === 'number'
+                        ? enrollment.completed_stages_count
+                        : null;
                     const progressPct =
-                      totalStages > 0 ? Math.round((currentStage / totalStages) * 100) : 0;
+                      typeof enrollment.progress_percentage === 'number'
+                        ? Math.round(enrollment.progress_percentage)
+                        : completedCount !== null && totalStages > 0
+                          ? Math.round((completedCount / totalStages) * 100)
+                          : 0;
                     const userName = enrollment.user?.full_name || enrollment.user_name || 'Unknown';
                     const avatarUrl = enrollment.user?.avatar_url;
+                    const mode = enrollment.build_mode || 'traditional';
+                    const actualStageId =
+                      enrollment.current_stage_id ||
+                      enrollment.active_stage_id ||
+                      enrollment.stage_id ||
+                      'current';
 
                     return (
                       <TableRow key={enrollment.id} className="group">
@@ -333,7 +439,7 @@ export default function BuildChallengeUsersPage() {
                                 className="h-8 w-8 rounded-full object-cover"
                               />
                             ) : (
-                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary border border-primary/30">
                                 {userInitials(userName)}
                               </div>
                             )}
@@ -355,7 +461,7 @@ export default function BuildChallengeUsersPage() {
 
                         {/* Current / Total Stages */}
                         <TableCell>
-                          <span className="text-sm font-medium">
+                          <span className="text-sm font-medium tabular-nums">
                             {currentStage}
                             <span className="text-muted-foreground"> / {totalStages}</span>
                           </span>
@@ -365,7 +471,7 @@ export default function BuildChallengeUsersPage() {
                         <TableCell>
                           <div className="flex items-center gap-2">
                             <Progress value={progressPct} className="h-2 flex-1" />
-                            <span className="text-xs font-medium text-muted-foreground w-9 text-right">
+                            <span className="text-xs font-medium text-muted-foreground w-9 text-right tabular-nums">
                               {progressPct}%
                             </span>
                           </div>
@@ -373,21 +479,22 @@ export default function BuildChallengeUsersPage() {
 
                         {/* Status */}
                         <TableCell>
+                          <Badge variant="outline" className={statusBadgeClass(enrollment.status)}>
+                            {statusLabel(enrollment.status)}
+                          </Badge>
+                        </TableCell>
+
+                        {/* Mode */}
+                        <TableCell>
                           <Badge
                             variant="outline"
                             className={
-                              enrollment.status === 'completed'
-                                ? 'border-green-500/30 bg-green-500/10 text-green-600 dark:text-green-400'
-                                : enrollment.status === 'in_progress'
-                                  ? 'border-blue-500/30 bg-blue-500/10 text-blue-600 dark:text-blue-400'
-                                  : ''
+                              mode === 'vibe'
+                                ? 'border-sky-500/30 bg-sky-500/15 text-sky-300 capitalize'
+                                : 'border-blue-500/30 bg-blue-500/15 text-blue-300 capitalize'
                             }
                           >
-                            {enrollment.status === 'in_progress'
-                              ? 'In Progress'
-                              : enrollment.status === 'completed'
-                                ? 'Completed'
-                                : enrollment.status || '—'}
+                            {mode}
                           </Badge>
                         </TableCell>
 
@@ -412,7 +519,7 @@ export default function BuildChallengeUsersPage() {
 
                         {/* Last Activity */}
                         <TableCell>
-                          <span className="text-xs text-muted-foreground">
+                          <span className="text-xs text-muted-foreground tabular-nums">
                             {relativeTime(enrollment.updated_at || enrollment.last_activity_at)}
                           </span>
                         </TableCell>
@@ -423,12 +530,13 @@ export default function BuildChallengeUsersPage() {
                             <Button
                               size="sm"
                               variant="outline"
-                              className="opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
+                              className="opacity-100 sm:opacity-0 transition-opacity sm:group-hover:opacity-100 sm:focus:opacity-100"
                               onClick={() =>
                                 setPassDialog({
                                   open: true,
                                   enrollmentId: enrollment.id,
-                                  stageId: 'current',
+                                  stageId: actualStageId,
+                                  stageLabel: currentStage ? `stage #${currentStage}` : 'the current stage',
                                   userName,
                                 })
                               }
@@ -451,15 +559,15 @@ export default function BuildChallengeUsersPage() {
       {/* Confirmation dialog */}
       <Dialog
         open={passDialog.open}
-        onOpenChange={(open) =>
-          setPassDialog((prev) => ({ ...prev, open }))
-        }
+        onOpenChange={(open) => {
+          if (!passStage.isPending) setPassDialog((prev) => ({ ...prev, open }));
+        }}
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Manually Pass Stage</DialogTitle>
             <DialogDescription>
-              Are you sure you want to manually pass the current stage for{' '}
+              Are you sure you want to manually pass {passDialog.stageLabel} for{' '}
               <span className="font-semibold text-foreground">{passDialog.userName}</span>? This
               action cannot be undone.
             </DialogDescription>
@@ -467,7 +575,7 @@ export default function BuildChallengeUsersPage() {
           <DialogFooter className="gap-2 sm:gap-0">
             <Button
               variant="outline"
-              onClick={() => setPassDialog({ open: false, enrollmentId: '', stageId: '', userName: '' })}
+              onClick={() => setPassDialog({ open: false, enrollmentId: '', stageId: '', stageLabel: '', userName: '' })}
               disabled={passStage.isPending}
             >
               Cancel

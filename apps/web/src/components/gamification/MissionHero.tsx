@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { ArrowRight, Target, Briefcase, TrendingUp } from 'lucide-react';
+import { ArrowRight, Target } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { scoreBarClass, scoreTextClass } from '@/lib/scoreTone';
 import type { Mission } from '@/lib/gamification';
 
 type Props = {
@@ -9,103 +9,87 @@ type Props = {
   className?: string;
 };
 
+/** Compact mission card: fits comfortably inside the top half of a 390px phone viewport. */
 export function MissionHero({ mission, className }: Props) {
   const career = mission.career;
 
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
+    <section
+      aria-label="Current mission"
       className={cn(
-        'relative rounded-2xl overflow-hidden border border-primary/20',
-        'bg-gradient-to-br from-[#020817] via-[#071126] to-[#0B1730] p-6 sm:p-8 shadow-2xl',
+        'relative overflow-hidden rounded-2xl border border-primary/25 bg-gradient-to-br from-card via-card to-primary/[0.04] p-4 sm:p-5 lg:p-6 shadow-sm',
         className
       )}
     >
-      <div className="absolute inset-0 bg-[radial-gradient(circle_at_100%_0%,hsl(221_83%_53%/0.12),transparent_55%)] pointer-events-none" />
-      <div className="absolute -bottom-24 -right-24 w-64 h-64 bg-primary/10 blur-[100px] rounded-full pointer-events-none" />
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
+        <div className="min-w-0 flex-1 space-y-3">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <h2 className="font-display text-xl font-bold tracking-tight text-foreground sm:text-2xl leading-tight">
+              {mission.pathTitle}
+            </h2>
+            <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-reward/10 border border-reward/25 px-2.5 py-0.5 text-xs font-bold text-reward-text tabular-nums">
+              <Target className="h-3.5 w-3.5" aria-hidden="true" />
+              {mission.reward.label}
+            </span>
+          </div>
 
-      <div className="relative z-10 grid gap-6 lg:grid-cols-[1fr_auto] lg:items-center">
-        <div className="space-y-4">
-          <p className="text-meta font-semibold uppercase tracking-widest text-primary">
-            Your Current Mission
-          </p>
-          <h1 className="font-display text-page-title text-white">{mission.pathTitle}</h1>
-
-          <div className="space-y-2 max-w-xl">
-            <div className="flex items-center justify-between text-sm">
-              <span className="text-neutral-secondary">Progress</span>
-              <span className="font-bold text-primary">{mission.progress}%</span>
+          <div className="space-y-1.5">
+            <div className="flex items-center justify-between gap-3 text-xs sm:text-sm">
+              <span className="min-w-0 truncate text-muted-foreground">
+                Next: <strong className="font-semibold text-foreground">{mission.nextTask}</strong>
+              </span>
+              <span className="shrink-0 font-bold text-primary tabular-nums">{mission.progress}%</span>
             </div>
-            <div className="h-2.5 bg-white/10 rounded-full overflow-hidden">
-              <motion.div
-                className="h-full bg-primary rounded-full"
-                initial={{ width: 0 }}
-                animate={{ width: `${mission.progress}%` }}
-                transition={{ duration: 0.8 }}
+            <div className="h-2 overflow-hidden rounded-full bg-secondary">
+              <div
+                className="h-full rounded-full bg-primary transition-[width] duration-300"
+                style={{ width: `${mission.progress}%` }}
               />
             </div>
           </div>
 
-          <div className="grid sm:grid-cols-2 gap-3 text-sm">
-            {mission.currentStage && (
-              <div className="rounded-xl bg-white/5 border border-white/10 px-4 py-3">
-                <p className="text-meta text-neutral-secondary mb-1">Current Stage</p>
-                <p className="font-semibold text-white">{mission.currentStage}</p>
-              </div>
-            )}
-            <div className="rounded-xl bg-white/5 border border-white/10 px-4 py-3">
-              <p className="text-meta text-neutral-secondary mb-1">Next Task</p>
-              <p className="font-semibold text-white line-clamp-2">{mission.nextTask}</p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-4">
-            <div className="inline-flex items-center gap-2 rounded-full bg-reward/15 border border-reward/30 px-4 py-2">
-              <Target className="w-4 h-4 text-reward" />
-              <span className="text-sm font-bold text-reward">{mission.reward.label}</span>
-            </div>
+          <div className="flex flex-wrap items-center gap-3 pt-0.5">
             <Link
               to={mission.continueUrl}
-              className="inline-flex items-center gap-2 rounded-xl bg-reward hover:bg-reward/90 text-reward-foreground px-6 py-3 text-sm font-bold shadow-[0_0_20px_hsl(32_100%_50%/0.35)] transition-all hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-reward focus-visible:ring-offset-2 focus-visible:ring-offset-[#020817]"
+              className="inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-xl gradient-golden px-5 py-2.5 text-sm font-bold text-reward-foreground shadow-sm transition-transform duration-150 hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-reward focus-visible:ring-offset-2"
             >
-              Continue Mission <ArrowRight className="w-4 h-4" />
+              Continue Mission <ArrowRight className="h-4 w-4" aria-hidden="true" />
             </Link>
+            {mission.currentStage && (
+              <span className="text-xs text-muted-foreground truncate">
+                Stage: <span className="font-medium text-foreground">{mission.currentStage}</span>
+              </span>
+            )}
           </div>
         </div>
 
         {career && (
-          <div className="rounded-2xl bg-white/5 border border-white/10 p-5 min-w-[240px] space-y-4">
-            <p className="text-meta font-semibold uppercase tracking-widest text-neutral-secondary flex items-center gap-2">
-              <Briefcase className="w-3.5 h-3.5" /> Career Outcome
-            </p>
-            <div className="space-y-3">
-              <div className="flex justify-between text-sm">
-                <span className="text-neutral-secondary">Skills Learned</span>
-                <span className="font-bold text-white">{career.skillsLearned}</span>
+          <div className="grid grid-cols-3 gap-2 border-t border-border/60 pt-3 lg:w-[270px] lg:shrink-0 lg:grid-cols-1 lg:gap-2.5 lg:border-t-0 lg:border-l lg:pt-0 lg:pl-6">
+            <div className="lg:flex lg:items-center lg:justify-between">
+              <p className="text-[11px] text-muted-foreground">Skills</p>
+              <p className="text-sm font-bold text-foreground tabular-nums">{career.skillsLearned}</p>
+            </div>
+            <div className="lg:flex lg:items-center lg:justify-between">
+              <p className="text-[11px] text-muted-foreground">Projects</p>
+              <p className="text-sm font-bold text-foreground tabular-nums">{career.projectsBuilt}</p>
+            </div>
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] text-muted-foreground">Readiness</span>
+                <span className={cn('text-sm font-bold tabular-nums', scoreTextClass(career.interviewReadiness))}>
+                  {career.interviewReadiness}%
+                </span>
               </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-neutral-secondary">Projects Built</span>
-                <span className="font-bold text-white">{career.projectsBuilt}</span>
-              </div>
-              <div>
-                <div className="flex justify-between text-sm mb-1">
-                  <span className="text-neutral-secondary">Interview Ready</span>
-                  <span className="font-bold text-success">{career.interviewReadiness}%</span>
-                </div>
-                <div className="h-1.5 bg-white/10 rounded-full overflow-hidden">
-                  <div className="h-full bg-success rounded-full" style={{ width: `${career.interviewReadiness}%` }} />
-                </div>
-              </div>
-              <div className="flex items-center gap-2 pt-1 text-sm">
-                <TrendingUp className="w-4 h-4 text-reward" />
-                <span className="text-neutral-secondary">Expected:</span>
-                <span className="font-bold text-reward">{career.salaryBand}</span>
+              <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-secondary">
+                <div
+                  className={cn('h-full rounded-full', scoreBarClass(career.interviewReadiness))}
+                  style={{ width: `${career.interviewReadiness}%` }}
+                />
               </div>
             </div>
           </div>
         )}
       </div>
-    </motion.section>
+    </section>
   );
 }

@@ -56,9 +56,10 @@ export const createCoupon = async (req: Request, res: Response) => {
     try {
         const coupon = await AdminCommerceService.createCoupon(req.body);
         res.status(201).json(coupon);
-    } catch (error) {
+    } catch (error: any) {
         logger.error('Create coupon error:', error);
-        res.status(500).json({ error: 'Failed to create coupon' });
+        const status = error?.statusCode === 400 ? 400 : 500;
+        res.status(status).json({ error: status === 400 ? error.message : 'Failed to create coupon' });
     }
 };
 
@@ -66,9 +67,10 @@ export const updateCoupon = async (req: Request, res: Response) => {
     try {
         const coupon = await AdminCommerceService.updateCoupon(String(req.params.id), req.body);
         res.json(coupon);
-    } catch (error) {
+    } catch (error: any) {
         logger.error('Update coupon error:', error);
-        res.status(500).json({ error: 'Failed to update coupon' });
+        const status = error?.statusCode === 400 ? 400 : 500;
+        res.status(status).json({ error: status === 400 ? error.message : 'Failed to update coupon' });
     }
 };
 

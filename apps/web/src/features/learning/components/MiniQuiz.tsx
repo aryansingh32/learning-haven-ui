@@ -21,7 +21,7 @@ export default function MiniQuiz({ questions, onComplete }: MiniQuizProps) {
         <p className="text-sm text-muted-foreground">No quiz questions available for this chapter.</p>
         <button
           onClick={() => onComplete(true)}
-          className="mt-3 px-4 py-2 gradient-golden text-white rounded-xl text-sm font-bold"
+          className="mt-3 px-4 py-2 gradient-golden text-reward-foreground rounded-xl text-sm font-bold"
         >
           Skip Quiz
         </button>
@@ -91,7 +91,7 @@ export default function MiniQuiz({ questions, onComplete }: MiniQuizProps) {
         {passed ? (
           <button
             onClick={() => onComplete(true)}
-            className="px-6 py-2.5 gradient-golden text-white rounded-xl text-sm font-bold shadow-md"
+            className="px-6 py-2.5 gradient-golden text-reward-foreground rounded-xl text-sm font-bold shadow-md"
           >
             Continue <ArrowRight className="inline-block ml-1 w-4 h-4" />
           </button>
@@ -192,7 +192,7 @@ export default function MiniQuiz({ questions, onComplete }: MiniQuizProps) {
         >
           <button
             onClick={handleNext}
-            className="px-5 py-2 gradient-golden text-white rounded-xl text-sm font-bold flex items-center gap-2"
+            className="px-5 py-2 gradient-golden text-reward-foreground rounded-xl text-sm font-bold flex items-center gap-2"
           >
             {currentIndex < questions.length - 1 ? 'Next Question' : 'See Results'}
             <ArrowRight className="w-4 h-4" />

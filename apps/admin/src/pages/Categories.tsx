@@ -8,10 +8,12 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Plus, Pencil, Trash2, Loader2, Save, X } from 'lucide-react';
+import { useConfirm } from '@/components/ConfirmDialog';
 import { toast } from 'sonner';
 
 const Categories = () => {
     const queryClient = useQueryClient();
+    const { confirm, dialog: confirmDialog } = useConfirm();
     const [editingId, setEditingId] = useState<string | null>(null);
     const [showCreate, setShowCreate] = useState(false);
     const [form, setForm] = useState({ name: '', slug: '', description: '', icon: '', color: '' });
@@ -159,12 +161,19 @@ const Categories = () => {
                                             </Badge>
                                         </TableCell>
                                         <TableCell>
-                                            <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => startEdit(cat)}>
+                                            <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
+                                                <Button variant="ghost" size="icon" aria-label={`Edit ${cat.name}`} className="h-8 w-8" onClick={() => startEdit(cat)}>
                                                     <Pencil className="h-3.5 w-3.5" />
                                                 </Button>
-                                                <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive"
-                                                    onClick={() => { if (confirm('Delete this category?')) deleteMut.mutate(cat.id); }}
+                                                <Button variant="ghost" size="icon" aria-label={`Delete ${cat.name}`} className="h-8 w-8 text-destructive hover:text-destructive"
+                                                    onClick={async () => {
+                                                        if (await confirm({
+                                                            title: 'Delete category?',
+                                                            description: `Delete "${cat.name}"?`,
+                                                            confirmLabel: 'Delete',
+                                                            variant: 'destructive',
+                                                        })) deleteMut.mutate(cat.id);
+                                                    }}
                                                 >
                                                     <Trash2 className="h-3.5 w-3.5" />
                                                 </Button>
@@ -177,6 +186,7 @@ const Categories = () => {
                     </Table>
                 </CardContent>
             </Card>
+            {confirmDialog}
         </div>
     );
 };

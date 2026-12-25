@@ -13,7 +13,7 @@ const StudentsPage = () => {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['apprenticeship-admin-students'],
     queryFn: () => apprenticeshipApi.getStudents(),
     refetchInterval: 15000,
@@ -61,6 +61,15 @@ const StudentsPage = () => {
               {isLoading ? (
                 <TableRow>
                   <TableCell colSpan={7} className="h-24 text-center"><Loader2 className="mx-auto h-6 w-6 animate-spin" /></TableCell>
+                </TableRow>
+              ) : isError && !data ? (
+                <TableRow>
+                  <TableCell colSpan={7} className="h-24 text-center" role="alert">
+                    <div className="flex flex-col items-center gap-2 py-4">
+                      <p className="text-sm text-destructive">We couldn&apos;t load apprenticeship students.</p>
+                      <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>Try again</Button>
+                    </div>
+                  </TableCell>
                 </TableRow>
               ) : students.length === 0 ? (
                 <TableRow>

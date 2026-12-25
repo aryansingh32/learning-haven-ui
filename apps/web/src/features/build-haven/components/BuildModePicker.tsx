@@ -12,6 +12,7 @@ interface ModeCardProps {
   features: string[];
   ctaLabel: string;
   accentClass: string;
+  iconBgClass: string;
   borderClass: string;
   glowClass: string;
 }
@@ -24,12 +25,15 @@ function ModeCard({
   subtitle,
   features,
   accentClass,
+  iconBgClass,
   borderClass,
   glowClass,
 }: ModeCardProps) {
   return (
     <motion.button
       type="button"
+      role="radio"
+      aria-checked={selected}
       onClick={onClick}
       whileHover={{ scale: 1.01 }}
       whileTap={{ scale: 0.99 }}
@@ -50,7 +54,7 @@ function ModeCard({
         </motion.div>
       )}
 
-      <div className={cn('flex h-12 w-12 items-center justify-center rounded-xl', selected ? `bg-${accentClass}/10` : 'bg-muted/50')}>
+      <div className={cn('flex h-12 w-12 items-center justify-center rounded-xl', selected ? iconBgClass : 'bg-muted/50')}>
         <span className={cn('h-6 w-6', selected ? accentClass : 'text-muted-foreground')}>
           {icon}
         </span>
@@ -103,7 +107,11 @@ export function BuildModePicker({
         </p>
       </div>
 
-      <div className={cn('grid gap-4', showTraditional && showVibe ? 'md:grid-cols-2' : 'md:grid-cols-1')}>
+      <div
+        role="radiogroup"
+        aria-label="Choose build mode"
+        className={cn('grid gap-4', showTraditional && showVibe ? 'md:grid-cols-2' : 'md:grid-cols-1')}
+      >
         {showTraditional && (
           <ModeCard
             selected={selectedMode === 'traditional'}
@@ -119,6 +127,7 @@ export function BuildModePicker({
             ]}
             ctaLabel="Start with code"
             accentClass="text-primary"
+            iconBgClass="bg-primary/10"
             borderClass="border-primary"
             glowClass="shadow-lg shadow-primary/10"
           />
@@ -138,9 +147,10 @@ export function BuildModePicker({
               'We run browser-based proof gates to verify functionality',
             ]}
             ctaLabel="Start with AI"
-            accentClass="text-violet-500"
-            borderClass="border-violet-500"
-            glowClass="shadow-lg shadow-violet-500/10"
+            accentClass="text-primary"
+            iconBgClass="bg-primary/10"
+            borderClass="border-primary"
+            glowClass="shadow-lg shadow-primary/10"
           />
         )}
       </div>
@@ -149,12 +159,7 @@ export function BuildModePicker({
         <div className="flex justify-end">
           <Button
             size="lg"
-            className={cn(
-              'px-8 shadow-md',
-              selectedMode === 'vibe'
-                ? 'bg-violet-600 hover:bg-violet-700 text-white shadow-violet-500/20'
-                : 'gradient-golden text-primary-foreground shadow-primary/20'
-            )}
+            className="px-8 bg-primary text-primary-foreground hover:bg-primary/90 shadow-md shadow-primary/20"
             disabled={isLoading}
             onClick={onConfirm}
           >

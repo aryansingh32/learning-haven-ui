@@ -12,6 +12,22 @@ import {
 
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || '/api';
 
+const SENSITIVE_KEY_RE = /password|token|secret|otp|authorization|key|code|cookie/i;
+function redactForLog(value: unknown): unknown {
+  if (value == null) return value;
+  let parsed = value;
+  if (typeof value === 'string') {
+    try { parsed = JSON.parse(value); } catch { return value.length > 200 ? `${value.slice(0, 200)}…` : value; }
+  }
+  if (typeof parsed !== 'object' || parsed === null) return parsed;
+  if (Array.isArray(parsed)) return `[array(${parsed.length})]`;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+    out[k] = SENSITIVE_KEY_RE.test(k) ? '[REDACTED]' : (typeof v === 'object' && v !== null ? '[object]' : v);
+  }
+  return out;
+}
+
 class ApiService {
   private axiosInstance: AxiosInstance;
 
@@ -36,7 +52,7 @@ class ApiService {
           config.headers.Authorization = `Bearer ${token}`;
           await addDeviceHeaders(config.headers as any);
         }
-        logger.debug(`API Request: ${config.method?.toUpperCase()} ${config.url}`, config.data);
+        logger.debug(`API Request: ${config.method?.toUpperCase()} ${config.url}`, redactForLog(config.data));
         return config;
       },
       (error: AxiosError) => {
@@ -47,7 +63,7 @@ class ApiService {
 
     this.axiosInstance.interceptors.response.use(
       (response) => {
-        logger.debug(`API Response: ${response.status} ${response.config.url}`, response.data);
+        logger.debug(`API Response: ${response.status} ${response.config.url}`);
         return response.data;
       },
       async (error: AxiosError) => {
@@ -68,7 +84,7 @@ class ApiService {
           logger.error(`API Error [${status}]: ${message}`, {
             url: config?.url,
             method: config?.method,
-            data: config?.data,
+            data: redactForLog(config?.data),
           });
         }
 

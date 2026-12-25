@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { buildHavenService } from '@/features/build-haven/api/build-haven.service';
 import { BuildChallengeCard, type BuildChallengeCardData } from '@/features/build-haven/components/BuildChallengeCard';
@@ -13,8 +13,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Hammer, Search, GitBranch, Terminal, Sparkles } from 'lucide-react';
-import { motion } from 'framer-motion';
+import { Hammer, Search, GitBranch, Terminal, Sparkles, AlertTriangle } from 'lucide-react';
+import { useCalmEntrance } from '@/lib/gsap';
 
 const DIFFICULTIES = ['', 'beginner', 'intermediate', 'advanced'] as const;
 const LANGUAGES = ['', 'python', 'javascript', 'java', 'go', 'rust', 'c', 'cpp'] as const;
@@ -23,8 +23,10 @@ export default function ProjectsPage() {
   const [query, setQuery] = useState('');
   const [difficulty, setDifficulty] = useState('');
   const [language, setLanguage] = useState('');
+  const pageRef = useRef<HTMLDivElement>(null);
+  useCalmEntrance(pageRef, { y: 6, duration: 0.25, stagger: 0.03 });
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['build-catalog', difficulty, language],
     queryFn: () =>
       buildHavenService.listChallenges({
@@ -34,12 +36,6 @@ export default function ProjectsPage() {
       }),
   });
 
-  
-  // AUDIT: Entitlement Enforcement (Phase 5.2)
-  // Currently, BuildHavenService.startChallenge (backend) does NOT enforce entitlements,
-  // relying entirely on UI-level routing/gating which is currently disabled (TODO: Razorpay).
-  // The catalog shows all challenges. We need to document that `is_free` flags exist 
-  // but are not strictly enforced yet.
   const challenges = useMemo(() => {
     const list = data?.challenges || [];
     const q = query.toLowerCase().trim();
@@ -50,30 +46,21 @@ export default function ProjectsPage() {
   }, [data?.challenges, query]);
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
+    <div
+      ref={pageRef}
       className="mx-auto max-w-7xl space-y-8 pb-20 md:pb-8"
     >
-      <section className="relative overflow-hidden rounded-3xl border border-border/50 bg-gradient-to-br from-card via-background to-primary/5 p-8 md:p-10 shadow-xl">
-        <motion.div
-          className="absolute -right-20 -top-20 h-64 w-64 rounded-full bg-primary/10 blur-3xl"
-          animate={{ scale: [1, 1.1, 1] }}
-          transition={{ duration: 6, repeat: Infinity }}
-        />
-        <div className="relative z-10 space-y-4">
-          <Badge className="border-primary/30 bg-primary/10 text-primary uppercase tracking-wider">
-            <Hammer className="mr-1.5 h-3.5 w-3.5" />
-            Build your own X
+      <section data-app-enter className="relative overflow-hidden rounded-2xl border border-primary/20 bg-gradient-to-br from-primary/[0.06] via-card to-reward/[0.04] p-5 sm:p-6 md:p-8 shadow-[var(--shadow-card)]">
+        <div className="relative z-10 space-y-3">
+          <Badge className="border-primary/25 bg-primary/10 text-primary">
+            <Hammer className="mr-1.5 h-3.5 w-3.5" aria-hidden="true" />
+            Build Challenges
           </Badge>
-          <h1 className="font-display text-3xl font-bold tracking-tight text-foreground md:text-4xl">
-            Ship real systems.
-            <br />
-            <span className="text-gradient-golden">One stage at a time.</span>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-foreground md:text-4xl">
+            Ship real systems. One stage at a time.
           </h1>
           <p className="max-w-2xl text-sm text-muted-foreground md:text-base">
-            CodeCrafters-style challenges: clone a repo, implement each stage locally, push to GitHub, and get
-            instant Docker verification with live logs — all inside Learning Haven.
+            Clone a starter repo, implement each stage locally, push to GitHub, and get instant Docker verification with live test logs inside Forge.
           </p>
           <div className="flex flex-wrap gap-4 pt-1 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
@@ -148,6 +135,13 @@ export default function ProjectsPage() {
             <Skeleton key={i} className="h-[300px] rounded-2xl" />
           ))}
         </div>
+      ) : isError ? (
+        <div role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/5 p-10 text-center space-y-3">
+          <AlertTriangle className="mx-auto h-8 w-8 text-destructive" aria-hidden="true" />
+          <p className="font-semibold text-foreground">Couldn't load build challenges right now.</p>
+          <p className="text-sm text-muted-foreground">Check your connection and try again.</p>
+          <Button variant="outline" onClick={() => void refetch()}>Retry</Button>
+        </div>
       ) : challenges.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-border p-12 text-center text-muted-foreground">
           No challenges match your filters. Admins can publish build challenges from the admin panel.
@@ -159,6 +153,6 @@ export default function ProjectsPage() {
           ))}
         </div>
       )}
-    </motion.div>
+    </div>
   );
 }

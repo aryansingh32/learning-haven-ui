@@ -41,7 +41,7 @@ orgRouter.get('/', async (req, res) => {
 const brandingBody = z.object({
   name: z.string().trim().min(2).max(120).optional(),
   logoUrl: z.string().url().max(500).nullable().optional(),
-  brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/).nullable().optional(),
+  brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Enter a 6-digit hex color like #2563eb.').nullable().optional(),
   emailDomains: z.array(z.string().regex(/^[a-z0-9.-]+\.[a-z]{2,}$/i)).max(10).optional(),
 });
 

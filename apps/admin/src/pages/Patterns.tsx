@@ -8,10 +8,12 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Plus, Pencil, Trash2, Loader2, Save, X, Share2 } from 'lucide-react';
+import { useConfirm } from '@/components/ConfirmDialog';
 import { toast } from 'sonner';
 
 const Patterns = () => {
     const queryClient = useQueryClient();
+    const { confirm, dialog: confirmDialog } = useConfirm();
     const [editingId, setEditingId] = useState<string | null>(null);
     const [showCreate, setShowCreate] = useState(false);
     const [form, setForm] = useState({ name: '', slug: '', description: '' });
@@ -133,10 +135,17 @@ const Patterns = () => {
                                         <TableCell className="text-sm">{p.category_name || '—'}</TableCell>
                                         <TableCell className="text-muted-foreground text-sm max-w-[200px] truncate">{p.description || '—'}</TableCell>
                                         <TableCell>
-                                            <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => startEdit(p)}><Pencil className="h-3.5 w-3.5" /></Button>
-                                                <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive"
-                                                    onClick={() => { if (confirm('Delete this pattern?')) deleteMut.mutate(p.id); }}
+                                            <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
+                                                <Button variant="ghost" size="icon" aria-label={`Edit ${p.name}`} className="h-8 w-8" onClick={() => startEdit(p)}><Pencil className="h-3.5 w-3.5" /></Button>
+                                                <Button variant="ghost" size="icon" aria-label={`Delete ${p.name}`} className="h-8 w-8 text-destructive hover:text-destructive"
+                                                    onClick={async () => {
+                                                        if (await confirm({
+                                                            title: 'Delete pattern?',
+                                                            description: `Delete "${p.name}"?`,
+                                                            confirmLabel: 'Delete',
+                                                            variant: 'destructive',
+                                                        })) deleteMut.mutate(p.id);
+                                                    }}
                                                 ><Trash2 className="h-3.5 w-3.5" /></Button>
                                             </div>
                                         </TableCell>
@@ -147,6 +156,7 @@ const Patterns = () => {
                     </Table>
                 </CardContent>
             </Card>
+            {confirmDialog}
         </div>
     );
 };

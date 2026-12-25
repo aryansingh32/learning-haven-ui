@@ -4,11 +4,9 @@ import { cn } from '@/lib/utils';
 type ChapterCtaVariant = 'primary' | 'secondary' | 'celebrate';
 
 const variantClasses: Record<ChapterCtaVariant, string> = {
-  primary:
-    'bg-gradient-to-r from-orange-500 to-amber-500 hover:from-orange-600 hover:to-amber-600 text-white shadow-[0_0_20px_rgba(249,115,22,0.25)]',
-  secondary: 'bg-secondary hover:bg-secondary/80 text-foreground border border-border/60',
-  celebrate:
-    'bg-orange-500 hover:bg-orange-600 text-white shadow-xl px-8 py-4 text-lg',
+  primary: 'gradient-golden hover:opacity-95 text-reward-foreground shadow-sm',
+  secondary: 'bg-secondary hover:bg-secondary/80 text-foreground border border-border/70',
+  celebrate: 'gradient-golden hover:opacity-95 text-reward-foreground shadow-md px-8 py-4 text-lg',
 };
 
 const iconMap = {

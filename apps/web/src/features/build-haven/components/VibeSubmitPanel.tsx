@@ -77,6 +77,7 @@ function GateResultCard({ gate }: { gate: GateResult }) {
     >
       <button
         type="button"
+        aria-expanded={expanded}
         onClick={() => setExpanded((e) => !e)}
         className="flex w-full items-center justify-between gap-3 text-left"
       >
@@ -172,8 +173,8 @@ export function VibeSubmitPanel({ enrollmentId, stageId, journeys, initialResult
   return (
     <div className="space-y-5">
       <section className="rounded-xl border border-border/50 bg-card/40 p-5">
-        <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-violet-500">
-          <Sparkles className="h-3.5 w-3.5" />
+        <h3 className="mb-3 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-primary">
+          <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
           Product Contract — proof gates
         </h3>
         {publicJourneys.length === 0 ? (
@@ -198,50 +199,56 @@ export function VibeSubmitPanel({ enrollmentId, stageId, journeys, initialResult
         )}
       </section>
 
-      <section className="rounded-xl border border-violet-500/20 bg-violet-500/5 p-5">
+      <section className="rounded-xl border border-primary/20 bg-primary/5 p-5">
         <h3 className="mb-3 text-sm font-semibold text-foreground">Submit for verification</h3>
-        <div className="mb-3 flex gap-2">
+        <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Submission source">
           <button
             type="button"
+            aria-pressed={source === 'live_url'}
             onClick={() => setSource('live_url')}
             className={cn(
               'flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors',
               source === 'live_url'
-                ? 'border-violet-500 bg-violet-500/10 text-violet-600'
+                ? 'border-primary bg-primary/10 text-primary'
                 : 'border-border/50 text-muted-foreground hover:text-foreground'
             )}
           >
-            <Link2 className="h-3.5 w-3.5" />
+            <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
             Live URL
           </button>
           <button
             type="button"
+            aria-pressed={source === 'github_push'}
             onClick={() => setSource('github_push')}
             className={cn(
               'flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors',
               source === 'github_push'
-                ? 'border-violet-500 bg-violet-500/10 text-violet-600'
+                ? 'border-primary bg-primary/10 text-primary'
                 : 'border-border/50 text-muted-foreground hover:text-foreground'
             )}
           >
-            <Github className="h-3.5 w-3.5" />
+            <Github className="h-3.5 w-3.5" aria-hidden="true" />
             GitHub repo
           </button>
         </div>
 
+        <label htmlFor={`vibe-ref-${stageId}`} className="mb-1.5 block text-xs font-medium text-muted-foreground">
+          {source === 'live_url' ? 'Deployed application URL' : 'GitHub repository URL'}
+        </label>
         <div className="flex flex-col gap-2 sm:flex-row">
           <input
+            id={`vibe-ref-${stageId}`}
             type="text"
             value={ref}
             onChange={(e) => setRef(e.target.value)}
             placeholder={source === 'live_url' ? 'https://your-app.vercel.app' : 'https://github.com/you/your-app'}
-            className="flex-1 rounded-lg border border-border/60 bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-violet-500/30"
+            className="min-w-0 flex-1 rounded-lg border border-border/60 bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30"
           />
           <Button
             type="button"
             disabled={!ref.trim() || submitMutation.isPending}
             onClick={() => submitMutation.mutate()}
-            className="bg-violet-600 text-white hover:bg-violet-700 shrink-0"
+            className="bg-primary text-primary-foreground hover:bg-primary/90 shrink-0"
           >
             {submitMutation.isPending ? (
               <>
@@ -259,17 +266,17 @@ export function VibeSubmitPanel({ enrollmentId, stageId, journeys, initialResult
             addresses).
           </p>
         )}
-        {errorMessage && <p className="mt-2 text-xs text-destructive">{errorMessage}</p>}
+        {errorMessage && <p role="alert" className="mt-2 text-xs text-destructive">{errorMessage}</p>}
       </section>
 
       {result && (
-        <section className="space-y-3">
+        <section className="space-y-3" aria-live="polite">
           {(() => {
             const banner = verdictBanner(result);
             const Icon = banner.icon;
             return (
               <div className={cn('flex items-center gap-2 rounded-xl border p-3 text-sm font-medium', banner.tone)}>
-                <Icon className="h-4 w-4 shrink-0" />
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 {banner.text}
               </div>
             );

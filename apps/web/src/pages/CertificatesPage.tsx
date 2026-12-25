@@ -1,5 +1,5 @@
 import { useNavigate } from "react-router-dom";
-import { Download, Share2, Award, Calendar, ExternalLink, BadgeCheck, Sparkles, Trophy, Globe } from "lucide-react";
+import { Download, Share2, Award, Calendar, ExternalLink, BadgeCheck, Trophy, Globe, AlertCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { useApiQuery } from "@/hooks/useApi";
@@ -37,7 +37,7 @@ const CertificatesPage = () => {
   );
 
   // The API answers { success, data: [...] }; the page always showed "No certificates" before.
-  const { data: certificates, isLoading: certsLoading } = useApiQuery<any[]>(
+  const { data: certificates, isLoading: certsLoading, isError: certsError, refetch: refetchCerts, isFetching: certsFetching } = useApiQuery<any[]>(
     ['user-certificates'],
     '/certificates',
     { select: (body: any) => (Array.isArray(body) ? body : Array.isArray(body?.data) ? body.data : []) }
@@ -47,13 +47,32 @@ const CertificatesPage = () => {
 
   // Generate share text for LinkedIn card
   const getShareText = (certName: string) =>
-    `🎓 I just earned a certificate in "${certName}" on DSA OS!\n\nFrom problem solving 101 to real challenges — the structured approach works.\n\n#DSA #CodingJourney #Placements #LearningInPublic`;
+    `I just earned a certificate in "${certName}" on Forge!\n\nFrom problem solving 101 to real challenges — the structured approach works.\n\n#DSA #CodingJourney #Placements #LearningInPublic`;
 
   if (certsLoading) {
     return (
       <div className="max-w-7xl mx-auto space-y-4">
         <Skeleton className="h-20 w-full rounded-2xl" />
         <Skeleton className="h-48 w-full rounded-2xl" />
+      </div>
+    );
+  }
+
+  if (certsError && !certificates) {
+    return (
+      <div className="max-w-7xl mx-auto py-12">
+        <div role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/5 p-8 text-center space-y-3">
+          <AlertCircle className="h-6 w-6 text-destructive mx-auto" />
+          <p className="text-sm font-medium text-foreground">Couldn&apos;t load your certificates right now.</p>
+          <button
+            type="button"
+            onClick={() => refetchCerts()}
+            disabled={certsFetching}
+            className="px-4 py-2 rounded-xl border border-border bg-background text-sm font-medium hover:bg-secondary disabled:opacity-50"
+          >
+            Try again
+          </button>
+        </div>
       </div>
     );
   }
@@ -81,34 +100,29 @@ const CertificatesPage = () => {
       </Link>
 
       {activeCert ? (
-        <motion.div
-          initial={{ opacity: 0, scale: 0.97 }}
-          animate={{ opacity: 1, scale: 1 }}
-          className="rounded-2xl overflow-hidden bg-gradient-to-br from-orange-500 via-amber-500 to-yellow-500 p-6 sm:p-10 text-center text-white relative"
-        >
-          <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.15),transparent_50%)]" />
+        <div className="rounded-2xl overflow-hidden gradient-golden p-6 sm:p-10 text-center text-reward-foreground relative">
           <div className="relative z-10">
             <motion.div
-              initial={{ scale: 0 }}
+              initial={{ scale: 0.85 }}
               animate={{ scale: 1 }}
-              transition={{ delay: 0.3, type: 'spring', stiffness: 200 }}
+              transition={{ type: 'spring', stiffness: 220, damping: 20 }}
             >
-              <div className="w-16 h-16 mx-auto rounded-full bg-white/20 backdrop-blur flex items-center justify-center mb-4 ring-4 ring-white/30">
-                <Award className="w-8 h-8 text-white" />
+              <div className="w-16 h-16 mx-auto rounded-full bg-slate-950/10 text-reward-foreground flex items-center justify-center mb-4 ring-4 ring-slate-950/10">
+                <Award className="w-8 h-8" aria-hidden="true" />
               </div>
             </motion.div>
-            <p className="text-[10px] font-bold uppercase tracking-widest opacity-70 mb-2">Certificate of Achievement</p>
-            <h2 className="text-xl sm:text-2xl font-extrabold mb-1">
+            <p className="text-[11px] font-bold uppercase tracking-widest text-reward-foreground/80 mb-2">Certificate of Achievement</p>
+            <h2 className="text-xl sm:text-2xl font-extrabold mb-1 break-words">
               {activeCert.topic || "DSA Mastery"}
             </h2>
-            <p className="text-sm opacity-80 mb-1">Awarded to <strong>{userName}</strong></p>
-            <p className="text-xs opacity-60 mb-5">
+            <p className="text-sm text-reward-foreground/90 mb-1">Awarded to <strong>{userName}</strong></p>
+            <p className="text-xs text-reward-foreground/80 mb-5 max-w-md mx-auto">
               For demonstrating exceptional skills in {activeCert.topic || "Data Structures and Algorithms"}
             </p>
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-2">
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-2.5">
               <button
                 onClick={() => downloadCertificate(activeCert)}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white text-orange-600 text-sm font-bold shadow-md hover:shadow-lg transition-all">
+                className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-slate-950 text-white text-sm font-bold shadow-sm hover:bg-slate-900 transition-colors">
                 <Download className="w-4 h-4" /> Download PDF
               </button>
               <button
@@ -116,23 +130,23 @@ const CertificatesPage = () => {
                   const certUrl = `${window.location.origin}/certificates/verify/${activeCert.verification_code || activeCert.id}`;
                   window.open(`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(certUrl)}`, '_blank');
                 }}
-                className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-white/20 text-white text-sm font-bold border border-white/30 backdrop-blur hover:bg-white/30 transition-all"
+                className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-white/20 text-white text-sm font-bold border border-white/30 hover:bg-white/30 transition-colors"
               >
                 <Share2 className="w-4 h-4" /> Share on LinkedIn
               </button>
             </div>
           </div>
-        </motion.div>
+        </div>
       ) : (
         <div className="card-glass rounded-2xl p-10 sm:p-14 text-center border border-dashed border-border/50">
           <div className="w-14 h-14 rounded-2xl bg-secondary/50 flex items-center justify-center mx-auto mb-4 opacity-30">
             <Trophy className="w-7 h-7" />
           </div>
-          <h3 className="text-lg font-bold text-foreground mb-1">No Certificates Yet</h3>
+          <h2 className="text-lg font-bold text-foreground mb-1">No Certificates Yet</h2>
           <p className="text-sm text-muted-foreground max-w-sm mx-auto mb-5">
             Complete a learning phase to earn your first verified certificate and showcase your DSA skills.
           </p>
-          <button type="button" onClick={() => navigate('/courses')} className="px-5 py-2.5 rounded-xl gradient-golden text-white text-sm font-bold shadow-md">
+          <button type="button" onClick={() => navigate('/courses')} className="px-5 py-2.5 rounded-xl gradient-golden text-reward-foreground text-sm font-bold shadow-sm hover:opacity-95 transition-opacity">
             Start Learning
           </button>
         </div>
@@ -146,18 +160,18 @@ const CertificatesPage = () => {
           transition={{ delay: 0.2 }}
           className="card-glass rounded-2xl p-4 sm:p-5"
         >
-          <h3 className="text-sm font-bold text-foreground mb-3 flex items-center gap-2">
+          <h2 className="text-sm font-bold text-foreground mb-3 flex items-center gap-2">
             <Share2 className="w-4 h-4 text-primary" />
             LinkedIn Share Preview
-          </h3>
+          </h2>
           <div className="bg-secondary/50 rounded-xl p-4 border border-border/50 mb-3">
             <div className="flex items-center gap-2 mb-2">
-              <div className="w-8 h-8 rounded-full gradient-golden flex items-center justify-center text-white font-bold text-xs">
+              <div className="w-8 h-8 rounded-full gradient-golden flex items-center justify-center text-reward-foreground font-bold text-xs shrink-0">
                 {userName.charAt(0)}
               </div>
-              <div>
-                <p className="text-xs font-bold text-foreground">{userName}</p>
-                <p className="text-[10px] text-muted-foreground">DSA OS Certificate Holder</p>
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-foreground truncate">{userName}</p>
+                <p className="text-[11px] text-muted-foreground">Forge Certificate Holder</p>
               </div>
             </div>
             <p className="text-[11px] text-muted-foreground whitespace-pre-line leading-relaxed">
@@ -172,7 +186,12 @@ const CertificatesPage = () => {
               if (platform === "LinkedIn") onClick = () => window.open(`https://www.linkedin.com/sharing/share-offsite/?url=${encodeURIComponent(shareLink)}`, '_blank');
               else if (platform === "Twitter / X") onClick = () => window.open(`https://twitter.com/intent/tweet?text=${encodeURIComponent(text + '\n' + shareLink)}`, '_blank');
               else if (platform === "WhatsApp") onClick = () => window.open(`https://wa.me/?text=${encodeURIComponent(text + '\n' + shareLink)}`, '_blank');
-              else if (platform === "Copy Link") onClick = () => { navigator.clipboard.writeText(shareLink); alert('Link copied!'); };
+              else if (platform === "Copy Link") onClick = () => {
+                navigator.clipboard.writeText(shareLink).then(
+                  () => toast.success('Certificate link copied!'),
+                  () => toast.error('Couldn\'t copy link. Please copy it manually.')
+                );
+              };
 
               return (
               <motion.button
@@ -199,7 +218,7 @@ const CertificatesPage = () => {
           transition={{ delay: 0.3 }}
           className="card-glass rounded-2xl p-4 sm:p-5"
         >
-          <h3 className="text-sm font-bold text-foreground mb-3">All Achievements</h3>
+          <h2 className="text-sm font-bold text-foreground mb-3">All Achievements</h2>
           <div className="space-y-2">
             {certificates.map((cert, i) => (
               <motion.div
@@ -209,16 +228,16 @@ const CertificatesPage = () => {
                 transition={{ delay: 0.35 + i * 0.05 }}
                 className="flex items-center gap-3 p-3 rounded-xl bg-secondary/20 hover:bg-secondary/40 transition-all group"
               >
-                <div className="w-10 h-10 rounded-xl gradient-golden flex items-center justify-center text-white flex-shrink-0 shadow-sm">
-                  <BadgeCheck className="w-5 h-5" />
+                <div className="w-10 h-10 rounded-xl gradient-golden text-reward-foreground flex items-center justify-center flex-shrink-0 shadow-sm">
+                  <BadgeCheck className="w-5 h-5" aria-hidden="true" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <p className="text-sm font-bold text-foreground group-hover:text-primary transition-colors">
+                  <p className="text-sm font-bold text-foreground group-hover:text-primary transition-colors break-words">
                     {cert.topic || "Track Mastery"}
                   </p>
                   <div className="flex items-center gap-2 mt-0.5">
-                    <Calendar className="w-3 h-3 text-muted-foreground" />
-                    <span className="text-[10px] text-muted-foreground">
+                    <Calendar className="w-3 h-3 text-muted-foreground shrink-0" />
+                    <span className="text-[11px] text-muted-foreground tabular-nums">
                       {new Date(cert.created_at || cert.date).toLocaleDateString()}
                     </span>
                   </div>

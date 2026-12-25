@@ -18,9 +18,85 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { toast } from 'sonner';
-import { GripVertical, Pencil, Trash2 } from 'lucide-react';
+import { AlertCircle, GripVertical, Loader2, Pencil, Trash2 } from 'lucide-react';
+import { useConfirm } from '@/components/ConfirmDialog';
 
 type TabKey = 'overview' | 'stages' | 'languages' | 'vibe_config' | 'preview' | 'analytics';
+
+const DEFAULT_STAGE_FORM = {
+  stage_number: 1,
+  title: '',
+  difficulty: 'medium',
+  description: '',
+  instructions: '',
+  code_example: '',
+  hintsText: '',
+  test_command: '',
+  docker_test_image: '',
+  timeout_seconds: 120,
+  expected_exit_code: 0,
+  success_criteria_json: '{}',
+  docs_url: '',
+  concepts_content: '',
+  estimated_minutes: 30,
+  verification_type: 'docker_test',
+  acceptance_contract_json: '{}',
+};
+
+const SUPPORTED_CONTRACT_ACTIONS = new Set([
+  'goto',
+  'click',
+  'fill',
+  'expect_visible',
+  'expect_hidden',
+  'reload',
+  'wait',
+  'screenshot',
+]);
+
+function parsePlainObjectJson(raw: string, label: string): Record<string, unknown> {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw || '{}');
+  } catch {
+    throw new Error(`${label} must be valid JSON.`);
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error(`${label} must be a JSON object (e.g. { ... }).`);
+  }
+  return parsed as Record<string, unknown>;
+}
+
+function validateAcceptanceContract(raw: string): Record<string, unknown> {
+  const obj = parsePlainObjectJson(raw, 'acceptance_contract');
+  if ('journeys' in obj && obj.journeys !== undefined) {
+    if (!Array.isArray(obj.journeys)) {
+      throw new Error('acceptance_contract.journeys must be an array.');
+    }
+    obj.journeys.forEach((journey: any, idx: number) => {
+      if (!journey || typeof journey !== 'object' || Array.isArray(journey)) {
+        throw new Error(`Journey #${idx + 1} must be an object.`);
+      }
+      if (!journey.id || typeof journey.id !== 'string') {
+        throw new Error(`Journey #${idx + 1} needs a string "id".`);
+      }
+      if (!Array.isArray(journey.steps)) {
+        throw new Error(`Journey "${journey.id}" must include a "steps" array.`);
+      }
+      journey.steps.forEach((step: any, sIdx: number) => {
+        if (!step || typeof step !== 'object' || Array.isArray(step)) {
+          throw new Error(`Journey "${journey.id}" step #${sIdx + 1} must be an object.`);
+        }
+        if (typeof step.action !== 'string' || !SUPPORTED_CONTRACT_ACTIONS.has(step.action)) {
+          throw new Error(
+            `Journey "${journey.id}" step #${sIdx + 1} has unsupported action "${String(step.action)}".`
+          );
+        }
+      });
+    });
+  }
+  return obj;
+}
 
 function SortableStageRow({
   stage,
@@ -61,10 +137,10 @@ function SortableStageRow({
         <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{stage.test_command || '—'}</p>
       </div>
       <div className="flex shrink-0 gap-1">
-        <Button size="icon" variant="ghost" onClick={() => onEdit(stage)}>
+        <Button size="icon" variant="ghost" aria-label={`Edit stage ${stage.title}`} onClick={() => onEdit(stage)}>
           <Pencil className="h-4 w-4" />
         </Button>
-        <Button size="icon" variant="ghost" onClick={() => onDelete(stage.id)}>
+        <Button size="icon" variant="ghost" aria-label={`Delete stage ${stage.title}`} onClick={() => onDelete(stage.id)}>
           <Trash2 className="h-4 w-4 text-destructive" />
         </Button>
       </div>
@@ -74,8 +150,12 @@ function SortableStageRow({
 
 export default function BuildChallengesPage() {
   const qc = useQueryClient();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [tab, setTab] = useState<TabKey>('overview');
   const [selectedId, setSelectedId] = useState('');
+  const [challengeError, setChallengeError] = useState('');
+  const [successCriteriaError, setSuccessCriteriaError] = useState('');
+  const [acceptanceContractError, setAcceptanceContractError] = useState('');
   const [form, setForm] = useState({
     title: '',
     slug: '',
@@ -99,26 +179,7 @@ export default function BuildChallengesPage() {
     product_contract: '',
   });
   const [stageItems, setStageItems] = useState<any[]>([]);
-  const [stageForm, setStageForm] = useState({
-    stage_number: 1,
-    title: '',
-    difficulty: 'medium',
-    description: '',
-    instructions: '',
-    code_example: '',
-    hintsText: '',
-    test_command: '',
-    docker_test_image: '',
-    timeout_seconds: 120,
-    expected_exit_code: 0,
-    success_criteria_json: '{}',
-    docs_url: '',
-    concepts_content: '',
-    estimated_minutes: 30,
-    // Vibe mode
-    verification_type: 'docker_test',
-    acceptance_contract_json: '{}',
-  });
+  const [stageForm, setStageForm] = useState(DEFAULT_STAGE_FORM);
   const [editingStageId, setEditingStageId] = useState<string | null>(null);
   const [languageForm, setLanguageForm] = useState({
     language: '',
@@ -159,10 +220,86 @@ export default function BuildChallengesPage() {
     setStageItems([...stages].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0)));
   }, [detailQuery.data?.stages]);
 
+  const validateChallengeForm = () => {
+    if (!form.title.trim()) return 'Challenge title is required.';
+    if (!form.slug.trim()) return 'Challenge slug is required.';
+    if (!form.available_modes.length) return 'Select at least one available build mode.';
+    if (!form.available_modes.includes(form.default_mode)) {
+      return 'Default mode must be one of the selected available modes.';
+    }
+    return '';
+  };
+
+  const resetStageForm = () => {
+    setStageForm(DEFAULT_STAGE_FORM);
+    setSuccessCriteriaError('');
+    setAcceptanceContractError('');
+    setEditingStageId(null);
+  };
+
+  const buildStagePayload = () => {
+    setSuccessCriteriaError('');
+    setAcceptanceContractError('');
+    if (!stageForm.title.trim()) {
+      throw new Error('Stage title is required.');
+    }
+    const hints = stageForm.hintsText
+      .split('\n')
+      .map((l) => l.trim())
+      .filter(Boolean);
+
+    let success_criteria: Record<string, unknown> = {};
+    try {
+      success_criteria = parsePlainObjectJson(stageForm.success_criteria_json, 'success_criteria');
+    } catch (e: any) {
+      setSuccessCriteriaError(e.message);
+      throw e;
+    }
+
+    let acceptance_contract: Record<string, unknown> = {};
+    try {
+      acceptance_contract =
+        stageForm.verification_type === 'contract'
+          ? validateAcceptanceContract(stageForm.acceptance_contract_json)
+          : parsePlainObjectJson(stageForm.acceptance_contract_json, 'acceptance_contract');
+    } catch (e: any) {
+      setAcceptanceContractError(e.message);
+      throw e;
+    }
+
+    return {
+      stage_number: Number(stageForm.stage_number) || 1,
+      title: stageForm.title.trim(),
+      difficulty: stageForm.difficulty,
+      description: stageForm.description || null,
+      instructions: stageForm.instructions || null,
+      code_example: stageForm.code_example || null,
+      hints,
+      test_command: stageForm.test_command || null,
+      docker_test_image: stageForm.docker_test_image || null,
+      timeout_seconds: Number(stageForm.timeout_seconds) || 120,
+      expected_exit_code: Number(stageForm.expected_exit_code) ?? 0,
+      success_criteria,
+      docs_url: stageForm.docs_url || null,
+      concepts_content: stageForm.concepts_content || null,
+      estimated_minutes: Number(stageForm.estimated_minutes) || 30,
+      verification_type: stageForm.verification_type as 'docker_test' | 'contract',
+      acceptance_contract,
+    };
+  };
+
   const createMutation = useMutation({
-    mutationFn: () =>
-      buildHavenAdminApi.createChallenge({
+    mutationFn: () => {
+      const validationErr = validateChallengeForm();
+      if (validationErr) {
+        setChallengeError(validationErr);
+        throw new Error(validationErr);
+      }
+      setChallengeError('');
+      return buildHavenAdminApi.createChallenge({
         ...form,
+        title: form.title.trim(),
+        slug: form.slug.trim(),
         is_free: Boolean(form.is_free),
         duration_days: Number(form.duration_days) || 30,
         price_inr: Number(form.price_inr) || 0,
@@ -171,7 +308,8 @@ export default function BuildChallengesPage() {
         default_mode: form.default_mode,
         reference_demo_url: form.reference_demo_url || null,
         product_contract: form.product_contract || null,
-      }),
+      });
+    },
     onSuccess: async (data: any) => {
       toast.success('Challenge created');
       await qc.invalidateQueries({ queryKey: ['admin-build-challenges'] });
@@ -181,9 +319,17 @@ export default function BuildChallengesPage() {
   });
 
   const updateMutation = useMutation({
-    mutationFn: () =>
-      buildHavenAdminApi.updateChallenge(selectedId, {
+    mutationFn: () => {
+      const validationErr = validateChallengeForm();
+      if (validationErr) {
+        setChallengeError(validationErr);
+        throw new Error(validationErr);
+      }
+      setChallengeError('');
+      return buildHavenAdminApi.updateChallenge(selectedId, {
         ...form,
+        title: form.title.trim(),
+        slug: form.slug.trim(),
         is_free: Boolean(form.is_free),
         duration_days: Number(form.duration_days) || 30,
         price_inr: Number(form.price_inr) || 0,
@@ -192,7 +338,8 @@ export default function BuildChallengesPage() {
         default_mode: form.default_mode,
         reference_demo_url: form.reference_demo_url || null,
         product_contract: form.product_contract || null,
-      }),
+      });
+    },
     onSuccess: async () => {
       toast.success('Saved');
       await qc.invalidateQueries({ queryKey: ['admin-build-challenges'] });
@@ -202,61 +349,11 @@ export default function BuildChallengesPage() {
   });
 
   const stageCreateMutation = useMutation({
-    mutationFn: () => {
-      let hints: string[] = [];
-      try {
-        hints = stageForm.hintsText
-          .split('\n')
-          .map((l) => l.trim())
-          .filter(Boolean);
-      } catch {
-        hints = [];
-      }
-      let success_criteria: Record<string, unknown> = {};
-      try {
-        success_criteria = JSON.parse(stageForm.success_criteria_json || '{}');
-      } catch {
-        throw new Error('success_criteria must be valid JSON');
-      }
-      let acceptance_contract: Record<string, unknown> = {};
-      try {
-        acceptance_contract = JSON.parse(stageForm.acceptance_contract_json || '{}');
-      } catch {
-        throw new Error('acceptance_contract must be valid JSON');
-      }
-      return buildHavenAdminApi.createStage(selectedId, {
-        stage_number: Number(stageForm.stage_number) || 1,
-        title: stageForm.title,
-        difficulty: stageForm.difficulty,
-        description: stageForm.description || null,
-        instructions: stageForm.instructions || null,
-        code_example: stageForm.code_example || null,
-        hints,
-        test_command: stageForm.test_command || null,
-        docker_test_image: stageForm.docker_test_image || null,
-        timeout_seconds: Number(stageForm.timeout_seconds) || 120,
-        expected_exit_code: Number(stageForm.expected_exit_code) ?? 0,
-        success_criteria,
-        docs_url: stageForm.docs_url || null,
-        concepts_content: stageForm.concepts_content || null,
-        estimated_minutes: Number(stageForm.estimated_minutes) || 30,
-        verification_type: stageForm.verification_type as 'docker_test' | 'contract',
-        acceptance_contract,
-      });
-    },
+    mutationFn: () => buildHavenAdminApi.createStage(selectedId, buildStagePayload()),
     onSuccess: async () => {
       toast.success('Stage added');
       await qc.invalidateQueries({ queryKey: ['admin-build-challenge', selectedId] });
-      setStageForm((s) => ({
-        ...s,
-        title: '',
-        description: '',
-        instructions: '',
-        code_example: '',
-        hintsText: '',
-        test_command: '',
-        success_criteria_json: '{}',
-      }));
+      resetStageForm();
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -264,47 +361,12 @@ export default function BuildChallengesPage() {
   const stageUpdateMutation = useMutation({
     mutationFn: () => {
       if (!editingStageId) throw new Error('No stage selected');
-      let hints: string[] = [];
-      hints = stageForm.hintsText
-        .split('\n')
-        .map((l) => l.trim())
-        .filter(Boolean);
-      let success_criteria: Record<string, unknown> = {};
-      try {
-        success_criteria = JSON.parse(stageForm.success_criteria_json || '{}');
-      } catch {
-        throw new Error('success_criteria must be valid JSON');
-      }
-      let acceptance_contract: Record<string, unknown> = {};
-      try {
-        acceptance_contract = JSON.parse(stageForm.acceptance_contract_json || '{}');
-      } catch {
-        throw new Error('acceptance_contract must be valid JSON');
-      }
-      return buildHavenAdminApi.updateStage(editingStageId, {
-        stage_number: Number(stageForm.stage_number) || 1,
-        title: stageForm.title,
-        difficulty: stageForm.difficulty,
-        description: stageForm.description || null,
-        instructions: stageForm.instructions || null,
-        code_example: stageForm.code_example || null,
-        hints,
-        test_command: stageForm.test_command || null,
-        docker_test_image: stageForm.docker_test_image || null,
-        timeout_seconds: Number(stageForm.timeout_seconds) || 120,
-        expected_exit_code: Number(stageForm.expected_exit_code) ?? 0,
-        success_criteria,
-        docs_url: stageForm.docs_url || null,
-        concepts_content: stageForm.concepts_content || null,
-        estimated_minutes: Number(stageForm.estimated_minutes) || 30,
-        verification_type: stageForm.verification_type as 'docker_test' | 'contract',
-        acceptance_contract,
-      });
+      return buildHavenAdminApi.updateStage(editingStageId, buildStagePayload());
     },
     onSuccess: async () => {
       toast.success('Stage updated');
       await qc.invalidateQueries({ queryKey: ['admin-build-challenge', selectedId] });
-      setEditingStageId(null);
+      resetStageForm();
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -458,8 +520,26 @@ export default function BuildChallengesPage() {
     </button>
   );
 
+  const toggleMode = (mode: 'traditional' | 'vibe', checked: boolean) => {
+    setChallengeError('');
+    setForm((s) => {
+      const nextModes = checked
+        ? [...new Set([...s.available_modes, mode])]
+        : s.available_modes.filter((m) => m !== mode);
+      const nextDefault = nextModes.includes(s.default_mode)
+        ? s.default_mode
+        : (nextModes[0] || '');
+      return { ...s, available_modes: nextModes, default_mode: nextDefault };
+    });
+  };
+
   // Populate form when a challenge is selected
   const populateForm = (challenge: any) => {
+    setChallengeError('');
+    const modes = Array.isArray(challenge.available_modes) && challenge.available_modes.length
+      ? challenge.available_modes
+      : ['traditional'];
+    const defaultMode = modes.includes(challenge.default_mode) ? challenge.default_mode : modes[0];
     setForm({
       title: challenge.title || '',
       slug: challenge.slug || '',
@@ -476,8 +556,8 @@ export default function BuildChallengesPage() {
       prerequisites_content: challenge.prerequisites_content || '',
       duration_days: challenge.duration_days ?? 30,
       price_inr: challenge.price_inr ?? 0,
-      available_modes: challenge.available_modes || ['traditional'],
-      default_mode: challenge.default_mode || 'traditional',
+      available_modes: modes,
+      default_mode: defaultMode,
       reference_demo_url: challenge.reference_demo_url || '',
       product_contract: challenge.product_contract || '',
     });
@@ -487,7 +567,7 @@ export default function BuildChallengesPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold">Build challenges</h1>
-        <p className="text-sm text-muted-foreground">Fully SaaS-configurable CodeCrafters-style tracks.</p>
+        <p className="text-sm text-muted-foreground">Configurable multi-stage engineering tracks.</p>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)]">
@@ -533,8 +613,8 @@ export default function BuildChallengesPage() {
             </select>
 
             {selectedChallengeIds.length > 0 && (
-              <div className="mt-3 p-2 rounded-lg border bg-amber-500/10 border-amber-500/30 space-y-2">
-                <div className="text-xs font-semibold text-amber-600 dark:text-amber-400">
+              <div className="mt-3 p-2 rounded-lg border bg-amber-500/15 border-amber-500/30 space-y-2">
+                <div className="text-xs font-semibold text-amber-300 tabular-nums">
                   {selectedChallengeIds.length} selected
                 </div>
                 <div className="flex flex-col gap-1">
@@ -543,8 +623,12 @@ export default function BuildChallengesPage() {
                     variant="outline"
                     className="h-7 text-xs justify-start"
                     disabled={bulkDeleteMutation.isPending}
-                    onClick={() => {
-                      if (confirm(`Archive ${selectedChallengeIds.length} selected challenge(s)?`)) {
+                    onClick={async () => {
+                      if (await confirm({
+                        title: `Archive ${selectedChallengeIds.length} selected challenge(s)?`,
+                        description: 'Archived challenges can be restored or permanently deleted from the Archived filter.',
+                        confirmLabel: 'Archive Selected',
+                      })) {
                         bulkDeleteMutation.mutate({ ids: selectedChallengeIds, permanent: false });
                       }
                     }}
@@ -556,12 +640,13 @@ export default function BuildChallengesPage() {
                     variant="destructive"
                     className="h-7 text-xs justify-start"
                     disabled={bulkDeleteMutation.isPending}
-                    onClick={() => {
-                      if (
-                        confirm(
-                          `PERMANENTLY DELETE ${selectedChallengeIds.length} selected challenge(s)? This cannot be undone!`
-                        )
-                      ) {
+                    onClick={async () => {
+                      if (await confirm({
+                        title: `Permanently delete ${selectedChallengeIds.length} challenge(s)?`,
+                        description: 'This cannot be undone.',
+                        confirmLabel: 'Delete Permanently',
+                        variant: 'destructive',
+                      })) {
                         bulkDeleteMutation.mutate({ ids: selectedChallengeIds, permanent: true });
                       }
                     }}
@@ -574,6 +659,22 @@ export default function BuildChallengesPage() {
             )}
           </CardHeader>
           <CardContent className="space-y-2">
+            {challengesQuery.isLoading && (
+              <div className="flex items-center justify-center py-6 gap-2 text-sm text-muted-foreground">
+                <Loader2 className="h-4 w-4 animate-spin" /> Loading…
+              </div>
+            )}
+            {challengesQuery.isError && (
+              <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-center space-y-2">
+                <p className="text-xs text-red-200">Could not load challenges.</p>
+                <Button size="sm" variant="outline" disabled={challengesQuery.isFetching} onClick={() => void challengesQuery.refetch()}>
+                  {challengesQuery.isFetching ? 'Retrying…' : 'Retry'}
+                </Button>
+              </div>
+            )}
+            {!challengesQuery.isLoading && !challengesQuery.isError && filteredChallenges.length === 0 && (
+              <p className="text-xs text-muted-foreground py-4 text-center">No challenges match this filter.</p>
+            )}
             {(filteredChallenges || []).map((challenge: any) => {
               const isSelected = selectedChallengeIds.includes(challenge.id);
               const isArchived = challenge.status === 'archived';
@@ -581,6 +682,7 @@ export default function BuildChallengesPage() {
                 <div key={challenge.id} className="group relative flex items-center gap-2">
                   <input
                     type="checkbox"
+                    aria-label={`Select ${challenge.title}`}
                     className="h-4 w-4 rounded shrink-0 cursor-pointer"
                     checked={isSelected}
                     onChange={(e) => {
@@ -597,7 +699,7 @@ export default function BuildChallengesPage() {
                       setSelectedId(challenge.id);
                       populateForm(challenge);
                       setTab('overview');
-                      setEditingStageId(null);
+                      resetStageForm();
                     }}
                     className={`w-full min-w-0 rounded-lg border p-2.5 text-left transition-colors ${
                       selectedId === challenge.id ? 'border-primary bg-primary/5' : 'border-border bg-card'
@@ -605,9 +707,9 @@ export default function BuildChallengesPage() {
                   >
                     <div className="font-medium text-sm truncate">{challenge.title}</div>
                     <div className="text-xs text-muted-foreground flex items-center gap-1.5 mt-0.5">
-                      <span>{challenge.slug}</span>
+                      <span className="truncate">{challenge.slug}</span>
                       <span>•</span>
-                      <Badge variant={isArchived ? 'destructive' : 'secondary'} className="text-[10px] px-1 py-0 capitalize">
+                      <Badge variant={isArchived ? 'destructive' : 'secondary'} className="text-[10px] px-1 py-0 capitalize shrink-0">
                         {challenge.status}
                       </Badge>
                     </div>
@@ -615,15 +717,26 @@ export default function BuildChallengesPage() {
                   <Button
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity"
+                    aria-label={isArchived ? `Permanently delete ${challenge.title}` : `Archive ${challenge.title}`}
+                    className="h-8 w-8 shrink-0 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100 transition-opacity"
                     title={isArchived ? 'Permanently Delete' : 'Archive / Delete'}
-                    onClick={() => {
+                    onClick={async () => {
                       if (isArchived) {
-                        if (confirm(`PERMANENTLY DELETE challenge "${challenge.title}"? This cannot be undone!`)) {
+                        if (await confirm({
+                          title: `Permanently delete "${challenge.title}"?`,
+                          description: 'This cannot be undone.',
+                          confirmLabel: 'Delete Permanently',
+                          variant: 'destructive',
+                        })) {
                           hardDeleteMutation.mutate(challenge.id);
                         }
                       } else {
-                        if (confirm(`Archive challenge "${challenge.title}"? (You can permanently delete it from the Archived tab)`)) {
+                        if (await confirm({
+                          title: `Archive "${challenge.title}"?`,
+                          description: 'You can permanently delete it from the Archived tab.',
+                          confirmLabel: 'Archive',
+                          variant: 'destructive',
+                        })) {
                           archiveMutation.mutate(challenge.id);
                         }
                       }
@@ -749,14 +862,7 @@ export default function BuildChallengesPage() {
                         type="checkbox"
                         className="h-4 w-4 rounded"
                         checked={form.available_modes.includes('traditional')}
-                        onChange={(e) =>
-                          setForm((s) => ({
-                            ...s,
-                            available_modes: e.target.checked
-                              ? [...new Set([...s.available_modes, 'traditional'])]
-                              : s.available_modes.filter((m) => m !== 'traditional'),
-                          }))
-                        }
+                        onChange={(e) => toggleMode('traditional', e.target.checked)}
                       />
                       🛠 Traditional
                       <span className="text-xs text-muted-foreground">(GitHub + Docker tests)</span>
@@ -766,14 +872,7 @@ export default function BuildChallengesPage() {
                         type="checkbox"
                         className="h-4 w-4 rounded"
                         checked={form.available_modes.includes('vibe')}
-                        onChange={(e) =>
-                          setForm((s) => ({
-                            ...s,
-                            available_modes: e.target.checked
-                              ? [...new Set([...s.available_modes, 'vibe'])]
-                              : s.available_modes.filter((m) => m !== 'vibe'),
-                          }))
-                        }
+                        onChange={(e) => toggleMode('vibe', e.target.checked)}
                       />
                       ⚡ Vibe Coded
                       <span className="text-xs text-muted-foreground">(AI tools + proof gates)</span>
@@ -798,6 +897,12 @@ export default function BuildChallengesPage() {
                   )}
                 </div>
 
+                {challengeError && (
+                  <p role="alert" className="text-sm text-red-300 flex items-center gap-1.5">
+                    <AlertCircle className="h-4 w-4 shrink-0" /> {challengeError}
+                  </p>
+                )}
+
                 <div className="flex flex-wrap gap-2">
                   <Button onClick={() => createMutation.mutate()} disabled={createMutation.isPending}>
                     Create
@@ -810,7 +915,23 @@ export default function BuildChallengesPage() {
             </Card>
           ) : null}
 
-          {tab === 'stages' && selectedId ? (
+          {selectedId && detailQuery.isLoading && tab !== 'overview' ? (
+            <div className="flex items-center justify-center py-12 gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-5 w-5 animate-spin" /> Loading challenge details…
+            </div>
+          ) : null}
+
+          {selectedId && detailQuery.isError && tab !== 'overview' ? (
+            <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-6 text-center space-y-3">
+              <AlertCircle className="h-6 w-6 text-red-300 mx-auto" />
+              <p className="text-sm text-red-200">Could not load challenge details.</p>
+              <Button size="sm" variant="outline" disabled={detailQuery.isFetching} onClick={() => void detailQuery.refetch()}>
+                {detailQuery.isFetching ? 'Retrying…' : 'Retry'}
+              </Button>
+            </div>
+          ) : null}
+
+          {tab === 'stages' && selectedId && !detailQuery.isLoading && !detailQuery.isError ? (
             <div className="space-y-4">
               <Card>
                 <CardHeader>
@@ -825,8 +946,13 @@ export default function BuildChallengesPage() {
                             key={stage.id}
                             stage={stage}
                             onEdit={beginEditStage}
-                            onDelete={(id) => {
-                              if (confirm('Remove this stage?')) stageDeleteMutation.mutate(id);
+                            onDelete={async (id) => {
+                              if (await confirm({
+                                title: `Remove stage "${stage.title}"?`,
+                                description: 'This removes the stage from the challenge.',
+                                confirmLabel: 'Remove',
+                                variant: 'destructive',
+                              })) stageDeleteMutation.mutate(id);
                             }}
                           />
                         ))}
@@ -948,16 +1074,24 @@ export default function BuildChallengesPage() {
                         placeholder='{"output_contains":"PASS","next_hint_on_fail":"Try X"}'
                         className="min-h-[100px] font-mono text-xs"
                         value={stageForm.success_criteria_json}
-                        onChange={(e) => setStageForm((s) => ({ ...s, success_criteria_json: e.target.value }))}
+                        onChange={(e) => {
+                          setSuccessCriteriaError('');
+                          setStageForm((s) => ({ ...s, success_criteria_json: e.target.value }));
+                        }}
                       />
+                      {successCriteriaError && (
+                        <p role="alert" className="text-xs text-red-300 flex items-center gap-1">
+                          <AlertCircle className="h-3.5 w-3.5 shrink-0" /> {successCriteriaError}
+                        </p>
+                      )}
                     </>
                   )}
 
                   {/* ── Vibe: acceptance contract ─────────────── */}
                   {stageForm.verification_type === 'contract' && (
-                    <div className="rounded-lg border border-violet-500/20 bg-violet-500/5 p-4 space-y-3">
+                    <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 p-4 space-y-3">
                       <div>
-                        <p className="text-sm font-semibold text-violet-600 dark:text-violet-400 mb-1">⚡ Acceptance Contract JSON</p>
+                        <p className="text-sm font-semibold text-sky-300 mb-1">⚡ Acceptance Contract JSON</p>
                         <p className="text-xs text-muted-foreground mb-3">
                           Define proof gates as journeys. Each journey has steps the Playwright runner will execute.
                           Set <code className="font-mono bg-muted px-1 rounded">public: true</code> to show the journey to learners;
@@ -984,11 +1118,19 @@ export default function BuildChallengesPage() {
   "visual_checks": []
 }`}
                           value={stageForm.acceptance_contract_json}
-                          onChange={(e) => setStageForm((s) => ({ ...s, acceptance_contract_json: e.target.value }))}
+                          onChange={(e) => {
+                            setAcceptanceContractError('');
+                            setStageForm((s) => ({ ...s, acceptance_contract_json: e.target.value }));
+                          }}
                         />
+                        {acceptanceContractError && (
+                          <p role="alert" className="mt-2 text-xs text-red-300 flex items-center gap-1">
+                            <AlertCircle className="h-3.5 w-3.5 shrink-0" /> {acceptanceContractError}
+                          </p>
+                        )}
                       </div>
                       <div className="text-xs text-muted-foreground space-y-0.5">
-                        <p className="font-semibold text-violet-600 dark:text-violet-400">Supported actions:</p>
+                        <p className="font-semibold text-sky-300">Supported actions:</p>
                         <p><code className="font-mono bg-muted px-1 rounded">goto</code> · <code className="font-mono bg-muted px-1 rounded">click</code> · <code className="font-mono bg-muted px-1 rounded">fill</code> · <code className="font-mono bg-muted px-1 rounded">expect_visible</code> · <code className="font-mono bg-muted px-1 rounded">expect_hidden</code> · <code className="font-mono bg-muted px-1 rounded">reload</code> · <code className="font-mono bg-muted px-1 rounded">wait</code> · <code className="font-mono bg-muted px-1 rounded">screenshot</code></p>
                       </div>
                     </div>
@@ -1011,7 +1153,7 @@ export default function BuildChallengesPage() {
                         <Button onClick={() => stageUpdateMutation.mutate()} disabled={stageUpdateMutation.isPending}>
                           Save stage
                         </Button>
-                        <Button variant="ghost" onClick={() => setEditingStageId(null)}>
+                        <Button variant="ghost" onClick={resetStageForm}>
                           Cancel edit
                         </Button>
                       </>
@@ -1026,7 +1168,7 @@ export default function BuildChallengesPage() {
             </div>
           ) : null}
 
-          {tab === 'languages' && selectedId ? (
+          {tab === 'languages' && selectedId && !detailQuery.isLoading && !detailQuery.isError ? (
             <Card>
               <CardHeader>
                 <CardTitle>Starter templates</CardTitle>
@@ -1069,6 +1211,7 @@ export default function BuildChallengesPage() {
                         <Button
                           variant="ghost"
                           size="icon"
+                          aria-label={`Edit language ${l.language}`}
                           className="h-6 w-6 text-muted-foreground hover:text-foreground"
                           onClick={() => {
                             setEditingLanguageId(l.id);
@@ -1085,9 +1228,15 @@ export default function BuildChallengesPage() {
                         <Button
                           variant="ghost"
                           size="icon"
+                          aria-label={`Remove language ${l.language}`}
                           className="h-6 w-6 text-muted-foreground hover:text-destructive"
-                          onClick={() => {
-                            if (confirm(`Remove language ${l.language}?`)) {
+                          onClick={async () => {
+                            if (await confirm({
+                              title: `Remove language "${l.language}"?`,
+                              description: 'Starter template configuration for this language will be removed.',
+                              confirmLabel: 'Remove',
+                              variant: 'destructive',
+                            })) {
                               deleteLanguageMutation.mutate({ id: l.id, language: l.language });
                             }
                           }}
@@ -1167,14 +1316,13 @@ export default function BuildChallengesPage() {
                     onChange={(e) => setForm((s) => ({ ...s, product_contract: e.target.value }))}
                   />
                 </div>
-                <div className="rounded-lg border border-violet-500/20 bg-violet-500/5 p-3 text-xs text-muted-foreground">
-                  <p className="font-semibold text-violet-600 dark:text-violet-400 mb-1">⚡ Vibe Mode — How it works</p>
+                <div className="rounded-lg border border-sky-500/30 bg-sky-500/10 p-3 text-xs text-muted-foreground">
+                  <p className="font-semibold text-sky-300 mb-1">⚡ Vibe Mode — How it works</p>
                   <ul className="list-disc pl-4 space-y-1">
                     <li>Learner reads the Product Contract and builds using any tool (Claude, Cursor, Lovable, etc.)</li>
                     <li>Learner submits a GitHub repo URL or live deployment URL</li>
                     <li>Platform runs Playwright journeys (from contract-type stages) to verify the product works</li>
                     <li>Result shown as per-gate pass/fail with evidence</li>
-                    <li>Premium: "Fix with AI" available to paid users only</li>
                   </ul>
                 </div>
                 <Button onClick={() => updateMutation.mutate()} disabled={!selectedId || updateMutation.isPending}>
@@ -1182,6 +1330,22 @@ export default function BuildChallengesPage() {
                 </Button>
               </CardContent>
             </Card>
+          ) : null}
+
+          {tab === 'analytics' && selectedId && analyticsQuery.isLoading ? (
+            <div className="flex items-center justify-center py-12 gap-2 text-sm text-muted-foreground">
+              <Loader2 className="h-5 w-5 animate-spin" /> Loading analytics…
+            </div>
+          ) : null}
+
+          {tab === 'analytics' && selectedId && analyticsQuery.isError ? (
+            <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-6 text-center space-y-3">
+              <AlertCircle className="h-6 w-6 text-red-300 mx-auto" />
+              <p className="text-sm text-red-200">Could not load challenge analytics.</p>
+              <Button size="sm" variant="outline" disabled={analyticsQuery.isFetching} onClick={() => void analyticsQuery.refetch()}>
+                {analyticsQuery.isFetching ? 'Retrying…' : 'Retry'}
+              </Button>
+            </div>
           ) : null}
 
           {tab === 'analytics' && selectedId && analyticsQuery.data ? (
@@ -1264,9 +1428,9 @@ export default function BuildChallengesPage() {
                     {analyticsQuery.data.analytics.enrollments.slice(0, 10).map((e: any) => (
                       <div key={e.id} className="flex items-center justify-between border-b pb-2 last:border-0 last:pb-0">
                         <div>
-                          <div className="font-medium text-sm">{e.user_id}</div>
+                          <div className="font-medium text-sm">{e.user_name || e.user?.full_name || (e.user_id ? `Learner ${String(e.user_id).slice(0, 8)}` : 'Unknown')}</div>
                           <div className="flex items-center gap-2 mt-1">
-                            <Badge variant="secondary" className="text-[10px]">{e.language}</Badge>
+                            <Badge variant="secondary" className="text-[11px]">{e.language}</Badge>
                             <span className="text-xs text-muted-foreground">Stage {e.current_stage} ({e.progress_percentage}%)</span>
                           </div>
                         </div>
@@ -1287,6 +1451,7 @@ export default function BuildChallengesPage() {
           ) : null}
         </div>
       </div>
+      {confirmDialog}
     </div>
   );
 }

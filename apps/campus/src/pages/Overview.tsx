@@ -26,8 +26,8 @@ export default function Overview() {
     enabled: can('assessments.create'),
   });
 
-  if (org.isLoading) return <Loading />;
-  if (org.error) return <ErrorNote error={org.error} />;
+  if (org.error && !org.data) return <ErrorNote error={org.error} onRetry={() => void org.refetch()} retrying={org.isFetching} />;
+  if (org.isLoading || !org.data) return <Loading />;
 
   const now = new Date();
   const live = (assignments.data ?? []).filter((a) => a.status === 'published' && new Date(a.opensAt) <= now && now < new Date(a.closesAt));
@@ -44,6 +44,10 @@ export default function Overview() {
 
       {can('members.manage') && <GettingStarted orgId={orgId!} org={org.data!} batches={batches.data} assignments={assignments.data} />}
 
+      {batches.error && (
+        <div className="mb-4"><ErrorNote error={batches.error} onRetry={() => void batches.refetch()} retrying={batches.isFetching} /></div>
+      )}
+
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Active students" value={org.data?.activeStudents ?? 0}
           hint={org.data?.seatLimit ? `of ${org.data.seatLimit} seats` : undefined} />
@@ -58,7 +62,9 @@ export default function Overview() {
             <h2 className="text-base font-semibold">Recent assignments</h2>
             <Link to="../assignments" className="text-sm font-medium text-primary hover:underline">All assignments</Link>
           </div>
-          {assignments.isLoading ? <Loading /> : recent.length === 0 ? (
+          {assignments.error && !assignments.data ? (
+            <ErrorNote error={assignments.error} onRetry={() => void assignments.refetch()} retrying={assignments.isFetching} />
+          ) : assignments.isLoading ? <Loading /> : recent.length === 0 ? (
             <EmptyState title="No assignments yet"
               action={<Button asChild variant="outline"><Link to="../assignments?new=1">Assign a test to a batch</Link></Button>}>
               Create a test or pick one from the Forge library, then assign it to a batch.
@@ -98,6 +104,22 @@ function GettingStarted({ orgId, org, batches, assignments }: { orgId: string; o
   const departments = useQuery({ queryKey: ['departments', orgId], queryFn: () => api<Department[]>(`/orgs/${orgId}/departments`) });
   const tests = useQuery({ queryKey: ['tests', orgId], queryFn: () => api<TestSummary[]>(`/orgs/${orgId}/tests`) });
   const members = useQuery({ queryKey: ['members', orgId], queryFn: () => api<Member[]>(`/orgs/${orgId}/members`) });
+  const setupError = departments.error ?? tests.error ?? members.error;
+  if (setupError && (!departments.data || !tests.data || !members.data)) {
+    return (
+      <div className="mb-6">
+        <ErrorNote
+          error={setupError}
+          retrying={departments.isFetching || tests.isFetching || members.isFetching}
+          onRetry={() => {
+            if (departments.error) void departments.refetch();
+            if (tests.error) void tests.refetch();
+            if (members.error) void members.refetch();
+          }}
+        />
+      </div>
+    );
+  }
   if (!departments.data || !batches || !tests.data || !members.data || !assignments) return null;
   const steps = [
     { done: Boolean(org.logoUrl || org.brandColor), label: 'Add your logo and colour', to: '../settings' },

@@ -1,21 +1,31 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
 import { BarChart3 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { scoreBarClass, scoreTextClass } from '@/lib/scoreTone';
 import { useCampusMe, useMyAssignments } from '@/hooks/useCampus';
 import { assignmentStatus } from '@/features/campus/assignmentStatus';
 import { fetchInsights, ago, INSIGHTS_KEY } from './insights.service';
 
 interface Row { key: string; source: string; title: string; percent: number; at: string; link: string | null }
 
-const tone = (p: number) => (p >= 70 ? 'text-success' : p >= 40 ? 'text-primary' : 'text-destructive');
-
 /** Recent scored assessments in one place: college tests (released results), test series and course mock tests. */
 export function AssessmentPerformance() {
-  const { data } = useQuery({ queryKey: INSIGHTS_KEY, queryFn: fetchInsights, staleTime: 60_000, retry: false });
+  const { data, isError, refetch } = useQuery({ queryKey: INSIGHTS_KEY, queryFn: fetchInsights, staleTime: 60_000, retry: false });
   const { isStudent } = useCampusMe();
   const { data: college } = useMyAssignments(isStudent);
+
+  if (isError) {
+    return (
+      <section aria-labelledby="perf-heading" className="rounded-2xl border border-border/75 bg-card p-4 sm:p-5 text-xs text-muted-foreground space-y-2">
+        <h2 id="perf-heading" className="text-base font-display font-bold text-foreground flex items-center gap-2">
+          <BarChart3 className="w-4 h-4 text-primary" aria-hidden /> Assessment performance
+        </h2>
+        <p>Could not load your assessment results.</p>
+        <button type="button" onClick={() => void refetch()} className="text-primary font-semibold hover:underline">Retry</button>
+      </section>
+    );
+  }
 
   const rows: Row[] = [
     ...(data?.assessments ?? []).map((a, i) => ({
@@ -31,13 +41,12 @@ export function AssessmentPerformance() {
   const avg = Math.round(rows.reduce((s, r) => s + r.percent, 0) / rows.length);
 
   return (
-    <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} aria-labelledby="perf-heading"
-      className="card-glass rounded-2xl p-5 sm:p-6 border border-border/40">
-      <div className="flex items-center justify-between mb-4">
-        <h2 id="perf-heading" className="text-lg font-display font-bold text-foreground flex items-center gap-2">
-          <BarChart3 className="w-5 h-5 text-primary" aria-hidden /> Assessment performance
+    <section aria-labelledby="perf-heading" className="rounded-2xl border border-border/75 bg-card p-4 sm:p-5">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <h2 id="perf-heading" className="text-base sm:text-lg font-display font-bold text-foreground flex items-center gap-2">
+          <BarChart3 className="w-4 h-4 text-primary" aria-hidden /> Assessment performance
         </h2>
-        <p className="text-xs text-muted-foreground">Average <span className={cn('font-bold tabular-nums', tone(avg))}>{avg}%</span> over your last {rows.length}</p>
+        <p className="text-xs text-muted-foreground">Average <span className={cn('font-bold tabular-nums', scoreTextClass(avg))}>{avg}%</span> over last {rows.length}</p>
       </div>
       <ul className="space-y-2.5">
         {rows.map((r) => {
@@ -47,21 +56,21 @@ export function AssessmentPerformance() {
                 <p className="text-sm font-medium text-foreground truncate">{r.title}</p>
                 <p className="text-[11px] text-muted-foreground">{r.source} · {ago(r.at)}</p>
               </div>
-              <div className="w-24 sm:w-32 h-2 bg-secondary rounded-full overflow-hidden shrink-0" aria-hidden>
-                <div className="h-full rounded-full bg-primary" style={{ width: `${r.percent}%` }} />
+              <div className="w-20 sm:w-32 h-2 bg-secondary rounded-full overflow-hidden shrink-0" aria-hidden>
+                <div className={cn('h-full rounded-full', scoreBarClass(r.percent))} style={{ width: `${r.percent}%` }} />
               </div>
-              <span className={cn('w-11 text-right text-sm font-bold tabular-nums shrink-0', tone(r.percent))}>{r.percent}%</span>
+              <span className={cn('w-10 text-right text-sm font-bold tabular-nums shrink-0', scoreTextClass(r.percent))}>{r.percent}%</span>
             </>
           );
           return (
             <li key={r.key}>
               {r.link
-                ? <Link to={r.link} className="flex items-center gap-3 rounded-lg -mx-2 px-2 py-1 hover:bg-secondary/30 transition-colors">{body}</Link>
+                ? <Link to={r.link} className="flex items-center gap-3 rounded-lg -mx-2 px-2 py-1 hover:bg-secondary/40 transition-colors">{body}</Link>
                 : <div className="flex items-center gap-3">{body}</div>}
             </li>
           );
         })}
       </ul>
-    </motion.section>
+    </section>
   );
 }

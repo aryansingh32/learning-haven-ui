@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useConfirm } from '@/components/ConfirmDialog';
 import { toast } from 'sonner';
 import { testseriesAdminService, type TestSeries } from '@/services/testseriesAdmin.service';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -17,6 +18,7 @@ const emptyForm = { examCategoryId: '', title: '', slug: '', description: '', ye
 
 const TestSeriesPage = () => {
     const queryClient = useQueryClient();
+    const { confirm, dialog: confirmDialog } = useConfirm();
     const [searchParams, setSearchParams] = useSearchParams();
     const examCategoryFilter = searchParams.get('exam_category_id') || '';
     const [editingId, setEditingId] = useState<string | null>(null);
@@ -160,10 +162,17 @@ const TestSeriesPage = () => {
                                             <Switch checked={s.is_published} onCheckedChange={(v) => togglePublishMut.mutate({ id: s.id, isPublished: v })} />
                                         </TableCell>
                                         <TableCell>
-                                            <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => startEdit(s)}><Pencil className="h-3.5 w-3.5" /></Button>
-                                                <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive"
-                                                    onClick={() => { if (confirm(`Delete "${s.title}"?`)) deleteMut.mutate(s.id); }}><Trash2 className="h-3.5 w-3.5" /></Button>
+                                            <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
+                                                <Button variant="ghost" size="icon" aria-label={`Edit ${s.title}`} className="h-8 w-8" onClick={() => startEdit(s)}><Pencil className="h-3.5 w-3.5" /></Button>
+                                                <Button variant="ghost" size="icon" aria-label={`Delete ${s.title}`} className="h-8 w-8 text-destructive hover:text-destructive"
+                                                    onClick={async () => {
+                                                        if (await confirm({
+                                                            title: `Delete "${s.title}"?`,
+                                                            description: 'This action cannot be undone.',
+                                                            confirmLabel: 'Delete',
+                                                            variant: 'destructive',
+                                                        })) deleteMut.mutate(s.id);
+                                                    }}><Trash2 className="h-3.5 w-3.5" /></Button>
                                             </div>
                                         </TableCell>
                                     </TableRow>
@@ -173,6 +182,7 @@ const TestSeriesPage = () => {
                     </Table>
                 </CardContent>
             </Card>
+            {confirmDialog}
         </div>
     );
 };

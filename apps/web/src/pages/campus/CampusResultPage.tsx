@@ -28,7 +28,19 @@ function encouragement(percent: number) {
 export default function CampusResultPage() {
   const { attemptId } = useParams<{ attemptId: string }>();
   const navigate = useNavigate();
-  const location = useLocation() as { state?: { justSubmitted?: boolean } };
+  const location = useLocation() as { state?: { justSubmitted?: boolean; unsyncedCount?: number } };
+  const unsyncedCount = (() => {
+    if (location.state?.unsyncedCount && location.state.unsyncedCount > 0) return location.state.unsyncedCount;
+    if (!attemptId) return 0;
+    try {
+      const raw = localStorage.getItem(`campus-unsynced:${attemptId}`);
+      if (!raw) return 0;
+      const parsed = JSON.parse(raw) as { entries?: Record<string, unknown> };
+      return parsed?.entries ? Object.keys(parsed.entries).length : 0;
+    } catch {
+      return 0;
+    }
+  })();
 
   const { data, isLoading, isError, error, refetch } = useQuery<AttemptView>({
     queryKey: ['campus-attempt', attemptId],
@@ -89,6 +101,20 @@ export default function CampusResultPage() {
       {reason && (
         <div className={cn('flex items-start gap-3 p-4 rounded-xl border text-sm', reason.tone)}>
           <reason.icon className="w-4 h-4 mt-0.5 shrink-0" /> {reason.text}
+        </div>
+      )}
+
+      {unsyncedCount > 0 && (
+        <div role="alert" className="flex items-start gap-3 p-4 rounded-xl border border-reward/40 bg-reward/10 text-sm text-foreground">
+          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-reward" />
+          <div>
+            <p className="font-semibold">
+              {unsyncedCount} {unsyncedCount === 1 ? 'answer' : 'answers'} could not be synced before leaving.
+            </p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              They were saved locally in this browser. Share this with your faculty or invigilator if needed.
+            </p>
+          </div>
         </div>
       )}
 

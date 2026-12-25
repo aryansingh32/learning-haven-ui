@@ -23,19 +23,18 @@ export function ModernTemplate({ data }: Props) {
             <div className="flex-1 bg-white pt-10 pb-10 pl-10 pr-6 flex flex-col print-exact">
                 {/* Header section inside left column */}
                 <div className="flex gap-6 items-center mb-8">
-                    {/* Avatar Placeholder */}
-                    <div className="w-32 h-32 rounded-xl bg-slate-200 border-4 border-[#FBBF24] shrink-0 overflow-hidden shadow-sm print-exact">
-                        {data.personalInfo.avatarUrl ? (
-                            <img src={data.personalInfo.avatarUrl} alt="Avatar" className="w-full h-full object-cover" />
-                        ) : (
-                            <div className="w-full h-full bg-[#1e293b]" />
-                        )}
-                    </div>
+                    {data.personalInfo.avatarUrl && (
+                        <div className="w-28 h-28 rounded-xl bg-slate-100 border-2 border-[#b45309] shrink-0 overflow-hidden shadow-sm print-exact">
+                            <img src={data.personalInfo.avatarUrl} alt={data.personalInfo.fullName || 'Profile photo'} className="w-full h-full object-cover" />
+                        </div>
+                    )}
                     <div>
-                        <h1 className="text-[32px] font-light text-[#1e293b] leading-tight mb-1">{data.personalInfo.fullName || 'Johan Smith'}</h1>
-                        <h2 className="text-[16px] text-[#FBBF24] font-medium mb-3">{data.personalInfo.role || 'Full-Stack Developer'}</h2>
+                        <h2 className="text-[32px] font-light text-[#1e293b] leading-tight mb-1">{data.personalInfo.fullName || 'Your Name'}</h2>
+                        {data.personalInfo.role && (
+                            <p className="text-[16px] text-[#b45309] font-medium mb-3">{data.personalInfo.role}</p>
+                        )}
                         <p className="text-[11px] text-slate-600 leading-snug">
-                            {data.personalInfo.summary || 'Solution-driven Full-Stack Developer with over 6+ years of work experience building consumer-focused online products and services.'}
+                            {data.personalInfo.summary || 'Add a short summary of your experience, skills, and goals.'}
                         </p>
                     </div>
                 </div>
@@ -93,25 +92,31 @@ export function ModernTemplate({ data }: Props) {
                     <div className="space-y-6">
                         {data.experience.length > 0 ? data.experience.map(exp => (
                             <div key={exp.id}>
-                                <h4 className="text-[14px] font-bold text-[#1e293b]">{exp.role || 'Full-Stack Developer'}</h4>
-                                <div className="text-[13px] text-[#1e293b] mb-1">{exp.company || 'Pear Computers'}</div>
-                                <div className="flex justify-between items-center text-[10px] text-[#FBBF24] italic mb-2">
-                                    <span>{exp.duration || '02/2017 - 11/2021'}</span>
-                                    <span>{exp.location || 'Oslo'}</span>
-                                </div>
-                                <div className="text-[10px] text-[#FBBF24] italic mb-1.5">Achievements</div>
-                                <div className="text-[11px] text-slate-600 space-y-1.5 pl-3">
-                                    {(exp.description || '• Developed backend services...').split('\n').map((line, i) => {
-                                        const cleanLine = line.replace(/^[-•*]\s*/, '').trim();
-                                        if (!cleanLine) return null;
-                                        return (
-                                            <div key={i} className="relative">
-                                                <div className="absolute left-[-12px] top-[4px] w-1 h-1 bg-[#FBBF24] print-exact" />
-                                                {cleanLine}
-                                            </div>
-                                        );
-                                    })}
-                                </div>
+                                <h4 className="text-[14px] font-bold text-[#1e293b]">{exp.role || 'Role title'}</h4>
+                                {exp.company && <div className="text-[13px] text-[#1e293b] mb-1">{exp.company}</div>}
+                                {(exp.duration || exp.location) && (
+                                    <div className="flex justify-between items-center text-[10px] text-[#b45309] italic mb-2">
+                                        <span>{exp.duration}</span>
+                                        <span>{exp.location}</span>
+                                    </div>
+                                )}
+                                {exp.description && (
+                                    <>
+                                        <div className="text-[10px] text-[#b45309] italic mb-1.5">Achievements</div>
+                                        <div className="text-[11px] text-slate-600 space-y-1.5 pl-3">
+                                            {exp.description.split('\n').map((line, i) => {
+                                                const cleanLine = line.replace(/^[-•*]\s*/, '').trim();
+                                                if (!cleanLine) return null;
+                                                return (
+                                                    <div key={i} className="relative">
+                                                        <div className="absolute left-[-12px] top-[4px] w-1 h-1 bg-[#b45309] print-exact" />
+                                                        {cleanLine}
+                                                    </div>
+                                                );
+                                            })}
+                                        </div>
+                                    </>
+                                )}
                             </div>
                         )) : (
                             <div className="text-slate-400 italic text-[11px]">Add work experience to see it here.</div>

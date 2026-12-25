@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { createAuthClient, supabase, supabaseAdmin } from '../../../config/database';
+import { env } from '../../../config/env';
 import logger from '../../../config/logger';
 import { ReferralsService } from '../../billing/services/referrals.service';
 import jwt from 'jsonwebtoken';
@@ -152,4 +153,23 @@ export const signout = async (req: Request, res: Response) => {
     }
 
     return ok(res, { message: 'Signed out successfully' });
+};
+
+export const forgotPassword = async (req: Request, res: Response) => {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    const frontendUrl = (env.FRONTEND_URL || 'http://localhost:5173').replace(/\/$/, '');
+
+    try {
+        const { error } = await createAuthClient().auth.resetPasswordForEmail(email, {
+            redirectTo: `${frontendUrl}/reset-password`,
+        });
+        if (error) {
+            logger.warn(`Forgot password request failed: ${error.message}`);
+        }
+    } catch (err: unknown) {
+        logger.warn('Forgot password error', err);
+    }
+
+    // Always return sent: true to prevent account enumeration.
+    return ok(res, { sent: true });
 };

@@ -17,10 +17,14 @@ export default function Tests() {
   const { orgId } = useParams();
   const { can } = useOrg(orgId);
   const [creating, setCreating] = useState(false);
-  const tests = useQuery({ queryKey: ['tests', orgId], queryFn: () => api<TestSummary[]>(`/orgs/${orgId}/tests`), enabled: can('assessments.create') });
+  const tests = useQuery({
+    queryKey: ['tests', orgId],
+    queryFn: () => api<TestSummary[]>(`/orgs/${orgId}/tests`),
+    enabled: can('content.create') || can('assessments.create'),
+  });
 
+  if (tests.error && !tests.data) return <ErrorNote error={tests.error} onRetry={() => void tests.refetch()} retrying={tests.isFetching} />;
   if (tests.isLoading) return <Loading />;
-  if (tests.error) return <ErrorNote error={tests.error} />;
   const own = (tests.data ?? []).filter((t) => t.source === 'college');
   const forge = (tests.data ?? []).filter((t) => t.source === 'forge');
   const shared = (tests.data ?? []).filter((t) => t.source === 'shared');

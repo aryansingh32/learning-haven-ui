@@ -17,6 +17,16 @@ export interface PaymentOrder {
 
 export type PaymentOutcome = 'paid' | 'cancelled';
 
+/** Thrown when payment succeeded at the gateway but verification hasn't completed yet. */
+export class PaymentPendingError extends Error {
+  orderId: string;
+  constructor(message: string, orderId: string) {
+    super(message);
+    this.name = 'PaymentPendingError';
+    this.orderId = orderId;
+  }
+}
+
 let loading: Promise<void> | null = null;
 export function loadRazorpay(): Promise<void> {
   if ((window as any).Razorpay) return Promise.resolve();
@@ -44,9 +54,16 @@ async function verify(orderId: string, paymentId: string, signature: string) {
  */
 export async function payOrder(
   order: PaymentOrder,
-  details: { title: string; name?: string; email?: string; onFailedAttempt?: (message: string) => void },
+  details: {
+    title: string;
+    name?: string;
+    email?: string;
+    onFailedAttempt?: (message: string) => void;
+    onVerifying?: () => void;
+  },
 ): Promise<PaymentOutcome> {
   if (order.razorpayOrderId.startsWith('free_')) {
+    details.onVerifying?.();
     await verify(order.razorpayOrderId, order.razorpayOrderId, 'free');
     return 'paid';
   }
@@ -56,18 +73,24 @@ export async function payOrder(
       key: order.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID,
       amount: order.finalAmount,
       currency: order.currency || 'INR',
-      name: 'Forge',
+      name: 'FORGE',
       description: details.title,
       order_id: order.razorpayOrderId,
       prefill: { name: details.name || '', email: details.email || '' },
-      theme: { color: '#f97316' },
+      theme: { color: '#2563eb' },
       handler: async (response: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }) => {
+        details.onVerifying?.();
         try {
           await verify(response.razorpay_order_id, response.razorpay_payment_id, response.razorpay_signature);
           resolve('paid');
         } catch {
           // Charged, but not confirmed yet: never say it failed, or they may pay twice.
-          reject(new Error('Your payment went through and is still being confirmed. It will show up in a minute — please don\'t pay again.'));
+          reject(
+            new PaymentPendingError(
+              'Your payment went through and is still being confirmed. It will show up in a minute — please don\'t pay again.',
+              response.razorpay_order_id,
+            ),
+          );
         }
       },
       modal: { ondismiss: () => resolve('cancelled') },

@@ -1,0 +1,99 @@
+import { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, Loader2, MailCheck } from 'lucide-react';
+import { api } from '@/services/api.svc';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader } from '@/components/ui/card';
+
+export default function ForgotPasswordPage() {
+  const [email, setEmail] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = email.trim();
+    if (!trimmed) return;
+    setSubmitting(true);
+    setError(null);
+    try {
+      await api.post('/auth/forgot-password', { email: trimmed });
+      setSubmitted(true);
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : '';
+      if (/404|not found|cannot post/i.test(msg)) {
+        setError('Password reset via email is not available right now. Please try again later or contact support.');
+      } else {
+        setError(msg || 'Could not request a password reset. Check your connection and try again.');
+      }
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (submitted) {
+    return (
+      <Card className="card-glass border-border/40 shadow-lg max-w-md mx-auto">
+        <CardHeader className="text-center space-y-2">
+          <MailCheck className="mx-auto h-10 w-10 text-primary" aria-hidden="true" />
+          <h1 className="font-display text-2xl font-bold leading-none tracking-tight">Check your email</h1>
+          <CardDescription>
+            If an account exists for <span className="font-medium text-foreground">{email.trim()}</span>, we&apos;ve sent a link to reset your password. Check your spam or promotions folder if you don&apos;t see it shortly.
+          </CardDescription>
+        </CardHeader>
+        <CardFooter className="flex justify-center">
+          <Button asChild variant="outline">
+            <Link to="/signin">
+              <ArrowLeft className="mr-2 h-4 w-4" />
+              Back to sign in
+            </Link>
+          </Button>
+        </CardFooter>
+      </Card>
+    );
+  }
+
+  return (
+    <Card className="card-glass border-border/40 shadow-lg max-w-md mx-auto">
+      <CardHeader className="text-center">
+        <h1 className="font-display text-2xl font-bold leading-none tracking-tight">Reset your password</h1>
+        <CardDescription>
+          Enter the email tied to your account and we&apos;ll send you a reset link if it exists.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-2">
+            <Label htmlFor="forgot-email">Email</Label>
+            <Input
+              id="forgot-email"
+              type="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+          </div>
+          {error && (
+            <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
+              {error}
+            </p>
+          )}
+          <Button type="submit" className="w-full" disabled={submitting || !email.trim()}>
+            {submitting ? <><Loader2 className="mr-2 h-4 w-4 animate-spin" /> Sending…</> : 'Send reset link'}
+          </Button>
+        </form>
+      </CardContent>
+      <CardFooter className="flex justify-center">
+        <Link to="/signin" className="inline-flex items-center gap-1.5 py-1.5 text-sm text-primary hover:underline font-medium">
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          Back to sign in
+        </Link>
+      </CardFooter>
+    </Card>
+  );
+}

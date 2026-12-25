@@ -19,7 +19,7 @@ export function BuildDifficultyBadge({
   if (!difficulty) return null;
   const tone = difficultyTone(difficulty);
   return (
-    <Badge variant="outline" className={cn('text-[10px] capitalize', toneClass[tone], className)}>
+    <Badge variant="outline" className={cn('text-[11px] capitalize', toneClass[tone], className)}>
       {normalizeDifficulty(difficulty)}
     </Badge>
   );

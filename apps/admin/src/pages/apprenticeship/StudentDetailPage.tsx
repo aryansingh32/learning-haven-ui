@@ -1,19 +1,20 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { apprenticeshipApi } from '../../services/apprenticeship.service';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Loader2, Github } from 'lucide-react';
+import { Loader2, Github, AlertCircle } from 'lucide-react';
 
 type DetailTab = 'enrollments' | 'submissions' | 'activity' | 'certificates';
 
 const StudentDetailPage = () => {
   const { userId = '' } = useParams();
+  const navigate = useNavigate();
   const [tab, setTab] = useState<DetailTab>('enrollments');
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['apprenticeship-admin-student', userId],
     queryFn: () => apprenticeshipApi.getStudentDetail(userId),
     enabled: Boolean(userId),
@@ -27,6 +28,20 @@ const StudentDetailPage = () => {
     return <div className="flex justify-center py-12"><Loader2 className="h-8 w-8 animate-spin" /></div>;
   }
 
+  if (isError && !detail) {
+    return (
+      <Card className="border-destructive/30 bg-destructive/5">
+        <CardContent className="p-8 text-center space-y-3" role="alert">
+          <AlertCircle className="h-7 w-7 text-destructive mx-auto" />
+          <p className="text-sm font-medium">We couldn&apos;t load this student&apos;s apprenticeship record.</p>
+          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+            Try again
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-4">
@@ -38,10 +53,9 @@ const StudentDetailPage = () => {
             <span>XP: {user?.xp || 0}</span>
           </div>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm">Add XP</Button>
-          <Button variant="outline" size="sm">Force Unlock</Button>
-          <Button variant="outline" size="sm">Send Notification</Button>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" size="sm" onClick={() => navigate(`/users/${userId}`)}>Manage User &amp; XP</Button>
+          <Button variant="outline" size="sm" onClick={() => navigate('/apprenticeship/notifications')}>Send Notification</Button>
         </div>
       </div>
 

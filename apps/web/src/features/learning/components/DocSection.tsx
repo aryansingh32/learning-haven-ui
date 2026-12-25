@@ -154,7 +154,7 @@ export function DocSection({ markdown, chapterId, chapterTitle, stepId, courseId
             <div
               role="group"
               aria-label="Selected text"
-              className="flex flex-wrap items-center gap-2 rounded-xl border border-orange-500/30 bg-orange-500/5 p-2"
+              className="flex flex-wrap items-center gap-2 rounded-xl border border-reward/30 bg-reward/5 p-2"
             >
               <span className="text-xs text-muted-foreground min-w-0 max-w-full truncate">“{preview(selection.text)}”</span>
               {highlightsAvailable && (
@@ -176,7 +176,7 @@ export function DocSection({ markdown, chapterId, chapterTitle, stepId, courseId
                     type="button"
                     onClick={() => createMutation.mutate(selection)}
                     disabled={createMutation.isPending}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-orange-500 text-white px-3 py-1.5 text-xs font-bold hover:bg-orange-600 transition-colors disabled:opacity-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-reward text-reward-foreground px-3 py-1.5 text-xs font-bold hover:bg-reward/90 transition-colors disabled:opacity-50"
                   >
                     {createMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Highlighter className="h-3.5 w-3.5" />}
                     Highlight
@@ -187,7 +187,7 @@ export function DocSection({ markdown, chapterId, chapterTitle, stepId, courseId
                 type="button"
                 onClick={() => appendMutation.mutate(selection.text)}
                 disabled={appendMutation.isPending}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-orange-500/40 bg-orange-500/10 text-orange-600 px-3 py-1.5 text-xs font-bold hover:bg-orange-500/20 transition-colors disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-reward/40 bg-reward/10 text-reward-text px-3 py-1.5 text-xs font-bold hover:bg-reward/20 transition-colors disabled:opacity-50"
               >
                 {appendMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <BookPlus className="h-3.5 w-3.5" />}
                 Add to notes

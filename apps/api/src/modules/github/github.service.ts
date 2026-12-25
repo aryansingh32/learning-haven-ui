@@ -58,20 +58,22 @@ export function slugifyGitHubRepoSegment(value: string, maxLen = 60): string {
 }
 
 const OAUTH_RETURN_TTL_SEC = 600;
+const OAUTH_STATE_RE = /^[a-f0-9]{32,64}$/;
 
 export class GitHubService {
   static async generateOAuthUrl(userId: string, returnTo?: string) {
-    const stateNonce = crypto.randomBytes(16).toString('hex');
-    const state = `${stateNonce}__${userId}`;
+    const stateNonce = crypto.randomBytes(32).toString('hex');
     const url = new URL('https://github.com/login/oauth/authorize');
 
     url.searchParams.append('client_id', CLIENT_ID);
-    url.searchParams.append('state', state);
+    url.searchParams.append('state', stateNonce);
     url.searchParams.append('scope', 'repo admin:repo_hook');
     const callbackUrl = env.GITHUB_OAUTH_CALLBACK_URL?.trim();
     if (callbackUrl) {
       url.searchParams.append('redirect_uri', callbackUrl.replace(/\/$/, ''));
     }
+
+    await redis.setex(`github_oauth_state:${stateNonce}`, OAUTH_RETURN_TTL_SEC, userId);
 
     const frontendUrl = env.FRONTEND_URL || 'http://localhost:5173';
     const safeReturn = validateGitHubReturnPath(returnTo, frontendUrl);
@@ -85,21 +87,24 @@ export class GitHubService {
     return url.toString();
   }
 
+  static async consumeOAuthState(state: string): Promise<string | null> {
+    if (!OAUTH_STATE_RE.test(state)) return null;
+    const key = `github_oauth_state:${state}`;
+    const userId = await redis.call('GETDEL', key);
+    return typeof userId === 'string' && userId.length > 0 ? userId : null;
+  }
+
   static async consumeOAuthReturnPath(state: string): Promise<string | null> {
-    const [stateNonce] = state.split('__');
-    if (!stateNonce) return null;
-    const key = `github_oauth_return:${stateNonce}`;
-    const path = await redis.get(key);
-    if (path) {
-      await redis.del(key);
-    }
-    return path;
+    if (!OAUTH_STATE_RE.test(state)) return null;
+    const key = `github_oauth_return:${state}`;
+    const path = await redis.call('GETDEL', key);
+    return typeof path === 'string' && path.length > 0 ? path : null;
   }
 
   static async handleOAuthCallback(code: string, state: string) {
-    const [, userId] = state.split('__');
+    const userId = await this.consumeOAuthState(state);
     if (!userId) {
-      throw new Error('Invalid state token');
+      throw new Error('Invalid or expired state token');
     }
 
     const response = await circuitBreakers.github.execute(() =>

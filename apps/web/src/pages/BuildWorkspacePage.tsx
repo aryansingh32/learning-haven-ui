@@ -6,7 +6,7 @@ import { useAuth } from '@/context/AuthContext';
 import { MarkdownContent } from '@/features/build-haven/components/MarkdownContent';
 import { BuildStageSidebar } from '@/features/build-haven/components/BuildStageSidebar';
 import { BuildTestRunner } from '@/features/build-haven/components/BuildTestRunner';
-import { BuildLeaderboardPanel } from '@/features/build-haven/components/BuildLeaderboardPanel';
+import { BuildLeaderboardPanel, LeaderboardList } from '@/features/build-haven/components/BuildLeaderboardPanel';
 import { BuildRepoSetup } from '@/features/build-haven/components/BuildRepoSetup';
 import { VibeSubmitPanel } from '@/features/build-haven/components/VibeSubmitPanel';
 import { BuildWorkspaceTopBar } from '@/features/build-haven/components/BuildWorkspaceTopBar';
@@ -25,12 +25,22 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible';
-import { ChevronDown, ChevronRight, Loader2, Copy, CheckCircle2, X, AlertCircle } from 'lucide-react';
+import { ChevronDown, ChevronRight, Loader2, Copy, CheckCircle2, X, AlertCircle, ExternalLink, FileText } from 'lucide-react';
 import { toast } from 'sonner';
 import confetti from 'canvas-confetti';
 import { cn } from '@/lib/utils';
 
 type ViewMode = 'setup' | number;
+
+function safeHttpUrl(url: unknown): string | null {
+  if (typeof url !== 'string' || !url.trim()) return null;
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
 
 export default function BuildWorkspacePage() {
   const { slug = '' } = useParams<{ slug: string }>();
@@ -71,6 +81,7 @@ export default function BuildWorkspacePage() {
   const [passedStageForModal, setPassedStageForModal] = useState<number | null>(null);
   const [previousRank, setPreviousRank] = useState<number | null>(null);
   const [nextStageAlreadyImplemented, setNextStageAlreadyImplemented] = useState(false);
+  const [mobileStagesOpen, setMobileStagesOpen] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -78,7 +89,16 @@ export default function BuildWorkspacePage() {
     queryKey: ['build-workspace', slug, languageFromUrl],
     queryFn: () => buildHavenService.getWorkspace(slug, { language: languageFromUrl }),
     enabled: Boolean(slug),
-    refetchInterval: 8000,
+    // Poll only while verification or a queued/running attempt is active.
+    refetchInterval: (query) => {
+      if (isVerifying) return 8000;
+      const ws = query.state.data?.workspace as { attempts?: Array<{ status?: string }> } | undefined;
+      const latestStatus = String(ws?.attempts?.[0]?.status ?? '').toLowerCase();
+      if (latestStatus === 'queued' || latestStatus === 'running' || latestStatus === 'verifying' || latestStatus === 'pending') {
+        return 8000;
+      }
+      return false;
+    },
   });
 
   const workspace = workspaceQuery.data?.workspace;
@@ -164,6 +184,16 @@ export default function BuildWorkspacePage() {
   }, [activeView]);
 
   useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(min-width: 1280px)');
+    const onChange = (e: MediaQueryListEvent) => {
+      if (e.matches) setMainTab((prev) => (prev === 'leaderboard' ? 'instructions' : prev));
+    };
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
+  }, []);
+
+  useEffect(() => {
     handleGitHubOAuthReturn(location.search);
     if (location.search.includes('github_connected')) {
       const clean = stripGitHubOAuthParams(location.search);
@@ -241,7 +271,10 @@ export default function BuildWorkspacePage() {
       <div className="flex min-h-screen flex-col items-center justify-center gap-3 bg-background px-4 text-center">
         <h1 className="text-xl font-semibold text-foreground">This workspace isn't available</h1>
         <p className="max-w-sm text-sm text-muted-foreground">The challenge may have been moved, or you haven't started it yet.</p>
-        <Button variant="outline" onClick={() => navigate(slug ? `/projects/${slug}` : '/projects')}>Back to the challenge</Button>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button onClick={() => void workspaceQuery.refetch()}>Retry</Button>
+          <Button variant="outline" onClick={() => navigate(slug ? `/projects/${slug}` : '/projects')}>Back to the challenge</Button>
+        </div>
       </div>
     );
   }
@@ -295,8 +328,10 @@ export default function BuildWorkspacePage() {
     }
   };
 
+  const safeDemoUrl = safeHttpUrl(challenge.reference_demo_url);
+
   return (
-    <div className="flex h-screen flex-col bg-depth text-foreground">
+    <div className="flex h-[100dvh] flex-col bg-depth text-foreground">
       {/* Top bar */}
       <BuildWorkspaceTopBar
         slug={slug}
@@ -308,11 +343,12 @@ export default function BuildWorkspacePage() {
         isGithubConnected={isGithubConnected}
         onConnectGithub={connectGitHubFromWorkspace}
         onDisconnectGithub={disconnectGithubFromWorkspace}
+        onOpenStages={() => setMobileStagesOpen(true)}
       />
 
       {/* 3-column layout */}
-      <div className="flex min-h-0 flex-1">
-        {/* Left sidebar — Stage navigation */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {/* Left sidebar — Stage navigation (desktop sidebar + mobile Sheet) */}
         <BuildStageSidebar
           slug={slug}
           challengeTitle={challenge.title}
@@ -323,6 +359,8 @@ export default function BuildWorkspacePage() {
           onSelectSetup={() => setViewMode('setup')}
           onSelectStage={(n) => setViewMode(n)}
           isVibeMode={isVibeMode}
+          mobileOpen={mobileStagesOpen}
+          onMobileOpenChange={setMobileStagesOpen}
         />
 
         {/* Middle column — Main content */}
@@ -338,7 +376,7 @@ export default function BuildWorkspacePage() {
               />
               {!enrollment?.repo_url && (
                 <div className="mt-6 flex flex-wrap gap-3">
-                  <Button asChild className="gradient-golden text-primary-foreground">
+                  <Button asChild className="bg-primary text-primary-foreground hover:bg-primary/90">
                     <Link to={`/projects/${slug}`}>Start challenge</Link>
                   </Button>
                   <Button type="button" variant="outline" onClick={() => void connectGitHubFromWorkspace()}>
@@ -353,9 +391,11 @@ export default function BuildWorkspacePage() {
             <>
               {/* Blur overlay for completed stages */}
               {activeView < (enrollment?.current_stage_number ?? enrollment?.current_stage ?? 1) && !dismissedOverlayStages.has(activeView) && (
-                <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/60 backdrop-blur-sm m-2 rounded-xl">
+                <div className="absolute inset-0 z-50 flex items-center justify-center bg-background/60 backdrop-blur-sm p-4 rounded-xl">
                   <div className="bg-card border border-border/50 rounded-xl p-6 shadow-xl max-w-sm w-full relative text-center space-y-4">
-                    <button 
+                    <button
+                      type="button"
+                      aria-label="Dismiss stage completed overlay"
                       onClick={() => setDismissedOverlayStages(prev => new Set(prev).add(activeView))}
                       className="absolute top-3 right-3 text-muted-foreground hover:text-foreground transition-colors"
                     >
@@ -377,21 +417,21 @@ export default function BuildWorkspacePage() {
               )}
 
               {/* Main content tabs */}
-              <header className="shrink-0 border-b border-border/60 px-5 py-3 space-y-3">
+              <header className="shrink-0 border-b border-border/60 px-4 sm:px-5 py-3 space-y-3">
                 {(!isVibeMode && !enrollment?.repo_url && !enrollment?.repo_full_name) && (
                   <div className="flex items-center gap-3 rounded-lg border border-warning/30 bg-warning/5 px-4 py-3">
                     <AlertCircle className="h-5 w-5 text-warning shrink-0" />
                     <p className="text-sm text-foreground">
                       <strong>Setup required:</strong> You must complete the{' '}
-                      <button onClick={() => setViewMode('setup')} className="underline hover:text-warning transition-colors">
+                      <button type="button" onClick={() => setViewMode('setup')} className="underline hover:text-warning transition-colors">
                         local setup
                       </button>{' '}
                       to connect GitHub before your pushes will be verified.
                     </p>
                   </div>
                 )}
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="font-display text-lg font-semibold text-foreground">{viewedStage?.title}</h2>
+                <div className="flex flex-wrap items-center gap-2 min-w-0">
+                  <h1 className="font-display text-lg font-semibold text-foreground min-w-0 break-words">{viewedStage?.title}</h1>
                   <BuildDifficultyBadge difficulty={viewedStage?.difficulty} />
                   {stageStatusForView === 'in_progress' && (
                     <Badge className="bg-primary/10 text-primary border-primary/20">In progress</Badge>
@@ -416,32 +456,64 @@ export default function BuildWorkspacePage() {
 
               {/* Sticky tabs */}
               <Tabs value={mainTab} onValueChange={handleMainTabChange} className="flex min-h-0 flex-1 flex-col">
-                <div className="sticky top-0 z-10 border-b border-border/40 bg-background/95 px-5 pt-2 backdrop-blur-sm">
-                  <TabsList className="h-auto w-fit gap-1 bg-transparent p-0">
+                <div className="sticky top-0 z-10 border-b border-border/40 bg-background/95 px-4 sm:px-5 pt-2 backdrop-blur-sm">
+                  <TabsList className="h-auto w-fit max-w-full overflow-x-auto gap-1 bg-transparent p-0">
                     <TabsTrigger
                       value="instructions"
-                      className="rounded-none border-b-2 border-transparent px-3 py-2 text-xs font-medium data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:shadow-none"
+                      className="whitespace-nowrap rounded-none border-b-2 border-transparent px-3 py-2 text-xs font-medium data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:shadow-none"
                     >
                       Instructions
                     </TabsTrigger>
                     <TabsTrigger
                       value="examples"
-                      className="rounded-none border-b-2 border-transparent px-3 py-2 text-xs font-medium data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:shadow-none"
+                      className="whitespace-nowrap rounded-none border-b-2 border-transparent px-3 py-2 text-xs font-medium data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:shadow-none"
                     >
                       Code Examples
                     </TabsTrigger>
                     <TabsTrigger
                       value="concepts"
-                      className="rounded-none border-b-2 border-transparent px-3 py-2 text-xs font-medium data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:shadow-none"
+                      className="whitespace-nowrap rounded-none border-b-2 border-transparent px-3 py-2 text-xs font-medium data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:shadow-none"
                     >
                       Concepts
+                    </TabsTrigger>
+                    <TabsTrigger
+                      value="leaderboard"
+                      className="xl:hidden whitespace-nowrap rounded-none border-b-2 border-transparent px-3 py-2 text-xs font-medium data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:shadow-none"
+                    >
+                      Leaderboard
                     </TabsTrigger>
                   </TabsList>
                 </div>
 
-                <ScrollArea className="min-h-0 flex-1 pb-16">
-                  <div className="px-5 py-5">
+                <ScrollArea className="min-h-0 flex-1">
+                  <div className="px-4 sm:px-5 py-5 pb-8">
                     <TabsContent value="instructions" className="m-0 space-y-6">
+                      {(typeof challenge.product_contract === 'string' && challenge.product_contract.trim()) || safeDemoUrl ? (
+                        <section className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h2 className="text-xs font-semibold uppercase tracking-wide text-primary flex items-center gap-1.5">
+                              <FileText className="h-3.5 w-3.5" aria-hidden="true" />
+                              Product Contract
+                            </h2>
+                            {safeDemoUrl && (
+                              <a
+                                href={safeDemoUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                              >
+                                Reference demo <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                              </a>
+                            )}
+                          </div>
+                          {typeof challenge.product_contract === 'string' && challenge.product_contract.trim() && (
+                            <div className="text-sm text-muted-foreground prose prose-sm dark:prose-invert max-w-none">
+                              <MarkdownContent content={challenge.product_contract} />
+                            </div>
+                          )}
+                        </section>
+                      ) : null}
+
                       {/* Your Task card */}
                       {viewedStage?.description && (
                         <section className="rounded-xl border border-border/50 bg-card/40 p-5">
@@ -501,12 +573,13 @@ export default function BuildWorkspacePage() {
                               </div>
                               <div className="min-w-0 flex-1">
                                 <p className="text-sm font-medium text-foreground">Submit your code</p>
-                                <div className="mt-2 flex items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-2">
-                                  <code className="flex-1 font-mono text-xs text-foreground">
+                                <div className="mt-2 flex items-center gap-2 rounded-lg border border-border/60 bg-muted/30 px-3 py-2 min-w-0">
+                                  <code className="min-w-0 flex-1 overflow-x-auto font-mono text-xs text-foreground whitespace-nowrap">
                                     git add . && git commit -m "pass stage" && git push origin main
                                   </code>
                                   <button
                                     type="button"
+                                    aria-label="Copy git command"
                                     className="shrink-0 rounded p-1 text-muted-foreground hover:text-foreground transition-colors"
                                     onClick={() => copyText('git add . && git commit -m "pass stage" && git push origin main')}
                                   >
@@ -561,12 +634,12 @@ export default function BuildWorkspacePage() {
                       {/* Solution with blur overlay */}
                       {viewedStage?.code_example && (
                         <section className="relative space-y-2">
-                          <div className="flex items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <h3 className="text-sm font-semibold text-foreground">Complete Solution</h3>
                             <Button
                               size="sm"
                               variant={showSolution ? 'secondary' : 'default'}
-                              className={cn(!showSolution && 'gradient-golden text-primary-foreground')}
+                              className={cn(!showSolution && 'bg-primary text-primary-foreground hover:bg-primary/90')}
                               onClick={() => setShowSolution((s) => !s)}
                             >
                               {showSolution ? 'Hide solution' : 'Reveal complete solution'}
@@ -591,13 +664,14 @@ export default function BuildWorkspacePage() {
 
                       {/* Stage complete — next stage prompt */}
                       {verdict === 'passed' && nextStage && (
-                        <div className="flex items-center gap-3 rounded-xl border border-success/30 bg-success/5 p-4">
-                          <p className="text-sm text-foreground">
-                            🎉 Stage complete! Ready for the next challenge?
+                        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-success/30 bg-success/5 p-4">
+                          <p className="flex items-center gap-2 text-sm text-foreground">
+                            <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
+                            Stage complete! Ready for the next challenge?
                           </p>
                           <Button
                             size="sm"
-                            className="gradient-golden text-primary-foreground"
+                            className="bg-primary text-primary-foreground hover:bg-primary/90"
                             onClick={() => setViewMode(nextStage.stage_number)}
                           >
                             Next stage
@@ -630,7 +704,7 @@ export default function BuildWorkspacePage() {
                         <a
                           href={viewedStage.docs_url}
                           target="_blank"
-                          rel="noreferrer"
+                          rel="noopener noreferrer"
                           className="inline-flex text-sm font-medium text-primary underline-offset-2 hover:underline"
                         >
                           Open external documentation →
@@ -641,6 +715,21 @@ export default function BuildWorkspacePage() {
                           No concepts for this stage yet. Admins can add content in the Build Challenges panel.
                         </p>
                       )}
+                    </TabsContent>
+
+                    <TabsContent value="leaderboard" className="m-0 xl:hidden">
+                      <div className="rounded-xl border border-border/50 bg-card/40 overflow-hidden">
+                        <div className="border-b border-border/50 px-4 py-3">
+                          <h2 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                            {(enrollment?.language || 'Global').toUpperCase()} Leaderboard
+                          </h2>
+                          {rankHint && <p className="mt-1 text-xs text-muted-foreground">{rankHint}</p>}
+                        </div>
+                        <LeaderboardList
+                          rows={leaderboardQuery.data?.leaderboard || []}
+                          currentUserId={user?.id}
+                        />
+                      </div>
                     </TabsContent>
                   </div>
                 </ScrollArea>
@@ -696,7 +785,7 @@ export default function BuildWorkspacePage() {
         }}
       />
 
-      {/* Two-step completion modal (CodeCrafters parity) */}
+      {/* Two-step completion modal */}
       <StagePassModal
         open={stagePassModalOpen}
         onOpenChange={setStagePassModalOpen}
@@ -717,7 +806,7 @@ export default function BuildWorkspacePage() {
               particleCount: 150,
               spread: 90,
               origin: { y: 0.6 },
-              colors: ['#f97316', '#eab308', '#22c55e', '#3b82f6', '#8b5cf6'],
+              colors: ['#2563eb', '#3b82f6', '#22c55e', '#f59e0b'],
             });
             buildHavenService.celebrateStage(slug, stageNum).catch(() => {});
           }

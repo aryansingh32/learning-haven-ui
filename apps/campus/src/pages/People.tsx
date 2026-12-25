@@ -8,6 +8,7 @@ import { api, ApiError, del, patch, post } from '@/api/client';
 import type { AcademicRecord, Batch, CustomRole, Department, Member, Permission, Role, RosterEntry, RosterIssue, RosterPreview } from '@/api/types';
 import { ROLE_LABEL } from '@/api/types';
 import { EmptyState, ErrorNote, Field, Loading, PageHeader } from '@/components/common';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -73,9 +74,9 @@ function Members({ orgId, canManage }: { orgId: string; canManage: boolean }) {
     (!q || [m.fullName, m.email, m.rollNumber].some((v) => v?.toLowerCase().includes(q.toLowerCase())))
   ), [members.data, q, role]);
 
-  if (members.isLoading) return <Loading />;
-  if (members.error) return <ErrorNote error={members.error} />;
-  if ((members.data ?? []).length === 0) return <EmptyState title="Nobody here yet">Upload a roster to add students and staff.</EmptyState>;
+  if (members.error && !members.data) return <ErrorNote error={members.error} onRetry={() => void members.refetch()} retrying={members.isFetching} />;
+  if (members.isLoading || !members.data) return <Loading />;
+  if (members.data.length === 0) return <EmptyState title="Nobody here yet">Upload a roster to add students and staff.</EmptyState>;
   const showRecord = (members.data ?? []).some((m) => m.record);
   const fmt = (r?: AcademicRecord) => r && [r.cgpa !== null && `CGPA ${r.cgpa}`, r.backlogs !== null && `${r.backlogs} backlog${r.backlogs === 1 ? '' : 's'}`]
     .filter(Boolean).join(' · ');
@@ -93,6 +94,17 @@ function Members({ orgId, canManage }: { orgId: string; canManage: boolean }) {
         </select>
       </div>
       <p className="text-xs text-muted-foreground">{filtered.length} of {members.data!.length} people</p>
+      {(departments.error || roles.error || batches.error) && (
+        <ErrorNote
+          error={departments.error ?? roles.error ?? batches.error}
+          retrying={departments.isFetching || roles.isFetching || batches.isFetching}
+          onRetry={() => {
+            if (departments.error) void departments.refetch();
+            if (roles.error) void roles.refetch();
+            if (batches.error) void batches.refetch();
+          }}
+        />
+      )}
       {canManage && picked.size > 0 && (
         <div className="sticky top-2 z-10 flex flex-wrap items-center gap-2 rounded-lg border bg-card p-3 text-sm shadow-sm" role="toolbar" aria-label="Bulk actions">
           <span className="font-medium">{picked.size} selected</span>
@@ -309,8 +321,8 @@ function RosterUpload({ orgId }: { orgId: string }) {
 
 function Pending({ orgId }: { orgId: string }) {
   const roster = useQuery({ queryKey: ['roster', orgId], queryFn: () => api<RosterEntry[]>(`/orgs/${orgId}/roster`) });
-  if (roster.isLoading) return <Loading />;
-  if (roster.error) return <ErrorNote error={roster.error} />;
+  if (roster.error && !roster.data) return <ErrorNote error={roster.error} onRetry={() => void roster.refetch()} retrying={roster.isFetching} />;
+  if (roster.isLoading || !roster.data) return <Loading />;
   const pending = (roster.data ?? []).filter((r) => r.status === 'pending');
   if (pending.length === 0) return <EmptyState title="Everyone on your roster has joined" />;
   return (
@@ -405,6 +417,7 @@ function Roles({ orgId }: { orgId: string }) {
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [perms, setPerms] = useState<Permission[]>([]);
+  const [removingRole, setRemovingRole] = useState<CustomRole | null>(null);
   const create = useMutation({
     mutationFn: () => post(`/orgs/${orgId}/roles`, { name, description: description || null, permissions: perms }),
     onSuccess: () => { toast.success(`Role "${name}" created`); setName(''); setDescription(''); setPerms([]); qc.invalidateQueries({ queryKey: key }); },
@@ -412,7 +425,7 @@ function Roles({ orgId }: { orgId: string }) {
   });
   const remove = useMutation({
     mutationFn: (id: string) => del(`/orgs/${orgId}/roles/${id}`),
-    onSuccess: () => { toast.success('Role removed — its members are back on their base role'); qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ['members', orgId] }); },
+    onSuccess: () => { toast.success('Role removed — its members are back on their base role'); setRemovingRole(null); qc.invalidateQueries({ queryKey: key }); qc.invalidateQueries({ queryKey: ['members', orgId] }); },
     onError: (e) => toast.error(e.message),
   });
   const label = (p: Permission) => PERMISSION_INFO.find((x) => x.id === p)?.label ?? p;
@@ -421,7 +434,9 @@ function Roles({ orgId }: { orgId: string }) {
       <section>
         <h2 className="font-semibold">Your roles</h2>
         <p className="mb-3 text-sm text-muted-foreground">Give a staff member a custom role to replace their built-in role's permissions with exactly these.</p>
-        {roles.isLoading ? <Loading /> : (roles.data ?? []).length === 0 ? (
+        {roles.error && !roles.data ? (
+          <ErrorNote error={roles.error} onRetry={() => void roles.refetch()} retrying={roles.isFetching} />
+        ) : roles.isLoading ? <Loading /> : (roles.data ?? []).length === 0 ? (
           <EmptyState title="No custom roles yet">Start from a preset on the right.</EmptyState>
         ) : (
           <ul className="space-y-2">
@@ -429,7 +444,7 @@ function Roles({ orgId }: { orgId: string }) {
               <li key={r.id} className="rounded-lg border bg-card p-3 text-sm">
                 <div className="flex items-center justify-between gap-2">
                   <p className="font-medium">{r.name} <span className="font-normal text-muted-foreground">· {r.members} {r.members === 1 ? 'person' : 'people'}</span></p>
-                  <Button size="sm" variant="ghost" onClick={() => { if (window.confirm(`Remove the role "${r.name}"?`)) remove.mutate(r.id); }}>Remove</Button>
+                  <Button size="sm" variant="ghost" onClick={() => setRemovingRole(r)}>Remove</Button>
                 </div>
                 {r.description && <p className="text-muted-foreground">{r.description}</p>}
                 <p className="mt-1 flex flex-wrap gap-1">{r.permissions.map((p) => <span key={p} className="rounded bg-secondary px-1.5 text-xs">{label(p)}</span>)}</p>
@@ -438,6 +453,15 @@ function Roles({ orgId }: { orgId: string }) {
           </ul>
         )}
       </section>
+      <ConfirmDialog
+        open={Boolean(removingRole)}
+        onOpenChange={(next) => { if (!next) setRemovingRole(null); }}
+        title={removingRole ? `Remove the role “${removingRole.name}”?` : 'Remove role?'}
+        description="Members with this role return to their base role permissions."
+        confirmLabel="Remove role"
+        loading={remove.isPending}
+        onConfirm={() => { if (removingRole) remove.mutate(removingRole.id); }}
+      />
       <section className="rounded-lg border bg-card p-4">
         <h2 className="font-semibold">New role</h2>
         <div className="mt-2 flex flex-wrap gap-1 text-sm">

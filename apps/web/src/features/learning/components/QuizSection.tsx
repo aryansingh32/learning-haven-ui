@@ -222,7 +222,7 @@ export const QuizSection: React.FC<QuizSectionProps> = ({
     return (
       <div className="pt-2 space-y-4">
         <div
-          className={`rounded-2xl border p-6 text-center ${wasPassed ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-orange-500/10 border-orange-500/30'}`}
+          className={`rounded-2xl border p-6 text-center ${wasPassed ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-reward/10 border-reward/30'}`}
         >
           <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-2">
             Previous attempt
@@ -257,7 +257,7 @@ export const QuizSection: React.FC<QuizSectionProps> = ({
           initial={{ opacity: 0, scale: 0.97 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.25 }}
-          className={`rounded-2xl border p-6 text-center ${passed ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-orange-500/10 border-orange-500/30'}`}
+          className={`rounded-2xl border p-6 text-center ${passed ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-reward/10 border-reward/30'}`}
         >
           <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-2">
             Your result
@@ -272,7 +272,7 @@ export const QuizSection: React.FC<QuizSectionProps> = ({
 
           <div className="mt-4 h-2 w-full max-w-xs mx-auto rounded-full bg-secondary overflow-hidden">
             <motion.div
-              className={`h-full rounded-full ${passed ? 'bg-emerald-500' : 'bg-orange-500'}`}
+              className={`h-full rounded-full ${passed ? 'bg-success' : 'bg-reward'}`}
               initial={{ width: 0 }}
               animate={{ width: `${scorePercent}%` }}
               transition={{ duration: 0.6, delay: 0.1 }}
@@ -280,7 +280,7 @@ export const QuizSection: React.FC<QuizSectionProps> = ({
           </div>
 
           <div className="mt-4 flex flex-wrap items-center justify-center gap-2 text-xs font-semibold">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-emerald-600 dark:text-emerald-400">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-3 py-1 text-success-text">
               <CheckCircle2 className="w-3.5 h-3.5" /> {scoreCount} correct
             </span>
             {wrongCount > 0 && (
@@ -310,7 +310,7 @@ export const QuizSection: React.FC<QuizSectionProps> = ({
               <div key={q.id} className="rounded-xl border border-border/60 bg-secondary/20 p-4 space-y-3">
                 <div className="flex items-start gap-2">
                   {isCorrect ? (
-                    <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" />
+                    <CheckCircle2 className="w-5 h-5 text-success-text shrink-0 mt-0.5" />
                   ) : wasSkipped ? (
                     <MinusCircle className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" />
                   ) : (
@@ -335,8 +335,8 @@ export const QuizSection: React.FC<QuizSectionProps> = ({
                     return (
                       <div key={idx} className={`rounded-lg border px-3 py-2 text-xs font-medium ${cls}`}>
                         {opt}
-                        {isSelected && isCorrect && <span className="ml-2 text-emerald-600">✓ Correct</span>}
-                        {isRight && <span className="ml-2 text-emerald-600">✓ Correct answer</span>}
+                        {isSelected && isCorrect && <span className="ml-2 text-success-text">✓ Correct</span>}
+                        {isRight && <span className="ml-2 text-success-text">✓ Correct answer</span>}
                       </div>
                     );
                   })}
@@ -374,7 +374,7 @@ export const QuizSection: React.FC<QuizSectionProps> = ({
       {/* Progress */}
       <div className="space-y-2">
         <div className="flex items-center justify-between text-xs font-semibold">
-          <span className="text-orange-500">
+          <span className="text-reward-text">
             Question {current + 1} of {total}
           </span>
           <span className="text-muted-foreground">
@@ -383,7 +383,7 @@ export const QuizSection: React.FC<QuizSectionProps> = ({
         </div>
         <div className="h-1.5 rounded-full bg-secondary overflow-hidden">
           <motion.div
-            className="h-full rounded-full bg-gradient-to-r from-orange-500 to-amber-500"
+            className="h-full rounded-full gradient-golden"
             animate={{ width: `${progressPercent}%` }}
             transition={{ duration: 0.3 }}
           />
@@ -411,14 +411,14 @@ export const QuizSection: React.FC<QuizSectionProps> = ({
                 aria-pressed={selected === idx}
                 className={`w-full text-left rounded-lg border-2 px-3 py-3 text-sm font-medium transition-all flex items-start gap-3 ${
                   selected === idx
-                    ? 'border-orange-500 bg-orange-500/10 ring-1 ring-orange-500/30'
-                    : 'border-border/50 hover:border-orange-400/50 bg-background'
+                    ? 'border-reward bg-reward/10 ring-1 ring-reward/30'
+                    : 'border-border/50 hover:border-reward/50 bg-background'
                 }`}
               >
                 <span
                   className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 text-[10px] font-bold transition-colors ${
                     selected === idx
-                      ? 'border-orange-500 bg-orange-500 text-white'
+                      ? 'border-reward bg-reward text-reward-foreground'
                       : 'border-border text-muted-foreground'
                   }`}
                 >

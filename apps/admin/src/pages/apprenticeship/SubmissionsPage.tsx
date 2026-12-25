@@ -12,11 +12,11 @@ import { toast } from 'sonner';
 const statuses = ['all', 'pending', 'testing', 'passed', 'failed', 'manual_review'] as const;
 
 const badgeClass = (status: string) => {
-  if (status.includes('pass')) return 'bg-emerald-100 text-emerald-800 hover:bg-emerald-100';
-  if (status.includes('fail')) return 'bg-rose-100 text-rose-800 hover:bg-rose-100';
-  if (status === 'testing') return 'bg-sky-100 text-sky-800 hover:bg-sky-100';
-  if (status === 'manual_review') return 'bg-amber-100 text-amber-800 hover:bg-amber-100';
-  return 'bg-zinc-100 text-zinc-700 hover:bg-zinc-100';
+  if (status.includes('pass')) return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+  if (status.includes('fail')) return 'bg-destructive/15 text-red-300 border-destructive/30';
+  if (status === 'testing') return 'bg-sky-500/15 text-sky-300 border-sky-500/30';
+  if (status === 'manual_review') return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+  return 'bg-muted text-muted-foreground border-border';
 };
 
 const SubmissionsPage = () => {
@@ -164,9 +164,9 @@ const SubmissionsPage = () => {
                   <p className="text-sm font-medium">Failures</p>
                   {Array.isArray(selected.failed_tests) && selected.failed_tests.length > 0 ? (
                     selected.failed_tests.map((failure: any, index: number) => (
-                      <div key={index} className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-sm">
-                        <p className="font-medium text-rose-800">{failure.name || `Failure ${index + 1}`}</p>
-                        <p className="text-rose-700">{failure.error || 'Unknown error'}</p>
+                      <div key={index} className="rounded-lg border border-destructive/30 bg-destructive/15 p-3 text-sm">
+                        <p className="font-medium text-red-200">{failure.name || `Failure ${index + 1}`}</p>
+                        <p className="text-red-300">{failure.error || 'Unknown error'}</p>
                       </div>
                     ))
                   ) : (

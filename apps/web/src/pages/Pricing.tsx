@@ -1,13 +1,17 @@
-import { useMemo, useState } from "react";
-import { Check, Loader2, X, ChevronDown, Shield, Ticket, Star, Sparkles, BookOpen } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, Loader2, X, ChevronDown, Shield, Ticket, Sparkles, BookOpen, AlertTriangle } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/services/api.svc";
 import { useApiQuery } from "@/hooks/useApi";
 import { useAuth } from "@/context/AuthContext";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useEntitlements } from "@/services/entitlement.service";
+import { orderOf, PaymentPendingError, payOrder } from "@/features/checkout/razorpay";
+import { PublicHeader } from "@/components/PublicHeader";
+import { gsap, MOTION_QUERIES, PUBLIC_EASE, PUBLIC_SOFT_EASE, ScrollTrigger, useGSAP } from "@/lib/gsap";
 
 const faqs = [
   { q: "Is there a free trial?", a: "We offer a 7-day money-back guarantee on all our paid plans. If you are not satisfied, you can cancel and request a refund." },
@@ -35,17 +39,71 @@ function formatPrice(paise: number): string {
 export default function Pricing() {
   const { isAuthenticated, user } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const qc = useQueryClient();
+  const selectedPlanParam = searchParams.get("plan");
+  const cycleParam = searchParams.get("cycle");
   const [loadingPlan, setLoadingPlan] = useState<string | null>(null);
-  const [isAnnual, setIsAnnual] = useState(true);
+  const [verifyingPlan, setVerifyingPlan] = useState<string | null>(null);
+  const [pendingOrder, setPendingOrder] = useState<{ orderId: string; message: string } | null>(null);
+  const [isAnnual, setIsAnnual] = useState(() => cycleParam !== "monthly");
+
+  useEffect(() => {
+    if (cycleParam === "monthly") setIsAnnual(false);
+    else if (cycleParam === "annual") setIsAnnual(true);
+  }, [cycleParam]);
   const [openFaq, setOpenFaq] = useState<number | null>(null);
   const [couponCode, setCouponCode] = useState("");
   const [couponApplied, setCouponApplied] = useState<any>(null);
   const [couponLoading, setCouponLoading] = useState(false);
   const { isPaid, entitlements } = useEntitlements();
+  const pageRef = useRef<HTMLDivElement>(null);
 
-  const { data: plansData, isLoading: plansLoading } = useApiQuery<any[]>(
+  useGSAP(
+    () => {
+      const mm = gsap.matchMedia();
+      mm.add(
+        {
+          canAnimate: "(prefers-reduced-motion: no-preference)",
+          reduceMotion: MOTION_QUERIES.reduceMotion,
+        },
+        (context) => {
+          if (context.conditions?.reduceMotion) return;
+
+          gsap.from("[data-pricing-hero]", {
+            y: 16,
+            autoAlpha: 0,
+            duration: 0.55,
+            stagger: 0.08,
+            ease: PUBLIC_EASE,
+            clearProps: "transform,opacity,visibility",
+          });
+
+          ScrollTrigger.batch("[data-pricing-reveal]", {
+            start: "top 90%",
+            once: true,
+            onEnter: (batch) => {
+              gsap.from(batch, {
+                y: 14,
+                autoAlpha: 0,
+                duration: 0.45,
+                stagger: 0.06,
+                ease: PUBLIC_SOFT_EASE,
+                clearProps: "transform,opacity,visibility",
+              });
+            },
+          });
+        },
+      );
+      return () => mm.revert();
+    },
+    { scope: pageRef },
+  );
+
+  const { data: plansData, isLoading: plansLoading, isError: plansError, refetch: refetchPlans } = useApiQuery<any[]>(
     ["pricing-plans-live"],
-    "/plans"
+    "/plans",
+    { retry: 1 }
   );
 
   const { data: currentSub } = useApiQuery<any>(
@@ -70,10 +128,28 @@ export default function Pricing() {
   }, [activePlans]);
 
   const handleApplyCoupon = async () => {
-    if (!couponCode.trim()) return;
+    const code = couponCode.trim().toUpperCase();
+    if (!code) return;
+    if (!isAuthenticated) {
+      toast.info("Sign in first so we can verify your coupon eligibility.");
+      navigate(`/signin?redirect=${encodeURIComponent("/pricing")}`);
+      return;
+    }
+    const targetPlan =
+      activePlans.find((p: any) => p.id === selectedPlanParam && ((isAnnual ? p.price_annual : p.price_monthly) ?? 0) > 0) ||
+      activePlans.find((p: any) => (p.is_highlighted || p.slug === "pro") && ((isAnnual ? p.price_annual : p.price_monthly) ?? 0) > 0) ||
+      activePlans.find((p: any) => ((isAnnual ? p.price_annual : p.price_monthly) ?? 0) > 0);
+    if (!targetPlan) {
+      toast.error("No eligible paid plan is available on this billing cycle.");
+      return;
+    }
     setCouponLoading(true);
     try {
-      const res: any = await api.post("/v2/payments/validate-coupon", { code: couponCode.trim().toUpperCase() });
+      const res: any = await api.post("/v2/payments/validate-coupon", {
+        code,
+        plan_slug: targetPlan.slug,
+        billing_cycle: isAnnual ? "annual" : "monthly",
+      });
       const result = res?.data ?? res;
       // The API answers 200 with { valid: false, reason } for a coupon it won't accept.
       if (!result?.valid) {
@@ -85,8 +161,6 @@ export default function Pricing() {
       toast.success("Coupon applied successfully!");
     } catch (err: unknown) {
       setCouponApplied(null);
-      // The API interceptor rejects with a plain Error carrying the server's
-      // message — an axios-shaped `.response` is never present.
       toast.error(err instanceof Error ? err.message : "Invalid coupon code");
     } finally {
       setCouponLoading(false);
@@ -98,121 +172,98 @@ export default function Pricing() {
     setCouponCode("");
   };
 
-  const loadRazorpay = () =>
-    new Promise<boolean>((resolve) => {
-      if ((window as any).Razorpay) return resolve(true);
-      const script = document.createElement("script");
-      script.src = "https://checkout.razorpay.com/v1/checkout.js";
-      script.onload = () => resolve(true);
-      script.onerror = () => resolve(false);
-      document.body.appendChild(script);
-    });
-
-  const handleCheckout = async (planId: string) => {
+  const handleCheckout = async (plan: any) => {
+    const planId = plan.id;
+    const isTrulyFree = (plan.price_monthly ?? 0) <= 0 && (plan.price_annual ?? 0) <= 0;
+    const cycle = isAnnual ? "annual" : "monthly";
     if (!isAuthenticated) {
-      navigate("/signup?plan=" + planId);
+      navigate(`/signup?plan=${encodeURIComponent(planId)}&cycle=${cycle}`);
+      return;
+    }
+    if (isTrulyFree) {
+      navigate("/dashboard");
+      return;
+    }
+    if (pendingOrder) return;
+
+    const cycleAvailable = isAnnual ? (plan.price_annual ?? 0) > 0 : (plan.price_monthly ?? 0) > 0;
+    if (!cycleAvailable) {
+      toast.error(`This plan isn't available on ${isAnnual ? "annual" : "monthly"} billing.`);
       return;
     }
 
     setLoadingPlan(planId);
+    setVerifyingPlan(null);
     try {
-      const loaded = await loadRazorpay();
-      if (!loaded) {
-        toast.error("Could not load the payment gateway. Check your connection and retry.");
-        return;
-      }
-
-      const { data: order } = await api.post("/v2/payments/create-order", {
-        plan_id: planId,
-        billing_cycle: isAnnual ? "annual" : "monthly",
-        ...(couponApplied?.coupon?.code ? { coupon_code: couponApplied.coupon.code } : {}),
+      const order = orderOf(
+        await api.post("/v2/payments/create-order", {
+          plan_id: planId,
+          billing_cycle: cycle,
+          ...(couponApplied?.coupon?.code ? { coupon_code: couponApplied.coupon.code } : {}),
+        })
+      );
+      const outcome = await payOrder(order, {
+        title: `${plan.name} Plan (${cycle})`,
+        name: (user as any)?.full_name || (user as any)?.user_metadata?.full_name || "",
+        email: user?.email || "",
+        onFailedAttempt: (m) => toast.error(m),
+        onVerifying: () => setVerifyingPlan(planId),
       });
-
-      const razor = new (window as any).Razorpay({
-        key: order.keyId || import.meta.env.VITE_RAZORPAY_KEY_ID,
-        amount: order.finalAmount,
-        currency: order.currency || "INR",
-        name: "Learning Haven",
-        description: `${order.plan.name} Plan`,
-        order_id: order.razorpayOrderId,
-        prefill: {
-          name: (user as any)?.full_name || (user as any)?.user_metadata?.full_name || "",
-          email: user?.email || "",
-        },
-        theme: { color: "#f97316" },
-        handler: async (response: any) => {
-          try {
-            await api.post("/v2/payments/verify", {
-              razorpay_order_id: response.razorpay_order_id,
-              razorpay_payment_id: response.razorpay_payment_id,
-              razorpay_signature: response.razorpay_signature,
-            });
-            toast.success("Payment successful! Welcome aboard.");
-            navigate("/dashboard?upgraded=true");
-          } catch (err: unknown) {
-            // Charged but not yet activated — never say the payment failed,
-            // or the learner may pay a second time.
-            toast.error(
-              err instanceof Error
-                ? err.message
-                : "Payment went through but your plan is still activating. Refresh in a moment."
-            );
-          }
-        },
-        modal: { ondismiss: () => setLoadingPlan(null) },
-      });
-
-      razor.on("payment.failed", (response: any) => {
-        toast.error(response.error?.description || "Payment failed. You have not been charged.");
-      });
-      razor.open();
+      if (outcome === "cancelled") return;
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ["entitlements"] }),
+        qc.invalidateQueries({ queryKey: ["current-subscription-v2"] }),
+        qc.invalidateQueries({ queryKey: ["user-orders-v2"] }),
+      ]);
+      toast.success("Payment successful! Welcome aboard.");
+      navigate("/dashboard?upgraded=true");
     } catch (err: unknown) {
-      toast.error(err instanceof Error ? err.message : "Failed to start checkout.");
+      if (err instanceof PaymentPendingError) {
+        setPendingOrder({ orderId: err.orderId, message: err.message });
+      } else {
+        toast.error(err instanceof Error ? err.message : "Failed to start checkout.");
+      }
     } finally {
       setLoadingPlan(null);
+      setVerifyingPlan(null);
     }
   };
 
   return (
-    <div className="relative min-h-screen overflow-hidden bg-background px-4 py-16 font-sans text-foreground sm:py-20">
-      {/* Ambient brand glow */}
-      <div className="pointer-events-none absolute left-1/2 top-0 h-[420px] w-full max-w-4xl -translate-x-1/2 rounded-full bg-primary/10 blur-[120px]" />
-      <div className="pointer-events-none absolute bottom-0 right-0 h-96 w-96 rounded-full bg-reward/10 blur-[100px]" />
+    <div ref={pageRef} className="min-h-screen bg-background font-sans text-foreground">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground"
+      >
+        Skip to main content
+      </a>
+      <PublicHeader />
+      <main id="main-content" tabIndex={-1} className="bg-foundry-hero relative overflow-hidden px-4 py-12 focus:outline-none sm:py-16">
+      {/* Subtle blueprint grid */}
+      <div aria-hidden="true" className="bg-foundry-grid pointer-events-none absolute inset-0" />
 
       {/* Header */}
       <div className="relative z-10 mx-auto mb-12 max-w-3xl text-center sm:mb-16">
-        <motion.div
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-6 inline-flex items-center gap-2 rounded-full border border-primary/20 bg-primary/5 px-4 py-2 text-sm font-semibold text-primary"
-        >
-          <Star className="h-4 w-4" />
-          Built for placement season
-        </motion.div>
-        <motion.h1
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.1 }}
+        <h1
+          data-pricing-hero
           className="mb-5 font-display text-4xl font-extrabold tracking-tight sm:text-5xl md:text-6xl"
         >
           Simple pricing.
           <br />
-          <span className="text-gradient-golden">Serious results.</span>
-        </motion.h1>
-        <motion.p
-          initial={{ opacity: 0, y: 20 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.2 }}
+          <span className="text-primary">Serious results.</span>
+        </h1>
+        <p
+          data-pricing-hero
           className="mx-auto max-w-2xl text-base text-muted-foreground sm:text-xl"
         >
           Master DSA, build real systems, and get interview-ready. Subscribe for the whole
           catalogue, or buy a single course outright.
-        </motion.p>
+        </p>
       </div>
 
       {isPaid && (
         <div className="relative z-10 mx-auto mb-10 max-w-2xl text-center">
-          <span className="inline-flex items-center gap-2 rounded-full border border-success/20 bg-success/10 px-5 py-2.5 text-sm font-semibold text-success">
+          <span className="inline-flex items-center gap-2 rounded-full border border-success/25 bg-success/10 px-5 py-2.5 text-sm font-semibold text-success-text">
             <Shield className="h-4 w-4" />
             Active plan: {entitlements.plan_name}
           </span>
@@ -247,7 +298,7 @@ export default function Pricing() {
             Annually
           </span>
           {maxAnnualSaving > 0 && (
-            <span className="rounded-full border border-success/30 bg-success/10 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-success">
+            <span className="rounded-full border border-success/30 bg-success/10 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-success-text">
               Save up to {maxAnnualSaving}%
             </span>
           )}
@@ -263,12 +314,12 @@ export default function Pricing() {
             className="flex items-center justify-between rounded-xl border border-success/20 bg-success/10 px-5 py-4"
           >
             <div className="flex min-w-0 items-center gap-3">
-              <Ticket className="h-5 w-5 shrink-0 text-success" />
-              <span className="truncate text-sm font-semibold text-success">
+              <Ticket className="h-5 w-5 shrink-0 text-success-text" />
+              <span className="truncate text-sm font-semibold text-success-text">
                 {couponApplied.coupon.code} applied
               </span>
             </div>
-            <button onClick={removeCoupon} aria-label="Remove coupon" className="shrink-0 text-success transition-opacity hover:opacity-70">
+            <button onClick={removeCoupon} aria-label="Remove coupon" className="shrink-0 text-success-text transition-opacity hover:opacity-70">
               <X className="h-5 w-5" />
             </button>
           </motion.div>
@@ -297,10 +348,37 @@ export default function Pricing() {
         )}
       </div>
 
+      {pendingOrder && (
+        <div role="status" className="relative z-10 mx-auto mb-10 max-w-2xl rounded-2xl border border-reward/40 bg-reward/10 p-4 text-sm text-foreground flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
+          <span className="flex items-start gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-reward-text mt-0.5" aria-hidden="true" />
+            <span>{pendingOrder.message}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => navigate("/subscription")}
+            className="shrink-0 rounded-xl bg-primary px-4 py-2 text-xs font-bold text-primary-foreground"
+          >
+            Go to Billing
+          </button>
+        </div>
+      )}
+
       {/* Plans */}
       {plansLoading ? (
         <div className="my-32 flex justify-center">
           <Loader2 className="h-12 w-12 animate-spin text-primary" />
+        </div>
+      ) : plansError ? (
+        <div role="alert" className="relative z-10 mx-auto max-w-md rounded-2xl border border-destructive/40 bg-destructive/10 p-8 text-center space-y-3">
+          <p className="font-semibold text-destructive">Couldn't load pricing plans right now.</p>
+          <button
+            type="button"
+            onClick={() => void refetchPlans()}
+            className="rounded-xl border border-border bg-card px-5 py-2 text-sm font-semibold text-foreground hover:bg-secondary"
+          >
+            Retry
+          </button>
         </div>
       ) : activePlans.length === 0 ? (
         <div className="relative z-10 mx-auto max-w-md rounded-2xl border border-dashed border-border p-12 text-center text-muted-foreground">
@@ -309,11 +387,14 @@ export default function Pricing() {
       ) : (
         <div className="relative z-10 mx-auto grid max-w-6xl grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3 lg:gap-8">
           {activePlans.map((plan: any, i: number) => {
-            const isHighlighted = plan.is_highlighted || plan.slug === "pro";
+            const isHighlighted = plan.is_highlighted || plan.slug === "pro" || selectedPlanParam === plan.id;
             const isCurrentPlan = currentSub?.plan?.slug === plan.slug;
 
-            const rawPrice = isAnnual ? plan.price_annual : plan.price_monthly;
-            const priceValue = rawPrice ?? 0;
+            const monthlyPrice = Number(plan.price_monthly ?? 0);
+            const annualPrice = Number(plan.price_annual ?? 0);
+            const isTrulyFree = monthlyPrice <= 0 && annualPrice <= 0;
+            const cycleAvailable = isTrulyFree || (isAnnual ? annualPrice > 0 : monthlyPrice > 0);
+            const priceValue = isAnnual ? annualPrice : monthlyPrice;
 
             // Prefer the admin-authored marketing list; fall back to the
             // derived entitlement limits only when there is no copy to show.
@@ -333,9 +414,9 @@ export default function Pricing() {
             return (
               <motion.div
                 key={plan.id}
-                initial={{ opacity: 0, y: 30 }}
+                initial={{ opacity: 0.92, y: 12 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ delay: Math.min(i, 4) * 0.1, duration: 0.4 }}
+                transition={{ delay: Math.min(i, 4) * 0.05, duration: 0.25, ease: [0.16, 1, 0.3, 1] }}
                 className={cn(
                   "relative flex h-full flex-col rounded-3xl p-6 sm:p-8",
                   isHighlighted
@@ -344,13 +425,13 @@ export default function Pricing() {
                 )}
               >
                 {isHighlighted && (
-                  <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full bg-gradient-to-r from-orange-500 to-amber-500 px-5 py-1.5 text-xs font-bold uppercase tracking-widest text-white shadow-lg">
+                  <div className="gradient-golden absolute -top-3.5 left-1/2 -translate-x-1/2 rounded-full px-5 py-1.5 text-xs font-bold uppercase tracking-widest text-reward-foreground shadow-md whitespace-nowrap">
                     {plan.highlight_label || "Recommended"}
                   </div>
                 )}
 
                 <div className="mb-5">
-                  <h3 className="font-display text-2xl font-bold tracking-tight">{plan.name}</h3>
+                  <h2 className="font-display text-2xl font-bold tracking-tight">{plan.name}</h2>
                   {plan.tagline && (
                     <p className="mt-1 text-xs font-semibold uppercase tracking-wider text-primary">{plan.tagline}</p>
                   )}
@@ -358,8 +439,17 @@ export default function Pricing() {
                 </div>
 
                 <div className="mb-6">
-                  {priceValue === 0 ? (
+                  {isTrulyFree ? (
                     <span className="font-display text-5xl font-extrabold">Free</span>
+                  ) : !cycleAvailable ? (
+                    <div>
+                      <span className="font-display text-2xl font-bold text-muted-foreground">
+                        {isAnnual ? "Monthly only" : "Yearly only"}
+                      </span>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Switch to {isAnnual ? "monthly" : "annual"} billing to select this plan.
+                      </p>
+                    </div>
                   ) : (
                     <div className="flex flex-wrap items-baseline gap-1">
                       <span className="text-2xl font-semibold text-muted-foreground">₹</span>
@@ -371,7 +461,7 @@ export default function Pricing() {
                       </span>
                     </div>
                   )}
-                  {priceValue > 0 && isAnnual && plan.price_monthly > 0 && (
+                  {!isTrulyFree && cycleAvailable && isAnnual && monthlyPrice > 0 && (
                     <p className="mt-1 text-xs text-muted-foreground">
                       Works out to ₹{formatPrice(Math.round(priceValue / 12))}/mo
                     </p>
@@ -379,25 +469,31 @@ export default function Pricing() {
                 </div>
 
                 <button
-                  onClick={() => handleCheckout(plan.id)}
-                  disabled={!!loadingPlan || isCurrentPlan}
+                  onClick={() => void handleCheckout(plan)}
+                  disabled={!!loadingPlan || isCurrentPlan || !cycleAvailable || Boolean(pendingOrder)}
                   className={cn(
-                    "mb-8 w-full rounded-xl py-3.5 text-[15px] font-bold transition-all duration-200",
+                    "mb-8 w-full rounded-xl py-3.5 text-[15px] font-bold transition-all duration-200 disabled:cursor-not-allowed disabled:opacity-60",
                     isCurrentPlan
-                      ? "cursor-not-allowed border border-success/20 bg-success/10 text-success"
+                      ? "border border-success/25 bg-success/10 text-success-text"
                       : isHighlighted
-                        ? "bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-lg hover:from-orange-600 hover:to-amber-600 hover:shadow-xl"
+                        ? "bg-primary text-primary-foreground shadow-lg hover:bg-primary/90 hover:shadow-xl"
                         : "border border-border bg-secondary hover:bg-secondary/70"
                   )}
                 >
-                  {loadingPlan === plan.id ? (
+                  {verifyingPlan === plan.id ? (
+                    <span className="flex items-center justify-center gap-2">
+                      <Loader2 className="h-5 w-5 animate-spin" /> Confirming payment…
+                    </span>
+                  ) : loadingPlan === plan.id ? (
                     <span className="flex items-center justify-center gap-2">
                       <Loader2 className="h-5 w-5 animate-spin" /> Processing…
                     </span>
                   ) : isCurrentPlan ? (
                     "Current plan"
-                  ) : priceValue === 0 ? (
+                  ) : isTrulyFree ? (
                     "Get started free"
+                  ) : !cycleAvailable ? (
+                    `Available on ${isAnnual ? "monthly" : "annual"}`
                   ) : (
                     "Choose plan"
                   )}
@@ -423,12 +519,12 @@ export default function Pricing() {
       )}
 
       {/* Single-course alternative */}
-      <div className="relative z-10 mx-auto mt-14 max-w-3xl">
+      <div data-pricing-reveal className="relative z-10 mx-auto mt-14 max-w-3xl">
         <div className="flex flex-col items-start gap-4 rounded-2xl border border-border bg-card p-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
             <BookOpen className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
             <div>
-              <h3 className="font-display text-lg font-bold">Only need one course?</h3>
+              <h2 className="font-display text-lg font-bold">Only need one course?</h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 Buy any priced course on its own and keep lifetime access to it — no subscription needed.
               </p>
@@ -446,7 +542,7 @@ export default function Pricing() {
       {/* Guarantee */}
       <div className="relative z-10 mx-auto mt-10 flex max-w-3xl flex-wrap items-center justify-center gap-x-6 gap-y-3 text-sm text-muted-foreground">
         <span className="inline-flex items-center gap-2">
-          <Shield className="h-4 w-4 text-success" /> 7-day money-back guarantee
+          <Shield className="h-4 w-4 text-success-text" /> 7-day money-back guarantee
         </span>
         <span className="inline-flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-primary" /> Cancel anytime
@@ -457,7 +553,7 @@ export default function Pricing() {
       </div>
 
       {/* FAQ */}
-      <div className="relative z-10 mx-auto mb-16 mt-24 max-w-3xl">
+      <div data-pricing-reveal className="relative z-10 mx-auto mb-16 mt-24 max-w-3xl">
         <h2 className="mb-10 text-center font-display text-3xl font-bold">Frequently asked questions</h2>
         <div className="space-y-3">
           {faqs.map((faq, idx) => (
@@ -494,6 +590,7 @@ export default function Pricing() {
           ))}
         </div>
       </div>
+      </main>
     </div>
   );
 }

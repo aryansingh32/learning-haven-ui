@@ -1,21 +1,23 @@
 import { useQuery } from '@tanstack/react-query';
 import { adminService } from '../services/admin.service';
+import api from '../services/api';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
-  Users, Code, CreditCard, TrendingUp, Activity, Zap, ArrowUpRight, ArrowDownRight,
+  Users, CreditCard, Zap, ArrowUpRight, ArrowDownRight,
   Crown, DollarSign, RefreshCw, AlertTriangle, Bot, Rocket, Target,
-  Eye, BookOpen, Award, Shield, Wallet
+  Eye, BookOpen, Shield, Wallet
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-const StatCard = ({ title, value, icon: Icon, trend, trendUp, gradient, delay, link }: {
+const StatCard = ({ title, value, icon: Icon, trend, trendUp, iconWell, delay, link }: {
     title: string;
     value: string | number;
     icon: any;
     trend?: string;
     trendUp?: boolean;
-    gradient: string;
+    iconWell: string;
     delay: number;
     link?: string;
 }) => {
@@ -27,14 +29,14 @@ const StatCard = ({ title, value, icon: Icon, trend, trendUp, gradient, delay, l
                         <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{title}</p>
                         <p className="text-2xl font-bold tracking-tight tabular-nums">{value}</p>
                         {trend && (
-                            <div className={`flex items-center gap-1 text-xs font-medium ${trendUp ? 'text-green-500' : 'text-red-500'}`}>
+                            <div className={`flex items-center gap-1 text-xs font-medium ${trendUp ? 'text-emerald-400' : 'text-red-400'}`}>
                                 {trendUp ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
                                 {trend}
                             </div>
                         )}
                     </div>
-                    <div className={`w-10 h-10 rounded-xl ${gradient} flex items-center justify-center shadow-lg`}>
-                        <Icon className="w-5 h-5 text-white" />
+                    <div className={`w-10 h-10 rounded-xl ${iconWell} flex items-center justify-center shadow-lg`}>
+                        <Icon className="w-5 h-5" />
                     </div>
                 </div>
             </CardContent>
@@ -65,6 +67,12 @@ const Dashboard = () => {
         refetchInterval: 30_000,
     });
 
+    const { data: healthData, isLoading: healthLoading, isError: healthError } = useQuery({
+        queryKey: ['admin-health'],
+        queryFn: async () => (await api.get('/admin/health')).data,
+        refetchInterval: 30_000,
+    });
+
     if (isLoading) {
         return (
             <div className="space-y-6">
@@ -83,11 +91,9 @@ const Dashboard = () => {
 
     const s = data || {} as any;
     const totalUsers = s.total_users ?? s.totalUsers ?? 0;
-    const totalProblems = s.total_problems ?? s.totalProblems ?? 0;
-    const totalSubmissions = s.total_submissions ?? s.totalSubmissions ?? 0;
     const activeToday = s.active_today ?? s.activeToday ?? 0;
-    const userGrowthPct: number = s.user_growth_pct ?? null;
-    const revenueGrowthPct: number = s.revenue_growth_pct ?? null;
+    const userGrowthPct: number | null = s.user_growth_pct ?? null;
+    const revenueGrowthPct: number | null = s.revenue_growth_pct ?? null;
     const newUsersToday: number = s.new_users_today ?? 0;
 
     const growthTrend = userGrowthPct !== null
@@ -96,6 +102,14 @@ const Dashboard = () => {
     const revenueTrend = revenueGrowthPct !== null
         ? `${revenueGrowthPct >= 0 ? '+' : ''}${revenueGrowthPct.toFixed(1)}% vs last month`
         : undefined;
+
+    const apiStatus = healthLoading && !healthData
+        ? { label: 'Checking…', className: 'bg-muted text-muted-foreground border-border' }
+        : healthError || !healthData?.status
+            ? { label: 'Unavailable', className: 'bg-destructive/15 text-red-300 border-destructive/30' }
+            : healthData.status === 'operational'
+                ? { label: 'Operational', className: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' }
+                : { label: 'Degraded', className: 'bg-amber-500/15 text-amber-300 border-amber-500/30' };
 
     return (
         <div className="space-y-6">
@@ -117,19 +131,19 @@ const Dashboard = () => {
 
             {/* Primary KPI Row */}
             <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
-                <StatCard title="Total Users" value={totalUsers} icon={Users} trend={growthTrend} trendUp={(userGrowthPct ?? 0) >= 0} gradient="gradient-primary" delay={0} link="/users" />
-                <StatCard title="Active Today" value={activeToday} icon={Zap} trend={newUsersToday > 0 ? `+${newUsersToday} new today` : undefined} trendUp gradient="gradient-warning" delay={50} />
-                <StatCard title="Revenue (Month)" value={`₹${s.monthly_revenue ?? 0}`} icon={DollarSign} trend={revenueTrend} trendUp={(revenueGrowthPct ?? 0) >= 0} gradient="gradient-success" delay={100} link="/revenue" />
-                <StatCard title="Premium Users" value={s.premium_users ?? 0} icon={Crown} gradient="bg-gradient-to-br from-purple-500 to-purple-700" delay={150} link="/plans" />
+                <StatCard title="Total Users" value={totalUsers} icon={Users} trend={growthTrend} trendUp={(userGrowthPct ?? 0) >= 0} iconWell="gradient-primary text-white" delay={0} link="/users" />
+                <StatCard title="Active Today" value={activeToday} icon={Zap} trend={newUsersToday > 0 ? `+${newUsersToday} new today` : undefined} trendUp iconWell="gradient-warning text-white" delay={50} />
+                <StatCard title="Revenue (Month)" value={`₹${s.monthly_revenue ?? 0}`} icon={DollarSign} trend={revenueTrend} trendUp={(revenueGrowthPct ?? 0) >= 0} iconWell="gradient-success text-white" delay={100} link="/revenue" />
+                <StatCard title="Premium Users" value={s.premium_users ?? 0} icon={Crown} iconWell="bg-primary/15 text-primary border border-primary/25" delay={150} link="/plans" />
             </div>
 
 
             {/* Secondary KPI Row */}
             <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
-                <StatCard title="Active Subs" value={s.active_subscriptions ?? 0} icon={CreditCard} gradient="bg-gradient-to-br from-blue-500 to-blue-700" delay={200} link="/plans" />
-                <StatCard title="Retention Rate" value={`${s.retention_rate ?? s.completion_rate ?? 0}%`} icon={Target} gradient="bg-gradient-to-br from-teal-500 to-teal-700" delay={250} link="/analytics" />
-                <StatCard title="Course Completion" value={`${s.course_completion_rate ?? s.completion_rate ?? 0}%`} icon={BookOpen} gradient="bg-gradient-to-br from-indigo-500 to-indigo-700" delay={300} />
-                <StatCard title="AI Queries Today" value={s.ai_queries_today ?? 0} icon={Bot} gradient="bg-gradient-to-br from-pink-500 to-pink-700" delay={350} link="/ai-config" />
+                <StatCard title="Active Subs" value={s.active_subscriptions ?? 0} icon={CreditCard} iconWell="bg-primary/15 text-primary border border-primary/25" delay={200} link="/plans" />
+                <StatCard title="Retention Rate" value={`${s.retention_rate ?? s.completion_rate ?? 0}%`} icon={Target} iconWell="bg-primary/15 text-primary border border-primary/25" delay={250} link="/analytics" />
+                <StatCard title="Course Completion" value={`${s.course_completion_rate ?? s.completion_rate ?? 0}%`} icon={BookOpen} iconWell="bg-primary/15 text-primary border border-primary/25" delay={300} />
+                <StatCard title="AI Queries Today" value={s.ai_queries_today ?? 0} icon={Bot} iconWell="bg-primary/15 text-primary border border-primary/25" delay={350} link="/ai-config" />
             </div>
 
             {/* Detail Cards Row */}
@@ -147,7 +161,7 @@ const Dashboard = () => {
                             {[
                                 { label: 'Monthly Revenue', value: `₹${s.monthly_revenue ?? 0}`, color: 'bg-emerald-500' },
                                 { label: 'Active Subscriptions', value: s.active_subscriptions ?? 0, color: 'bg-blue-500' },
-                                { label: 'Avg. XP per User', value: s.avg_xp ?? 0, color: 'bg-purple-500' },
+                                { label: 'Avg. XP per User', value: s.avg_xp ?? 0, color: 'bg-amber-500' },
                                 { label: 'Referral Payouts', value: `₹${s.referral_payouts ?? 0}`, color: 'bg-amber-500' },
                             ].map((metric) => (
                                 <div key={metric.label} className="flex items-center justify-between py-1">
@@ -172,31 +186,34 @@ const Dashboard = () => {
                     </CardHeader>
                     <CardContent>
                         <div className="space-y-3">
+                            <div className="flex items-center justify-between py-1">
+                                <span className="text-sm text-muted-foreground">API Status</span>
+                                <Badge variant="outline" className={`text-xs ${apiStatus.className}`}>{apiStatus.label}</Badge>
+                            </div>
                             {[
-                                {
-                                    label: 'API Status',
-                                    value: 'Operational',
-                                    badge: 'default' as const,
-                                },
                                 {
                                     label: 'Payment Gateway',
                                     value: (s.failed_payments ?? 0) > 0 ? `${s.failed_payments} failures` : 'Healthy',
-                                    badge: ((s.failed_payments ?? 0) > 0 ? 'destructive' : 'default') as 'default' | 'destructive',
+                                    className: (s.failed_payments ?? 0) > 0
+                                        ? 'bg-destructive/15 text-red-300 border-destructive/30'
+                                        : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
                                 },
                                 {
                                     label: 'Flagged Referrals',
                                     value: s.flagged_referrals ?? 0,
-                                    badge: ((s.flagged_referrals ?? 0) > 0 ? 'destructive' : 'default') as 'default' | 'destructive',
+                                    className: (s.flagged_referrals ?? 0) > 0
+                                        ? 'bg-destructive/15 text-red-300 border-destructive/30'
+                                        : 'bg-muted text-muted-foreground border-border',
                                 },
                                 {
                                     label: 'Pending Feedback',
                                     value: s.pending_feedback ?? 0,
-                                    badge: 'secondary' as const,
+                                    className: 'bg-muted text-muted-foreground border-border',
                                 },
                             ].map((item) => (
                                 <div key={item.label} className="flex items-center justify-between py-1">
                                     <span className="text-sm text-muted-foreground">{item.label}</span>
-                                    <Badge variant={item.badge} className="text-xs">{item.value}</Badge>
+                                    <Badge variant="outline" className={`text-xs tabular-nums ${item.className}`}>{item.value}</Badge>
                                 </div>
                             ))}
                         </div>
@@ -239,12 +256,15 @@ const Dashboard = () => {
             </div>
 
             {error && (
-                <Card className="border-destructive/50 bg-destructive/5">
-                    <CardContent className="p-4">
-                        <p className="text-sm text-destructive flex items-center gap-2">
-                            <AlertTriangle className="w-4 h-4" />
+                <Card className="border-destructive/50 bg-destructive/10">
+                    <CardContent className="p-4 flex flex-wrap items-center justify-between gap-3">
+                        <p role="alert" className="text-sm text-red-200 flex items-center gap-2">
+                            <AlertTriangle className="w-4 h-4 shrink-0" />
                             Failed to load dashboard data. The backend may be unavailable.
                         </p>
+                        <Button size="sm" variant="outline" onClick={() => void refetch()} disabled={isRefetching}>
+                            {isRefetching ? 'Retrying…' : 'Retry'}
+                        </Button>
                     </CardContent>
                 </Card>
             )}

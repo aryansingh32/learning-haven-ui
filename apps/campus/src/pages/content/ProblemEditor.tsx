@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { ArrowLeft, Plus, Save, Trash2 } from 'lucide-react';
 import { api, del, patch, post, put } from '@/api/client';
 import { ErrorNote, Field, Loading, PageHeader } from '@/components/common';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Switch } from '@/components/ui/switch';
@@ -38,6 +39,7 @@ export default function ProblemEditor() {
   const q = useQuery({ queryKey: ['own-problem', problemId], queryFn: () => api<ProblemDetail>(`${base}/${problemId}`), enabled: !isNew });
   const [f, setF] = useState<ProblemForm>(blank);
   const [lang, setLang] = useState<Lang>('python');
+  const [confirmDelete, setConfirmDelete] = useState(false);
   useEffect(() => {
     if (q.data) setF({ ...q.data, hints: q.data.hints.join('\n'), constraints: q.data.constraints ?? '', editorial: q.data.editorial ?? '', compare: q.data.compare ?? 'exact' });
   }, [q.data]);
@@ -64,12 +66,12 @@ export default function ProblemEditor() {
   });
   const remove = useMutation({
     mutationFn: () => del(`${base}/${problemId}`),
-    onSuccess: () => { qc.invalidateQueries({ queryKey: ['own-problems', orgId] }); navigate('../content?tab=problems'); },
+    onSuccess: () => { setConfirmDelete(false); qc.invalidateQueries({ queryKey: ['own-problems', orgId] }); navigate('../content?tab=problems'); },
     onError: (e) => toast.error(e.message),
   });
 
+  if (!isNew && q.error && !q.data) return <ErrorNote error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />;
   if (!isNew && q.isLoading) return <Loading />;
-  if (q.error) return <ErrorNote error={q.error} />;
   const setTest = (i: number, t: TestCase) => setF({ ...f, tests: f.tests.map((x, j) => (j === i ? t : x)) });
 
   return (
@@ -99,9 +101,9 @@ export default function ProblemEditor() {
         <section className="rounded-lg border bg-card p-4">
           <h2 className="mb-2 font-medium">Starter code</h2>
           <p className="mb-3 text-xs text-muted-foreground">Students only see languages that have starter code. Write a function inside class Solution; tests call it with the named inputs.</p>
-          <div className="mb-2 flex flex-wrap gap-1" role="tablist">
+          <div className="mb-2 flex flex-wrap gap-1" role="group" aria-label="Language">
             {LANGS.map(([id, label]) => (
-              <Button key={id} type="button" size="sm" variant={lang === id ? 'default' : 'outline'} role="tab" aria-selected={lang === id} onClick={() => setLang(id)}>
+              <Button key={id} type="button" size="sm" variant={lang === id ? 'default' : 'outline'} aria-pressed={lang === id} onClick={() => setLang(id)}>
                 {label}{f.starterCode[id]?.trim() ? ' ✓' : ''}
               </Button>
             ))}
@@ -131,10 +133,19 @@ export default function ProblemEditor() {
         </section>
 
         <div className="flex justify-between">
-          {!isNew ? <Button type="button" variant="ghost" className="text-destructive" onClick={() => { if (window.confirm('Delete this problem?')) remove.mutate(); }}><Trash2 className="mr-1.5 h-4 w-4" />Delete</Button> : <span />}
+          {!isNew ? <Button type="button" variant="ghost" className="text-destructive" onClick={() => setConfirmDelete(true)}><Trash2 className="mr-1.5 h-4 w-4" />Delete</Button> : <span />}
           <Button type="submit" disabled={save.isPending}><Save className="mr-1.5 h-4 w-4" />{isNew ? 'Create problem' : 'Save'}</Button>
         </div>
       </form>
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title="Delete this problem?"
+        description="Students will no longer be able to practice or view this problem."
+        confirmLabel="Delete problem"
+        loading={remove.isPending}
+        onConfirm={() => remove.mutate()}
+      />
     </>
   );
 }

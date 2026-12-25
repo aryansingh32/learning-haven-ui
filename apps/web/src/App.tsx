@@ -1,3 +1,4 @@
+import { MotionConfig } from "framer-motion";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -64,6 +65,8 @@ const NotificationSettingsPage = lazy(() => import('./pages/settings/Notificatio
 const AccountSettingsPage = lazy(() => import('./pages/settings/AccountSettingsPage'));
 const PortfolioSettingsPage = lazy(() => import('./pages/settings/PortfolioSettingsPage'));
 const PublicPortfolioPage = lazy(() => import('./pages/PublicPortfolioPage'));
+const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage'));
 const VerifyEmailPage = lazy(() => import('./pages/auth/VerifyEmailPage'));
 const ProblemPage = lazy(() => import("./pages/ProblemPage"));
 const CoursesCatalogPage = lazy(() => import("./pages/CoursesCatalogPage"));
@@ -105,6 +108,7 @@ function PageLoader() {
 }
 
 const App = () => (
+  <MotionConfig reducedMotion="user">
   <QueryClientProvider client={queryClient}>
     <TooltipProvider>
       <Toaster />
@@ -117,11 +121,13 @@ const App = () => (
           <CheckoutProvider>
           <Suspense fallback={<PageLoader />}>
             <Routes>
-              <Route path="/test-editor" element={<CodeExecutorTest />} />
+              {import.meta.env.DEV && <Route path="/test-editor" element={<CodeExecutorTest />} />}
 
               <Route element={<AuthLayout />}>
                 <Route path="/signin" element={<SignIn />} />
                 <Route path="/signup" element={<SignUp />} />
+                <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+                <Route path="/reset-password" element={<ResetPasswordPage />} />
                 <Route path="/verify-email" element={<VerifyEmailPage />} />
                 <Route path="/onboarding" element={<Onboarding />} />
               </Route>
@@ -246,6 +252,7 @@ const App = () => (
       </SiteConfigProvider>
     </TooltipProvider>
   </QueryClientProvider>
+  </MotionConfig>
 );
 
 export default App;

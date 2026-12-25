@@ -1,4 +1,4 @@
-import { Sparkles } from 'lucide-react';
+import { Compass } from 'lucide-react';
 import { PremiumCourseCard } from './PremiumCourseCard';
 import { type CatalogCourse } from './catalog-utils';
 import { useNavigate } from 'react-router-dom';
@@ -13,14 +13,14 @@ export function AIRecommendations({ recommendations }: AIRecommendationsProps) {
   if (!recommendations || recommendations.length === 0) return null;
 
   return (
-    <section className="space-y-6 animate-fade-slide-up mt-12 mb-12">
+    <section className="space-y-4">
       <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center">
-          <Sparkles className="w-5 h-5 text-primary" />
+        <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+          <Compass className="w-4.5 h-4.5 text-primary" aria-hidden="true" />
         </div>
         <div>
-          <h2 className="font-display text-section-title font-bold text-foreground">AI Recommendations</h2>
-          <p className="text-meta text-muted-foreground mt-0.5">Personalized suggestions based on your recent learning paths.</p>
+          <h2 className="font-display text-section-title font-bold text-foreground">More paths to explore</h2>
+          <p className="text-meta text-muted-foreground mt-0.5">Learning paths you haven&apos;t started yet.</p>
         </div>
       </div>
       
@@ -30,7 +30,7 @@ export function AIRecommendations({ recommendations }: AIRecommendationsProps) {
             key={course.id}
             course={course}
             index={i}
-            onClick={() => navigate(`/courses/${course.slug}`)}
+            onClick={() => navigate(`/course/${course.id}/chapters`)}
           />
         ))}
       </div>

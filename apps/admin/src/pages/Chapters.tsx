@@ -15,6 +15,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Badge } from '@/components/ui/badge';
 import { Loader2, Plus, Save, Trash2, BookOpen, FileJson, ListOrdered } from 'lucide-react';
+import { useConfirm } from '@/components/ConfirmDialog';
 import { toast } from 'sonner';
 
 type ChapterFormState = {
@@ -64,6 +65,7 @@ function sanitizeContentPayload(content: Record<string, unknown>) {
 
 const Chapters = () => {
   const queryClient = useQueryClient();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [selectedCourseId, setSelectedCourseId] = useState('');
   const [selectedChapterId, setSelectedChapterId] = useState('');
   const [chapterForm, setChapterForm] = useState<ChapterFormState>(EMPTY_FORM);
@@ -428,8 +430,13 @@ const Chapters = () => {
                 {selectedChapterId ? (
                   <Button
                     variant="destructive"
-                    onClick={() => {
-                      if (window.confirm('Delete this chapter and all its steps/content?')) {
+                    onClick={async () => {
+                      if (await confirm({
+                        title: 'Delete chapter?',
+                        description: 'Delete this chapter and all its steps and content?',
+                        confirmLabel: 'Delete chapter',
+                        variant: 'destructive',
+                      })) {
                         deleteMutation.mutate(selectedChapterId);
                       }
                     }}
@@ -529,6 +536,7 @@ const Chapters = () => {
           </Card>
         </div>
       </div>
+      {confirmDialog}
     </div>
   );
 };

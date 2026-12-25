@@ -58,13 +58,13 @@ const NON_CHAPTER_CONTENT_TYPES: { key: ContentType; label: string }[] = [
 
 const StatusBadge = ({ status }: { status: string }) => {
     if (status === 'valid')
-        return <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200">Valid</Badge>;
+        return <Badge variant="outline" className="bg-emerald-500/15 text-emerald-300 border-emerald-500/30">Valid</Badge>;
     if (status === 'warning')
-        return <Badge className="bg-amber-100 text-amber-800 border-amber-200">Warning</Badge>;
+        return <Badge variant="outline" className="bg-amber-500/15 text-amber-300 border-amber-500/30">Warning</Badge>;
     if (status === 'error')
-        return <Badge className="bg-red-100 text-red-800 border-red-200">Error</Badge>;
+        return <Badge variant="outline" className="bg-destructive/15 text-red-300 border-destructive/30">Error</Badge>;
     if (status === 'published')
-        return <Badge className="bg-blue-100 text-blue-800 border-blue-200">Published</Badge>;
+        return <Badge variant="outline" className="bg-blue-500/15 text-blue-300 border-blue-500/30">Published</Badge>;
     return <Badge variant="secondary">{status}</Badge>;
 };
 
@@ -182,9 +182,9 @@ const StagedRowsTable: React.FC<StagedRowsTableProps> = ({
                         <TableRow
                             key={row.id}
                             className={cn(
-                                row.status === 'error' && 'bg-red-50 hover:bg-red-100',
-                                row.status === 'warning' && 'bg-amber-50 hover:bg-amber-100',
-                                row.status === 'valid' && 'bg-emerald-50/30 hover:bg-emerald-50'
+                                row.status === 'error' && 'bg-destructive/10 hover:bg-destructive/15',
+                                row.status === 'warning' && 'bg-amber-500/10 hover:bg-amber-500/15',
+                                row.status === 'valid' && 'bg-emerald-500/5 hover:bg-emerald-500/10'
                             )}
                         >
                             <TableCell className="text-muted-foreground text-xs">
@@ -625,10 +625,10 @@ const ContentImport: React.FC = () => {
                 {/* ── Chapters tab: split into metadata + steps sub-panels ── */}
                 <TabsContent value="chapters" className="mt-6 space-y-8">
                     {/* Ordering note */}
-                    <div className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
+                    <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
                         <strong>Order matters:</strong> publish <em>Chapter Metadata</em> first.
                         Chapter Steps rows will fail to publish if the chapter does not already
-                        exist in <code className="bg-amber-100 px-1 rounded text-xs">public.chapters</code>.
+                        exist in <code className="bg-amber-500/20 text-amber-100 px-1 rounded text-xs">public.chapters</code>.
                     </div>
 
                     {/* Sub-panel: Chapter Metadata */}

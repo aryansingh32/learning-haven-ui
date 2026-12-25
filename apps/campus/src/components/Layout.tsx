@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
 import { BarChart3, BookOpenCheck, Briefcase, ClipboardList, GraduationCap, History, LayoutDashboard, LogOut, Menu, Settings, Users, UsersRound, X, Library, MessagesSquare } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -30,6 +30,17 @@ export default function Layout() {
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   useBrandColor(membership?.brandColor);
+  useEffect(() => {
+    document.title = membership ? `${membership.orgName} · Forge Campus` : 'Forge Campus';
+  }, [membership]);
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open]);
 
   if (!membership) return null;
 
@@ -90,14 +101,14 @@ export default function Layout() {
 
       {open && (
         <div className="fixed inset-0 z-40 md:hidden">
-          <div className="absolute inset-0 bg-black/30" onClick={() => setOpen(false)} />
+          <div className="absolute inset-0 bg-black/30" aria-hidden="true" onClick={() => setOpen(false)} />
           <aside className="absolute inset-y-0 left-0 w-64 bg-card shadow-xl">{sidebar}</aside>
         </div>
       )}
 
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-30 flex items-center gap-3 border-b bg-card px-4 py-3 md:hidden">
-          <button onClick={() => setOpen((v) => !v)} aria-label={open ? 'Close menu' : 'Open menu'} className="rounded-md p-1.5 hover:bg-accent">
+          <button onClick={() => setOpen((v) => !v)} aria-expanded={open} aria-label={open ? 'Close menu' : 'Open menu'} className="rounded-md p-1.5 hover:bg-accent">
             {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
           </button>
           <p className="truncate text-sm font-semibold">{membership.orgName}</p>

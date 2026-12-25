@@ -1,12 +1,9 @@
-import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import api from '../services/api';
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Switch } from '@/components/ui/switch';
-import { FlaskConical, Play, Square, Settings, Users, ArrowRight, BarChart, Plus, Loader2 } from 'lucide-react';
-import { toast } from 'sonner';
+import { AlertCircle, FlaskConical, Play, Square, Settings, Users, BarChart, Plus, Loader2 } from 'lucide-react';
 
 interface Experiment {
     id: number | string;
@@ -20,7 +17,7 @@ interface Experiment {
 }
 
 export default function Experiments() {
-    const { data: experiments, isLoading } = useQuery({
+    const { data: experiments, isLoading, isError, isFetching, refetch } = useQuery({
         queryKey: ['experiments'],
         queryFn: async () => {
             try {
@@ -37,21 +34,27 @@ export default function Experiments() {
 
     return (
         <div className="space-y-6 max-w-6xl">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                     <h2 className="text-3xl font-bold tracking-tight">A/B Testing</h2>
-                    <p className="text-muted-foreground mt-1">Manage and monitor live experiments</p>
+                    <p className="text-muted-foreground mt-1">Monitor live experiments. Authoring controls are coming soon.</p>
                 </div>
-                <Button onClick={() => {
-                    toast.info('Experiment creation will be available in the next release');
-                }}>
-                    <Plus className="mr-2 h-4 w-4" /> New Experiment
+                <Button disabled title="Coming soon">
+                    <Plus className="mr-2 h-4 w-4" /> New Experiment (Coming soon)
                 </Button>
             </div>
 
             {isLoading ? (
                 <div className="flex justify-center p-12">
                     <Loader2 className="h-8 w-8 animate-spin text-primary" />
+                </div>
+            ) : isError ? (
+                <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-6 text-center space-y-3">
+                    <AlertCircle className="h-7 w-7 text-red-300 mx-auto" />
+                    <p className="text-sm text-red-200">Could not load experiments.</p>
+                    <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+                        {isFetching ? 'Retrying…' : 'Retry'}
+                    </Button>
                 </div>
             ) : !experiments || experiments.length === 0 ? (
                 <Card className="border-dashed">
@@ -70,7 +73,16 @@ export default function Experiments() {
                                     <div className="flex-1 space-y-1">
                                         <div className="flex items-center gap-3">
                                             <h3 className="text-lg font-semibold">{exp.name || exp.AI_Tutor_Voice}</h3>
-                                            <Badge variant={exp.status === 'running' ? 'default' : exp.status === 'paused' ? 'secondary' : 'outline'} className={exp.status === 'running' ? 'bg-emerald-500 hover:bg-emerald-600' : ''}>
+                                            <Badge
+                                                variant="outline"
+                                                className={
+                                                    exp.status === 'running'
+                                                        ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                                                        : exp.status === 'paused'
+                                                            ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                                                            : 'bg-muted text-muted-foreground border-border'
+                                                }
+                                            >
                                                 {(exp.status || '').toUpperCase()}
                                             </Badge>
                                         </div>
@@ -82,32 +94,41 @@ export default function Experiments() {
                                             <p className="text-xs text-muted-foreground uppercase tracking-wider font-semibold mb-1">Traffic Split</p>
                                             <div className="flex items-center gap-2">
                                                 <Users className="w-4 h-4 text-primary" />
-                                                <span className="font-bold">{exp.traffic}%</span>
+                                                <span className="font-bold tabular-nums">{exp.traffic}%</span>
                                             </div>
                                         </div>
                                         <div className="text-center hidden sm:block">
                                             <p className="text-xs text-muted-foreground uppercase tracking-wider font-semibold mb-1">Primary Metric</p>
                                             <div className="flex items-center gap-2">
-                                                <BarChart className="w-4 h-4 text-blue-500" />
+                                                <BarChart className="w-4 h-4 text-blue-400" />
                                                 <span className="font-semibold text-sm">{exp.primaryMetric}</span>
                                             </div>
                                         </div>
                                     </div>
 
-                                    <div className="flex items-center gap-3 md:min-w-[150px] justify-end">
+                                    <div className="flex items-center gap-3 md:min-w-[170px] justify-end">
                                         {exp.status === 'running' ? (
-                                            <Button variant="outline" size="sm" className="w-24 border-yellow-200 text-yellow-700 hover:bg-yellow-50"
-                                                onClick={() => toast.info('Pausing experiments will be available in the next release')}>
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                disabled
+                                                title="Coming soon"
+                                                className="border-amber-500/30 text-amber-300"
+                                            >
                                                 <Square className="w-3 h-3 mr-2" /> Pause
                                             </Button>
                                         ) : (
-                                            <Button variant="outline" size="sm" className="w-24 border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-                                                onClick={() => toast.info('Starting experiments will be available in the next release')}>
+                                            <Button
+                                                variant="outline"
+                                                size="sm"
+                                                disabled
+                                                title="Coming soon"
+                                                className="border-emerald-500/30 text-emerald-300"
+                                            >
                                                 <Play className="w-3 h-3 mr-2" /> Start
                                             </Button>
                                         )}
-                                        <Button variant="ghost" size="icon"
-                                            onClick={() => toast.info('Experiment settings will be available in the next release')}>
+                                        <Button variant="ghost" size="icon" disabled title="Coming soon" aria-label="Experiment settings (coming soon)">
                                             <Settings className="w-4 h-4" />
                                         </Button>
                                     </div>
@@ -117,7 +138,7 @@ export default function Experiments() {
                                 <div className="mt-5 pt-4 border-t flex flex-wrap gap-4">
                                     {exp.variants?.map((v, i) => (
                                         <div key={i} className="flex items-center gap-2 text-sm bg-accent/50 px-3 py-1.5 rounded-md">
-                                            <div className={`w-2 h-2 rounded-full ${i === 0 ? 'bg-slate-400' : i === 1 ? 'bg-blue-500' : 'bg-purple-500'}`} />
+                                            <div className={`w-2 h-2 rounded-full ${i === 0 ? 'bg-slate-400' : i === 1 ? 'bg-blue-400' : 'bg-amber-400'}`} />
                                             {v}
                                         </div>
                                     ))}

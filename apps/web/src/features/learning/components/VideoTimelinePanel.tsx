@@ -19,7 +19,7 @@ type VideoTimelinePanelProps = {
 };
 
 const typeMeta: Record<VideoTimelineEvent['type'], { label: string; icon: typeof Sparkles; color: string }> = {
-  flashcard: { label: 'Flashcard', icon: Sparkles, color: 'text-purple-500' },
+  flashcard: { label: 'Flashcard', icon: Sparkles, color: 'text-primary' },
   note: { label: 'Note', icon: FileText, color: 'text-blue-500' },
   quiz: { label: 'Quick Check', icon: CheckCircle2, color: 'text-emerald-500' },
   doc: { label: 'Quick Read', icon: FileText, color: 'text-orange-500' },
@@ -43,9 +43,9 @@ function FlashcardCard({ event }: { event: VideoTimelineEvent }) {
     <button
       type="button"
       onClick={() => setFlipped((f) => !f)}
-      className="w-full text-left rounded-xl border border-purple-500/30 bg-purple-500/5 p-4 min-h-[90px] flex flex-col justify-center"
+      className="w-full text-left rounded-xl border border-primary/30 bg-primary/5 p-4 min-h-[90px] flex flex-col justify-center"
     >
-      <p className="text-[10px] font-bold uppercase tracking-widest text-purple-500 mb-1.5">
+      <p className="text-[10px] font-bold uppercase tracking-widest text-primary mb-1.5">
         {flipped ? 'Answer — tap to flip back' : 'Flashcard — tap to reveal'}
       </p>
       <p className="text-sm font-semibold text-foreground">{flipped ? event.body : event.front || event.title || event.body}</p>

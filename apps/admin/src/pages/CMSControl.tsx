@@ -26,7 +26,7 @@ export default function CMSControl() {
     const [jsonRaw, setJsonRaw] = useState('{}');
     const [jsonError, setJsonError] = useState('');
 
-    const { data, isLoading } = useQuery({
+    const { data, isLoading, isError, isFetching, refetch } = useQuery({
         queryKey: ['admin-settings'],
         queryFn: adminService.getSettings,
     });
@@ -77,7 +77,27 @@ export default function CMSControl() {
     };
 
     if (isLoading) {
+        if (isError || !data) {
         return (
+            <div className="space-y-6 max-w-5xl">
+                <div>
+                    <h2 className="text-3xl font-bold tracking-tight">Site CMS & Appearance</h2>
+                    <p className="text-muted-foreground mt-1">Control frontend text, colors, and dynamic content.</p>
+                </div>
+                <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-6 text-center space-y-3">
+                    <AlertCircle className="h-7 w-7 text-red-300 mx-auto" />
+                    <p className="text-sm text-red-200">
+                        Could not load the live site configuration. Publishing is disabled to prevent overwriting live settings with defaults.
+                    </p>
+                    <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+                        {isFetching ? 'Retrying…' : 'Retry'}
+                    </Button>
+                </div>
+            </div>
+        );
+    }
+
+    return (
             <div className="space-y-6">
                 <div className="flex items-center justify-between">
                     <div>
@@ -86,6 +106,26 @@ export default function CMSControl() {
                     </div>
                 </div>
                 <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
+            </div>
+        );
+    }
+
+    if (isError || !data) {
+        return (
+            <div className="space-y-6 max-w-5xl">
+                <div>
+                    <h2 className="text-3xl font-bold tracking-tight">Site CMS & Appearance</h2>
+                    <p className="text-muted-foreground mt-1">Control frontend text, colors, and dynamic content.</p>
+                </div>
+                <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-6 text-center space-y-3">
+                    <AlertCircle className="h-7 w-7 text-red-300 mx-auto" />
+                    <p className="text-sm text-red-200">
+                        Could not load the live site configuration. Publishing is disabled to prevent overwriting live settings with defaults.
+                    </p>
+                    <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+                        {isFetching ? 'Retrying…' : 'Retry'}
+                    </Button>
+                </div>
             </div>
         );
     }
@@ -122,7 +162,7 @@ export default function CMSControl() {
                         </button>
                     </div>
 
-                    <Button onClick={handleSave} disabled={saveMut.isPending}>
+                    <Button onClick={handleSave} disabled={saveMut.isPending || isError || !data}>
                         {saveMut.isPending && <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />}
                         <Save className="mr-2 h-4 w-4" />
                         {saveMut.isPending ? 'Saving...' : 'Publish Changes'}

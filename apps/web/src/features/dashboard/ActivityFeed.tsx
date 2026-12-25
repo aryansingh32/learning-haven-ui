@@ -1,26 +1,43 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { Activity, CheckCircle2, XCircle, BookOpen, Award, ClipboardCheck } from 'lucide-react';
+import { Activity, CheckCircle2, XCircle, BookOpen, Award, ClipboardCheck, AlertCircle } from 'lucide-react';
 import { fetchInsights, ago, INSIGHTS_KEY, type Insights } from './insights.service';
 
 const ICON: Record<Insights['activity'][number]['kind'], { icon: typeof Activity; verb: string; color: string }> = {
   solved: { icon: CheckCircle2, verb: 'Solved', color: 'text-success' },
-  attempted: { icon: XCircle, verb: 'Tried', color: 'text-orange-500' },
+  attempted: { icon: XCircle, verb: 'Tried', color: 'text-reward-text' },
   chapter: { icon: BookOpen, verb: 'Finished chapter', color: 'text-primary' },
-  certificate: { icon: Award, verb: 'Earned certificate', color: 'text-reward' },
+  certificate: { icon: Award, verb: 'Earned certificate', color: 'text-reward-text' },
   test_series: { icon: ClipboardCheck, verb: 'Took', color: 'text-primary' },
   mock_test: { icon: ClipboardCheck, verb: 'Took the course test', color: 'text-primary' },
 };
 
 /** What you've done lately, newest first. */
 export function ActivityFeed() {
-  const { data } = useQuery({ queryKey: INSIGHTS_KEY, queryFn: fetchInsights, staleTime: 60_000, retry: false });
+  const { data, isError, refetch, isFetching } = useQuery({ queryKey: INSIGHTS_KEY, queryFn: fetchInsights, staleTime: 60_000, retry: false });
+  if (isError && !data) {
+    return (
+      <section role="alert" aria-label="Recent activity error" className="card-glass rounded-2xl p-4 border border-destructive/30 bg-destructive/5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2 min-w-0">
+          <AlertCircle className="w-4 h-4 text-destructive shrink-0" aria-hidden />
+          <p className="text-xs text-foreground">Couldn&apos;t load recent activity.</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => refetch()}
+          disabled={isFetching}
+          className="px-3 py-1.5 rounded-lg border border-border bg-background text-xs font-medium text-foreground hover:bg-secondary disabled:opacity-50 shrink-0"
+        >
+          Retry
+        </button>
+      </section>
+    );
+  }
   if (!data) return null;
   const items = data.activity.slice(0, 8);
   return (
-    <motion.section initial={{ opacity: 0, y: 12 }} animate={{ opacity: 1, y: 0 }} aria-labelledby="activity-heading"
-      className="card-glass rounded-2xl p-5 border border-border/40">
+    <section aria-labelledby="activity-heading"
+      className="card-glass rounded-2xl p-4 sm:p-5 border border-border/40">
       <h3 id="activity-heading" className="text-sm font-display font-bold text-foreground flex items-center gap-2 mb-3">
         <Activity className="w-4 h-4 text-primary" aria-hidden /> Recent activity
       </h3>
@@ -47,6 +64,6 @@ export function ActivityFeed() {
           })}
         </ol>
       )}
-    </motion.section>
+    </section>
   );
 }

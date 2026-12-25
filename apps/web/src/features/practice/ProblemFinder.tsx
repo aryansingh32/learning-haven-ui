@@ -15,7 +15,7 @@ const DIFF: Record<string, string> = {
 export function ProblemFinder({ search, company, difficulty }: { search: string; company: string; difficulty: string }) {
   const navigate = useNavigate();
   const filters = { search: search.trim() || undefined, company: company || undefined, difficulty: difficulty === 'all' ? undefined : difficulty };
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ['problem-finder', filters],
     queryFn: () => findProblems(filters),
     placeholderData: (prev) => prev,
@@ -27,12 +27,23 @@ export function ProblemFinder({ search, company, difficulty }: { search: string;
     <section aria-label="Matching problems" className="card-glass rounded-2xl overflow-hidden">
       <div className="px-5 py-3 flex items-center justify-between border-b border-border/40">
         <p className="text-sm font-semibold text-foreground">Problems <span className="text-muted-foreground font-normal">· {label}</span></p>
-        <span className="text-xs text-muted-foreground tabular-nums" aria-live="polite">{isLoading ? '…' : `${data?.pagination.total ?? 0} found`}</span>
+        <span className="text-xs text-muted-foreground tabular-nums" aria-live="polite">
+          {isLoading ? '…' : isError ? '—' : `${data?.pagination.total ?? 0} found`}
+        </span>
       </div>
       {isLoading ? (
         <div className="p-4 space-y-2"><Skeleton className="h-10 w-full" /><Skeleton className="h-10 w-full" /></div>
       ) : isError ? (
-        <p className="p-6 text-sm text-muted-foreground">Couldn't search problems right now.</p>
+        <div role="alert" className="p-6 flex flex-wrap items-center justify-between gap-3 text-sm text-destructive">
+          <span>Couldn't search problems right now.</span>
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="rounded-lg border border-border bg-background px-3 py-1.5 text-xs font-semibold text-foreground hover:bg-secondary"
+          >
+            Retry
+          </button>
+        </div>
       ) : list.length === 0 ? (
         <div className="p-8 text-center">
           <SearchX className="h-7 w-7 text-muted-foreground mx-auto mb-2 opacity-40" aria-hidden />

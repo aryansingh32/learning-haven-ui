@@ -6,6 +6,7 @@ import { ChevronDown, ChevronRight, Pencil, Plus, Trash2 } from 'lucide-react';
 import { api, del, patch, post } from '@/api/client';
 import type { Batch, Department, Member, UnitKind } from '@/api/types';
 import { EmptyState, ErrorNote, Field, Loading, PageHeader } from '@/components/common';
+import { ConfirmDialog, PromptDialog } from '@/components/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
@@ -20,8 +21,8 @@ export default function Batches() {
   const batches = useQuery({ queryKey: ['batches', orgId], queryFn: () => api<Batch[]>(`/orgs/${orgId}/batches`) });
   const departments = useQuery({ queryKey: ['departments', orgId], queryFn: () => api<Department[]>(`/orgs/${orgId}/departments`) });
 
-  if (batches.isLoading) return <Loading />;
-  if (batches.error) return <ErrorNote error={batches.error} />;
+  if (batches.error && !batches.data) return <ErrorNote error={batches.error} onRetry={() => void batches.refetch()} retrying={batches.isFetching} />;
+  if (batches.isLoading || !batches.data) return <Loading />;
 
   return (
     <>
@@ -30,6 +31,9 @@ export default function Batches() {
         description="Groups of students who take tests together, such as a year of a branch. Split a batch into sections when classes are taught separately."
         actions={can('batches.manage') && <Button onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" /> New batch</Button>}
       />
+      {departments.error && (
+        <div className="mb-4"><ErrorNote error={departments.error} onRetry={() => void departments.refetch()} retrying={departments.isFetching} /></div>
+      )}
 
       {batches.data!.length === 0 ? (
         <EmptyState title="No batches yet" action={can('batches.manage') && <Button variant="outline" onClick={() => setCreating(true)}>Create the first batch</Button>}>
@@ -74,6 +78,8 @@ function BatchMembers({ orgId, batch, canManage }: { orgId: string; batch: Batch
   });
   const [picked, setPicked] = useState<Set<string>>(new Set());
   const [newSection, setNewSection] = useState('');
+  const [renaming, setRenaming] = useState<{ id: string; name: string } | null>(null);
+  const [removing, setRemoving] = useState<{ id: string; name: string } | null>(null);
   const refresh = () => { qc.invalidateQueries({ queryKey: ['batch-members', batchId] }); qc.invalidateQueries({ queryKey: ['batches', orgId] }); };
   const fail = (e: Error) => toast.error(e.message);
   const addSection = useMutation({
@@ -82,19 +88,19 @@ function BatchMembers({ orgId, batch, canManage }: { orgId: string; batch: Batch
   });
   const renameSection = useMutation({
     mutationFn: ({ id, name }: { id: string; name: string }) => patch(`/orgs/${orgId}/batches/${batchId}/sections/${id}`, { name }),
-    onSuccess: () => { toast.success('Renamed'); refresh(); }, onError: fail,
+    onSuccess: () => { toast.success('Renamed'); setRenaming(null); refresh(); }, onError: fail,
   });
   const removeSection = useMutation({
     mutationFn: (id: string) => del(`/orgs/${orgId}/batches/${batchId}/sections/${id}`),
-    onSuccess: () => { toast.success('Section removed'); refresh(); }, onError: fail,
+    onSuccess: () => { toast.success('Section removed'); setRemoving(null); refresh(); }, onError: fail,
   });
   const move = useMutation({
     mutationFn: (sectionId: string | null) => patch(`/orgs/${orgId}/batches/${batchId}/members`, { userIds: [...picked], sectionId }),
     onSuccess: () => { toast.success('Moved'); setPicked(new Set()); refresh(); }, onError: fail,
   });
 
-  if (members.isLoading) return <div className="px-11 pb-3"><Loading /></div>;
-  if (members.error) return <div className="px-11 pb-3"><ErrorNote error={members.error} /></div>;
+  if (members.error && !members.data) return <div className="px-11 pb-3"><ErrorNote error={members.error} onRetry={() => void members.refetch()} retrying={members.isFetching} /></div>;
+  if (members.isLoading || !members.data) return <div className="px-11 pb-3"><Loading /></div>;
   const sectionName = new Map(batch.sections.map((x) => [x.id, x.name]));
   const toggle = (id: string) => setPicked((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
 
@@ -109,11 +115,11 @@ function BatchMembers({ orgId, batch, canManage }: { orgId: string; batch: Batch
             {canManage && (
               <>
                 <button aria-label={`Rename section ${x.name}`} className="text-muted-foreground hover:text-foreground"
-                  onClick={() => { const name = window.prompt('Section name', x.name)?.trim(); if (name && name !== x.name) renameSection.mutate({ id: x.id, name }); }}>
+                  onClick={() => setRenaming({ id: x.id, name: x.name })}>
                   <Pencil className="h-3 w-3" />
                 </button>
                 <button aria-label={`Remove section ${x.name}`} className="text-muted-foreground hover:text-destructive"
-                  onClick={() => { if (window.confirm(`Remove section ${x.name}? Its students stay in the batch.`)) removeSection.mutate(x.id); }}>
+                  onClick={() => setRemoving({ id: x.id, name: x.name })}>
                   <Trash2 className="h-3 w-3" />
                 </button>
               </>
@@ -155,6 +161,29 @@ function BatchMembers({ orgId, batch, canManage }: { orgId: string; batch: Batch
           </ul>
         </>
       )}
+      <PromptDialog
+        open={Boolean(renaming)}
+        onOpenChange={(next) => { if (!next) setRenaming(null); }}
+        title="Rename section"
+        label="Section name"
+        initialValue={renaming?.name ?? ''}
+        submitLabel="Rename"
+        loading={renameSection.isPending}
+        onSubmit={(name) => {
+          if (!renaming) return;
+          if (name === renaming.name) { setRenaming(null); return; }
+          renameSection.mutate({ id: renaming.id, name });
+        }}
+      />
+      <ConfirmDialog
+        open={Boolean(removing)}
+        onOpenChange={(next) => { if (!next) setRemoving(null); }}
+        title={removing ? `Remove section ${removing.name}?` : 'Remove section?'}
+        description="Its students stay in the batch without a section."
+        confirmLabel="Remove section"
+        loading={removeSection.isPending}
+        onConfirm={() => { if (removing) removeSection.mutate(removing.id); }}
+      />
     </div>
   );
 }
@@ -210,6 +239,7 @@ function Departments({ orgId, departments }: { orgId: string; departments: Depar
   const [code, setCode] = useState('');
   const [kind, setKind] = useState<UnitKind>('department');
   const [parentId, setParentId] = useState('');
+  const [removingDept, setRemovingDept] = useState<Department | null>(null);
   const refresh = () => qc.invalidateQueries({ queryKey: ['departments', orgId] });
   const add = useMutation({
     mutationFn: () => post(`/orgs/${orgId}/departments`, { name, code, kind, parentId: parentId || null }),
@@ -223,7 +253,7 @@ function Departments({ orgId, departments }: { orgId: string; departments: Depar
   });
   const remove = useMutation({
     mutationFn: (id: string) => del(`/orgs/${orgId}/departments/${id}`),
-    onSuccess: () => { toast.success('Removed'); refresh(); qc.invalidateQueries({ queryKey: ['batches', orgId] }); },
+    onSuccess: () => { toast.success('Removed'); setRemovingDept(null); refresh(); qc.invalidateQueries({ queryKey: ['batches', orgId] }); },
     onError: (e) => toast.error(e.message),
   });
 
@@ -240,7 +270,7 @@ function Departments({ orgId, departments }: { orgId: string; departments: Depar
           {departments.filter((x) => x.id !== d.id).map((x) => <option key={x.id} value={x.id}>Inside {x.name}</option>)}
         </select>
         <button aria-label={`Remove ${d.name}`} className="text-muted-foreground hover:text-destructive"
-          onClick={() => { if (window.confirm(`Remove ${d.name}? People and batches in it stay, without a unit.`)) remove.mutate(d.id); }}>
+          onClick={() => setRemovingDept(d)}>
           <Trash2 className="h-3.5 w-3.5" />
         </button>
       </div>
@@ -269,6 +299,15 @@ function Departments({ orgId, departments }: { orgId: string; departments: Depar
         </Field>
         <Button type="submit" variant="outline" disabled={add.isPending}>Add</Button>
       </form>
+      <ConfirmDialog
+        open={Boolean(removingDept)}
+        onOpenChange={(next) => { if (!next) setRemovingDept(null); }}
+        title={removingDept ? `Remove ${removingDept.name}?` : 'Remove unit?'}
+        description="People and batches in it stay, without a unit."
+        confirmLabel="Remove"
+        loading={remove.isPending}
+        onConfirm={() => { if (removingDept) remove.mutate(removingDept.id); }}
+      />
     </section>
   );
 }

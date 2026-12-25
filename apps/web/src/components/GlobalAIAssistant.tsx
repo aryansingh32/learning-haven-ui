@@ -48,18 +48,16 @@ function getRouteContext(pathname: string): {
   if (pathname.includes('/jobs')) return { pageName: 'Jobs', hint: 'Suggest opportunities', icon: Briefcase };
   if (pathname.includes('/referral')) return { pageName: 'Referrals', hint: 'Growth tips', icon: Zap };
   if (pathname.includes('/topics')) return { pageName: 'Learning Tracks', hint: 'Practice guidance', icon: Brain };
-  return { pageName: 'DSA OS', hint: 'How can I help?', icon: Sparkles };
+  return { pageName: 'Forge', hint: 'How can I help?', icon: Sparkles };
 }
 
 // ─── Component ──────────────────────────────────────────────────────────────
 
 export function GlobalAIAssistant() {
-  const [isExpanded, setIsExpanded] = useState(false);
   const [chatMode, setChatMode] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const [chatMessages, setChatMessages] = useState<{ role: 'user' | 'assistant'; content: string }[]>([]);
   const [isTyping, setIsTyping] = useState(false);
-  const [shouldPulse, setShouldPulse] = useState(false);
 
   const chatEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -69,6 +67,8 @@ export function GlobalAIAssistant() {
   const navigate = useNavigate();
   const isMobile = useIsMobile(SHELL_BREAKPOINT);
   const roadmap = useRoadmap();
+  const isExpanded = roadmap.assistantOpen;
+  const setIsExpanded = roadmap.setAssistantOpen;
 
   const routeCtx = getRouteContext(location.pathname);
 
@@ -76,16 +76,7 @@ export function GlobalAIAssistant() {
   useEffect(() => {
     if (chatMode) return; // keep open if chatting
     setIsExpanded(false);
-  }, [location.pathname]);
-
-  // Proactive pulse based on momentum
-  useEffect(() => {
-    if (roadmap.momentum?.churnRisk === 'high' || roadmap.momentum?.daysInactive >= 3) {
-      setShouldPulse(true);
-    } else {
-      setShouldPulse(false);
-    }
-  }, [roadmap.momentum]);
+  }, [location.pathname, chatMode, setIsExpanded]);
 
   // Scroll chat to bottom
   useEffect(() => {
@@ -215,7 +206,13 @@ export function GlobalAIAssistant() {
             if (line.startsWith('data: ')) {
               const dataStr = line.slice(6);
               if (dataStr === '[DONE]') continue;
-              if (dataStr.startsWith('[ERROR:')) continue;
+              if (dataStr.startsWith('[ERROR:')) {
+                setChatMessages((prev) => [
+                  ...prev,
+                  { role: 'assistant', content: 'Something went wrong while replying. Please try again.' },
+                ]);
+                continue;
+              }
               try {
                 const data = JSON.parse(dataStr);
                 if (data.content) {
@@ -223,7 +220,7 @@ export function GlobalAIAssistant() {
                     const msgs = [...prev];
                     const last = msgs[msgs.length - 1];
                     if (last?.role === 'assistant') {
-                      last.content += data.content;
+                      msgs[msgs.length - 1] = { ...last, content: last.content + data.content };
                     } else {
                       msgs.push({ role: 'assistant', content: data.content });
                     }
@@ -255,42 +252,19 @@ export function GlobalAIAssistant() {
   if (location.pathname.includes('/test-editor')) return null;
 
   // ─── Collapsed State ──────────────────────────────────────────────────
-
+  // On mobile the trigger lives inside the top bar (AppLayout) so it never overlaps cards.
   if (!isExpanded) {
+    if (isMobile) return null;
     return (
-      <motion.button
+      <button
+        type="button"
         onClick={() => setIsExpanded(true)}
-        className={cn(
-          'fixed z-50 flex items-center justify-center transition-all',
-          isMobile
-            ? 'bottom-[6.25rem] right-3 w-11 h-11 rounded-full'
-            : 'right-6 bottom-6 w-12 h-12 rounded-full',
-        )}
-        initial={{ scale: 0, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ delay: 0.5, type: 'spring', stiffness: 300 }}
-        aria-label="Open AI Assistant"
+        className="fixed z-40 right-6 bottom-6 w-12 h-12 rounded-full bg-primary text-primary-foreground shadow-md flex items-center justify-center hover:bg-primary/90 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+        aria-label="Open AI Mentor"
+        title="AI Mentor"
       >
-        {/* Glow ring */}
-        <div
-          className={cn(
-            'absolute inset-0 rounded-full',
-            shouldPulse
-              ? 'animate-ping bg-purple-500/30'
-              : 'bg-purple-500/10'
-          )}
-        />
-        {/* Outer ring */}
-        <div className="absolute inset-0 rounded-full bg-gradient-to-br from-purple-500 via-violet-600 to-indigo-600 shadow-[0_0_24px_rgba(139,92,246,0.4)]" />
-        {/* Inner glow */}
-        <div className="absolute inset-[2px] rounded-full bg-gradient-to-br from-purple-500/90 via-violet-600 to-indigo-700 flex items-center justify-center">
-          <Sparkles className="w-5 h-5 text-white" />
-        </div>
-        {/* Notification dot */}
-        {shouldPulse && (
-          <span className="absolute -top-0.5 -right-0.5 w-3 h-3 bg-orange-500 rounded-full border-2 border-background" />
-        )}
-      </motion.button>
+        <Sparkles className="w-5 h-5" aria-hidden="true" />
+      </button>
     );
   }
 
@@ -313,8 +287,8 @@ export function GlobalAIAssistant() {
       >
         {/* Header */}
         <div className="flex items-center gap-3 px-5 py-4 border-b border-border/40">
-          <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center shadow-lg">
-            <Sparkles className="w-4 h-4 text-white" />
+          <div className="w-9 h-9 rounded-xl bg-primary flex items-center justify-center shadow-lg">
+            <Sparkles className="w-4 h-4 text-primary-foreground" />
           </div>
           <div className="flex-1 min-w-0">
             <h3 className="text-sm font-bold text-foreground">AI Mentor</h3>
@@ -323,11 +297,12 @@ export function GlobalAIAssistant() {
             </p>
           </div>
           <button
+            type="button"
             onClick={() => {
               setIsExpanded(false);
               setChatMode(false);
             }}
-            className="p-1.5 rounded-lg hover:bg-secondary transition-colors"
+            className="min-h-10 min-w-10 inline-flex items-center justify-center rounded-xl hover:bg-secondary transition-colors"
             aria-label="Close AI assistant"
           >
             <X className="w-4 h-4 text-muted-foreground" />
@@ -355,8 +330,8 @@ export function GlobalAIAssistant() {
                     )}
                   >
                     {msg.role === 'assistant' && (
-                      <div className="w-6 h-6 rounded-lg bg-purple-500/20 flex items-center justify-center shrink-0 mt-0.5">
-                        <Bot className="w-3 h-3 text-purple-400" />
+                      <div className="w-6 h-6 rounded-lg bg-primary/15 flex items-center justify-center shrink-0 mt-0.5">
+                        <Bot className="w-3 h-3 text-primary" />
                       </div>
                     )}
                     <div
@@ -379,8 +354,8 @@ export function GlobalAIAssistant() {
                 ))}
                 {isTyping && (
                   <div className="flex gap-2 items-start">
-                    <div className="w-6 h-6 rounded-lg bg-purple-500/20 flex items-center justify-center shrink-0">
-                      <Bot className="w-3 h-3 text-purple-400" />
+                    <div className="w-6 h-6 rounded-lg bg-primary/15 flex items-center justify-center shrink-0">
+                      <Bot className="w-3 h-3 text-primary" />
                     </div>
                     <motion.span
                       className="text-xs text-muted-foreground bg-secondary/60 px-3 py-2 rounded-xl rounded-bl-md"
@@ -407,8 +382,8 @@ export function GlobalAIAssistant() {
             <div className="px-4 py-4 space-y-4">
               {/* Current Mission Card */}
               {roadmap.mission && (
-                <div className="rounded-xl bg-gradient-to-br from-purple-500/10 via-indigo-500/5 to-transparent border border-purple-500/20 p-4">
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-purple-400 mb-1.5">
+                <div className="rounded-xl bg-primary/5 border border-primary/20 p-4">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-primary mb-1.5">
                     Current Mission
                   </p>
                   <p className="text-sm font-bold text-foreground mb-1">{roadmap.mission.pathTitle}</p>
@@ -416,11 +391,11 @@ export function GlobalAIAssistant() {
                   <div className="flex items-center gap-2">
                     <div className="flex-1 h-1.5 bg-secondary rounded-full overflow-hidden">
                       <div
-                        className="h-full bg-purple-500 rounded-full transition-all"
+                        className="h-full bg-primary rounded-full transition-all"
                         style={{ width: `${roadmap.mission.progress}%` }}
                       />
                     </div>
-                    <span className="text-[10px] font-bold text-purple-400">{roadmap.mission.progress}%</span>
+                    <span className="text-[10px] font-bold text-primary">{roadmap.mission.progress}%</span>
                   </div>
                 </div>
               )}
@@ -437,13 +412,15 @@ export function GlobalAIAssistant() {
                     </div>
                     <div className="flex-1">
                       <p className="text-[11px] font-semibold text-foreground">{roadmap.careerReadiness.targetRole}</p>
-                      <p className="text-[10px] text-muted-foreground">{roadmap.careerReadiness.salaryBand}</p>
+                      {roadmap.careerReadiness.salaryBand && (
+                        <p className="text-[11px] text-muted-foreground">{roadmap.careerReadiness.salaryBand}</p>
+                      )}
                     </div>
                   </div>
                   {roadmap.careerReadiness.skillsMissing.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-1">
                       {roadmap.careerReadiness.skillsMissing.slice(0, 3).map((s) => (
-                        <span key={s} className="text-[9px] px-2 py-0.5 rounded-full bg-destructive/10 text-destructive font-semibold">
+                        <span key={s} className="text-[11px] px-2 py-0.5 rounded-full bg-destructive/10 text-destructive font-semibold">
                           {s}
                         </span>
                       ))}
@@ -454,8 +431,8 @@ export function GlobalAIAssistant() {
 
               {/* Knowledge Gaps */}
               {roadmap.weakAreas.length > 0 && (
-                <div className="rounded-xl border border-orange-500/20 bg-orange-500/5 p-3">
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-orange-500 mb-2 flex items-center gap-1">
+                <div className="rounded-xl border border-reward/25 bg-reward/5 p-3">
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-reward-text mb-2 flex items-center gap-1">
                     <AlertTriangle className="w-3 h-3" /> Weak Areas
                   </p>
                   <div className="space-y-1.5">
@@ -464,11 +441,11 @@ export function GlobalAIAssistant() {
                         <span className="text-[11px] font-medium text-foreground flex-1 truncate">{area.topic}</span>
                         <div className="w-16 h-1.5 bg-secondary rounded-full overflow-hidden">
                           <div
-                            className="h-full bg-orange-500 rounded-full"
+                            className="h-full bg-reward rounded-full"
                             style={{ width: `${area.proficiency}%` }}
                           />
                         </div>
-                        <span className="text-[10px] font-bold text-orange-500 w-8 text-right">{area.proficiency}%</span>
+                        <span className="text-[10px] font-bold text-reward-text w-8 text-right">{area.proficiency}%</span>
                       </div>
                     ))}
                   </div>
@@ -490,9 +467,9 @@ export function GlobalAIAssistant() {
                     className={cn(
                       'w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-[13px] font-medium transition-all group',
                       action.variant === 'primary'
-                        ? 'bg-purple-500/10 text-purple-400 border border-purple-500/20 hover:bg-purple-500/15'
+                        ? 'bg-primary/10 text-primary border border-primary/20 hover:bg-primary/15'
                         : action.variant === 'warning'
-                          ? 'bg-orange-500/10 text-orange-500 border border-orange-500/20 hover:bg-orange-500/15'
+                          ? 'bg-reward/10 text-reward-text border border-reward/25 hover:bg-reward/15'
                           : 'bg-secondary/40 text-foreground border border-border/30 hover:bg-secondary/60'
                     )}
                   >
@@ -506,15 +483,17 @@ export function GlobalAIAssistant() {
               {/* Momentum indicator */}
               {roadmap.momentum && roadmap.momentum.churnRisk !== 'low' && (
                 <div className={cn(
-                  'rounded-xl p-3 text-[11px] font-medium',
+                  'rounded-xl p-3 text-xs font-medium flex items-start gap-2',
                   roadmap.momentum.churnRisk === 'high'
                     ? 'bg-destructive/10 text-destructive border border-destructive/20'
-                    : 'bg-orange-500/10 text-orange-500 border border-orange-500/20',
+                    : 'bg-reward/10 text-reward-text border border-reward/25',
                 )}>
-                  {roadmap.momentum.churnRisk === 'high'
-                    ? `⚠️ You haven't been active for ${roadmap.momentum.daysInactive} days. Your streak is at risk!`
-                    : `💡 Keep your momentum — practice today to maintain your streak!`
-                  }
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>
+                    {roadmap.momentum.churnRisk === 'high'
+                      ? `You haven't been active for ${roadmap.momentum.daysInactive} days. Practice today to restart your streak.`
+                      : 'Keep your momentum — practice today to maintain your streak.'}
+                  </span>
                 </div>
               )}
             </div>
@@ -537,16 +516,17 @@ export function GlobalAIAssistant() {
               }}
               onFocus={() => { if (!chatMode) setChatMode(true); }}
               placeholder="Ask your mentor anything..."
-              className="w-full px-3 py-2.5 pr-10 rounded-xl bg-secondary/40 text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-purple-500/30 border border-border/30 transition-all"
+              className="w-full px-3 py-2.5 pr-10 rounded-xl bg-secondary/40 text-[13px] text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 border border-border/30 transition-all"
               disabled={isTyping}
             />
             <button
+              type="button"
               onClick={() => {
                 if (!chatMode) setChatMode(true);
                 handleSend();
               }}
               disabled={!chatInput.trim() || isTyping}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-lg bg-purple-500 text-white flex items-center justify-center disabled:opacity-30 hover:bg-purple-600 transition-colors"
+              className="absolute right-1 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg bg-primary text-primary-foreground flex items-center justify-center disabled:opacity-30 hover:bg-primary/90 transition-colors"
               aria-label="Send message"
             >
               <Send className="w-3.5 h-3.5" />

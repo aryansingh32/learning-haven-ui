@@ -5,6 +5,7 @@ import { ArrowLeft, Loader2, Save, ShieldAlert, ShieldCheck, Archive, Trash2, Ke
 import { toast } from 'sonner';
 import { collegePortalUrl, collegesService, type CollegeStatus } from '../../services/colleges.service';
 import { STATUS_STYLE, SeatBar } from './CollegesPage';
+import { useConfirm } from '@/components/ConfirmDialog';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Button } from '@/components/ui/button';
@@ -26,6 +27,7 @@ const STATUS_ACTIONS: Record<CollegeStatus, { to: CollegeStatus; label: string; 
 
 function Licences({ id }: { id: string }) {
     const qc = useQueryClient();
+    const { confirm, dialog: confirmDialog } = useConfirm();
     const licences = useQuery({ queryKey: ['college-licences', id], queryFn: () => collegesService.licences(id) });
     const courses = useQuery({ queryKey: ['premium-courses'], queryFn: collegesService.premiumCourses });
     const [courseId, setCourseId] = useState('all');
@@ -61,21 +63,40 @@ function Licences({ id }: { id: string }) {
                     </div>
                     <Button type="submit" disabled={grant.isPending}>{grant.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Grant</Button>
                 </form>
-                {licences.data?.length ? (
+                {licences.isLoading ? (
+                    <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Loading licences…
+                    </div>
+                ) : licences.isError ? (
+                    <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-red-200">
+                        <span>Could not load course licences.</span>
+                        <Button size="sm" variant="outline" disabled={licences.isFetching} onClick={() => void licences.refetch()}>
+                            {licences.isFetching ? 'Retrying…' : 'Retry'}
+                        </Button>
+                    </div>
+                ) : licences.data?.length ? (
                     <ul className="divide-y rounded-md border">
                         {licences.data.map((l) => (
                             <li key={l.id} className="flex flex-wrap items-center justify-between gap-2 p-3 text-sm">
                                 <div>
                                     <span className="font-medium">{l.courseTitle ?? 'Every premium Forge course'}</span>
-                                    <span className="ml-2 text-muted-foreground">{when(l.startsAt)} → {l.endsAt ? when(l.endsAt) : 'no end'}</span>
+                                    <span className="ml-2 text-muted-foreground tabular-nums">{when(l.startsAt)} → {l.endsAt ? when(l.endsAt) : 'no end'}</span>
                                     {!l.active && <Badge variant="outline" className="ml-2">not active</Badge>}
                                 </div>
                                 <Button size="sm" variant="ghost" className="text-destructive" aria-label={`Remove licence ${l.courseTitle ?? 'all courses'}`}
-                                    onClick={() => revoke.mutate(l.id)} disabled={revoke.isPending}><Trash2 className="h-4 w-4" /></Button>
+                                    onClick={async () => {
+                                        if (await confirm({
+                                            title: 'Remove course licence?',
+                                            description: `Revoke access to "${l.courseTitle ?? 'Every premium Forge course'}" for this college?`,
+                                            confirmLabel: 'Remove licence',
+                                            variant: 'destructive',
+                                        })) revoke.mutate(l.id);
+                                    }} disabled={revoke.isPending}><Trash2 className="h-4 w-4" /></Button>
                             </li>
                         ))}
                     </ul>
                 ) : <p className="text-sm text-muted-foreground">No licences. Students pay for premium courses themselves.</p>}
+                {confirmDialog}
             </CardContent>
         </Card>
     );
@@ -84,7 +105,7 @@ function Licences({ id }: { id: string }) {
 const CollegeDetailPage = () => {
     const { id = '' } = useParams();
     const qc = useQueryClient();
-    const { data: c, isLoading, isError, error } = useQuery({ queryKey: ['college', id], queryFn: () => collegesService.get(id), enabled: Boolean(id) });
+    const { data: c, isLoading, isError, isFetching, error, refetch } = useQuery({ queryKey: ['college', id], queryFn: () => collegesService.get(id), enabled: Boolean(id) });
     const [name, setName] = useState('');
     const [seats, setSeats] = useState('');
     const [confirm, setConfirm] = useState<(typeof STATUS_ACTIONS)['active'][number] | null>(null);
@@ -103,7 +124,17 @@ const CollegeDetailPage = () => {
     });
 
     if (isLoading) return <div className="flex justify-center py-16"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
-    if (isError || !c) return <p className="text-destructive">Could not load this college: {(error as Error)?.message}</p>;
+    if (isError || !c) {
+        return (
+            <div role="alert" className="max-w-lg mx-auto my-16 rounded-lg border border-destructive/40 bg-destructive/10 p-6 text-center space-y-3">
+                <p className="text-sm text-red-200">Could not load this college: {(error as Error)?.message ?? 'Not found'}</p>
+                <div className="flex justify-center gap-2">
+                    <Button variant="outline" asChild><Link to="/colleges">Back to Colleges</Link></Button>
+                    <Button disabled={isFetching} onClick={() => void refetch()}>{isFetching ? 'Retrying…' : 'Retry'}</Button>
+                </div>
+            </div>
+        );
+    }
 
     const seatNumber = seats.trim() === '' ? null : Number(seats);
     const seatsBad = seatNumber !== null && (!Number.isInteger(seatNumber) || seatNumber < Math.max(1, c.students));
@@ -167,7 +198,7 @@ const CollegeDetailPage = () => {
                         </Button>
                         {seatsBad && <p className="w-full text-xs text-destructive">At least {Math.max(1, c.students)}: the college already has {c.students} active students.</p>}
                         {c.pendingRoster > 0 && c.seatLimit !== null && c.students >= c.seatLimit &&
-                            <p className="w-full text-xs text-amber-600">All seats are used; {c.pendingRoster} roster entries are waiting. Raising the limit lets them in the next time they sign in.</p>}
+                            <p className="w-full text-xs text-amber-300">All seats are used; {c.pendingRoster} roster entries are waiting. Raising the limit lets them in the next time they sign in.</p>}
                     </form>
                 </CardContent>
             </Card>

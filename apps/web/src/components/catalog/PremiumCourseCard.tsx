@@ -77,7 +77,12 @@ export function PremiumCourseCard({ course, index = 0, onClick, variant = 'verti
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.25, delay: Math.min(index, 8) * 0.04 }}
       onClick={onClick}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && onClick()}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onClick();
+        }
+      }}
       tabIndex={0}
       role="button"
       aria-label={`Open ${course.title}`}
@@ -96,7 +101,7 @@ export function PremiumCourseCard({ course, index = 0, onClick, variant = 'verti
               <Crown className="w-3 h-3" /> Premium
             </span>
             {course.is_individually_purchasable && course.price && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-card/90 text-foreground text-[10px] font-bold shadow-sm border border-border/60 backdrop-blur-sm">
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-card/95 text-foreground text-[11px] font-bold shadow-sm border border-border/60">
                 <Tag className="w-2.5 h-2.5 text-primary" />
                 {`₹${(course.price / 100).toLocaleString('en-IN')}`}
               </span>
@@ -104,7 +109,7 @@ export function PremiumCourseCard({ course, index = 0, onClick, variant = 'verti
           </div>
         )}
         {difficulty && (
-          <span className={cn('absolute bottom-2 left-2 px-1.5 py-0 rounded border text-[10px] tracking-wide font-bold backdrop-blur-sm bg-card/85', difficultyClass(course.difficulty_level))}>
+          <span className="absolute bottom-2 left-2 rounded-md bg-card px-2 py-0.5 border border-border/70 text-[11px] tracking-wide font-semibold text-foreground shadow-sm">
             {difficulty}
           </span>
         )}

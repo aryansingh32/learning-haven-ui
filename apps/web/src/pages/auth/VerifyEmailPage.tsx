@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { useMutation } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { BadgeCheck, Loader2, MailCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 import { persistSession } from '@/lib/authSession';
+import { supabase } from '@/lib/supabase';
 import { accountApi } from '@/features/account/account.service';
+import { consumePendingRedirect, readPendingRedirect, safeRedirectFrom } from '@/lib/authRedirect';
 
 /**
  * /verify-email — "check your inbox" after sign-up (with resend), and where the
@@ -16,21 +18,54 @@ import { accountApi } from '@/features/account/account.service';
  */
 export default function VerifyEmailPage() {
   const [params] = useSearchParams();
+  const location = useLocation();
   const [email, setEmail] = useState(params.get('email') ?? '');
   const [confirmed, setConfirmed] = useState(false);
   const [linkError, setLinkError] = useState<string | null>(null);
+  const from = safeRedirectFrom((location.state as { from?: unknown } | null)?.from) ?? readPendingRedirect();
 
   useEffect(() => {
+    let active = true;
     const hash = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const query = new URLSearchParams(window.location.search);
     const access = hash.get('access_token');
+    const code = query.get('code');
+    const errorDesc = hash.get('error_description') || query.get('error_description');
+
+    if (errorDesc) {
+      setLinkError(errorDesc);
+      window.history.replaceState(null, '', window.location.pathname);
+      return;
+    }
+
     if (access) {
       persistSession({ access_token: access, refresh_token: hash.get('refresh_token') ?? '' });
       setConfirmed(true);
       window.history.replaceState(null, '', window.location.pathname);
-    } else if (hash.get('error_description')) {
-      setLinkError(hash.get('error_description'));
-      window.history.replaceState(null, '', window.location.pathname);
+      return;
     }
+
+    if (code && supabase) {
+      supabase.auth.exchangeCodeForSession(code).then(({ data, error }) => {
+        if (!active) return;
+        window.history.replaceState(null, '', window.location.pathname);
+        if (error || !data.session) {
+          setLinkError(error?.message || 'Confirmation link is invalid or expired.');
+          return;
+        }
+        persistSession({
+          access_token: data.session.access_token,
+          refresh_token: data.session.refresh_token ?? '',
+        });
+        setConfirmed(true);
+      }).catch((err: unknown) => {
+        if (!active) return;
+        window.history.replaceState(null, '', window.location.pathname);
+        setLinkError(err instanceof Error ? err.message : 'Confirmation link is invalid or expired.');
+      });
+    }
+
+    return () => { active = false; };
   }, []);
 
   const resend = useMutation({
@@ -43,13 +78,13 @@ export default function VerifyEmailPage() {
     return (
       <Card className="card-glass border-border/40 shadow-lg w-full max-w-md mx-auto">
         <CardHeader className="text-center">
-          <BadgeCheck className="mx-auto h-10 w-10 text-emerald-500" aria-hidden />
-          <CardTitle className="text-2xl font-bold">Email confirmed</CardTitle>
+          <BadgeCheck className="mx-auto h-10 w-10 text-success" aria-hidden />
+          <h1 className="font-display text-2xl font-bold leading-none tracking-tight">Email confirmed</h1>
           <CardDescription>You're signed in. Everything on Forge is open to you now.</CardDescription>
         </CardHeader>
         <CardContent className="flex justify-center">
           {/* A full load so the app picks up the new session. */}
-          <Button onClick={() => window.location.assign('/dashboard')}>Continue</Button>
+          <Button onClick={() => window.location.assign(consumePendingRedirect() ?? from ?? '/dashboard')}>Continue</Button>
         </CardContent>
       </Card>
     );
@@ -59,7 +94,7 @@ export default function VerifyEmailPage() {
     <Card className="card-glass border-border/40 shadow-lg w-full max-w-md mx-auto">
       <CardHeader className="text-center">
         <MailCheck className="mx-auto h-10 w-10 text-primary" aria-hidden />
-        <CardTitle className="text-2xl font-bold">Check your inbox</CardTitle>
+        <h1 className="font-display text-2xl font-bold leading-none tracking-tight">Check your inbox</h1>
         <CardDescription>
           {linkError
             ? `That link didn't work (${linkError}). Ask for a new one below.`
@@ -77,7 +112,7 @@ export default function VerifyEmailPage() {
           </Button>
         </form>
         <p className="mt-4 text-center text-sm text-muted-foreground">
-          Can't find it? Check spam or promotions. Already confirmed? <Link to="/signin" className="text-primary hover:underline">Sign in</Link>
+          Can't find it? Check spam or promotions. Already confirmed? <Link to="/signin" state={from ? { from } : undefined} className="inline-flex items-center py-1.5 text-primary hover:underline font-medium">Sign in</Link>
         </p>
       </CardContent>
     </Card>

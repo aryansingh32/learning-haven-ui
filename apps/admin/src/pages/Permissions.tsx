@@ -1,10 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { Search, Shield, Plus, Lock, Unlock, Loader2 } from 'lucide-react';
+import { Search, Shield, Plus, Lock, Unlock, Loader2, AlertCircle } from 'lucide-react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import api from '../services/api';
 import { toast } from 'sonner';
@@ -16,7 +16,13 @@ export default function Permissions() {
     const [newRole, setNewRole] = useState({ name: '', description: '' });
     const queryClient = useQueryClient();
 
-    const { data: roles = [], isLoading: isLoadingRoles } = useQuery({
+    const {
+        data: roles = [],
+        isLoading: isLoadingRoles,
+        isError: rolesError,
+        isFetching: isFetchingRoles,
+        refetch: refetchRoles,
+    } = useQuery({
         queryKey: ['admin-roles'],
         queryFn: async () => {
             const { data } = await api.get('/admin/roles');
@@ -24,7 +30,13 @@ export default function Permissions() {
         }
     });
 
-    const { data: permissions = [], isLoading: isLoadingPermissions } = useQuery({
+    const {
+        data: permissions = [],
+        isLoading: isLoadingPermissions,
+        isError: permissionsError,
+        isFetching: isFetchingPermissions,
+        refetch: refetchPermissions,
+    } = useQuery({
         queryKey: ['admin-permissions', selectedRoleId],
         queryFn: async () => {
             const { data } = await api.get(`/admin/roles/${selectedRoleId}/permissions`);
@@ -36,14 +48,15 @@ export default function Permissions() {
     // Handle local changes to permissions
     const [editedPermissions, setEditedPermissions] = useState<any[]>([]);
 
-    // When permissions change from API, reset edited state
-    useState(() => {
-        setEditedPermissions(permissions);
-    });
+    // When permissions change from API or role changes, reset edited state
+    useEffect(() => {
+        setEditedPermissions(Array.isArray(permissions) ? permissions : []);
+    }, [permissions, selectedRoleId]);
 
     const handleCheckboxChange = (resource: string, field: string, checked: boolean) => {
         setEditedPermissions(prev => {
-            const updated = [...prev];
+            const base = prev.length > 0 ? prev : (Array.isArray(permissions) ? permissions : []);
+            const updated = [...base];
             const idx = updated.findIndex(p => p.resource === resource);
             if (idx >= 0) {
                 updated[idx] = { ...updated[idx], [field]: checked };
@@ -90,16 +103,16 @@ export default function Permissions() {
     });
 
     const selectedRole = roles.find((r: any) => r.id === selectedRoleId);
-    const displayPermissions = editedPermissions.length > 0 ? editedPermissions : permissions;
+    const displayPermissions = editedPermissions.length > 0 ? editedPermissions : (Array.isArray(permissions) ? permissions : []);
 
     const getPerm = (resource: string, field: string) => {
-        const p = displayPermissions.find((p: any) => p.resource === resource);
-        return p ? p[field] : false;
+        const p = displayPermissions.find((item: any) => item.resource === resource);
+        return p ? Boolean(p[field]) : false;
     };
 
     return (
         <div className="space-y-6 max-w-6xl">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                     <h2 className="text-3xl font-bold tracking-tight">Role & Permissions</h2>
                     <p className="text-muted-foreground mt-1">Manage role-based access overrides across the platform.</p>
@@ -116,16 +129,16 @@ export default function Permissions() {
                     </CardHeader>
                     <CardContent className="space-y-4">
                         <div>
-                            <label className="text-sm font-medium mb-1 block">Role Name</label>
-                            <Input value={newRole.name} onChange={e => setNewRole({...newRole, name: e.target.value})} placeholder="e.g. Moderator" />
+                            <label htmlFor="new-role-name" className="text-sm font-medium mb-1 block">Role Name</label>
+                            <Input id="new-role-name" value={newRole.name} onChange={e => setNewRole({...newRole, name: e.target.value})} placeholder="e.g. Moderator" />
                         </div>
                         <div>
-                            <label className="text-sm font-medium mb-1 block">Description</label>
-                            <Input value={newRole.description} onChange={e => setNewRole({...newRole, description: e.target.value})} placeholder="e.g. Can moderate content" />
+                            <label htmlFor="new-role-desc" className="text-sm font-medium mb-1 block">Description</label>
+                            <Input id="new-role-desc" value={newRole.description} onChange={e => setNewRole({...newRole, description: e.target.value})} placeholder="e.g. Can moderate content" />
                         </div>
                         <div className="flex gap-2 justify-end">
                             <Button variant="outline" onClick={() => setShowCreateRole(false)}>Cancel</Button>
-                            <Button onClick={() => createRoleMutation.mutate()} disabled={createRoleMutation.isPending}>
+                            <Button onClick={() => createRoleMutation.mutate()} disabled={createRoleMutation.isPending || !newRole.name.trim()}>
                                 {createRoleMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
                                 Create
                             </Button>
@@ -157,17 +170,29 @@ export default function Permissions() {
                             
                             {isLoadingRoles ? (
                                 <div className="flex justify-center p-4"><Loader2 className="w-6 h-6 animate-spin text-muted-foreground" /></div>
+                            ) : rolesError ? (
+                                <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-4 text-center space-y-2">
+                                    <AlertCircle className="w-5 h-5 text-red-300 mx-auto" />
+                                    <p className="text-sm text-red-200">Could not load roles.</p>
+                                    <Button size="sm" variant="outline" disabled={isFetchingRoles} onClick={() => void refetchRoles()}>
+                                        {isFetchingRoles ? 'Retrying...' : 'Retry'}
+                                    </Button>
+                                </div>
+                            ) : roles.length === 0 ? (
+                                <p className="text-sm text-muted-foreground text-center py-4">No roles found.</p>
                             ) : (
                                 roles
                                     .filter((r: any) => r.name.toLowerCase().includes(search.toLowerCase()))
                                     .map((role: any) => (
-                                    <div 
-                                        key={role.id} 
+                                    <button
+                                        key={role.id}
+                                        type="button"
                                         onClick={() => {
                                             setSelectedRoleId(role.id);
                                             setEditedPermissions([]);
                                         }}
-                                        className={`p-3 rounded-lg hover:bg-accent cursor-pointer transition-colors border ${selectedRoleId === role.id ? 'border-primary bg-accent/50' : 'border-transparent hover:border-border'}`}
+                                        aria-pressed={selectedRoleId === role.id}
+                                        className={`w-full text-left p-3 rounded-lg hover:bg-accent cursor-pointer transition-colors border ${selectedRoleId === role.id ? 'border-primary bg-accent/50' : 'border-transparent hover:border-border'}`}
                                     >
                                         <div className="flex items-center justify-between">
                                             <p className="font-semibold text-sm">{role.name}</p>
@@ -175,9 +200,9 @@ export default function Permissions() {
                                         </div>
                                         <div className="flex items-center justify-between mt-1">
                                             <p className="text-xs text-muted-foreground truncate pr-2">{role.description}</p>
-                                            <Badge variant="secondary" className="text-[10px]">{role.users} users</Badge>
+                                            <Badge variant="secondary" className="text-[10px] tabular-nums">{role.users} users</Badge>
                                         </div>
-                                    </div>
+                                    </button>
                                 ))
                             )}
                         </CardContent>
@@ -195,6 +220,14 @@ export default function Permissions() {
                                 <CardContent>
                                     {isLoadingPermissions ? (
                                         <div className="flex justify-center p-8"><Loader2 className="w-8 h-8 animate-spin text-muted-foreground" /></div>
+                                    ) : permissionsError ? (
+                                        <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-6 text-center space-y-3">
+                                            <AlertCircle className="w-6 h-6 text-red-300 mx-auto" />
+                                            <p className="text-sm text-red-200">Could not load permissions for this role. Saving is disabled to prevent overwriting live rules.</p>
+                                            <Button size="sm" variant="outline" disabled={isFetchingPermissions} onClick={() => void refetchPermissions()}>
+                                                {isFetchingPermissions ? 'Retrying...' : 'Retry'}
+                                            </Button>
+                                        </div>
                                     ) : (
                                         <>
                                             <Table>
@@ -215,7 +248,8 @@ export default function Permissions() {
                                                                 <TableCell key={action} className="text-center">
                                                                     <input 
                                                                         type="checkbox" 
-                                                                        className="w-4 h-4 rounded border-gray-300 text-primary focus:ring-primary"
+                                                                        aria-label={`${resource} ${action}`}
+                                                                        className="w-4 h-4 rounded border-border bg-background accent-primary focus:ring-primary"
                                                                         checked={getPerm(resource, `can_${action}`)}
                                                                         onChange={(e) => handleCheckboxChange(resource, `can_${action}`, e.target.checked)}
                                                                         disabled={selectedRole?.type === 'system'}
@@ -230,7 +264,7 @@ export default function Permissions() {
                                             <div className="mt-6 flex justify-end">
                                                 <Button 
                                                     onClick={() => updateMutation.mutate()} 
-                                                    disabled={updateMutation.isPending || selectedRole?.type === 'system'}
+                                                    disabled={updateMutation.isPending || permissionsError || selectedRole?.type === 'system'}
                                                 >
                                                     {updateMutation.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
                                                     Save Permissions

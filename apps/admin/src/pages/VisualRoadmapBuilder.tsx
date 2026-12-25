@@ -55,7 +55,7 @@ function SortableItem({ id, title, type, items_count = 0, status }: any) {
         </div>
       </div>
       <div className="flex items-center gap-3">
-        <Badge variant={status === 'published' ? 'secondary' : 'outline'} className={status === 'published' ? 'bg-emerald-100 text-emerald-700 hover:bg-emerald-200' : ''}>
+        <Badge variant="outline" className={status === 'published' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' : ''}>
           {status}
         </Badge>
         <Button variant="ghost" size="icon" className="h-8 w-8"><Settings className="w-4 h-4" /></Button>

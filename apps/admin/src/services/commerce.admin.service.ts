@@ -37,16 +37,24 @@ export interface AdminPlanEntitlement {
 export interface AdminCoupon {
   id: string;
   code: string;
-  discount_percent?: number;
-  discount_fixed?: number;
-  min_amount?: number;
-  max_discount?: number;
-  max_uses?: number;
+  name?: string | null;
+  type: 'percentage' | 'fixed_amount';
+  /** Percentage (1–100) for 'percentage', or paise for 'fixed_amount'. */
+  value: number;
+  /** Maximum discount in paise. */
+  max_discount?: number | null;
+  /** Minimum order amount in paise. */
+  min_order_amount?: number | null;
+  max_uses?: number | null;
   used_count: number;
-  valid_from?: string;
-  valid_until?: string;
+  valid_from?: string | null;
+  expires_at?: string | null;
   is_active: boolean;
-  applicable_plans?: string[];
+  is_public?: boolean;
+  one_use_per_user?: boolean;
+  applicable_plan_slugs?: string[] | null;
+  applicable_billing_cycles?: string[] | null;
+  description?: string | null;
   created_at: string;
 }
 

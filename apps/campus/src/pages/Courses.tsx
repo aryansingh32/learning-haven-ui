@@ -6,6 +6,7 @@ import { BookOpen, Lock } from 'lucide-react';
 import { api, patch, post } from '@/api/client';
 import type { Batch, CollegeCourse, CollegeCourseDetail, CollegeDefaults, CourseAssignment } from '@/api/types';
 import { EmptyState, ErrorNote, Field, formatDateTime, Loading, PageHeader, toLocalInput } from '@/components/common';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -24,16 +25,17 @@ export default function Courses() {
   const courses = useQuery({ queryKey: ['courses', orgId], queryFn: () => api<CollegeCourse[]>(`/orgs/${orgId}/courses`) });
   const assigned = useQuery({ queryKey: ['course-assignments', orgId], queryFn: () => api<CourseAssignment[]>(`/orgs/${orgId}/course-assignments`) });
   const [assigning, setAssigning] = useState<CollegeCourse | null>(null);
+  const [removing, setRemoving] = useState<CourseAssignment | null>(null);
 
   const change = useMutation({
     mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) => patch(`/orgs/${orgId}/course-assignments/${id}`, body),
-    onSuccess: () => { toast.success('Saved'); qc.invalidateQueries({ queryKey: ['course-assignments', orgId] }); },
+    onSuccess: () => { toast.success('Saved'); setRemoving(null); qc.invalidateQueries({ queryKey: ['course-assignments', orgId] }); },
     onError: (e) => toast.error(e.message),
   });
 
-  if (courses.isLoading || assigned.isLoading) return <Loading />;
-  if (courses.error) return <ErrorNote error={courses.error} />;
-  if (assigned.error) return <ErrorNote error={assigned.error} />;
+  if (courses.error && !courses.data) return <ErrorNote error={courses.error} onRetry={() => void courses.refetch()} retrying={courses.isFetching} />;
+  if (assigned.error && !assigned.data) return <ErrorNote error={assigned.error} onRetry={() => void assigned.refetch()} retrying={assigned.isFetching} />;
+  if (courses.isLoading || assigned.isLoading || !courses.data || !assigned.data) return <Loading />;
   const now = new Date();
 
   return (
@@ -68,7 +70,7 @@ export default function Courses() {
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-right">
                       {author && a.status === 'draft' && <Button size="sm" onClick={() => change.mutate({ id: a.id, body: { status: 'published' } })}>Publish</Button>}
-                      {author && <Button size="sm" variant="ghost" className="ml-1" onClick={() => change.mutate({ id: a.id, body: { status: 'archived' } })}>Remove</Button>}
+                      {author && <Button size="sm" variant="ghost" className="ml-1" onClick={() => setRemoving(a)}>Remove</Button>}
                     </td>
                   </tr>
                 );
@@ -108,6 +110,15 @@ export default function Courses() {
         <AssignCourse course={assigning} orgId={orgId!} onClose={() => setAssigning(null)}
           onCreated={() => qc.invalidateQueries({ queryKey: ['course-assignments', orgId] })} />
       )}
+      <ConfirmDialog
+        open={Boolean(removing)}
+        onOpenChange={(next) => { if (!next) setRemoving(null); }}
+        title={removing ? `Remove “${removing.title}”?` : 'Remove assigned course?'}
+        description="This archives the assignment for the batch. Student progress stays recorded."
+        confirmLabel="Remove"
+        loading={change.isPending}
+        onConfirm={() => { if (removing) change.mutate({ id: removing.id, body: { status: 'archived' } }); }}
+      />
     </>
   );
 }
@@ -153,8 +164,18 @@ function AssignCourse({ course, orgId, onClose, onCreated }: { course: CollegeCo
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader><DialogTitle>Assign “{course.title}”</DialogTitle></DialogHeader>
-        {(detail.isLoading || batches.isLoading) ? <Loading /> : detail.error ? <ErrorNote error={detail.error} /> : (
+        {(detail.error && !detail.data) || (batches.error && !batches.data) ? (
+          <ErrorNote
+            error={detail.error ?? batches.error}
+            retrying={detail.isFetching || batches.isFetching}
+            onRetry={() => {
+              if (detail.error) void detail.refetch();
+              if (batches.error) void batches.refetch();
+            }}
+          />
+        ) : (detail.isLoading || batches.isLoading) ? <Loading /> : (
           <form onSubmit={(e) => submit(e, true)} className="space-y-4">
+            {settings.error && <ErrorNote error={settings.error} onRetry={() => void settings.refetch()} retrying={settings.isFetching} />}
             <Field label="Batch" htmlFor="ca-batch">
               <select id="ca-batch" required value={batchId} onChange={(e) => { setBatchId(e.target.value); setSectionId(''); }} className="w-full rounded-md border bg-card px-3 py-2 text-sm">
                 <option value="" disabled>Choose a batch</option>

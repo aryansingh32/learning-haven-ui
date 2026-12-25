@@ -8,13 +8,37 @@
 //                         RLS deliberately hides from learners (questions with
 //                         answers, attempt writes) — always by explicit ids.
 
+import fs from 'fs';
 import { Pool, PoolClient } from 'pg';
 import { env } from './env';
+
+function buildPgSslConfig() {
+  const requiresTls = Boolean(
+    env.DATABASE_URL.includes('supabase.co') ||
+    env.DATABASE_URL.includes('supabase.com') ||
+    env.DATABASE_SSL_CA ||
+    env.DATABASE_SSL_REJECT_UNAUTHORIZED
+  );
+  if (!requiresTls) return undefined;
+
+  const ca = env.DATABASE_SSL_CA
+    ? env.DATABASE_SSL_CA.includes('BEGIN CERTIFICATE')
+      ? env.DATABASE_SSL_CA.replace(/\\n/g, '\n')
+      : fs.readFileSync(env.DATABASE_SSL_CA, 'utf8')
+    : undefined;
+
+  const rejectUnauthorized =
+    env.DATABASE_SSL_REJECT_UNAUTHORIZED !== undefined
+      ? env.DATABASE_SSL_REJECT_UNAUTHORIZED === 'true'
+      : Boolean(ca);
+
+  return ca ? { ca, rejectUnauthorized } : { rejectUnauthorized };
+}
 
 export const pool = new Pool({
   connectionString: env.DATABASE_URL,
   max: env.PG_POOL_MAX,
-  ssl: env.DATABASE_URL.includes('supabase.co') ? { rejectUnauthorized: false } : undefined,
+  ssl: buildPgSslConfig(),
 });
 
 pool.on('error', (err) => console.error('Idle Postgres client error:', err.message));

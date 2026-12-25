@@ -540,18 +540,20 @@ export class PaymentsV2Service {
       if (usageRes.rows.length > 0) return { valid: false, reason: 'You have already used this coupon' };
     }
 
-    let discountAmount = 0;
-    if (basePrice !== undefined) {
-      if (coupon.type === 'percentage') {
-        discountAmount = Math.floor((basePrice * coupon.value) / 100);
-        if (coupon.max_discount && discountAmount > coupon.max_discount) {
-          discountAmount = coupon.max_discount;
-        }
-      } else if (coupon.type === 'fixed_amount') {
-        discountAmount = coupon.value;
-      }
-      discountAmount = Math.min(basePrice, discountAmount);
+    if (basePrice == null) {
+      return { valid: false, reason: 'Base price is required to validate coupon' };
     }
+
+    let discountAmount = 0;
+    if (coupon.type === 'percentage') {
+      discountAmount = Math.floor((basePrice * coupon.value) / 100);
+      if (coupon.max_discount && discountAmount > coupon.max_discount) {
+        discountAmount = coupon.max_discount;
+      }
+    } else if (coupon.type === 'fixed_amount') {
+      discountAmount = coupon.value;
+    }
+    discountAmount = Math.min(basePrice, discountAmount);
 
     return { valid: true, coupon, discountAmount };
   }
@@ -570,6 +572,29 @@ export class PaymentsV2Service {
   }
 
   /**
+   * Get status of a payment order scoped to the owning user.
+   */
+  static async getOrderStatus(userId: string, razorpayOrderId: string) {
+    const result = await pool.query(
+      `SELECT id, razorpay_order_id, status, final_amount, updated_at, subscription_id
+       FROM public.payments
+       WHERE user_id = $1 AND razorpay_order_id = $2
+       LIMIT 1`,
+      [userId, razorpayOrderId]
+    );
+    const row = result.rows[0];
+    if (!row) return null;
+    return {
+      orderId: row.id,
+      razorpayOrderId: row.razorpay_order_id,
+      status: row.status,
+      finalAmount: row.final_amount,
+      updatedAt: row.updated_at,
+      subscriptionId: row.subscription_id,
+    };
+  }
+
+  /**
    * Get payment history.
    */
   static async getPaymentHistory(userId: string) {
@@ -577,7 +602,7 @@ export class PaymentsV2Service {
       `SELECT p.id, p.amount, p.discount_amount, p.tax_amount, p.final_amount, p.currency, p.status, p.created_at, p.billing_cycle, p.razorpay_payment_id, pl.name as plan_name,
               p.description, ${withInvoices ? 'inv.invoice_no' : 'null::text as invoice_no'}
        FROM public.payments p
-       JOIN public.plans pl ON pl.id = p.plan_id
+       LEFT JOIN public.plans pl ON pl.id = p.plan_id
        ${withInvoices ? 'LEFT JOIN public.invoices inv ON inv.payment_id = p.id' : ''}
        WHERE p.user_id = $1
        ORDER BY p.created_at DESC`,

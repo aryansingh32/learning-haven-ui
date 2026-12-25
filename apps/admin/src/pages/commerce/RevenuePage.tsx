@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { commerceAdminService, type RevenueStats } from '../../services/commerce.admin.service';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import {
   DollarSign, TrendingUp, TrendingDown, CreditCard, Users,
   ArrowUpRight, ArrowDownRight, Loader2, RefreshCw, Crown,
@@ -10,7 +11,7 @@ import {
 import { useState } from 'react';
 
 const RevenuePage = () => {
-  const { data: stats, isLoading, refetch, isRefetching } = useQuery({
+  const { data: stats, isLoading, isError, refetch, isRefetching } = useQuery({
     queryKey: ['admin-revenue'],
     queryFn: commerceAdminService.getRevenueStats,
     refetchInterval: 60_000,
@@ -30,27 +31,23 @@ const RevenuePage = () => {
       trendUp: (s.revenue_this_month || 0) >= (s.revenue_last_month || 0),
     },
     {
-      title: 'MRR', value: `₹${(s.mrr || 0).toLocaleString('en-IN')}`,
+      title: 'Total Revenue', value: `₹${(s.total_revenue || 0).toLocaleString('en-IN')}`,
       icon: BarChart3, gradient: 'gradient-warning', trend: null,
     },
     {
       title: 'Active Subs', value: s.active_subscriptions || 0,
-      icon: Crown, gradient: 'gradient-destructive', trend: `${s.new_subscriptions_today || 0} new today`,
+      icon: Crown, gradient: 'gradient-destructive', trend: null,
       trendUp: true,
     },
   ];
 
+  // Only show metrics backed by live database queries; uncalculated SaaS metrics stay "—" instead of fake ₹0.
   const metricCards = [
-    { label: 'ARR (Annual)', value: `₹${((s.arr || 0) / 1000).toFixed(1)}K`, color: 'text-emerald-500' },
-    { label: 'ARPU', value: `₹${(s.avg_revenue_per_user || 0).toFixed(0)}`, color: 'text-blue-500' },
-    { label: 'LTV', value: `₹${(s.ltv || 0).toFixed(0)}`, color: 'text-purple-500' },
-    { label: 'Churn Rate', value: `${(s.churn_rate || 0).toFixed(1)}%`, color: (s.churn_rate || 0) > 5 ? 'text-destructive' : 'text-emerald-500' },
-    { label: 'Conversion Rate', value: `${(s.conversion_rate || 0).toFixed(1)}%`, color: 'text-primary' },
-    { label: 'Total Orders', value: s.total_orders || 0, color: 'text-foreground' },
-    { label: 'Failed Orders', value: s.failed_orders || 0, color: (s.failed_orders || 0) > 0 ? 'text-destructive' : 'text-muted-foreground' },
-    { label: 'Refunded', value: s.refunded_orders || 0, color: (s.refunded_orders || 0) > 0 ? 'text-orange-500' : 'text-muted-foreground' },
-    { label: 'Pending Withdrawals', value: s.pending_withdrawals || 0, color: (s.pending_withdrawals || 0) > 0 ? 'text-amber-500' : 'text-muted-foreground' },
-    { label: 'Referral Payouts', value: `₹${(s.total_referral_payouts || 0).toLocaleString('en-IN')}`, color: 'text-primary' },
+    { label: 'Total Orders', value: s.total_orders ?? 0, color: 'text-foreground' },
+    { label: 'ARR (Annual)', value: s.arr ? `₹${(s.arr / 1000).toFixed(1)}K` : '—', color: 'text-muted-foreground' },
+    { label: 'MRR', value: s.mrr ? `₹${s.mrr.toLocaleString('en-IN')}` : '—', color: 'text-muted-foreground' },
+    { label: 'ARPU', value: s.avg_revenue_per_user ? `₹${s.avg_revenue_per_user.toFixed(0)}` : '—', color: 'text-muted-foreground' },
+    { label: 'Churn Rate', value: s.churn_rate ? `${s.churn_rate.toFixed(1)}%` : '—', color: 'text-muted-foreground' },
   ];
 
   if (isLoading) {
@@ -63,6 +60,26 @@ const RevenuePage = () => {
         <div className="flex items-center justify-center h-64">
           <Loader2 className="h-8 w-8 animate-spin text-primary" />
         </div>
+      </div>
+    );
+  }
+
+  if (isError && !stats) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <h2 className="text-3xl font-bold tracking-tight">Revenue Analytics</h2>
+          <p className="text-muted-foreground mt-1">Financial performance and subscription metrics</p>
+        </div>
+        <Card className="border-destructive/30 bg-destructive/5">
+          <CardContent className="p-8 text-center space-y-3" role="alert">
+            <AlertTriangle className="h-7 w-7 text-destructive mx-auto" />
+            <p className="text-sm font-medium">We couldn&apos;t load revenue analytics.</p>
+            <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isRefetching}>
+              Try again
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     );
   }

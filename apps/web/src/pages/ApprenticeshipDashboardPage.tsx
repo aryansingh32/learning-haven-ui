@@ -5,10 +5,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ProgressRing } from "@/components/ProgressRing";
-import { Loader2, CalendarDays, ArrowRight } from "lucide-react";
+import { Loader2, CalendarDays, ArrowRight, AlertCircle } from "lucide-react";
 
 export default function ApprenticeshipDashboardPage() {
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ["apprenticeship-enrollments"],
     queryFn: () => apprenticeshipService.getMyEnrollments(),
   });
@@ -19,6 +19,22 @@ export default function ApprenticeshipDashboardPage() {
     return (
       <div className="container mx-auto px-4 py-20 flex justify-center">
         <Loader2 className="h-8 w-8 animate-spin" />
+      </div>
+    );
+  }
+
+  if (isError && !data) {
+    return (
+      <div className="container mx-auto max-w-6xl px-4 py-16">
+        <Card className="border-destructive/30 bg-destructive/5">
+          <CardContent className="py-12 text-center space-y-3" role="alert">
+            <AlertCircle className="h-7 w-7 text-destructive mx-auto" />
+            <p className="text-sm font-medium text-foreground">Couldn&apos;t load your apprenticeship progress right now.</p>
+            <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+              Try again
+            </Button>
+          </CardContent>
+        </Card>
       </div>
     );
   }

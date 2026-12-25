@@ -10,10 +10,12 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ArrowLeft, ArrowUp, ArrowDown, Trash2, Loader2, Plus, Search } from 'lucide-react';
+import { useConfirm } from '@/components/ConfirmDialog';
 
 const TestBuilderPage = () => {
     const { testId } = useParams<{ testId: string }>();
     const queryClient = useQueryClient();
+    const { confirm, dialog: confirmDialog } = useConfirm();
     const [pickerOpen, setPickerOpen] = useState(false);
     const [pickerSearch, setPickerSearch] = useState('');
     const [newSectionName, setNewSectionName] = useState('');
@@ -94,7 +96,18 @@ const TestBuilderPage = () => {
                             {test.sections.map((s) => (
                                 <Badge key={s.id} variant="outline" className="gap-2 py-1.5">
                                     {s.name}
-                                    <button onClick={() => { if (confirm(`Remove section "${s.name}"?`)) deleteSectionMut.mutate(s.id); }}>
+                                    <button
+                                        type="button"
+                                        aria-label={`Remove section ${s.name}`}
+                                        onClick={async () => {
+                                            if (await confirm({
+                                                title: `Remove section "${s.name}"?`,
+                                                description: 'Questions assigned to this section will need to be reassigned.',
+                                                confirmLabel: 'Remove',
+                                                variant: 'destructive',
+                                            })) deleteSectionMut.mutate(s.id);
+                                        }}
+                                    >
                                         <Trash2 className="h-3 w-3 text-destructive" />
                                     </button>
                                 </Badge>
@@ -176,6 +189,7 @@ const TestBuilderPage = () => {
                     </div>
                 </DialogContent>
             </Dialog>
+            {confirmDialog}
         </div>
     );
 };

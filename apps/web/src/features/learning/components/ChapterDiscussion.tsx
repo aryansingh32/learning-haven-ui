@@ -151,12 +151,12 @@ function PostItem({ post, chapterId, canModerate, onChanged, isReply = false }: 
             <span className="text-muted-foreground">{when(post.created_at)}</span>
             {post.edited_at && <span className="text-muted-foreground">· edited</span>}
             {post.hidden && (
-              <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-bold text-destructive">
+              <span className="rounded-full bg-destructive/10 px-2 py-0.5 text-[11px] font-bold text-destructive">
                 Hidden by a moderator{post.hidden_reason ? `: ${post.hidden_reason}` : ''}
               </span>
             )}
             {canModerate && (post.open_reports ?? 0) > 0 && (
-              <span className="rounded-full bg-orange-500/10 px-2 py-0.5 text-[10px] font-bold text-orange-600">
+              <span className="rounded-full bg-orange-500/10 px-2 py-0.5 text-[11px] font-bold text-orange-600">
                 {post.open_reports} report{post.open_reports === 1 ? '' : 's'}
               </span>
             )}

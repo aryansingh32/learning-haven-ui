@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { useConfirm } from '@/components/ConfirmDialog';
 import { toast } from 'sonner';
 import { testseriesAdminService, type ExamCategory } from '@/services/testseriesAdmin.service';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -16,6 +17,7 @@ const emptyForm = { name: '', slug: '', description: '', iconUrl: '', sortOrder:
 
 const ExamCategoriesPage = () => {
     const queryClient = useQueryClient();
+    const { confirm, dialog: confirmDialog } = useConfirm();
     const [editingId, setEditingId] = useState<string | null>(null);
     const [showCreate, setShowCreate] = useState(false);
     const [form, setForm] = useState(emptyForm);
@@ -147,12 +149,19 @@ const ExamCategoriesPage = () => {
                                             <Switch checked={cat.is_active} onCheckedChange={(v) => toggleActiveMut.mutate({ id: cat.id, isActive: v })} />
                                         </TableCell>
                                         <TableCell>
-                                            <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => startEdit(cat)}>
+                                            <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
+                                                <Button variant="ghost" size="icon" aria-label={`Edit ${cat.name}`} className="h-8 w-8" onClick={() => startEdit(cat)}>
                                                     <Pencil className="h-3.5 w-3.5" />
                                                 </Button>
-                                                <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive"
-                                                    onClick={() => { if (confirm(`Delete "${cat.name}"? This also removes its test series.`)) deleteMut.mutate(cat.id); }}>
+                                                <Button variant="ghost" size="icon" aria-label={`Delete ${cat.name}`} className="h-8 w-8 text-destructive hover:text-destructive"
+                                                    onClick={async () => {
+                                                        if (await confirm({
+                                                            title: `Delete "${cat.name}"?`,
+                                                            description: 'This also removes its test series.',
+                                                            confirmLabel: 'Delete',
+                                                            variant: 'destructive',
+                                                        })) deleteMut.mutate(cat.id);
+                                                    }}>
                                                     <Trash2 className="h-3.5 w-3.5" />
                                                 </Button>
                                             </div>
@@ -164,6 +173,7 @@ const ExamCategoriesPage = () => {
                     </Table>
                 </CardContent>
             </Card>
+            {confirmDialog}
         </div>
     );
 };

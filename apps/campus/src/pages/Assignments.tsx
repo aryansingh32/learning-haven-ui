@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -6,6 +6,7 @@ import { Plus, Radio } from 'lucide-react';
 import { api, patch, post } from '@/api/client';
 import type { Assignment, Batch, CollegeDefaults, Department, Eligibility, TestSummary } from '@/api/types';
 import { EmptyState, ErrorNote, Field, formatDateTime, Loading, PageHeader, toLocalInput } from '@/components/common';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -21,6 +22,7 @@ export default function Assignments() {
   const qc = useQueryClient();
   const creating = params.get('new') === '1';
   const setCreating = (v: boolean) => setParams(v ? { new: '1' } : {}, { replace: true });
+  const [closing, setClosing] = useState<Assignment | null>(null);
   const assignments = useQuery({ queryKey: ['assignments', orgId], queryFn: () => api<Assignment[]>(`/orgs/${orgId}/assignments`) });
   const { can } = useOrg(orgId);
   const author = can('assessments.create');
@@ -28,12 +30,12 @@ export default function Assignments() {
 
   const change = useMutation({
     mutationFn: ({ id, body }: { id: string; body: Record<string, unknown> }) => patch(`/orgs/${orgId}/assignments/${id}`, body),
-    onSuccess: () => { toast.success('Saved'); qc.invalidateQueries({ queryKey: ['assignments', orgId] }); },
+    onSuccess: () => { toast.success('Saved'); setClosing(null); qc.invalidateQueries({ queryKey: ['assignments', orgId] }); },
     onError: (e) => toast.error(e.message),
   });
 
-  if (assignments.isLoading) return <Loading />;
-  if (assignments.error) return <ErrorNote error={assignments.error} />;
+  if (assignments.error && !assignments.data) return <ErrorNote error={assignments.error} onRetry={() => void assignments.refetch()} retrying={assignments.isFetching} />;
+  if (assignments.isLoading || !assignments.data) return <Loading />;
   const now = new Date();
 
   return (
@@ -75,7 +77,7 @@ export default function Assignments() {
                       )}
                       {author && a.status === 'draft' && <Button size="sm" onClick={() => change.mutate({ id: a.id, body: { status: 'published' } })}>Publish</Button>}
                       {author && a.status === 'published' && !closed && now >= new Date(a.opensAt) && (
-                        <Button size="sm" variant="outline" onClick={() => change.mutate({ id: a.id, body: { closesAt: new Date().toISOString() } })}>Close now</Button>
+                        <Button size="sm" variant="outline" onClick={() => setClosing(a)}>Close now</Button>
                       )}
                       {author && a.resultRelease === 'manual' && !a.resultsReleasedAt && a.status === 'published' && (
                         <Button size="sm" variant="outline" className="ml-2" onClick={() => change.mutate({ id: a.id, body: { releaseResults: true } })}>Release results</Button>
@@ -91,6 +93,15 @@ export default function Assignments() {
 
       <NewAssignment open={creating} onClose={() => setCreating(false)} orgId={orgId!}
         onCreated={() => qc.invalidateQueries({ queryKey: ['assignments', orgId] })} />
+      <ConfirmDialog
+        open={Boolean(closing)}
+        onOpenChange={(next) => { if (!next) setClosing(null); }}
+        title={closing ? `Close “${closing.title}” now?` : 'Close assignment?'}
+        description="Students will no longer be able to start or continue submitting after it closes."
+        confirmLabel="Close now"
+        loading={change.isPending}
+        onConfirm={() => { if (closing) change.mutate({ id: closing.id, body: { closesAt: new Date().toISOString() } }); }}
+      />
     </>
   );
 }
@@ -109,6 +120,7 @@ function eligibilityText(e: Eligibility, departments?: Department[]) {
 }
 
 function NewAssignment({ open, onClose, orgId, onCreated }: { open: boolean; onClose: () => void; orgId: string; onCreated: () => void }) {
+  const formRef = useRef<HTMLFormElement>(null);
   const tests = useQuery({ queryKey: ['tests', orgId], queryFn: () => api<TestSummary[]>(`/orgs/${orgId}/tests`), enabled: open });
   const batches = useQuery({ queryKey: ['batches', orgId], queryFn: () => api<Batch[]>(`/orgs/${orgId}/batches`), enabled: open });
   const departments = useQuery({ queryKey: ['departments', orgId], queryFn: () => api<Department[]>(`/orgs/${orgId}/departments`), enabled: open });
@@ -185,8 +197,18 @@ function NewAssignment({ open, onClose, orgId, onCreated }: { open: boolean; onC
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader><DialogTitle>New assignment</DialogTitle></DialogHeader>
-        {(tests.isLoading || batches.isLoading || settings.isLoading) ? <Loading /> : (
-          <form onSubmit={(e) => submit(e, true)} className="space-y-4">
+        {(tests.error && !tests.data) || (batches.error && !batches.data) || (settings.error && !settings.data) ? (
+          <ErrorNote
+            error={tests.error ?? batches.error ?? settings.error}
+            retrying={tests.isFetching || batches.isFetching || settings.isFetching}
+            onRetry={() => {
+              if (tests.error) void tests.refetch();
+              if (batches.error) void batches.refetch();
+              if (settings.error) void settings.refetch();
+            }}
+          />
+        ) : (tests.isLoading || batches.isLoading || settings.isLoading) ? <Loading /> : (
+          <form ref={formRef} onSubmit={(e) => submit(e, true)} className="space-y-4">
             <Field label="Test" htmlFor="as-test" hint={usable.length === 0 ? 'Publish a test with questions first, or use one from the Forge library.' : undefined}>
               <select id="as-test" required value={testId} onChange={(e) => setTestId(e.target.value)} className="w-full rounded-md border bg-card px-3 py-2 text-sm">
                 <option value="" disabled>Choose a test</option>
@@ -270,6 +292,7 @@ function NewAssignment({ open, onClose, orgId, onCreated }: { open: boolean; onC
                     <Field label="Min 10th %" htmlFor="el-10"><Input id="el-10" type="number" min={0} max={100} value={minTenth} onChange={(e) => setMinTenth(e.target.value)} /></Field>
                     <Field label="Min 12th %" htmlFor="el-12"><Input id="el-12" type="number" min={0} max={100} value={minTwelfth} onChange={(e) => setMinTwelfth(e.target.value)} /></Field>
                   </div>
+                  {departments.error && <ErrorNote error={departments.error} onRetry={() => void departments.refetch()} retrying={departments.isFetching} />}
                   {(departments.data ?? []).length > 0 && (
                     <fieldset className="text-sm">
                       <legend className="mb-1 font-medium">Departments (none ticked = any)</legend>
@@ -293,7 +316,18 @@ function NewAssignment({ open, onClose, orgId, onCreated }: { open: boolean; onC
             </Field>
 
             <DialogFooter className="gap-2">
-              <Button type="button" variant="outline" disabled={create.isPending} onClick={(e) => submit(e as unknown as FormEvent, false)}>Save as draft</Button>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={create.isPending}
+                onClick={() => {
+                  if (!formRef.current?.reportValidity()) return;
+                  if (new Date(closesAt) <= new Date(opensAt)) { toast.error('The test must close after it opens.'); return; }
+                  create.mutate(false);
+                }}
+              >
+                Save as draft
+              </Button>
               <Button type="submit" disabled={create.isPending}>Assign</Button>
             </DialogFooter>
           </form>

@@ -47,11 +47,12 @@ function readDismissed(): string[] {
 }
 
 export function SystemStatusProvider({ children }: { children: ReactNode }) {
-  const { user, logout } = useAuth();
+  const { user, isLoading: authLoading, logout } = useAuth();
   const isStaff = user?.role === 'admin' || user?.role === 'super_admin';
   const { data, refetch } = useQuery({
-    queryKey: ['system-status', user?.id ?? null],
+    queryKey: ['system-status', user?.id ?? 'anon'],
     queryFn: async () => (await api.get('/system/status')) as unknown as SystemStatus,
+    enabled: !authLoading,
     refetchInterval: 60_000,
     refetchOnWindowFocus: true,
     retry: 1,

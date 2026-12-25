@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { adminService } from '../services/admin.service';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Loader2, TrendingUp, Users, Code, BarChart3 } from 'lucide-react';
+import { Loader2, TrendingUp, Users, Code, BarChart3, AlertCircle } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 
 const Analytics = () => {
-    const { data, isLoading } = useQuery({
+    const { data, isLoading, isError, refetch, isFetching } = useQuery({
         queryKey: ['analytics'],
         queryFn: adminService.getAnalytics,
     });
@@ -19,6 +20,26 @@ const Analytics = () => {
                 <div className="flex justify-center py-20">
                     <Loader2 className="h-8 w-8 animate-spin text-primary" />
                 </div>
+            </div>
+        );
+    }
+
+    if (isError && !data) {
+        return (
+            <div className="space-y-6">
+                <div>
+                    <h2 className="text-3xl font-bold tracking-tight">Analytics</h2>
+                    <p className="text-muted-foreground mt-1">Detailed platform reports and insights</p>
+                </div>
+                <Card className="border-destructive/30 bg-destructive/5">
+                    <CardContent className="p-8 text-center space-y-3" role="alert">
+                        <AlertCircle className="h-7 w-7 text-destructive mx-auto" />
+                        <p className="text-sm font-medium">We couldn&apos;t load platform analytics.</p>
+                        <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+                            Try again
+                        </Button>
+                    </CardContent>
+                </Card>
             </div>
         );
     }
@@ -87,9 +108,9 @@ const Analytics = () => {
                     <CardContent>
                         <div className="space-y-4">
                             {[
-                                { label: 'Easy', value: report.easy_count ?? 0, pct: report.easy_pct ?? 0, color: 'bg-green-500' },
-                                { label: 'Medium', value: report.medium_count ?? 0, pct: report.medium_pct ?? 0, color: 'bg-yellow-500' },
-                                { label: 'Hard', value: report.hard_count ?? 0, pct: report.hard_pct ?? 0, color: 'bg-red-500' },
+                                { label: 'Easy', value: report.easy_count ?? 0, pct: report.easy_pct ?? 0, color: 'bg-emerald-500' },
+                                { label: 'Medium', value: report.medium_count ?? 0, pct: report.medium_pct ?? 0, color: 'bg-amber-500' },
+                                { label: 'Hard', value: report.hard_count ?? 0, pct: report.hard_pct ?? 0, color: 'bg-destructive' },
                             ].map((d) => (
                                 <div key={d.label} className="space-y-1.5">
                                     <div className="flex justify-between text-sm">

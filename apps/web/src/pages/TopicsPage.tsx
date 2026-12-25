@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Search, ChevronRight, Check, ExternalLink, Star, PlusCircle, Shuffle, Filter, TrendingDown, Clock, Zap, AlertCircle, Brain, AlertTriangle, Sparkles } from "lucide-react";
+import { Search, ChevronRight, Check, ExternalLink, Filter, AlertCircle, Brain, Sparkles, Code2, TrendingUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { ProgressRing } from "@/components/ProgressRing";
 import { motion, AnimatePresence } from "framer-motion";
@@ -24,7 +24,7 @@ import { useApiMutation } from "@/hooks/useApi";
 import { api } from "@/services/api.svc";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
-import { CheckCircle, HelpCircle, RotateCcw } from "lucide-react";
+import { CheckCircle, HelpCircle, RotateCcw, PlusCircle } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -58,9 +58,9 @@ const TopicsPage = () => {
     '/users/me/progress'
   );
 
-  // 2. Fetch Overall Stats for Sidebar
-  const { data: stats, isLoading: statsLoading } = useApiQuery<any>(
-    ['user-stats'],
+  // 2. Fetch Overall Stats for Sidebar (shares cache with Dashboard/Roadmap/Profile)
+  const { data: stats } = useApiQuery<any>(
+    ['user-profile-stats'],
     '/users/me/stats'
   );
 
@@ -77,15 +77,11 @@ const TopicsPage = () => {
         <h1 className="font-display text-2xl md:text-3xl font-bold text-foreground">Learning Tracks</h1>
         <p className="text-sm text-muted-foreground mt-1 mb-4">Master Data Structures and Algorithms with structured topic-wise problems.</p>
         
-        {/* Trust Bar */}
-        <div className="flex items-center gap-3 bg-primary/10 border border-primary/20 w-fit px-4 py-2 rounded-full mt-2">
-          <div className="flex -space-x-2">
-             <div className="w-6 h-6 rounded-full bg-blue-500 border-2 border-background flex items-center justify-center text-[8px] font-bold text-white">A</div>
-             <div className="w-6 h-6 rounded-full bg-orange-500 border-2 border-background flex items-center justify-center text-[8px] font-bold text-white">P</div>
-             <div className="w-6 h-6 rounded-full bg-green-500 border-2 border-background flex items-center justify-center text-[8px] font-bold text-white">S</div>
-          </div>
+        {/* Practice Callout */}
+        <div className="inline-flex items-center gap-2 bg-primary/10 border border-primary/20 px-3.5 py-1.5 rounded-full mt-2">
+          <Code2 className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
           <p className="text-xs font-semibold text-foreground">
-             Practise DSA topic by topic, with a real judge.
+            Practice DSA topic by topic, with a real judge.
           </p>
         </div>
       </div>
@@ -99,10 +95,10 @@ const TopicsPage = () => {
         <div className="lg:col-span-3 space-y-4">
           {/* Sticky Filter Bar */}
           <FromYourCollegeProblems search={debounced} difficulty={filter} />
-          <div className="sticky top-0 z-20 card-glass rounded-2xl p-3 -mx-1 px-4">
-            <div className="flex flex-col sm:flex-row gap-3 items-start sm:items-center">
-              <div className="flex items-center gap-1.5 font-sans">
-                <Filter className="h-3.5 w-3.5 text-muted-foreground mr-1" />
+          <div className="sticky top-0 z-20 card-glass rounded-2xl p-3 sm:p-4">
+            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+              <div className="flex flex-wrap items-center gap-1.5 font-sans">
+                <Filter className="h-3.5 w-3.5 text-muted-foreground mr-1" aria-hidden="true" />
                 {(["all", "easy", "medium", "hard"] as const).map((f) => (
                   <button
                     key={f}
@@ -111,7 +107,7 @@ const TopicsPage = () => {
                     className={cn(
                       "px-3.5 py-1.5 rounded-xl text-xs font-semibold capitalize transition-all duration-200",
                       filter === f
-                        ? "gradient-golden text-primary-foreground shadow-sm"
+                        ? "gradient-golden text-reward-foreground shadow-sm"
                         : "bg-secondary/60 text-muted-foreground hover:text-foreground hover:bg-secondary"
                     )}
                   >
@@ -119,8 +115,8 @@ const TopicsPage = () => {
                   </button>
                 ))}
               </div>
-              <div className="flex items-center gap-2 flex-1">
-                <div className="relative flex-1 max-w-xs">
+              <div className="flex flex-col sm:flex-row w-full sm:w-auto items-stretch sm:items-center gap-2 flex-1 min-w-0">
+                <div className="relative flex-1 min-w-0 sm:max-w-xs">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                   <input
                     type="text"
@@ -135,7 +131,7 @@ const TopicsPage = () => {
                   value={company}
                   onChange={(e) => setCompany(e.target.value)}
                   aria-label="Filter by company"
-                  className="py-2 px-3 rounded-xl bg-secondary/50 text-sm text-foreground border border-border/50 focus:outline-none focus:ring-2 focus:ring-primary/30"
+                  className="min-w-0 max-w-full py-2 px-3 rounded-xl bg-secondary/50 text-sm text-foreground border border-border/50 focus:outline-none focus:ring-2 focus:ring-primary/30"
                 >
                   <option value="">All companies</option>
                   {companyList?.companies.map((c) => (
@@ -170,14 +166,14 @@ const TopicsPage = () => {
                     <p className="text-xs text-muted-foreground">{totalSolved}/{totalProblems} problems</p>
                   </div>
                 </div>
-                <div className="flex items-center gap-6 ml-auto">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-2 sm:ml-auto">
                   {[
                     { label: "Easy", color: "bg-success", done: stats?.easy_solved || 0, total: stats?.easy_total || 0 },
                     { label: "Medium", color: "bg-primary", done: stats?.medium_solved || 0, total: stats?.medium_total || 0 },
                     { label: "Hard", color: "bg-destructive", done: stats?.hard_solved || 0, total: stats?.hard_total || 0 },
                   ].map((d) => (
-                    <span key={d.label} className="flex items-center gap-1.5 text-xs text-muted-foreground">
-                      <span className={cn("w-2.5 h-2.5 rounded-full", d.color)} /> {d.label} <strong className="text-foreground">{d.done}</strong>/{d.total}
+                    <span key={d.label} className="flex items-center gap-1.5 text-xs text-muted-foreground whitespace-nowrap tabular-nums">
+                      <span className={cn("w-2.5 h-2.5 rounded-full shrink-0", d.color)} /> {d.label} <strong className="text-foreground">{d.done}</strong>/{d.total}
                     </span>
                   ))}
                 </div>
@@ -202,8 +198,8 @@ const TopicsPage = () => {
 
         {/* Right Sidebar — Analytics */}
         <div className="space-y-4">
-          <div className="card-layer-2 rounded-2xl p-5 sticky top-6">
-            <p className="text-sm font-semibold text-foreground mb-4">📊 Progress</p>
+          <div className="card-layer-2 rounded-2xl p-4 sm:p-5 sticky top-6">
+            <p className="text-sm font-semibold text-foreground mb-4">Progress</p>
             <div className="flex flex-col items-center mb-4">
               <ProgressRing value={totalSolved} max={totalProblems} size={100} strokeWidth={8} label={`${totalSolved}`} sublabel={`/ ${totalProblems}`} />
             </div>
@@ -233,14 +229,17 @@ const TopicsPage = () => {
             </div>
           </div>
 
-          <div className="card-glass rounded-2xl p-5">
-            <p className="text-sm font-semibold text-foreground mb-3">📈 Topic Mastery</p>
+          <div className="card-glass rounded-2xl p-4 sm:p-5">
+            <p className="text-sm font-semibold text-foreground mb-3 flex items-center gap-2">
+              <TrendingUp className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
+              Topic Mastery
+            </p>
             <div className="space-y-2.5">
               {topicProgress?.slice(0, 5).map((t) => (
                 <div key={t.topic} className="space-y-1">
-                  <div className="flex justify-between">
-                    <span className="text-[10px] text-muted-foreground truncate max-w-[130px]">{t.topic}</span>
-                    <span className="text-[10px] font-bold text-foreground tabular-nums">{t.progress}%</span>
+                  <div className="flex justify-between gap-2">
+                    <span className="text-[11px] text-muted-foreground truncate">{t.topic}</span>
+                    <span className="text-[11px] font-bold text-foreground tabular-nums shrink-0">{t.progress}%</span>
                   </div>
                   <div className="h-1.5 bg-secondary rounded-full overflow-hidden">
                     <motion.div
@@ -279,15 +278,16 @@ function TopicRow({ topic, ti, expanded, onToggle, onOpenNotes }: any) {
     >
       <button
         onClick={onToggle}
-        className="w-full flex items-center gap-4 p-4 hover:bg-secondary/20 transition-colors"
+        aria-expanded={expanded}
+        className="w-full flex items-center gap-3 sm:gap-4 p-3.5 sm:p-4 hover:bg-secondary/20 transition-colors"
       >
         <motion.div animate={{ rotate: expanded ? 90 : 0 }} transition={{ duration: 0.2 }}>
           <ChevronRight className="h-4 w-4 text-muted-foreground flex-shrink-0" />
         </motion.div>
-        <div className="flex-1 flex items-center gap-3 text-left">
-          <span className="text-sm font-semibold text-foreground">{topic.topic}</span>
+        <div className="flex-1 min-w-0 flex items-center gap-2 sm:gap-3 text-left">
+          <span className="text-sm font-semibold text-foreground truncate">{topic.topic}</span>
           <span className={cn(
-            "text-[10px] px-2 py-0.5 rounded-full font-semibold",
+            "text-[11px] px-2 py-0.5 rounded-full font-semibold shrink-0 tabular-nums",
             topic.progress >= 70 ? "bg-success/15 text-success" : topic.progress >= 40 ? "bg-primary/15 text-primary" : "bg-secondary text-muted-foreground"
           )}>
             {topic.progress}%
@@ -296,8 +296,10 @@ function TopicRow({ topic, ti, expanded, onToggle, onOpenNotes }: any) {
         <div className="flex items-center gap-3 flex-shrink-0">
           <div className="w-32 h-2.5 bg-secondary rounded-full overflow-hidden hidden sm:block">
             <motion.div
-              className="h-full rounded-full"
-              style={{ background: topic.progress >= 70 ? "hsl(152,60%,45%)" : topic.progress >= 40 ? "hsl(38,92%,50%)" : "hsl(var(--muted-foreground))" }}
+              className={cn(
+                "h-full rounded-full",
+                topic.progress >= 70 ? "bg-success" : topic.progress >= 40 ? "bg-reward" : "bg-muted-foreground/60"
+              )}
               initial={{ width: 0 }}
               animate={{ width: `${topic.progress}%` }}
               transition={{ duration: 0.8, delay: ti * 0.05 }}
@@ -366,7 +368,7 @@ function TopicProblems({ topicName, onOpenNotes }: { topicName: string; onOpenNo
       className="overflow-hidden"
     >
       <div className="border-t border-border/40">
-        <div className="hidden sm:grid grid-cols-12 gap-2 px-5 py-2.5 text-[10px] font-semibold text-muted-foreground uppercase tracking-wider bg-secondary/20">
+        <div className="hidden sm:grid grid-cols-12 gap-2 px-5 py-2.5 text-[11px] font-semibold text-muted-foreground uppercase tracking-wider bg-secondary/20">
           <div className="col-span-1">Status</div>
           <div className="col-span-5">Problem</div>
           <div className="col-span-2">Resource</div>
@@ -374,24 +376,27 @@ function TopicProblems({ topicName, onOpenNotes }: { topicName: string; onOpenNo
           <div className="col-span-2 text-right">Difficulty</div>
         </div>
         {problems.length > 0 ? (
-          problems.map((problem: any, pi: number) => (
+          problems.map((problem: any) => (
             <div
               key={problem.id}
-              className="grid grid-cols-12 gap-2 px-5 py-3.5 items-center border-t border-border/20 hover:bg-secondary/15 transition-all duration-200 group"
+              className="flex flex-wrap sm:grid sm:grid-cols-12 gap-x-3 gap-y-2 px-4 sm:px-5 py-3.5 items-center border-t border-border/20 hover:bg-secondary/15 transition-all duration-200 group"
             >
-              <div className="col-span-1">
+              <div className="sm:col-span-1 shrink-0">
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
-                    <button className={cn(
-                      "h-5 w-5 rounded-md border-2 flex items-center justify-center transition-all focus:outline-none focus:ring-2 focus:ring-primary/20",
-                      problem.status === 'solved' ? "bg-success border-success shadow-sm" :
-                        problem.status === 'tried' ? "bg-orange-500 border-orange-500" :
-                          problem.status === 'revision' ? "bg-purple-500 border-purple-500" :
-                            "border-border hover:border-primary/50"
-                    )}>
+                    <button
+                      aria-label={`Change status for ${problem.title} (currently ${problem.status || 'not started'})`}
+                      className={cn(
+                        "h-5 w-5 rounded-md border-2 flex items-center justify-center transition-all focus:outline-none focus:ring-2 focus:ring-primary/20",
+                        problem.status === 'solved' ? "bg-success border-success shadow-sm" :
+                          problem.status === 'tried' ? "bg-reward border-reward" :
+                            problem.status === 'revision' ? "bg-primary border-primary" :
+                              "border-border hover:border-primary/50"
+                      )}
+                    >
                       {problem.status === 'solved' && <Check className="h-3 w-3 text-white" />}
-                      {problem.status === 'tried' && <HelpCircle className="h-3 w-3 text-white" />}
-                      {problem.status === 'revision' && <RotateCcw className="h-3 w-3 text-white" />}
+                      {problem.status === 'tried' && <HelpCircle className="h-3 w-3 text-reward-foreground" />}
+                      {problem.status === 'revision' && <RotateCcw className="h-3 w-3 text-primary-foreground" />}
                     </button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="start">
@@ -399,26 +404,27 @@ function TopicProblems({ topicName, onOpenNotes }: { topicName: string; onOpenNo
                       <CheckCircle className="mr-2 h-4 w-4 text-success" /> Solved
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => handleStatusChange(problem, 'tried')}>
-                      <HelpCircle className="mr-2 h-4 w-4 text-orange-500" /> Tried
+                      <HelpCircle className="mr-2 h-4 w-4 text-reward-text" /> Tried
                     </DropdownMenuItem>
                     <DropdownMenuItem onClick={() => handleStatusChange(problem, 'revision')}>
-                      <RotateCcw className="mr-2 h-4 w-4 text-purple-500" /> Revision
+                      <RotateCcw className="mr-2 h-4 w-4 text-primary" /> Revision
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
 
               </div>
-              <div className="col-span-5">
-                <p className={cn("text-sm", problem.status === 'solved' ? "text-muted-foreground line-through" : "text-foreground font-medium group-hover:text-primary transition-colors")}>
+              <div className="flex-1 min-w-[140px] sm:col-span-5">
+                <p className={cn("text-sm break-words", problem.status === 'solved' ? "text-muted-foreground line-through" : "text-foreground font-medium group-hover:text-primary transition-colors")}>
                   {problem.title}
                 </p>
               </div>
-              <div className="col-span-2 flex items-center gap-1.5">
+              <div className="sm:col-span-2 flex items-center gap-1.5">
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <button
+                      aria-label={`Open ${problem.title}`}
                       onClick={() => navigate(`/problems/${problem.slug}`)}
-                      className="p-1 rounded-md bg-secondary hover:bg-muted transition-colors"
+                      className="p-1.5 rounded-md bg-secondary hover:bg-muted transition-colors"
                     >
                       <ExternalLink className="h-3.5 w-3.5 text-muted-foreground" />
                     </button>
@@ -428,9 +434,10 @@ function TopicProblems({ topicName, onOpenNotes }: { topicName: string; onOpenNo
                 <Tooltip>
                   <TooltipTrigger asChild>
                     <button
+                      aria-label={problem.has_notes ? `Edit notes for ${problem.title}` : `Add notes for ${problem.title}`}
                       onClick={() => onOpenNotes(problem.id, problem.title)}
                       className={cn(
-                        "p-1 rounded-md transition-colors",
+                        "p-1.5 rounded-md transition-colors",
                         problem.has_notes ? "bg-primary/20 text-primary" : "bg-secondary hover:bg-muted text-muted-foreground"
                       )}
                     >
@@ -440,22 +447,24 @@ function TopicProblems({ topicName, onOpenNotes }: { topicName: string; onOpenNo
                   <TooltipContent>{problem.has_notes ? "Edit Notes" : "Add Notes"}</TooltipContent>
                 </Tooltip>
               </div>
-              <div className="col-span-2 flex justify-center">
+              <div className="sm:col-span-2 flex justify-center">
                 {/* Opens the in-app workspace (/problems/:slug); solved problems can be re-practised. */}
                 <button
                   onClick={() => navigate(`/problems/${problem.slug}`)}
                   className={cn(
-                    "px-2.5 py-1 rounded-lg text-[10px] font-semibold transition-all shadow-sm block text-center",
+                    "px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all shadow-sm inline-flex items-center gap-1 text-center",
                     problem.status === 'solved'
-                      ? "bg-success/20 text-success hover:bg-success/30"
-                      : "gradient-golden text-primary-foreground hover:shadow-md"
+                      ? "bg-success/15 text-success hover:bg-success/25"
+                      : "gradient-golden text-reward-foreground hover:opacity-95 hover:shadow-md"
                   )}
                 >
-                  {problem.status === 'solved' ? 'Done ✓' : 'Practice'}
+                  {problem.status === 'solved' ? (
+                    <><Check className="h-3 w-3" aria-hidden="true" /> Done</>
+                  ) : 'Practice'}
                 </button>
               </div>
-              <div className="col-span-2 text-right">
-                <span className={cn("text-[10px] px-2.5 py-1 rounded-lg font-semibold", difficultyColor[problem.difficulty?.toLowerCase()] || "bg-secondary")}>
+              <div className="sm:col-span-2 text-right ml-auto sm:ml-0">
+                <span className={cn("text-[11px] px-2.5 py-1 rounded-lg font-semibold capitalize", difficultyColor[problem.difficulty?.toLowerCase()] || "bg-secondary")}>
                   {problem.difficulty}
                 </span>
               </div>
@@ -488,14 +497,11 @@ function AdaptiveDifficultyBanner() {
 
   // Determine adaptive message
   let message = '';
-  let variant: 'warning' | 'info' = 'info';
 
   if (momentum?.churnRisk === 'high') {
     message = `Welcome back! Let's ease in with ${focus.topic} — you're at ${focus.proficiency}% proficiency.`;
-    variant = 'warning';
   } else if (focus.proficiency < 20) {
     message = `Your AI mentor recommends starting with ${focus.topic} — it's foundational for your career path.`;
-    variant = 'warning';
   } else if (strongAreas.length > 0) {
     message = `Great progress on ${strongAreas[0].topic}! Now strengthen ${focus.topic} to unlock harder problems.`;
   } else {
@@ -503,49 +509,37 @@ function AdaptiveDifficultyBanner() {
   }
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      className={cn(
-        'rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center gap-4 border',
-        variant === 'warning'
-          ? 'bg-gradient-to-r from-orange-500/10 to-amber-500/5 border-orange-500/20'
-          : 'bg-gradient-to-r from-purple-500/10 to-indigo-500/5 border-purple-500/20'
-      )}
-    >
-      <div className={cn(
-        'w-10 h-10 rounded-xl flex items-center justify-center shrink-0',
-        variant === 'warning' ? 'bg-orange-500/20' : 'bg-purple-500/20'
-      )}>
-        <Sparkles className={cn('w-5 h-5', variant === 'warning' ? 'text-orange-500' : 'text-purple-500')} />
+    <div className="rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center gap-4 border bg-reward/10 border-reward/25">
+      <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0 bg-reward/15">
+        <Sparkles className="w-5 h-5 text-reward-text" aria-hidden="true" />
       </div>
       <div className="flex-1 min-w-0">
-        <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground mb-1 flex items-center gap-1">
-          <Brain className="w-3 h-3" /> AI Recommendation
+        <p className="text-[11px] font-bold uppercase tracking-wider text-reward-text mb-1 flex items-center gap-1">
+          <Brain className="w-3.5 h-3.5" aria-hidden="true" /> AI Recommendation
         </p>
         <p className="text-sm font-medium text-foreground">{message}</p>
         {nextFocus && (
-          <p className="text-[11px] text-muted-foreground mt-1">
+          <p className="text-xs text-muted-foreground mt-1">
             After that, try <strong className="text-foreground">{nextFocus.topic}</strong> ({nextFocus.proficiency}%)
           </p>
         )}
       </div>
-      <div className="flex gap-2 shrink-0">
+      <div className="flex flex-wrap gap-2.5 shrink-0">
         {[focus, nextFocus].filter(Boolean).map(area => area && (
-          <div key={area.topic} className="text-center">
-            <div className="w-12 h-12 rounded-xl bg-secondary/60 border border-border/30 flex flex-col items-center justify-center">
+          <div key={area.topic} className="flex flex-col items-center text-center min-w-[72px] max-w-[116px]">
+            <div className="w-12 h-12 rounded-xl bg-background border border-reward/25 flex items-center justify-center">
               <span className={cn(
-                'text-sm font-bold',
-                area.proficiency < 30 ? 'text-orange-500' : 'text-primary'
+                'text-sm font-bold tabular-nums',
+                area.proficiency < 30 ? 'text-reward-text' : 'text-primary'
               )}>
                 {area.proficiency}%
               </span>
             </div>
-            <p className="text-[9px] text-muted-foreground mt-1 max-w-[60px] truncate">{area.topic}</p>
+            <p className="text-[11px] text-muted-foreground mt-1 leading-tight break-words line-clamp-2">{area.topic}</p>
           </div>
         ))}
       </div>
-    </motion.div>
+    </div>
   );
 }
 

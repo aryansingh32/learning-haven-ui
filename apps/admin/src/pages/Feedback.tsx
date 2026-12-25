@@ -12,10 +12,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { ProjectFeedbackTab } from './ProjectFeedbackTab';
 
 const statusColors: Record<string, string> = {
-    pending: 'bg-yellow-100 text-yellow-800 hover:bg-yellow-100',
-    reviewed: 'bg-blue-100 text-blue-800 hover:bg-blue-100',
-    resolved: 'bg-green-100 text-green-800 hover:bg-green-100',
-    dismissed: 'bg-gray-100 text-gray-800 hover:bg-gray-100',
+    pending: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+    reviewed: 'bg-blue-500/15 text-blue-300 border-blue-500/30',
+    resolved: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+    dismissed: 'bg-muted text-muted-foreground border-border',
 };
 
 const Feedback = () => {

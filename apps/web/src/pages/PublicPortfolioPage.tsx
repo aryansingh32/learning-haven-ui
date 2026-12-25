@@ -38,7 +38,7 @@ export default function PublicPortfolioPage() {
       <div className="mx-auto max-w-3xl space-y-6">
         <header className="card-glass rounded-2xl p-5 sm:p-8">
           <div className="flex items-start gap-4">
-            <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl gradient-golden font-display text-2xl font-bold text-white sm:h-20 sm:w-20">
+            <div className="flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl gradient-golden font-display text-2xl font-bold text-reward-foreground sm:h-20 sm:w-20">
               {p.avatar_url ? <img src={p.avatar_url} alt="" className="h-full w-full object-cover" referrerPolicy="no-referrer" /> : (p.name || '?').charAt(0)}
             </div>
             <div className="min-w-0">

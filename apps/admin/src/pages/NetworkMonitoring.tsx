@@ -1,7 +1,7 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Loader2, Activity, AlertTriangle, Users, MousePointer2, Save } from 'lucide-react';
+import { Loader2, Activity, AlertCircle, AlertTriangle, Users, MousePointer2, Save } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { adminService } from '../services/admin.service';
@@ -25,7 +25,7 @@ export default function NetworkMonitoring() {
         }
     };
 
-    const { data: analyticsData, isLoading, refetch } = useQuery({
+    const { data: analyticsData, isLoading, isError, isFetching, refetch } = useQuery({
         queryKey: ['network-monitoring'],
         queryFn: async () => {
             const res = await adminService.api.get('/analytics/network');
@@ -49,12 +49,39 @@ export default function NetworkMonitoring() {
         );
     }
 
+    if (isError && !analyticsData) {
+        return (
+            <div className="space-y-6 max-w-6xl">
+                <div>
+                    <h2 className="text-3xl font-bold tracking-tight">Network & Analytics</h2>
+                    <p className="text-muted-foreground mt-1">Live monitoring of user interactions, journeys, and unhandled errors.</p>
+                </div>
+                <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-6 text-center space-y-3">
+                    <AlertCircle className="h-7 w-7 text-red-300 mx-auto" />
+                    <p className="text-sm text-red-200">Could not load network monitoring metrics.</p>
+                    <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+                        {isFetching ? 'Retrying…' : 'Retry'}
+                    </Button>
+                </div>
+            </div>
+        );
+    }
+
     return (
         <div className="space-y-6 max-w-6xl">
             <div>
                 <h2 className="text-3xl font-bold tracking-tight">Network & Analytics</h2>
                 <p className="text-muted-foreground mt-1">Live monitoring of user interactions, journeys, and unhandled errors.</p>
             </div>
+
+            {isError && analyticsData && (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-sm text-red-200">
+                    <span>Could not refresh live telemetry. Showing last loaded snapshot.</span>
+                    <Button size="sm" variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+                        {isFetching ? 'Retrying…' : 'Retry'}
+                    </Button>
+                </div>
+            )}
 
             <div className="grid gap-4 md:grid-cols-3">
                 <Card className="border-0 shadow-md bg-primary/5">
@@ -63,7 +90,7 @@ export default function NetworkMonitoring() {
                         <Users className="h-4 w-4 text-primary" />
                     </CardHeader>
                     <CardContent>
-                        <div className="text-2xl font-bold">{analytics.activeUsers}</div>
+                        <div className="text-2xl font-bold tabular-nums">{analytics.activeUsers}</div>
                         <p className="text-xs text-muted-foreground">Currently on platform</p>
                     </CardContent>
                 </Card>
@@ -73,8 +100,8 @@ export default function NetworkMonitoring() {
                         <MousePointer2 className="h-4 w-4 text-muted-foreground" />
                     </CardHeader>
                     <CardContent>
-                        <div className="text-2xl font-bold">{analytics.pageViews}</div>
-                        <p className="text-xs text-muted-foreground">+12% from yesterday</p>
+                        <div className="text-2xl font-bold tabular-nums">{analytics.pageViews}</div>
+                        <p className="text-xs text-muted-foreground">Recorded in current window</p>
                     </CardContent>
                 </Card>
                 <Card className="border-0 shadow-md bg-destructive/5">
@@ -83,7 +110,7 @@ export default function NetworkMonitoring() {
                         <AlertTriangle className="h-4 w-4 text-destructive" />
                     </CardHeader>
                     <CardContent>
-                        <div className="text-2xl font-bold">{analytics.errors}</div>
+                        <div className="text-2xl font-bold tabular-nums">{analytics.errors}</div>
                         <p className="text-xs text-muted-foreground">Unhandled exceptions today</p>
                     </CardContent>
                 </Card>

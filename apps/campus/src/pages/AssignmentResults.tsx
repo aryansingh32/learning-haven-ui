@@ -30,6 +30,7 @@ export default function AssignmentResults() {
     queryKey: ['results', assignmentId],
     queryFn: () => api<Results>(`/orgs/${orgId}/assignments/${assignmentId}/results`),
     refetchInterval: 30_000, // live-ish while a test is running
+    refetchIntervalInBackground: false,
   });
   const qc = useQueryClient();
   const regrade = useMutation({
@@ -49,9 +50,10 @@ export default function AssignmentResults() {
     return list;
   }, [results.data, filter, sort]);
 
-  if (results.isLoading) return <Loading />;
-  if (results.error) return <ErrorNote error={results.error} />;
-  const { assignment, summary } = results.data!;
+  if (results.error && !results.data) return <ErrorNote error={results.error} onRetry={() => void results.refetch()} retrying={results.isFetching} />;
+  if (results.isLoading || !results.data) return <Loading />;
+  const { assignment, summary } = results.data;
+  const lastUpdatedAt = new Date(results.dataUpdatedAt || Date.now()).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
 
   async function exportCsv() {
     try { await download(`/orgs/${orgId}/assignments/${assignmentId}/results?format=csv`, 'results.csv'); }
@@ -71,6 +73,18 @@ export default function AssignmentResults() {
           {can('assessments.grade') && <Button variant="outline" asChild><Link to="marking"><PenLine className="mr-2 h-4 w-4" /> Marking</Link></Button>}
           {can('reports.export') && <Button variant="outline" onClick={exportCsv}><Download className="mr-2 h-4 w-4" /> Export CSV</Button>}
         </>} />
+
+      {results.error && (
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-md border border-warning/40 bg-warning/10 p-3 text-sm text-warning" role="status">
+          <span className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden />
+            Updates paused. Last updated at {lastUpdatedAt}.
+          </span>
+          <Button type="button" size="sm" variant="outline" onClick={() => void results.refetch()} disabled={results.isFetching} className="text-foreground">
+            Try again
+          </Button>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat label="Submitted" value={`${summary.submitted}/${summary.assigned}`} hint={summary.notAttempted ? `${summary.notAttempted} not attempted` : 'Everyone has attempted'} />
@@ -105,9 +119,9 @@ export default function AssignmentResults() {
       {can('assessments.create') && <ExtraTime orgId={orgId!} assignmentId={assignmentId!} rows={results.data!.rows} />}
 
       <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-1 text-sm" role="tablist" aria-label="Filter students">
+        <div className="flex flex-wrap gap-1 text-sm" role="group" aria-label="Filter students">
           {([['all', 'All'], ['submitted', 'Submitted'], ['in_progress', 'In progress'], ['not_attempted', 'Not attempted'], ['flagged', 'Flagged']] as const).map(([v, label]) => (
-            <button key={v} role="tab" aria-selected={filter === v} onClick={() => setFilter(v)}
+            <button key={v} type="button" aria-pressed={filter === v} onClick={() => setFilter(v)}
               className={`rounded-md px-3 py-1.5 ${filter === v ? 'bg-primary/10 font-medium text-primary' : 'text-muted-foreground hover:bg-accent'}`}>{label}</button>
           ))}
         </div>
@@ -187,6 +201,7 @@ function ExtraTime({ orgId, assignmentId, rows }: { orgId: string; assignmentId:
     <section className="mt-6 rounded-lg border bg-card p-4" aria-label="Extra time">
       <h2 className="font-semibold">Extra time</h2>
       <p className="text-sm text-muted-foreground">For students with an accommodation (e.g. 25% for a scribe). Applies to the whole test and each timed section, from their next start.</p>
+      {list.error && <div className="mt-3"><ErrorNote error={list.error} onRetry={() => void list.refetch()} retrying={list.isFetching} /></div>}
       {(list.data ?? []).length > 0 && (
         <ul className="mt-3 divide-y rounded-md border text-sm">
           {list.data!.map((a) => (

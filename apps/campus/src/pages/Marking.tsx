@@ -32,8 +32,8 @@ export default function Marking() {
     setTab(data.data.questions.find((q) => q.pending > 0)?.id ?? data.data.questions[0]?.id ?? 'overall');
   }, [data.data, tab]);
 
-  if (data.isLoading) return <Loading />;
-  if (data.error) return <ErrorNote error={data.error} />;
+  if (data.error && !data.data) return <ErrorNote error={data.error} onRetry={() => void data.refetch()} retrying={data.isFetching} />;
+  if (data.isLoading || !data.data) return <Loading />;
   const d = data.data!;
   const current = tab ?? d.questions.find((q) => q.pending > 0)?.id ?? d.questions[0]?.id ?? 'overall';
   const nextPending = d.questions.find((q) => q.pending > 0 && q.id !== current);
@@ -57,15 +57,15 @@ export default function Marking() {
         <EmptyState title="Nothing to mark">This test has no written or fill-in-the-blank questions, or nobody has submitted yet.</EmptyState>
       ) : (
         <>
-          <div className="mb-4 flex flex-wrap gap-1 text-sm" role="tablist" aria-label="Questions">
+          <div className="mb-4 flex flex-wrap gap-1 text-sm" role="group" aria-label="Questions">
             {d.questions.map((q) => (
-              <button key={q.id} role="tab" aria-selected={current === q.id} onClick={() => setTab(q.id)}
+              <button key={q.id} type="button" aria-pressed={current === q.id} onClick={() => setTab(q.id)}
                 className={`rounded-md px-3 py-1.5 ${current === q.id ? 'bg-primary/10 font-medium text-primary' : 'text-muted-foreground hover:bg-accent'}`}>
                 Q{q.number} {q.type === 'fib' ? 'blank' : 'written'}
-                {q.pending > 0 && <span className="ml-1.5 rounded-full bg-warning/20 px-1.5 text-xs text-warning">{q.pending}</span>}
+                {q.pending > 0 && <Badge variant="warning" className="ml-1.5 px-1.5 py-0">{q.pending}</Badge>}
               </button>
             ))}
-            <button role="tab" aria-selected={current === 'overall'} onClick={() => setTab('overall')}
+            <button type="button" aria-pressed={current === 'overall'} onClick={() => setTab('overall')}
               className={`rounded-md px-3 py-1.5 ${current === 'overall' ? 'bg-primary/10 font-medium text-primary' : 'text-muted-foreground hover:bg-accent'}`}>
               Overall feedback
             </button>

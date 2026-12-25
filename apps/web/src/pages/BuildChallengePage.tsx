@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from '@/components/ui/collapsible';
-import { CheckCircle2, Loader2, ChevronRight, ArrowLeft, Clock, Layers, Code2, ChevronDown } from 'lucide-react';
+import { CheckCircle2, Loader2, ChevronRight, ArrowLeft, Clock, Layers, Code2, ChevronDown, ExternalLink, FileText, Lock } from 'lucide-react';
 import { toast } from 'sonner';
 import { useAuth } from '@/context/AuthContext';
 import { cn } from '@/lib/utils';
@@ -45,7 +45,7 @@ function LanguageButton({
   );
 }
 
-/* ── Difficulty bar chart (CodeCrafters style) ─────────────────────── */
+/* ── Difficulty bar chart ─────────────────────────────────────────── */
 function DifficultyBars({ difficulty }: { difficulty?: string }) {
   const levels: Record<string, number> = {
     'very easy': 1,
@@ -102,7 +102,7 @@ function RecentAttempts({
               isYou ? 'bg-primary/5 ring-1 ring-primary/30' : 'bg-muted/30'
             )}
           >
-            <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary/80 to-primary text-[10px] font-bold text-white">
+            <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-primary/80 to-primary text-[11px] font-bold text-primary-foreground">
               {isYou ? 'U' : String(row.user_id).charAt(0).toUpperCase()}
             </div>
             <div className="min-w-0 flex-1">
@@ -133,26 +133,45 @@ function RecentAttempts({
   );
 }
 
+function safeHttpUrl(url: unknown): string | null {
+  if (typeof url !== 'string' || !url.trim()) return null;
+  try {
+    const parsed = new URL(url.trim());
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+function safeLinkUrl(url: unknown): string | null {
+  if (typeof url !== 'string' || !url.trim()) return null;
+  const trimmed = url.trim();
+  if (trimmed === '#') return null;
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return trimmed;
+  return safeHttpUrl(trimmed);
+}
+
+function initialsOf(name?: string): string {
+  const parts = String(name || 'U').trim().split(/\s+/).filter(Boolean);
+  return (parts.slice(0, 2).map((p) => p[0]).join('') || 'U').toUpperCase();
+}
+
 function TestimonialsArea({ config }: { config?: any }) {
-  const [items, setItems] = useState<any[]>([]);
+  const items: any[] = useMemo(() => {
+    const sourceItems = Array.isArray(config?.items) ? config.items : [];
+    return sourceItems.filter((item: any) => item && item.verified !== false && item.text && item.author_name);
+  }, [config?.items]);
   const [currentIndex, setCurrentIndex] = useState(0);
 
   useEffect(() => {
-    let sourceItems = config?.items || [];
-    if (sourceItems.length > 0) {
-       // Randomize items initially as requested
-       const shuffled = [...sourceItems].sort(() => 0.5 - Math.random());
-       setItems(shuffled);
-    } else {
-       setItems([]);
-    }
-  }, [config]);
+    setCurrentIndex(0);
+  }, [items.length]);
 
   useEffect(() => {
     if (!config?.auto_slide || items.length <= 2) return;
     const interval = setInterval(() => {
       setCurrentIndex((prev) => (prev + 2) % items.length);
-    }, 5000); // Auto slide every 5 seconds
+    }, 5000);
     return () => clearInterval(interval);
   }, [config?.auto_slide, items.length]);
 
@@ -160,7 +179,7 @@ function TestimonialsArea({ config }: { config?: any }) {
 
   const visibleItems = items.slice(currentIndex, currentIndex + 2);
   if (visibleItems.length === 1 && items.length > 1) {
-     visibleItems.push(items[0]);
+    visibleItems.push(items[0]);
   }
 
   return (
@@ -175,11 +194,12 @@ function TestimonialsArea({ config }: { config?: any }) {
           className="grid gap-x-8 gap-y-12 md:grid-cols-2 h-full"
         >
           {visibleItems.map((t: any, idx: number) => {
+            const safeLink = safeLinkUrl(t.link);
             const content = (
               <div className="relative border-l border-border/40 pl-6 py-1 h-full flex flex-col">
                 <div className="flex gap-4 mb-6">
-                  <div className="flex-shrink-0 text-[#6366f1] mt-0.5">
-                    <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
+                  <div className="flex-shrink-0 text-primary mt-0.5">
+                    <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                       <path d="M14.017 21v-7.391c0-5.704 3.731-9.57 8.983-10.609l.995 2.151c-2.432.917-3.995 3.638-3.995 5.849h4v10h-9.983zm-14.017 0v-7.391c0-5.704 3.748-9.57 9-10.609l.996 2.151c-2.433.917-3.996 3.638-3.996 5.849h4v10h-10z" />
                     </svg>
                   </div>
@@ -188,11 +208,20 @@ function TestimonialsArea({ config }: { config?: any }) {
                   </p>
                 </div>
                 <div className="flex items-center gap-3 mt-auto">
-                  <img
-                    src={t.author_avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(t.author_name || 'U')}&background=random`}
-                    alt={t.author_name}
-                    className="h-10 w-10 rounded-full object-cover"
-                  />
+                  {t.author_avatar && safeHttpUrl(t.author_avatar) ? (
+                    <img
+                      src={t.author_avatar}
+                      alt={t.author_name}
+                      className="h-10 w-10 rounded-full object-cover"
+                    />
+                  ) : (
+                    <div
+                      aria-hidden="true"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary"
+                    >
+                      {initialsOf(t.author_name)}
+                    </div>
+                  )}
                   <div>
                     <p className="text-sm font-semibold text-foreground">
                       {t.author_name}
@@ -203,12 +232,12 @@ function TestimonialsArea({ config }: { config?: any }) {
               </div>
             );
 
-            return t.link && t.link !== '#' ? (
+            return safeLink ? (
               <a
                 key={`${t.id || idx}-${currentIndex}`}
-                href={t.link}
-                target={t.link.startsWith('http') ? '_blank' : '_self'}
-                rel="noreferrer"
+                href={safeLink}
+                target={safeLink.startsWith('http') ? '_blank' : undefined}
+                rel={safeLink.startsWith('http') ? 'noopener noreferrer' : undefined}
                 className="group block transition-opacity hover:opacity-80 cursor-pointer h-full"
               >
                 {content}
@@ -299,6 +328,9 @@ export default function BuildChallengePage() {
 
   const isGithubConnected = githubStatusQuery.data?.connected;
   const existingEnrollment = workspaceQuery.data?.workspace?.enrollment;
+  const enrolledLanguage = existingEnrollment?.language || language;
+  const enrolledMode = existingEnrollment?.build_mode || buildMode;
+  const safeDemoUrl = safeHttpUrl(challenge?.reference_demo_url);
 
   const startMutation = useMutation({
     mutationFn: () => buildHavenService.startChallenge(slug, language, buildMode),
@@ -361,13 +393,12 @@ export default function BuildChallengePage() {
       </div>
 
       {/* ── Hero / Overview Header ─────────────────────────────── */}
-      <section className="rounded-2xl border border-border/50 bg-gradient-to-br from-card via-background to-card/80 p-8">
+      <section className="rounded-2xl border border-border/50 bg-gradient-to-br from-card via-background to-card/80 p-5 sm:p-8">
         <div className="flex flex-wrap items-center gap-2">
           <BuildDifficultyBadge difficulty={challenge.difficulty_level} />
           {challenge.is_free && (
             <Badge className="bg-success/10 text-success border-success/30">Free in beta</Badge>
           )}
-          {/* TODO(payments): gate Start / premium examples when Razorpay membership is integrated */}
           {challenge.status === 'beta' && <Badge variant="secondary">Beta</Badge>}
         </div>
 
@@ -418,11 +449,11 @@ export default function BuildChallengePage() {
           {buildMode === 'vibe' ? (
             <Button
               size="lg"
-              className="bg-violet-600 hover:bg-violet-700 text-white shadow-lg shadow-violet-500/20 px-8"
+              className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg shadow-primary/20 px-8"
               disabled={!language || startMutation.isPending}
               onClick={() => {
                 if (existingEnrollment) {
-                  navigate(`/projects/${slug}/workspace?language=${encodeURIComponent(language)}&mode=vibe`);
+                  navigate(`/projects/${slug}/workspace?language=${encodeURIComponent(enrolledLanguage)}&mode=${encodeURIComponent(enrolledMode)}`);
                 } else {
                   startMutation.mutate();
                 }
@@ -439,7 +470,7 @@ export default function BuildChallengePage() {
           ) : !isGithubConnected ? (
             <Button
               size="lg"
-              className="bg-[#24292F] text-white hover:bg-[#24292F]/90 shadow-lg"
+              className="border border-transparent bg-[#24292F] text-white hover:bg-[#24292F]/90 shadow-lg dark:border-border/80"
               disabled={githubConnectMutation.isPending}
               onClick={() => githubConnectMutation.mutate()}
             >
@@ -448,11 +479,11 @@ export default function BuildChallengePage() {
           ) : (
             <Button
               size="lg"
-              className="gradient-golden text-primary-foreground shadow-lg shadow-primary/20 px-8"
+              className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg shadow-primary/20 px-8"
               disabled={!language || startMutation.isPending}
               onClick={() => {
                 if (existingEnrollment?.repo_url) {
-                  navigate(`/projects/${slug}/workspace?language=${encodeURIComponent(language)}`);
+                  navigate(`/projects/${slug}/workspace?language=${encodeURIComponent(enrolledLanguage)}&mode=${encodeURIComponent(enrolledMode)}`);
                 } else {
                   startMutation.mutate();
                 }
@@ -465,6 +496,14 @@ export default function BuildChallengePage() {
               ) : (
                 <>Start Building<ChevronRight className="ml-1 h-4 w-4" /></>
               )}
+            </Button>
+          )}
+          {safeDemoUrl && (
+            <Button asChild variant="outline" size="lg">
+              <a href={safeDemoUrl} target="_blank" rel="noopener noreferrer">
+                Reference Demo
+                <ExternalLink className="ml-2 h-4 w-4" />
+              </a>
             </Button>
           )}
           {buildMode === 'traditional' && isGithubConnected && (
@@ -489,19 +528,19 @@ export default function BuildChallengePage() {
               </h3>
               {buildMode === 'vibe' ? (
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-6 relative">
-                  <div className="hidden md:block absolute top-5 left-[16%] right-[16%] h-[2px] bg-violet-500/20" />
+                  <div className="hidden md:block absolute top-5 left-[16%] right-[16%] h-[2px] bg-primary/20" />
                   <div className="flex flex-col items-center text-center relative z-10">
-                    <div className="w-10 h-10 rounded-full bg-background border-2 border-violet-500 flex items-center justify-center text-violet-500 font-bold shadow-sm mb-3">1</div>
+                    <div className="w-10 h-10 rounded-full bg-background border-2 border-primary flex items-center justify-center text-primary font-bold shadow-sm mb-3">1</div>
                     <h4 className="font-medium text-sm text-foreground">Read the brief</h4>
                     <p className="text-xs text-muted-foreground mt-1">Study the Product Contract — we tell you WHAT to build, not HOW.</p>
                   </div>
                   <div className="flex flex-col items-center text-center relative z-10">
-                    <div className="w-10 h-10 rounded-full bg-background border-2 border-violet-500/40 flex items-center justify-center text-violet-500/70 font-bold shadow-sm mb-3">2</div>
+                    <div className="w-10 h-10 rounded-full bg-background border-2 border-primary/40 flex items-center justify-center text-primary/70 font-bold shadow-sm mb-3">2</div>
                     <h4 className="font-medium text-sm text-foreground">Build with AI</h4>
                     <p className="text-xs text-muted-foreground mt-1">Use Cursor, Claude, Bolt, Lovable — any tool you like.</p>
                   </div>
                   <div className="flex flex-col items-center text-center relative z-10">
-                    <div className="w-10 h-10 rounded-full bg-background border-2 border-violet-500/40 flex items-center justify-center text-violet-500/70 font-bold shadow-sm mb-3">3</div>
+                    <div className="w-10 h-10 rounded-full bg-background border-2 border-primary/40 flex items-center justify-center text-primary/70 font-bold shadow-sm mb-3">3</div>
                     <h4 className="font-medium text-sm text-foreground">Submit &amp; prove it</h4>
                     <p className="text-xs text-muted-foreground mt-1">Submit your repo or live URL — we run browser proof gates to verify each milestone.</p>
                   </div>
@@ -529,52 +568,97 @@ export default function BuildChallengePage() {
             </div>
           )}
 
+          {typeof challenge.product_contract === 'string' && challenge.product_contract.trim() && (
+            <section className="rounded-xl border border-primary/20 bg-card/60 p-5 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="font-display text-lg font-semibold text-foreground flex items-center gap-2">
+                  <FileText className="h-4 w-4 text-primary" aria-hidden="true" />
+                  Product Contract
+                </h2>
+                {safeDemoUrl && (
+                  <a
+                    href={safeDemoUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 text-xs font-semibold text-primary hover:underline"
+                  >
+                    Reference demo <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                  </a>
+                )}
+              </div>
+              <div className="text-sm text-muted-foreground prose prose-sm dark:prose-invert max-w-none">
+                <MarkdownContent content={challenge.product_contract} />
+              </div>
+            </section>
+          )}
+
           <div>
             <h2 className="font-display text-xl font-semibold text-foreground">
               {buildMode === 'vibe' ? 'Proof Gates' : 'Stages'}
             </h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              {buildMode === 'vibe'
-                ? 'Each gate verifies a product milestone. Build with any tool, submit when ready.'
-                : 'Complete each stage in order. Push your code to trigger automated tests.'}
+              {existingEnrollment
+                ? buildMode === 'vibe'
+                  ? 'Each gate verifies a product milestone. Build with any tool, submit when ready.'
+                  : 'Complete each stage in order. Push your code to trigger automated tests.'
+                : 'Enroll above to open stages in the workspace.'}
             </p>
           </div>
 
           <div className="space-y-2">
             {stages.map((stage: any) => {
               const isCompleted = existingEnrollment && stageStatus(stage.stage_number, existingEnrollment) === 'completed';
+              const enrolled = Boolean(existingEnrollment);
               return (
-              <div
-                key={stage.id}
-                onClick={() => navigate(`/projects/${slug}/workspace?language=${encodeURIComponent(language)}&stage=${stage.stage_number}`)}
-                className="group flex items-center gap-4 rounded-xl border border-border/50 bg-card/60 px-5 py-4 transition-all hover:border-primary/30 hover:bg-card/80 cursor-pointer"
-              >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 font-mono text-sm font-bold text-primary">
-                  {stage.stage_number}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="font-medium text-foreground">{stage.title}</p>
-                  {stage.description && (
-                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                      {stage.description.replace(/[#*`]/g, '').slice(0, 80)}
-                    </p>
+                <button
+                  key={stage.id}
+                  type="button"
+                  aria-disabled={!enrolled}
+                  onClick={() => {
+                    if (!enrolled) {
+                      toast.info('Start the challenge above to unlock the workspace.');
+                      return;
+                    }
+                    navigate(
+                      `/projects/${slug}/workspace?language=${encodeURIComponent(enrolledLanguage)}&mode=${encodeURIComponent(enrolledMode)}&stage=${stage.stage_number}`
+                    );
+                  }}
+                  className={cn(
+                    'group flex w-full items-center gap-3 sm:gap-4 rounded-xl border border-border/50 bg-card/60 px-4 sm:px-5 py-3.5 sm:py-4 text-left transition-all',
+                    enrolled
+                      ? 'hover:border-primary/30 hover:bg-card/80 cursor-pointer'
+                      : 'opacity-80 hover:border-border cursor-pointer'
                   )}
-                </div>
-                <div className="flex shrink-0 items-center gap-3">
-                  {stage.estimated_minutes ? (
-                    <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                      <Clock className="h-3 w-3" />
-                      {stage.estimated_minutes}m
-                    </span>
-                  ) : null}
-                  {isCompleted ? (
-                    <CheckCircle2 className="h-5 w-5 text-success" />
-                  ) : (
-                    <DifficultyBars difficulty={stage.difficulty} />
-                  )}
-                </div>
-              </div>
-            )})}
+                >
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 font-mono text-sm font-bold text-primary">
+                    {stage.stage_number}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <p className="font-medium text-foreground">{stage.title}</p>
+                    {stage.description && (
+                      <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                        {stage.description.replace(/[#*`]/g, '').slice(0, 80)}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-3">
+                    {stage.estimated_minutes ? (
+                      <span className="flex items-center gap-1 text-xs text-muted-foreground">
+                        <Clock className="h-3 w-3" aria-hidden="true" />
+                        {stage.estimated_minutes}m
+                      </span>
+                    ) : null}
+                    {isCompleted ? (
+                      <CheckCircle2 className="h-5 w-5 text-success" aria-label="Completed" />
+                    ) : !enrolled ? (
+                      <Lock className="h-4 w-4 text-muted-foreground" aria-label="Enroll to unlock" />
+                    ) : (
+                      <DifficultyBars difficulty={stage.difficulty} />
+                    )}
+                  </div>
+                </button>
+              );
+            })}
           </div>
 
           {/* Info blocks as dropdowns */}

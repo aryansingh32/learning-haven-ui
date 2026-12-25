@@ -1,8 +1,40 @@
-import { useEffect, useId } from 'react';
+import { useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { fetchCourse, fetchPhases, fetchPhaseChapters, type CourseChaptersResponse } from '@/data/chapters';
 import { supabase } from '@/lib/supabase';
 import { useAuth } from '@/context/AuthContext';
+
+// Share one Realtime channel per signed-in user across all mounted hooks.
+const sharedChannels = new Map<string, { channel: any; refs: number }>();
+
+function acquireProgressChannel(userId: string, onEvent: () => void) {
+  if (!supabase) return () => {};
+  const existing = sharedChannels.get(userId);
+  if (existing) {
+    existing.refs += 1;
+    return () => releaseProgressChannel(userId);
+  }
+  const channel = supabase
+    .channel(`learn-progress:${userId}`)
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'user_chapter_progress', filter: `user_id=eq.${userId}` },
+      onEvent
+    )
+    .subscribe();
+  sharedChannels.set(userId, { channel, refs: 1 });
+  return () => releaseProgressChannel(userId);
+}
+
+function releaseProgressChannel(userId: string) {
+  const entry = sharedChannels.get(userId);
+  if (!entry) return;
+  entry.refs -= 1;
+  if (entry.refs <= 0) {
+    sharedChannels.delete(userId);
+    if (supabase) void supabase.removeChannel(entry.channel);
+  }
+}
 
 export type CourseChapter = {
   id: string;
@@ -24,13 +56,10 @@ export type CourseChapter = {
 
 export type CourseGateInfo = Omit<CourseChaptersResponse, 'chapters'>;
 
-export function useLearnCourse(courseId?: string) {
+export function useLearnCourse(courseId?: string, options?: { enabled?: boolean }) {
   const { user } = useAuth();
   const qc = useQueryClient();
-  // Several components use this hook at once (roadmap, dashboard, path card). Supabase hands back the
-  // existing channel for a topic it already has, and adding a listener to a subscribed channel throws,
-  // so each instance gets its own topic.
-  const instanceId = useId();
+  const enabled = options?.enabled ?? true;
 
   const phasesQuery = useQuery({
     queryKey: ['learn-phases'],
@@ -38,6 +67,7 @@ export function useLearnCourse(courseId?: string) {
       const courses = await fetchPhases();
       return Array.isArray(courses) ? courses : [];
     },
+    enabled,
     staleTime: 60_000,
   });
 
@@ -50,22 +80,24 @@ export function useLearnCourse(courseId?: string) {
   const unlistedQuery = useQuery({
     queryKey: ['learn-course', courseId],
     queryFn: () => fetchCourse(courseId!),
-    enabled: Boolean(courseId) && phasesQuery.isSuccess && !listedCourse,
+    enabled: enabled && Boolean(courseId) && phasesQuery.isSuccess && !listedCourse,
     staleTime: 60_000,
     retry: false,
   });
   const activeCourse = listedCourse ?? unlistedQuery.data;
+  const targetCourseId = courseId ?? activeCourse?.id;
 
   const chaptersQuery = useQuery({
-    queryKey: ['learn-chapters', activeCourse?.id],
+    queryKey: ['learn-chapters', targetCourseId],
     queryFn: async () => {
-      if (!activeCourse?.id) return { chapters: [] as CourseChapter[], gate: {} as CourseGateInfo };
-      const res = await fetchPhaseChapters(activeCourse.id);
+      if (!targetCourseId) return { chapters: [] as CourseChapter[], gate: {} as CourseGateInfo };
+      const res = await fetchPhaseChapters(targetCourseId);
       const { chapters, ...gate } = res || { chapters: [] };
       return { chapters: (chapters || []) as CourseChapter[], gate: gate as CourseGateInfo };
     },
-    enabled: Boolean(activeCourse?.id),
-    staleTime: 15_000,
+    // Fire chapters in parallel when URL provides courseId instead of stalling on /courses.
+    enabled: enabled && Boolean(targetCourseId),
+    staleTime: 30_000,
     retry: (failureCount, error: any) => {
       if (error?.status === 403 || error?.response?.status === 403) return false;
       return failureCount < 2;
@@ -73,29 +105,12 @@ export function useLearnCourse(courseId?: string) {
   });
 
   useEffect(() => {
-    if (!supabase || !user?.id) return;
-
-    const channel = supabase
-      .channel(`learn-progress:${user.id}:${instanceId}`)
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'user_chapter_progress',
-          filter: `user_id=eq.${user.id}`,
-        },
-        () => {
-          void qc.invalidateQueries({ queryKey: ['learn-chapters'] });
-          void qc.invalidateQueries({ queryKey: ['chapter'] });
-        }
-      )
-      .subscribe();
-
-    return () => {
-      void supabase.removeChannel(channel);
-    };
-  }, [user?.id, qc, instanceId]);
+    if (!enabled || !supabase || !user?.id) return;
+    return acquireProgressChannel(user.id, () => {
+      void qc.invalidateQueries({ queryKey: ['learn-chapters'] });
+      void qc.invalidateQueries({ queryKey: ['chapter'] });
+    });
+  }, [enabled, user?.id, qc]);
 
   const chapters = [...(chaptersQuery.data?.chapters || [])].sort((a, b) => a.chapter_number - b.chapter_number);
   const completedCount = chapters.filter((c) => c.status === 'COMPLETED').length;
@@ -112,7 +127,7 @@ export function useLearnCourse(courseId?: string) {
   return {
     course: activeCourse,
     chapters,
-    isLoading: phasesQuery.isLoading || unlistedQuery.isLoading || chaptersQuery.isLoading,
+    isLoading: enabled && (chaptersQuery.isLoading || (!courseId && phasesQuery.isLoading) || (Boolean(courseId) && phasesQuery.isSuccess && !listedCourse && unlistedQuery.isLoading)),
     completedCount,
     progressPercent,
     activeChapter,

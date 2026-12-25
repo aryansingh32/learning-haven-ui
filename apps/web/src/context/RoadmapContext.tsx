@@ -13,9 +13,9 @@
  * It reads from existing API endpoints and augments them.
  */
 
-import React, { createContext, useContext, useMemo } from 'react';
+import React, { createContext, useContext, useMemo, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useApiQuery } from '@/hooks/useApi';
-import { useAuth } from '@/context/AuthContext';
 import { useLearnCourse } from '@/hooks/useLearnCourse';
 import type { Mission, Identity, MentorContext } from '@/lib/gamification';
 
@@ -32,7 +32,7 @@ export type KnowledgeNode = {
 export type CareerReadiness = {
   targetRole: string;
   readinessPercent: number;
-  salaryBand: string;
+  salaryBand: string | null;
   skillsLearned: number;
   skillsMissing: string[];
   targetCompanies: string[];
@@ -45,7 +45,7 @@ export type LearningMomentum = {
   consistencyScore: number;     // 0-100 (how regular)
   churnRisk: 'low' | 'medium' | 'high';
   daysInactive: number;
-  averageSessionMinutes: number;
+  averageSessionMinutes: number | null;
   lastLoginDate: string | null;
 };
 
@@ -81,6 +81,10 @@ export type RoadmapState = {
 
   // Loading states
   isLoading: boolean;
+
+  // Global AI assistant panel control (shared between mobile top bar & panel)
+  assistantOpen: boolean;
+  setAssistantOpen: (open: boolean) => void;
 };
 
 const defaultState: RoadmapState = {
@@ -95,7 +99,9 @@ const defaultState: RoadmapState = {
   mission: null,
   identity: null,
   mentorContext: null,
-  isLoading: true,
+  isLoading: false,
+  assistantOpen: false,
+  setAssistantOpen: () => {},
 };
 
 const RoadmapContext = createContext<RoadmapState>(defaultState);
@@ -133,10 +139,10 @@ function deriveCareerReadiness(
   return {
     targetRole: mission?.pathTitle || 'Developer',
     readinessPercent: career?.interviewReadiness ?? mission?.progress ?? 0,
-    salaryBand: career?.salaryBand ?? '₹4-8 LPA',
+    salaryBand: career?.salaryBand ?? null,
     skillsLearned: career?.skillsLearned ?? knowledgeGraph.filter((k) => k.proficiency >= 60).length,
     skillsMissing: weakTopics.slice(0, 5),
-    targetCompanies: ['TCS', 'Infosys', 'Wipro', 'Accenture', 'Amazon'],
+    targetCompanies: [],
     projectsBuilt: career?.projectsBuilt ?? 0,
     interviewReadiness: career?.interviewReadiness ?? 0,
   };
@@ -160,7 +166,7 @@ function deriveMomentum(stats: any, mentorCtx: MentorContext | null | undefined)
     consistencyScore: Math.min(100, streak * 10),
     churnRisk,
     daysInactive,
-    averageSessionMinutes: 30, // placeholder; can be computed from analytics
+    averageSessionMinutes: null,
     lastLoginDate: null,
   };
 }
@@ -207,35 +213,48 @@ function deriveRoadmapWeeks(
   return weeks;
 }
 
-export const RoadmapProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user } = useAuth();
+const ROADMAP_ROUTES = ['/dashboard', '/topics', '/profile', '/ai-coach'];
 
-  // Re-use existing hooks & queries — no new backend endpoints needed
-  const { chapters, progressPercent, course, isLoading: chaptersLoading } = useLearnCourse();
+export const RoadmapProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { pathname } = useLocation();
+  const [assistantOpen, setAssistantOpen] = useState(false);
+
+  // Only fetch heavy roadmap queries on routes that consume them (or when AI Mentor opens).
+  const needsRoadmap =
+    assistantOpen || ROADMAP_ROUTES.some((prefix) => pathname.startsWith(prefix));
+
+  const { chapters, progressPercent, isLoading: chaptersLoading } = useLearnCourse(undefined, {
+    enabled: needsRoadmap,
+  });
 
   const { data: mission, isLoading: missionLoading } = useApiQuery<Mission>(
     ['user-mission'],
     '/users/me/mission',
+    { enabled: needsRoadmap }
   );
 
   const { data: identity, isLoading: identityLoading } = useApiQuery<Identity>(
     ['user-identity'],
     '/users/me/identity',
+    { enabled: needsRoadmap }
   );
 
   const { data: mentorContext, isLoading: mentorLoading } = useApiQuery<MentorContext>(
     ['mentor-context'],
     '/users/me/mentor-context',
+    { enabled: needsRoadmap }
   );
 
   const { data: topicProgress } = useApiQuery<any[]>(
     ['topic-progress'],
     '/users/me/progress',
+    { enabled: needsRoadmap }
   );
 
   const { data: profileStats } = useApiQuery<any>(
     ['user-profile-stats'],
     '/users/me/stats',
+    { enabled: needsRoadmap }
   );
 
   const state = useMemo<RoadmapState>(() => {
@@ -264,12 +283,15 @@ export const RoadmapProvider: React.FC<{ children: React.ReactNode }> = ({ child
       mission: mission || null,
       identity: identity || null,
       mentorContext: mentorContext || null,
-      isLoading: chaptersLoading || missionLoading || identityLoading || mentorLoading,
+      isLoading: needsRoadmap && (chaptersLoading || missionLoading || identityLoading || mentorLoading),
+      assistantOpen,
+      setAssistantOpen,
     };
   }, [
     topicProgress, mission, profileStats, mentorContext,
     chapters, progressPercent, identity,
     chaptersLoading, missionLoading, identityLoading, mentorLoading,
+    needsRoadmap, assistantOpen,
   ]);
 
   return (

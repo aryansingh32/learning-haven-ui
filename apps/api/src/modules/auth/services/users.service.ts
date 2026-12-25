@@ -1,7 +1,17 @@
 import { supabase, supabaseAdmin, pool } from '../../../config/database';
 import { CacheService } from '../../core/services/cache.service';
+import { ControlCentre } from '../../core/services/controlCentre.service';
 import { calculateLevel, xpToNextLevel } from '../../../utils/xp';
 import logger from '../../../config/logger';
+
+export class SignupsClosedError extends Error {
+    status = 403;
+    code = 'SIGNUPS_CLOSED';
+    constructor(message = 'New sign-ups are paused right now. Please try again later.') {
+        super(message);
+        this.name = 'SignupsClosedError';
+    }
+}
 
 export class UsersService {
     /**
@@ -18,6 +28,11 @@ export class UsersService {
             
             // Auto-create missing profile (e.g. if user was created via Supabase Dashboard or trigger failed)
             if (!data) {
+                const control = await ControlCentre.state();
+                if (!control.signupsOpen) {
+                    throw new SignupsClosedError();
+                }
+
                 // Use supabaseAdmin (service role) to read from auth.users — this is the only
                 // legitimate bypass of RLS since auth.users is a special Supabase auth table.
                 const { data: authUser, error: authErr } = await supabaseAdmin.auth.admin.getUserById(user_id);
@@ -62,6 +77,7 @@ export class UsersService {
                 career_track: data.career_track,
             };
         } catch (error) {
+            if (error instanceof SignupsClosedError) throw error;
             logger.error('Error fetching profile:', { user_id, error });
             throw new Error('Failed to fetch profile');
         }

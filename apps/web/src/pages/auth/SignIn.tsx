@@ -1,36 +1,48 @@
 import { useState } from "react";
-import { useNavigate, Link } from "react-router-dom";
+import { useNavigate, useLocation, Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
+import { useSystemStatus } from "@/features/system/SystemStatus";
+import { consumePendingRedirect, readPendingRedirect, safeRedirectFrom, storePendingRedirect } from "@/lib/authRedirect";
 
 const SignIn = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
   const { login } = useAuth();
+  const { signupsOpen } = useSystemStatus();
   const navigate = useNavigate();
+  const location = useLocation();
+  const from = safeRedirectFrom((location.state as { from?: unknown } | null)?.from) ?? readPendingRedirect() ?? "/dashboard";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
+    setFormError(null);
 
     try {
       await login({ email, password });
       toast.success("Welcome back!");
-      navigate("/dashboard");
+      const dest = consumePendingRedirect() ?? from;
+      navigate(dest, { replace: true });
     } catch (error: any) {
-      if (/not confirmed|not verified/i.test(error?.message || "")) {
+      const msg = error?.message || "Failed to sign in";
+      if (/not confirmed|not verified/i.test(msg)) {
         // Supabase refuses password sign-in until the email is confirmed: offer a new link.
+        storePendingRedirect(from);
         toast.error("Confirm your email first. We can send the link again.");
-        navigate(`/verify-email?email=${encodeURIComponent(email)}`);
+        navigate(`/verify-email?email=${encodeURIComponent(email)}`, { state: { from } });
       } else {
-        toast.error(error.message || "Failed to sign in");
+        setFormError(msg);
+        toast.error(msg);
       }
     } finally {
       setLoading(false);
@@ -39,6 +51,7 @@ const SignIn = () => {
 
   const handleGoogleLogin = async () => {
     if (!supabase) return;
+    storePendingRedirect(from);
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
@@ -54,6 +67,7 @@ const SignIn = () => {
 
   const handleGithubLogin = async () => {
     if (!supabase) return;
+    storePendingRedirect(from);
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'github',
@@ -70,7 +84,7 @@ const SignIn = () => {
   return (
     <Card className="card-glass border-border/40 shadow-lg max-w-md mx-auto">
       <CardHeader className="text-center">
-        <CardTitle className="text-2xl font-bold">Welcome Back</CardTitle>
+        <h1 className="font-display text-2xl font-bold leading-none tracking-tight">Welcome Back</h1>
         <CardDescription>Pick up right where you left off.</CardDescription>
       </CardHeader>
       <CardContent>
@@ -80,6 +94,7 @@ const SignIn = () => {
             <Input
               id="email"
               type="email"
+              autoComplete="email"
               placeholder="you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -89,16 +104,34 @@ const SignIn = () => {
           <div className="space-y-2">
             <div className="flex justify-between items-center">
               <Label htmlFor="password">Password</Label>
-              <Link to="/forgot-password" className="text-xs text-primary hover:underline">Forgot password?</Link>
+              <Link to="/forgot-password" className="inline-flex items-center py-1.5 text-xs text-primary hover:underline">Forgot password?</Link>
             </div>
-            <Input
-              id="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-            />
+            <div className="relative">
+              <Input
+                id="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className="pr-11"
+                required
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                className="absolute right-0 top-0 h-full w-11 inline-flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-r-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+              </button>
+            </div>
           </div>
+          {formError && (
+            <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs font-medium text-destructive">
+              {formError}
+            </p>
+          )}
           <Button type="submit" className="w-full" disabled={loading}>
             {loading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : "Continue"}
           </Button>
@@ -108,11 +141,17 @@ const SignIn = () => {
               <span className="w-full border-t border-border" />
             </div>
             <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-background px-2 text-muted-foreground">
+              <span className="bg-card px-2 text-muted-foreground">
                 Or continue with
               </span>
             </div>
           </div>
+
+          {!signupsOpen && (
+            <p className="rounded-lg border border-reward/30 bg-reward/10 px-3 py-2 text-xs text-foreground text-center">
+              New account creation is currently paused. You can still sign in with an existing Google or GitHub account.
+            </p>
+          )}
 
           <Button type="button" variant="outline" className="w-full" onClick={handleGoogleLogin}>
             <svg className="mr-2 h-4 w-4" viewBox="0 0 24 24">
@@ -147,7 +186,7 @@ const SignIn = () => {
       <CardFooter className="flex justify-center">
         <p className="text-sm text-muted-foreground">
           New here?{" "}
-          <Link to="/signup" className="text-primary hover:underline font-medium">
+          <Link to="/signup" state={{ from }} className="inline-flex items-center py-1.5 text-primary hover:underline font-medium">
             Create your account
           </Link>
         </p>

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { cn } from '@/lib/utils';
 import {
@@ -200,6 +200,15 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
     const { user, logout } = useAuth();
     const [collapsed, setCollapsed] = useState(false);
 
+    useEffect(() => {
+        if (!mobileOpen || !onMobileClose) return;
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Escape') onMobileClose();
+        };
+        window.addEventListener('keydown', onKeyDown);
+        return () => window.removeEventListener('keydown', onKeyDown);
+    }, [mobileOpen, onMobileClose]);
+
     // Determine active category based on URL
     const activeCategory = categories.find(cat =>
         cat.exactPaths.includes(location.pathname) ||
@@ -268,9 +277,13 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
                     <div className="mt-4 flex flex-col gap-2 w-full px-2 items-center">
                         <Tooltip>
                             <TooltipTrigger asChild>
-                                <div className="w-10 h-10 rounded-xl gradient-primary flex items-center justify-center text-white text-sm font-bold shadow-sm cursor-pointer">
+                                <button
+                                    type="button"
+                                    aria-label={`${user?.full_name || 'Admin'} (${user?.role || 'admin'})`}
+                                    className="w-10 h-10 rounded-xl gradient-primary flex items-center justify-center text-white text-sm font-bold shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                >
                                     {user?.full_name?.charAt(0)?.toUpperCase() || 'A'}
-                                </div>
+                                </button>
                             </TooltipTrigger>
                             <TooltipContent side="right">
                                 <p className="font-medium">{user?.full_name || 'Admin'}</p>
@@ -283,6 +296,7 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
                                 <Button
                                     variant="ghost"
                                     size="icon"
+                                    aria-label="Log out"
                                     className="w-10 h-10 rounded-xl text-destructive hover:bg-destructive/10 hover:text-destructive"
                                     onClick={logout}
                                 >
@@ -312,6 +326,7 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
                             <Button
                                 variant="ghost"
                                 size="icon"
+                                aria-label="Close navigation menu"
                                 className="h-7 w-7 text-muted-foreground hover:text-foreground md:hidden"
                                 onClick={onMobileClose}
                             >
@@ -320,6 +335,7 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
                             <Button
                                 variant="ghost"
                                 size="icon"
+                                aria-label="Collapse sidebar"
                                 className="hidden md:inline-flex h-7 w-7 text-muted-foreground hover:text-foreground"
                                 onClick={() => setCollapsed(true)}
                             >
@@ -363,6 +379,7 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
                     <Button
                         variant="outline"
                         size="icon"
+                        aria-label="Expand sidebar"
                         className="absolute left-[60px] top-4 w-6 h-6 rounded-full bg-background shadow-md border-border/50 z-30"
                         onClick={() => setCollapsed(false)}
                     >

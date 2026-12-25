@@ -3,15 +3,38 @@ import { useQuery } from '@tanstack/react-query';
 import { apprenticeshipApi } from '../../services/apprenticeship.service';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { AlertCircle, Loader2 } from 'lucide-react';
 
 type Tab = 'funnel' | 'dropoff' | 'ai_queries' | 'quality';
 
 const AnalyticsPage = () => {
   const [tab, setTab] = useState<Tab>('funnel');
-  const { data } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['apprenticeship-admin-analytics'],
     queryFn: () => apprenticeshipApi.getAnalytics(),
   });
+
+  if (isLoading) {
+    return (
+      <div className="flex justify-center py-20">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (isError && !data) {
+    return (
+      <Card className="border-destructive/30 bg-destructive/5">
+        <CardContent className="p-8 text-center space-y-3" role="alert">
+          <AlertCircle className="h-7 w-7 text-destructive mx-auto" />
+          <p className="text-sm font-medium">We couldn&apos;t load apprenticeship analytics.</p>
+          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+            Try again
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
 
   const analytics = data?.analytics || {};
 

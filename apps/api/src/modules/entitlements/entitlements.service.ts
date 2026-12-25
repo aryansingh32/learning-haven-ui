@@ -90,7 +90,7 @@ export class EntitlementsService {
         let used = 0;
         if (featureKey === 'challenge_limit' || featureKey === 'project_access') {
           const countRes = await pool.query(
-            `SELECT COUNT(DISTINCT program_id) as count FROM public.build_enrollments WHERE user_id = $1`,
+            `SELECT COUNT(DISTINCT program_id) as count FROM public.build_enrollments WHERE user_id = $1 AND deleted_at IS NULL`,
             [userId]
           );
           used = parseInt(countRes.rows[0].count, 10);
@@ -105,12 +105,14 @@ export class EntitlementsService {
 
         if (remaining <= 0) {
           const upgrade = await this.getUpgradePlanForFeature(featureKey);
+          const limitPrefix =
+            featureKey === 'challenge_limit' || featureKey === 'project_access' ? 'Plan limit' : 'Daily limit';
           return {
             allowed: false,
             limit,
             used,
             remaining: 0,
-            reason: `Daily limit of ${limit} reached for ${ent.label || featureKey}`,
+            reason: `${limitPrefix} of ${limit} reached for ${ent.label || featureKey}`,
             upgradeRequiredPlan: upgrade?.planSlug,
             upgradeRequiredPlanName: upgrade?.planName,
             upgradePrice: upgrade?.priceMonthly,
@@ -219,7 +221,7 @@ export class EntitlementsService {
     if (needsBuildCount) {
       try {
         const countRes = await pool.query(
-          `SELECT COUNT(DISTINCT program_id) AS count FROM public.build_enrollments WHERE user_id = $1`,
+          `SELECT COUNT(DISTINCT program_id) AS count FROM public.build_enrollments WHERE user_id = $1 AND deleted_at IS NULL`,
           [userId],
         );
         buildEnrollmentCount = parseInt(countRes.rows[0].count, 10);

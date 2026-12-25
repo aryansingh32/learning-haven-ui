@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { Eye, Loader2, Plus, Save, Star, Trash2 } from 'lucide-react';
 import api from '../services/api';
+import { useConfirm } from '@/components/ConfirmDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -36,6 +37,7 @@ const TEXT_FIELDS: Array<[keyof Layout, string, string]> = [
  */
 export default function CertificateTemplates() {
   const qc = useQueryClient();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const { data, isLoading } = useQuery({ queryKey: ['certificate-templates'], queryFn: async () => (await api.get<Template[]>('/admin/certificate-templates')).data });
   const [editing, setEditing] = useState<(Omit<Template, 'id'> & { id: string | null }) | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
@@ -98,7 +100,14 @@ export default function CertificateTemplates() {
                     )}
                     <Button size="sm" variant="ghost" onClick={() => { setPreviewUrl(null); setEditing({ ...t, layout: { ...t.layout } }); }}>Edit</Button>
                     {!t.isDefault && <Button size="sm" variant="ghost" className="text-destructive" aria-label={`Delete ${t.name}`}
-                      onClick={() => { if (window.confirm(`Delete "${t.name}"? Certificates issued with it will use the default.`)) remove.mutate(t.id); }}><Trash2 className="h-3.5 w-3.5" /></Button>}
+                      onClick={async () => {
+                        if (await confirm({
+                          title: `Delete "${t.name}"?`,
+                          description: 'Certificates issued with it will use the default template.',
+                          confirmLabel: 'Delete',
+                          variant: 'destructive',
+                        })) remove.mutate(t.id);
+                      }}><Trash2 className="h-3.5 w-3.5" /></Button>}
                   </div>
                 ))}
               </CardContent>
@@ -150,6 +159,7 @@ export default function CertificateTemplates() {
           </CardContent>
         </Card>
       )}
+      {confirmDialog}
     </section>
   );
 }

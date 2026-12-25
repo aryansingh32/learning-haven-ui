@@ -172,7 +172,7 @@ export const TaskSection: React.FC<TaskSectionProps> = ({
                 type="button"
                 onClick={() => void handleSubmit()}
                 disabled={loading || !notes.trim()}
-                className="flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-orange-500 to-amber-500 text-white font-bold rounded-xl disabled:opacity-50 disabled:cursor-not-allowed hover:from-orange-600 hover:to-amber-600 transition-colors shadow-sm"
+                className="flex items-center gap-2 px-6 py-3 gradient-golden text-reward-foreground font-bold rounded-xl disabled:opacity-50 disabled:cursor-not-allowed hover:opacity-95 transition-opacity shadow-sm"
               >
                 {loading && <Loader2 className="w-4 h-4 animate-spin" />}
                 {completed && editing ? 'Replace & submit' : 'Submit & mark done'}

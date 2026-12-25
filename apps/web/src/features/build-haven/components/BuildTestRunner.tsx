@@ -83,7 +83,7 @@ function DiffLine({ line }: { line: string }) {
   if (/^\[your-program\]/.test(line)) {
     return (
       <span className="text-foreground">
-        <span className="text-cyan-500/70">[your-program]</span>
+        <span className="text-primary">[your-program]</span>
         {line.replace(/^\[your-program\]/, '')}
       </span>
     );
@@ -92,7 +92,7 @@ function DiffLine({ line }: { line: string }) {
   if (/^\[compile\]/.test(line)) {
     return (
       <span className="text-muted-foreground">
-        <span className="text-amber-500/70">[compile]</span>
+        <span className="text-warning">[compile]</span>
         {line.replace(/^\[compile\]/, '')}
       </span>
     );
@@ -145,7 +145,7 @@ export function BuildTestRunner({
     }
   }, [liveLogLines, testOutput, showLogs]);
 
-  // 5-state status bar (CodeCrafters parity)
+  // 5-state status bar
   const statusState = nextStageAlreadyImplemented
     ? 'next_implemented'
     : isVerifying
@@ -161,11 +161,11 @@ export function BuildTestRunner({
     : testOutput || '';
 
   return (
-    <div className="absolute bottom-0 left-0 right-0 z-20">
+    <div className="shrink-0 bg-card/80">
       {/* Expandable log output */}
       {showLogs && logContent && (
         <div className="border-t border-border/60 bg-background/95 backdrop-blur-md">
-          <pre ref={logContainerRef} className="max-h-64 overflow-auto p-4 font-mono text-xs leading-relaxed text-foreground/80 scroll-smooth">
+          <pre ref={logContainerRef} className="max-h-[30dvh] sm:max-h-56 overflow-auto p-4 font-mono text-xs leading-relaxed text-foreground/80 scroll-smooth">
             <FormattedLogOutput content={logContent} />
           </pre>
         </div>
@@ -182,8 +182,11 @@ export function BuildTestRunner({
 
       {/* Status bar */}
       <div
+        role="status"
+        aria-live="polite"
+        aria-atomic="true"
         className={cn(
-          'flex items-center justify-between border-t px-4 py-2.5 text-sm transition-colors duration-300',
+          'flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5 pb-[calc(0.625rem+env(safe-area-inset-bottom))] text-sm transition-colors duration-300',
           statusState === 'running' && 'border-primary/40 bg-primary/5',
           statusState === 'passed' && 'border-success/40 bg-success/10',
           statusState === 'failed' && 'border-destructive/40 bg-destructive/5',
@@ -191,7 +194,7 @@ export function BuildTestRunner({
           statusState === 'idle' && 'border-border/60 bg-card/80'
         )}
       >
-        <div className="flex items-center gap-3">
+        <div className="flex min-w-0 items-center gap-3">
           {/* Status icon */}
           {statusState === 'running' ? (
             <Loader2 className="h-4 w-4 animate-spin text-primary" />
@@ -223,8 +226,8 @@ export function BuildTestRunner({
               Tests failed.{stageNumber ? ` · Stage ${stageNumber}` : ''}
             </span>
           ) : statusState === 'idle' && !logContent ? (
-            <span className="text-muted-foreground flex items-center gap-2">
-              Waiting for your push: <code className="text-[10px] bg-muted/50 border border-border/50 px-1.5 py-0.5 rounded font-mono text-foreground/80">git push origin main</code>
+            <span className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1">
+              Waiting for your push: <code className="text-[11px] bg-muted/50 border border-border/50 px-1.5 py-0.5 rounded font-mono text-foreground/80">git push origin main</code>
             </span>
           ) : (
             <span className="text-muted-foreground">Ready to run tests</span>
@@ -235,7 +238,7 @@ export function BuildTestRunner({
           {(statusState === 'passed' || statusState === 'next_implemented') && onNextStage && (
             <Button
               type="button"
-              className="h-7 gap-1.5 text-xs bg-success hover:bg-success/90 text-white"
+              className="h-7 gap-1.5 text-xs bg-success hover:bg-success/90 text-success-foreground"
               size="sm"
               onClick={onNextStage}
             >
@@ -253,6 +256,7 @@ export function BuildTestRunner({
             type="button"
             variant="ghost"
             size="sm"
+            aria-expanded={showLogs}
             className="h-7 gap-1 text-xs text-primary"
             onClick={onToggleLogs}
           >

@@ -1,10 +1,10 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { signup, signin, signout, refreshSession } from '../controllers/auth.controller';
+import { signup, signin, signout, refreshSession, forgotPassword } from '../controllers/auth.controller';
 import { phoneSendOtp, phoneVerifyOtp, phoneCompleteProfile } from '../controllers/auth-phone.controller';
 import { validate } from '../../../middleware/validate';
 import { signupGate } from '../../../middleware/controlGates';
-import { authRateLimit, authIpCeiling, otpRateLimit } from '../../../middleware/rateLimit';
+import { authRateLimit, authIpCeiling, otpRateLimit, writeRateLimit } from '../../../middleware/rateLimit';
 import { AccountController } from '../controllers/account.controller';
 
 const router = Router();
@@ -26,11 +26,16 @@ const refreshSchema = z.object({
   refresh_token: z.string().min(1, 'refresh_token is required'),
 });
 
+const forgotPasswordSchema = z.object({
+  email: z.string().email('Invalid email address'),
+});
+
 // ── Routes ──────────────────────────────────────────────
 router.post('/signup', signupGate, authIpCeiling, authRateLimit, validate(signupSchema), signup);
 router.post('/signin', authIpCeiling, authRateLimit, validate(signinSchema), signin);
-router.post('/refresh', validate(refreshSchema), refreshSession);
-router.post('/signout', signout);
+router.post('/forgot-password', authIpCeiling, authRateLimit, validate(forgotPasswordSchema), forgotPassword);
+router.post('/refresh', authIpCeiling, writeRateLimit, validate(refreshSchema), refreshSession);
+router.post('/signout', authIpCeiling, writeRateLimit, signout);
 // Resend the confirmation email to someone who can't sign in until they confirm.
 router.post('/resend-verification', authIpCeiling, authRateLimit, AccountController.resendPublic);
 

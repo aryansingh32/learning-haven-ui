@@ -9,13 +9,17 @@ import { Badge } from '@/components/ui/badge';
 import { MoreHorizontal, Search, Loader2, Plus } from 'lucide-react';
 import { useDebounce } from '@/hooks/useDebounce';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
+import { PromptDialog, useConfirm } from '@/components/ConfirmDialog';
 
 const Problems = () => {
     const [page, setPage] = useState(1);
     const [search, setSearch] = useState('');
+    const [importOpen, setImportOpen] = useState(false);
     const debouncedSearch = useDebounce(search, 500);
     const queryClient = useQueryClient();
     const navigate = useNavigate();
+    const { confirm, dialog: confirmDialog } = useConfirm();
 
     const { data, isLoading } = useQuery({
         queryKey: ['problems', page, debouncedSearch],
@@ -33,10 +37,11 @@ const Problems = () => {
         mutationFn: (url: string) => problemsService.importProblems(url),
         onSuccess: (data) => {
             queryClient.invalidateQueries({ queryKey: ['problems'] });
-            alert(`Import complete! Imported: ${data.imported}, Skipped: ${data.skipped}`);
+            setImportOpen(false);
+            toast.success(`Import complete — imported: ${data.imported}, skipped: ${data.skipped}`);
         },
         onError: (err: any) => {
-            alert(`Import failed: ${err.response?.data?.error || err.message}`);
+            toast.error(`Import failed: ${err.response?.data?.error || err.message}`);
         }
     });
 
@@ -46,18 +51,15 @@ const Problems = () => {
     };
 
     const handleBulkImport = () => {
-        const url = prompt("Enter Google Sheets Public CSV Export URL:");
-        if (url) {
-            importMutation.mutate(url);
-        }
+        setImportOpen(true);
     };
 
     const getDifficultyColor = (difficulty: string) => {
         switch (difficulty) {
-            case 'Easy': return 'bg-green-100 text-green-800 hover:bg-green-100';
-            case 'Medium': return 'bg-yellow-100 text-yellow-800 hover:bg-yellow-100';
-            case 'Hard': return 'bg-red-100 text-red-800 hover:bg-red-100';
-            default: return 'secondary';
+            case 'Easy': return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+            case 'Medium': return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+            case 'Hard': return 'bg-destructive/15 text-red-300 border-destructive/30';
+            default: return 'bg-muted text-muted-foreground border-border';
         }
     };
 
@@ -135,7 +137,7 @@ const Problems = () => {
                                     </TableCell>
                                     <TableCell>
                                         {problem.is_premium ? (
-                                            <Badge variant="default" className="bg-purple-100 text-purple-800 hover:bg-purple-100">Premium</Badge>
+                                            <Badge variant="outline" className="bg-amber-500/15 text-amber-300 border-amber-500/30">Premium</Badge>
                                         ) : (
                                             <Badge variant="outline">Free</Badge>
                                         )}
@@ -156,8 +158,13 @@ const Problems = () => {
                                                 <DropdownMenuSeparator />
                                                 <DropdownMenuItem
                                                     className="text-destructive focus:text-destructive"
-                                                    onClick={() => {
-                                                        if (confirm('Are you sure you want to delete this problem?')) {
+                                                    onClick={async () => {
+                                                        if (await confirm({
+                                                            title: 'Delete problem?',
+                                                            description: `Delete "${problem.title}"? This action cannot be undone.`,
+                                                            confirmLabel: 'Delete',
+                                                            variant: 'destructive',
+                                                        })) {
                                                             deleteMutation.mutate(problem.id);
                                                         }
                                                     }}
@@ -193,6 +200,19 @@ const Problems = () => {
                     Next
                 </Button>
             </div>
+            <PromptDialog
+                open={importOpen}
+                onOpenChange={setImportOpen}
+                title="Bulk Import Problems"
+                description="Paste a Google Sheets public CSV export URL."
+                label="CSV Export URL"
+                placeholder="https://docs.google.com/spreadsheets/d/..."
+                inputType="url"
+                confirmLabel="Import"
+                loading={importMutation.isPending}
+                onSubmit={(url) => importMutation.mutate(url)}
+            />
+            {confirmDialog}
         </div>
     );
 };

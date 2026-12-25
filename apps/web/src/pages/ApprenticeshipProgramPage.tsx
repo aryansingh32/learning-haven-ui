@@ -152,8 +152,9 @@ export default function ApprenticeshipProgramPage() {
       order_id: orderData.order_id,
       amount: orderData.amount,
       currency: "INR",
-      name: "Learning Haven",
+      name: "FORGE",
       description: program.title,
+      theme: { color: "#2563eb" },
       prefill: {
         name: user?.full_name || "Student",
         email: user?.email || "",

@@ -1,10 +1,13 @@
 import { Router } from 'express';
 import { UsersController } from '../controllers/users.controller';
+import { SignupsClosedError, UsersService } from '../services/users.service';
 import { GamificationController, AchievementsController } from '../controllers/gamification.controller';
 import { JudgeController } from '../../learning/controllers/judge.controller';
-import { authenticateUser } from '../../../middleware/auth';
+import { authenticateUser, AuthRequest } from '../../../middleware/auth';
 import { validate } from '../../../middleware/validate';
 import { updateProfileSchema } from '../../../utils/validators';
+import { fail } from '../../../utils/api-response';
+import logger from '../../../config/logger';
 import { AccountController } from '../controllers/account.controller';
 import { authRateLimit, writeRateLimit } from '../../../middleware/rateLimit';
 
@@ -15,7 +18,19 @@ const router = Router();
  * @desc    Get current user profile
  * @access  Private
  */
-router.get('/me', authenticateUser, UsersController.getProfile);
+router.get('/me', authenticateUser, async (req, res) => {
+    try {
+        const user_id = (req as AuthRequest).user!.id;
+        const profile = await UsersService.getProfile(user_id);
+        return res.json(profile);
+    } catch (error) {
+        if (error instanceof SignupsClosedError || (error as { code?: string })?.code === 'SIGNUPS_CLOSED') {
+            return fail(res, 403, 'SIGNUPS_CLOSED', (error as Error).message);
+        }
+        logger.error('Get profile error:', error);
+        return res.status(500).json({ error: 'Failed to fetch profile' });
+    }
+});
 
 /**
  * @route   PUT /api/users/me

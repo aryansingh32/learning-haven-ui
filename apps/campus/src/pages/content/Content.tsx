@@ -6,6 +6,7 @@ import { BookOpen, Code2, FileText, Link2, ListChecks, Plus, Trash2 } from 'luci
 import { api, del, patch, post, put } from '@/api/client';
 import type { Batch } from '@/api/types';
 import { EmptyState, ErrorNote, Field, formatDateTime, Loading, PageHeader } from '@/components/common';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -57,12 +58,12 @@ function CoursesTab({ orgId }: { orgId: string }) {
     onSuccess: (c) => { toast.success('Course created. Add its chapters.'); navigate(`courses/${c.id}`); },
     onError: (e) => toast.error(e.message),
   });
-  if (q.isLoading) return <Loading />;
-  if (q.error) return <ErrorNote error={q.error} />;
+  if (q.error && !q.data) return <ErrorNote error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />;
+  if (q.isLoading || !q.data) return <Loading />;
   return (
     <>
       <div className="mb-3 flex justify-end"><Button onClick={() => setOpen(true)}><Plus className="mr-1.5 h-4 w-4" />New course</Button></div>
-      {q.data!.length === 0 ? (
+      {q.data.length === 0 ? (
         <EmptyState title="No courses yet">Build a course with chapters, videos, readings and quizzes. Your students find it in Learn under your college's name.</EmptyState>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -102,12 +103,12 @@ function ProblemsTab({ orgId }: { orgId: string }) {
     onSuccess: () => { qc.invalidateQueries({ queryKey: ['own-problems', orgId] }); },
     onError: (e) => toast.error(e.message),
   });
-  if (q.isLoading) return <Loading />;
-  if (q.error) return <ErrorNote error={q.error} />;
+  if (q.error && !q.data) return <ErrorNote error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />;
+  if (q.isLoading || !q.data) return <Loading />;
   return (
     <>
       <div className="mb-3 flex justify-end"><Button asChild><Link to="problems/new"><Plus className="mr-1.5 h-4 w-4" />New problem</Link></Button></div>
-      {q.data!.length === 0 ? (
+      {q.data.length === 0 ? (
         <EmptyState title="No practice problems yet">Write a problem with starter code and hidden tests. Students solve it in Forge's editor and the server judges it.</EmptyState>
       ) : (
         <div className="overflow-x-auto rounded-lg border bg-card">
@@ -156,13 +157,14 @@ function SeriesTab({ orgId }: { orgId: string }) {
     mutationFn: ({ seriesId, testId }: { seriesId: string; testId: string }) => del(`/orgs/${orgId}/content/test-series/${seriesId}/tests/${testId}`),
     onSuccess: refresh, onError: (e) => toast.error(e.message),
   });
-  if (q.isLoading) return <Loading />;
-  if (q.error) return <ErrorNote error={q.error} />;
-  const inSeries = new Set(q.data!.series.flatMap((s) => s.tests.map((t) => t.id)));
+  if (q.error && !q.data) return <ErrorNote error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />;
+  if (q.isLoading || !q.data) return <Loading />;
+  const inSeries = new Set(q.data.series.flatMap((s) => s.tests.map((t) => t.id)));
   const candidates = (tests.data ?? []).filter((t) => t.source === 'college' && !inSeries.has(t.id));
-  const catName = (id: string) => q.data!.categories.find((c) => c.id === id)?.name ?? '';
+  const catName = (id: string) => q.data.categories.find((c) => c.id === id)?.name ?? '';
   return (
     <>
+      {tests.error && <div className="mb-3"><ErrorNote error={tests.error} onRetry={() => void tests.refetch()} retrying={tests.isFetching} /></div>}
       <div className="mb-3 flex items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">Self-paced practice tests (aptitude, placement mocks). Build the tests on the <Link to="../tests" className="underline">Tests</Link> page with multiple-choice, true/false or numeric questions, then add them to a series.</p>
         <Button onClick={() => setOpen(true)}><Plus className="mr-1.5 h-4 w-4" />New series</Button>
@@ -222,6 +224,7 @@ function MaterialsTab({ orgId }: { orgId: string }) {
   const q = useQuery({ queryKey: ['materials', orgId], queryFn: () => api<Material[]>(`/orgs/${orgId}/content/materials`) });
   const batches = useQuery({ queryKey: ['batches', orgId], queryFn: () => api<Batch[]>(`/orgs/${orgId}/batches`) });
   const [editing, setEditing] = useState<Material | 'new' | null>(null);
+  const [removing, setRemoving] = useState<Material | null>(null);
   const [form, setForm] = useState(emptyMaterial);
   const refresh = () => qc.invalidateQueries({ queryKey: ['materials', orgId] });
   const openEditor = (m: Material | 'new') => {
@@ -236,27 +239,41 @@ function MaterialsTab({ orgId }: { orgId: string }) {
     },
     onSuccess: () => { toast.success('Saved'); setEditing(null); refresh(); }, onError: (e) => toast.error(e.message),
   });
-  const remove = useMutation({ mutationFn: (id: string) => del(`/orgs/${orgId}/content/materials/${id}`), onSuccess: refresh, onError: (e) => toast.error(e.message) });
-  if (q.isLoading) return <Loading />;
-  if (q.error) return <ErrorNote error={q.error} />;
+  const remove = useMutation({
+    mutationFn: (id: string) => del(`/orgs/${orgId}/content/materials/${id}`),
+    onSuccess: () => { toast.success('Material deleted'); setRemoving(null); refresh(); },
+    onError: (e) => toast.error(e.message),
+  });
+  if (q.error && !q.data) return <ErrorNote error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />;
+  if (q.isLoading || !q.data) return <Loading />;
   const batchName = (id: string | null) => (id ? batches.data?.find((b) => b.id === id)?.name ?? 'a batch' : 'Whole college');
   return (
     <>
+      {batches.error && <div className="mb-3"><ErrorNote error={batches.error} onRetry={() => void batches.refetch()} retrying={batches.isFetching} /></div>}
       <div className="mb-3 flex justify-end"><Button onClick={() => openEditor('new')}><Plus className="mr-1.5 h-4 w-4" />New material</Button></div>
-      {q.data!.length === 0 ? <EmptyState title="No study material yet">Publish notes, lab manuals, slides or links. Students see them under My College in Forge.</EmptyState> : (
+      {q.data.length === 0 ? <EmptyState title="No study material yet">Publish notes, lab manuals, slides or links. Students see them under My College in Forge.</EmptyState> : (
         <ul className="divide-y rounded-lg border bg-card">
-          {q.data!.map((m) => (
+          {q.data.map((m) => (
             <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 p-4">
               <button className="text-left" onClick={() => openEditor(m)}>
                 <span className="flex items-center gap-2 font-medium">{m.kind === 'note' ? <FileText className="h-4 w-4" /> : <Link2 className="h-4 w-4" />}{m.title}</span>
                 <span className="text-xs text-muted-foreground">{batchName(m.batchId)} · updated {formatDateTime(m.updatedAt)}{m.tags.length ? ` · ${m.tags.join(', ')}` : ''}</span>
               </button>
               <div className="flex items-center gap-2"><Published on={m.published} />
-                <Button size="sm" variant="ghost" aria-label={`Delete ${m.title}`} onClick={() => remove.mutate(m.id)}><Trash2 className="h-4 w-4" /></Button></div>
+                <Button size="sm" variant="ghost" aria-label={`Delete ${m.title}`} onClick={() => setRemoving(m)}><Trash2 className="h-4 w-4" /></Button></div>
             </li>
           ))}
         </ul>
       )}
+      <ConfirmDialog
+        open={Boolean(removing)}
+        onOpenChange={(next) => { if (!next) setRemoving(null); }}
+        title={removing ? `Delete “${removing.title}”?` : 'Delete material?'}
+        description="Students will no longer see this study material in Forge."
+        confirmLabel="Delete"
+        loading={remove.isPending}
+        onConfirm={() => { if (removing) remove.mutate(removing.id); }}
+      />
       <Dialog open={editing !== null} onOpenChange={(o) => !o && setEditing(null)}>
         <DialogContent className="max-w-2xl">
           <DialogHeader><DialogTitle>{editing === 'new' ? 'New study material' : 'Edit study material'}</DialogTitle></DialogHeader>

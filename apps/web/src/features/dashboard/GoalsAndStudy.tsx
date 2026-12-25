@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { motion } from 'framer-motion';
 import { Target, Clock, Pencil } from 'lucide-react';
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
@@ -11,24 +10,33 @@ import { fetchInsights, saveGoals, minutesLabel, INSIGHTS_KEY, type Insights } f
 
 /** Goals (weekly problems, daily minutes) and a 14-day study-time chart with the daily goal line. */
 export function GoalsAndStudy() {
-  const { data } = useQuery({ queryKey: INSIGHTS_KEY, queryFn: fetchInsights, staleTime: 60_000, retry: false });
+  const { data, isError, refetch } = useQuery({ queryKey: INSIGHTS_KEY, queryFn: fetchInsights, staleTime: 60_000, retry: false });
   const [editing, setEditing] = useState(false);
+  if (isError) {
+    return (
+      <section aria-labelledby="goals-heading" className="rounded-2xl border border-border/75 bg-card p-4 sm:p-5 text-xs text-muted-foreground space-y-2">
+        <h2 id="goals-heading" className="text-base font-display font-bold text-foreground flex items-center gap-2">
+          <Target className="w-4 h-4 text-primary" aria-hidden /> Your goals
+        </h2>
+        <p>Could not load your goals right now.</p>
+        <button type="button" onClick={() => void refetch()} className="text-primary font-semibold hover:underline">Retry</button>
+      </section>
+    );
+  }
   if (!data) return null;
   const { goals, study } = data;
   const weekPct = goals.weekly_problems ? Math.min(100, Math.round((goals.solved_this_week / goals.weekly_problems) * 100)) : null;
   const todayPct = study.goal_minutes ? Math.min(100, Math.round((study.today_minutes / study.goal_minutes) * 100)) : null;
 
   return (
-    <motion.section
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
+    <section
       aria-labelledby="goals-heading"
-      className="card-glass rounded-2xl p-5 sm:p-6 border border-border/40"
+      className="rounded-2xl border border-border/75 bg-card p-4 sm:p-5"
     >
-      <div className="flex items-start justify-between gap-3 mb-4">
+      <div className="flex items-start justify-between gap-3 mb-3">
         <div className="min-w-0">
-          <h2 id="goals-heading" className="text-lg font-display font-bold text-foreground flex items-center gap-2">
-            <Target className="w-5 h-5 text-primary" aria-hidden /> Your goals
+          <h2 id="goals-heading" className="text-base sm:text-lg font-display font-bold text-foreground flex items-center gap-2">
+            <Target className="w-4 h-4 text-primary" aria-hidden /> Your goals
           </h2>
           {goals.learning_goal && <p className="text-xs text-muted-foreground mt-0.5 line-clamp-2 break-words">“{goals.learning_goal}”</p>}
         </div>
@@ -37,44 +45,44 @@ export function GoalsAndStudy() {
         </Button>
       </div>
 
-      <div className="grid sm:grid-cols-3 gap-3 mb-5">
+      <div className="grid grid-cols-3 gap-2 sm:gap-3 mb-4">
         <GoalTile
-          label="Problems this week"
-          value={goals.weekly_problems ? `${goals.solved_this_week} / ${goals.weekly_problems}` : `${goals.solved_this_week}`}
-          hint={goals.weekly_problems ? (goals.solved_this_week >= goals.weekly_problems ? 'Goal reached 🎉' : `${goals.weekly_problems - goals.solved_this_week} to go`) : 'No weekly goal yet'}
+          label="This week"
+          value={goals.weekly_problems ? `${goals.solved_this_week}/${goals.weekly_problems}` : `${goals.solved_this_week}`}
+          hint={goals.weekly_problems ? (goals.solved_this_week >= goals.weekly_problems ? 'Goal reached' : `${goals.weekly_problems - goals.solved_this_week} left`) : 'No goal'}
           pct={weekPct}
         />
         <GoalTile
-          label="Studied today"
+          label="Today"
           value={minutesLabel(study.today_minutes)}
-          hint={study.goal_minutes ? `Goal ${minutesLabel(study.goal_minutes)} a day` : 'No daily goal yet'}
+          hint={study.goal_minutes ? `Goal ${minutesLabel(study.goal_minutes)}` : 'No goal'}
           pct={todayPct}
         />
         <GoalTile
-          label="Goal days this week"
-          value={study.goal_minutes ? `${study.goal_days_met} / ${study.week_days_so_far}` : '—'}
-          hint={`${minutesLabel(study.week_minutes)} studied this week`}
+          label="Goal days"
+          value={study.goal_minutes ? `${study.goal_days_met}/${study.week_days_so_far}` : '—'}
+          hint={`${minutesLabel(study.week_minutes)} week`}
           pct={study.goal_minutes ? Math.round((study.goal_days_met / Math.max(1, study.week_days_so_far)) * 100) : null}
         />
       </div>
 
       <StudyChart study={study} />
       {editing && <GoalsDialog insights={data} onClose={() => setEditing(false)} />}
-    </motion.section>
+    </section>
   );
 }
 
 function GoalTile({ label, value, hint, pct }: { label: string; value: string; hint: string; pct: number | null }) {
   return (
-    <div className="rounded-xl bg-secondary/40 border border-border/40 p-3">
-      <p className="text-[11px] font-semibold text-muted-foreground">{label}</p>
-      <p className="text-lg font-bold text-foreground tabular-nums mt-0.5">{value}</p>
+    <div className="rounded-xl bg-secondary/45 border border-border/50 p-2.5 sm:p-3 min-w-0">
+      <p className="text-[11px] font-medium text-muted-foreground truncate">{label}</p>
+      <p className="text-base sm:text-lg font-bold text-foreground tabular-nums mt-0.5">{value}</p>
       {pct !== null && (
         <div className="h-1.5 bg-secondary rounded-full overflow-hidden mt-1.5" role="progressbar" aria-label={label} aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
           <div className="h-full rounded-full bg-primary" style={{ width: `${pct}%` }} />
         </div>
       )}
-      <p className="text-[11px] text-muted-foreground mt-1.5">{hint}</p>
+      <p className="text-[11px] text-muted-foreground mt-1 truncate">{hint}</p>
     </div>
   );
 }
@@ -102,7 +110,7 @@ function StudyChart({ study }: { study: Insights['study'] }) {
           ))}
         </div>
       </div>
-      <div className="flex justify-between text-[10px] text-muted-foreground mt-1" aria-hidden>
+      <div className="flex justify-between text-[11px] text-muted-foreground mt-1" aria-hidden>
         <span>{day(study.days[0].date).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</span>
         <span>Today</span>
       </div>

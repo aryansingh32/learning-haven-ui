@@ -28,8 +28,8 @@ export default function CourseProgress() {
   });
   const rows = useMemo(() => (report.data?.rows ?? []).filter((r) => filter === 'all' || r.status === filter), [report.data, filter]);
 
-  if (report.isLoading) return <Loading />;
-  if (report.error) return <ErrorNote error={report.error} />;
+  if (report.error && !report.data) return <ErrorNote error={report.error} onRetry={() => void report.refetch()} retrying={report.isFetching} />;
+  if (report.isLoading || !report.data) return <Loading />;
   const { assignment, summary, chapters } = report.data!;
 
   async function exportCsv() {
@@ -53,9 +53,9 @@ export default function CourseProgress() {
         <Stat label="Average" value={summary.averagePercent === null ? '—' : `${summary.averagePercent}%`} hint="Of chapters done" />
       </div>
 
-      <div className="mt-6 flex flex-wrap gap-1 text-sm" role="tablist" aria-label="Filter students">
+      <div className="mt-6 flex flex-wrap gap-1 text-sm" role="group" aria-label="Filter students">
         {([['all', 'All'], ['completed', 'Completed'], ['in_progress', 'In progress'], ['not_started', 'Not started'], ['overdue', 'Overdue']] as const).map(([v, label]) => (
-          <button key={v} role="tab" aria-selected={filter === v} onClick={() => setFilter(v)}
+          <button key={v} type="button" aria-pressed={filter === v} onClick={() => setFilter(v)}
             className={`rounded-md px-3 py-1.5 ${filter === v ? 'bg-primary/10 font-medium text-primary' : 'text-muted-foreground hover:bg-accent'}`}>{label}</button>
         ))}
       </div>

@@ -85,7 +85,7 @@ const worker = new Worker<BuildVerificationPayload>(
 
     if (!dockerImage) {
       const errorMsg = 'No docker image configured for this stage or language';
-      await BuildHavenService.completeStage({
+      await BuildHavenService.recordStageResult({
         enrollmentId: enrollment.id,
         stageId: stage.id,
         userId: enrollment.user_id,
@@ -163,7 +163,7 @@ const worker = new Worker<BuildVerificationPayload>(
         randomizationConfig: stage.randomization_config || null,
       });
 
-      await BuildHavenService.completeStage({
+      await BuildHavenService.recordStageResult({
         enrollmentId: enrollment.id,
         stageId: stage.id,
         userId: enrollment.user_id,
@@ -175,19 +175,7 @@ const worker = new Worker<BuildVerificationPayload>(
         structuredFeedback: result.structuredFeedback,
       });
 
-      await broadcastBuild(enrollment.id, 'stage_result', {
-        enrollmentId: enrollment.id,
-        stageId: stage.id,
-        stageNumber: stage.stage_number,
-        status: result.status,
-        output: result.output,
-        structuredFeedback: result.structuredFeedback,
-        commitHash: job.data.commitHash,
-        // Below fields power the "next stage already implemented" detection
-        stage_number: stage.stage_number,
-      });
-
-      // ─── Regression testing: re-run ALL previously passed stages ──
+      // ─── Regression testing BEFORE advancing enrollment ──────────
       if (result.status === 'passed') {
         const regressionResult = await runRegressionTests({
           enrollment,
@@ -201,8 +189,8 @@ const worker = new Worker<BuildVerificationPayload>(
         });
 
         if (!regressionResult.allPassed) {
-          // A previous stage regressed — fail the submission
-          await BuildHavenService.completeStage({
+          // A previous stage regressed — record failure and do NOT advance enrollment
+          await BuildHavenService.recordStageResult({
             enrollmentId: enrollment.id,
             stageId: regressionResult.failedStageId!,
             userId: enrollment.user_id,
@@ -226,13 +214,27 @@ const worker = new Worker<BuildVerificationPayload>(
             output: `[regression] Stage ${regressionResult.failedStageNumber} regressed!\n${regressionResult.output}`,
             commitHash: job.data.commitHash,
           });
-          
+
           await broadcastBuild(enrollment.id, 'verification_complete', {
             enrollmentId: enrollment.id,
             status: 'failed',
           });
           return;
         }
+
+        await BuildHavenService.advanceEnrollmentOnStagePass(enrollment.id, stage.stage_number);
+
+        await broadcastBuild(enrollment.id, 'stage_result', {
+          enrollmentId: enrollment.id,
+          stageId: stage.id,
+          stageNumber: stage.stage_number,
+          status: result.status,
+          output: result.output,
+          structuredFeedback: result.structuredFeedback,
+          commitHash: job.data.commitHash,
+          // Below fields power the "next stage already implemented" detection
+          stage_number: stage.stage_number,
+        });
 
         // ─── Proactive Check: Is next stage already implemented? ──
         const nextStageResult = await runNextStageCheck({
@@ -246,17 +248,28 @@ const worker = new Worker<BuildVerificationPayload>(
         });
 
         if (nextStageResult.passed) {
-           await broadcastBuild(enrollment.id, 'stage_result', {
-             enrollmentId: enrollment.id,
-             stageId: stage.id, // Broadcast for current stage ID so UI updates appropriately
-             stageNumber: stage.stage_number,
-             status: 'passed',
-             output: result.output,
-             structuredFeedback: result.structuredFeedback,
-             commitHash: job.data.commitHash,
-             nextStageAlreadyImplemented: true, // Special flag for UI
-           });
+          await broadcastBuild(enrollment.id, 'stage_result', {
+            enrollmentId: enrollment.id,
+            stageId: stage.id, // Broadcast for current stage ID so UI updates appropriately
+            stageNumber: stage.stage_number,
+            status: 'passed',
+            output: result.output,
+            structuredFeedback: result.structuredFeedback,
+            commitHash: job.data.commitHash,
+            nextStageAlreadyImplemented: true, // Special flag for UI
+          });
         }
+      } else {
+        await broadcastBuild(enrollment.id, 'stage_result', {
+          enrollmentId: enrollment.id,
+          stageId: stage.id,
+          stageNumber: stage.stage_number,
+          status: result.status,
+          output: result.output,
+          structuredFeedback: result.structuredFeedback,
+          commitHash: job.data.commitHash,
+          stage_number: stage.stage_number,
+        });
       }
 
       await broadcastBuild(enrollment.id, 'verification_complete', {
@@ -267,7 +280,7 @@ const worker = new Worker<BuildVerificationPayload>(
       logger.error('Error during build verification process', error);
       const errMsg = error?.message || 'Internal build verification worker error';
       try {
-        await BuildHavenService.completeStage({
+        await BuildHavenService.recordStageResult({
           enrollmentId: enrollment.id,
           stageId: stage.id,
           userId: enrollment.user_id,

@@ -249,10 +249,14 @@ export class GamificationService {
              WHERE user_id = $1 AND status = 'solved' AND solved_at::date = $2::date LIMIT 1`,
             [userId, today]
         );
+        const todayIst = new Date(Date.now() + 5.5 * 60 * 60 * 1000).toISOString().slice(0, 10);
         const challengeDone = await pool.query(
-            `SELECT 1 FROM public.build_enrollments
-             WHERE user_id = $1 AND updated_at::date = $2::date LIMIT 1`,
-            [userId, today]
+            `SELECT 1 FROM public.build_stage_results
+             WHERE user_id = $1
+               AND status = 'passed'
+               AND (COALESCE(completed_at, created_at) AT TIME ZONE 'Asia/Kolkata')::date = $2::date
+             LIMIT 1`,
+            [userId, todayIst]
         ).catch(() => ({ rows: [] }));
 
         const autoComplete: Record<string, boolean> = {

@@ -11,7 +11,13 @@
 import http from 'node:http';
 import fs from 'node:fs';
 import type { AddressInfo } from 'node:net';
-import { runVibeVerification, runVibeVerificationAgainstUrl, validateSubmissionUrl, SubmissionUrlError } from '../modules/build-haven/vibeVerifier';
+import {
+  runVibeVerification,
+  runVibeVerificationAgainstUrl,
+  validateSubmissionUrl,
+  validateSubmissionUrlAsync,
+  SubmissionUrlError,
+} from '../modules/build-haven/vibeVerifier';
 import type { Journey } from '../modules/build-haven/types';
 
 const CHROMIUM_CANDIDATES = [process.env.PLAYWRIGHT_CHROMIUM_PATH, '/opt/pw-browsers/chromium'].filter(
@@ -94,6 +100,36 @@ describe('validateSubmissionUrl', () => {
   it('does not reject a public-looking hostname that merely contains a private-range prefix', () => {
     // e.g. a domain like "10.0.0.5.example.com" must not false-positive
     expect(() => validateSubmissionUrl('http://10.0.0.5.example.com')).not.toThrow();
+  });
+
+  it('rejects *.localhost, trailing dots, CGNAT, multicast, reserved, and IPv6/IPv4-mapped private addresses', () => {
+    expect(() => validateSubmissionUrl('http://sub.localhost:3000')).toThrow(SubmissionUrlError);
+    expect(() => validateSubmissionUrl('http://localhost.')).toThrow(SubmissionUrlError);
+    expect(() => validateSubmissionUrl('http://100.64.0.1')).toThrow(SubmissionUrlError);
+    expect(() => validateSubmissionUrl('http://224.0.0.1')).toThrow(SubmissionUrlError);
+    expect(() => validateSubmissionUrl('http://240.0.0.1')).toThrow(SubmissionUrlError);
+    expect(() => validateSubmissionUrl('http://[::1]:3000')).toThrow(SubmissionUrlError);
+    expect(() => validateSubmissionUrl('http://[fc00::1]')).toThrow(SubmissionUrlError);
+    expect(() => validateSubmissionUrl('http://[fd12:3456::1]')).toThrow(SubmissionUrlError);
+    expect(() => validateSubmissionUrl('http://[fe80::1]')).toThrow(SubmissionUrlError);
+    expect(() => validateSubmissionUrl('http://[::ffff:127.0.0.1]')).toThrow(SubmissionUrlError);
+    expect(() => validateSubmissionUrl('http://[::ffff:169.254.169.254]')).toThrow(SubmissionUrlError);
+  });
+
+  it('rejects public hostnames that resolve via DNS to private/internal IPs', async () => {
+    const privateLookup = jest.fn().mockResolvedValue([{ address: '127.0.0.1', family: 4 }]);
+    await expect(validateSubmissionUrlAsync('https://evil.example.com', privateLookup)).rejects.toThrow(
+      SubmissionUrlError
+    );
+
+    const mappedV6Lookup = jest.fn().mockResolvedValue([{ address: '::ffff:10.0.0.5', family: 6 }]);
+    await expect(validateSubmissionUrlAsync('https://evil6.example.com', mappedV6Lookup)).rejects.toThrow(
+      SubmissionUrlError
+    );
+
+    const publicLookup = jest.fn().mockResolvedValue([{ address: '93.184.216.34', family: 4 }]);
+    const okUrl = await validateSubmissionUrlAsync('https://example.com', publicLookup);
+    expect(okUrl.hostname).toBe('example.com');
   });
 });
 
@@ -238,6 +274,15 @@ describeIfBrowser('runVibeVerification (real browser)', () => {
       SubmissionUrlError
     );
   });
+
+  it('blocks cross-origin goto steps during journey execution', async () => {
+    const journeys: Journey[] = [
+      { id: 'cross', label: 'Cross-origin blocked', public: true, steps: [{ action: 'goto', target: 'https://example.com' }] },
+    ];
+    const result = await runVibeVerificationAgainstUrl({ journeys, baseUrl: new URL(server.url), submissionRef: server.url });
+    expect(result.verdict).toBe('failed');
+    expect(result.gate_results[0].failure_reason).toMatch(/different origin/i);
+  }, 30_000);
 
   it('returns a clean zero-journey result instead of throwing when the contract has none', async () => {
     const result = await runVibeVerificationAgainstUrl({ journeys: [], baseUrl: new URL(server.url), submissionRef: server.url });

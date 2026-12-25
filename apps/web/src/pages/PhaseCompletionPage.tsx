@@ -1,17 +1,18 @@
 import { useParams, useNavigate } from 'react-router-dom';
 import { motion } from 'framer-motion';
-import { Trophy, ArrowRight, Share2, Clock, Zap, CheckCircle2, Target } from 'lucide-react';
+import { Trophy, ArrowRight, Share2, Clock, Zap, CheckCircle2, Target, GraduationCap, AlertCircle } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { fetchPhases, fetchPhaseChapters } from '@/data/chapters';
 import { useAuth } from '@/context/AuthContext';
+import { Skeleton } from '@/components/ui/skeleton';
 
 export default function PhaseCompletionPage() {
   const { phaseId } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
 
-  const { data: serverPhases } = useQuery({
+  const { data: serverPhases, isLoading, isError, refetch } = useQuery({
     queryKey: ['learn-phases'],
     queryFn: async () => {
       const courses = await fetchPhases();
@@ -21,16 +22,16 @@ export default function PhaseCompletionPage() {
   });
   const phases = serverPhases || [];
 
-  const phase = phases.find((p: any) => p.id === phaseId) || phases[0];
   const currentIndex = phases.findIndex((p: any) => p.id === phaseId);
-  const nextPhase = phases[currentIndex + 1];
-  const userName = (user as any)?.full_name?.split(' ')[0] || 'Champion';
+  const phase = currentIndex >= 0 ? phases[currentIndex] : undefined;
+  const nextPhase = currentIndex >= 0 ? phases[currentIndex + 1] : undefined;
+  const userName = (user as any)?.full_name?.split(' ')[0] || 'Learner';
   const totalMinutes = (phase?.course_items || []).reduce((sum: number, m: any) => sum + (m.est_minutes || 15), 0);
   const missionsTotal = phase?.item_count || 0;
   const celebrationMeta = phase?.celebration;
 
   // Real per-user progress for this phase — sum of completed learning steps
-  // across its chapters (previously this was a hardcoded 0).
+  // across its chapters.
   const { data: phaseChapters } = useQuery({
     queryKey: ['learn-chapters', phase?.id],
     queryFn: () => fetchPhaseChapters(phase.id),
@@ -39,65 +40,96 @@ export default function PhaseCompletionPage() {
   const chapterList = (phaseChapters as any)?.chapters || [];
   const stepsCompleted = chapterList.reduce((sum: number, ch: any) => sum + (ch.completed_steps || 0), 0);
 
-  const shareText = `🎉 I just completed "${phase?.title || 'a course'}" on DSA OS!\n\n${missionsTotal} chapters, ${stepsCompleted}+ steps completed.\n\nThis structured approach is actually working. If you're from a Tier 3/4 college and want to crack placements, check it out.\n\n#DSA #CodingJourney #Placements`;
+  const shareText = `I just completed "${phase?.title || 'a course'}" on Forge!\n\n${missionsTotal} chapters, ${stepsCompleted} steps completed.\n\n#SoftwareEngineering #CodingJourney #LearningInPublic`;
 
-  if (!phase) return null;
+  if (isLoading) {
+    return (
+      <div className="max-w-7xl mx-auto space-y-6 py-4" aria-busy="true">
+        <h1 className="sr-only">Loading course completion</h1>
+        <Skeleton className="h-56 w-full rounded-3xl" />
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          {[1, 2, 3, 4].map((i) => <Skeleton key={i} className="h-24 rounded-2xl" />)}
+        </div>
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="max-w-2xl mx-auto py-12">
+        <div role="alert" className="rounded-2xl border border-destructive/30 bg-destructive/5 p-8 text-center space-y-3">
+          <AlertCircle className="h-6 w-6 text-destructive mx-auto" aria-hidden="true" />
+          <h1 className="font-display text-lg font-bold text-foreground">Couldn&apos;t load course summary</h1>
+          <button
+            type="button"
+            onClick={() => void refetch()}
+            className="px-4 py-2 rounded-xl border border-border bg-background text-sm font-medium hover:bg-secondary"
+          >
+            Try again
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!phase) {
+    return (
+      <div className="max-w-2xl mx-auto py-12 text-center space-y-3">
+        <h1 className="font-display text-xl font-bold text-foreground">Course not found</h1>
+        <p className="text-sm text-muted-foreground">This completion summary doesn&apos;t match a published course.</p>
+        <button
+          type="button"
+          onClick={() => navigate('/courses')}
+          className="px-5 py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90"
+        >
+          Back to courses
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className="max-w-7xl mx-auto space-y-6 py-4 pb-20 md:pb-8">
       {/* Celebration Hero */}
-      <motion.div
-        initial={{ opacity: 0, scale: 0.95 }}
-        animate={{ opacity: 1, scale: 1 }}
-        className="relative rounded-3xl overflow-hidden bg-gradient-to-br from-orange-500 via-amber-500 to-yellow-500 p-8 sm:p-12 text-center text-white"
-      >
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_20%,rgba(255,255,255,0.15),transparent_50%)]" />
+      <div className="relative rounded-3xl overflow-hidden gradient-golden p-7 sm:p-12 text-center text-reward-foreground">
         <motion.div
-          initial={{ scale: 0 }}
+          initial={{ scale: 0.85 }}
           animate={{ scale: 1 }}
-          transition={{ delay: 0.3, type: 'spring', stiffness: 200 }}
+          transition={{ type: 'spring', stiffness: 220, damping: 20 }}
           className="relative z-10"
         >
-          <div className="w-20 h-20 mx-auto rounded-full bg-white/20 backdrop-blur-sm flex items-center justify-center mb-4 ring-4 ring-white/30">
-            <Trophy className="w-10 h-10 text-white" />
+          <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto rounded-full bg-slate-950/10 text-reward-foreground flex items-center justify-center mb-4 ring-4 ring-slate-950/10">
+            <Trophy className="w-8 h-8 sm:w-10 sm:h-10" aria-hidden="true" />
           </div>
-          <h1 className="text-2xl sm:text-4xl font-extrabold mb-2">Phase Complete! 🎉</h1>
-          <p className="text-lg sm:text-xl font-bold opacity-90 mb-1">{phase.title}</p>
-          <p className="text-sm opacity-70">Congratulations, {userName}! You've mastered this course.</p>
+          <h1 className="font-display text-2xl sm:text-4xl font-extrabold mb-2">Phase Complete!</h1>
+          <p className="text-lg sm:text-xl font-bold text-reward-foreground/95 mb-1">{phase.title}</p>
+          <p className="text-sm text-reward-foreground/80">Congratulations, {userName}! You&apos;ve mastered this course.</p>
         </motion.div>
-      </motion.div>
+      </div>
 
       {/* Stats Summary */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {[
-          { icon: CheckCircle2, label: 'Chapters', value: `${missionsTotal}` },
-          { icon: Target, label: 'Steps Completed', value: `${stepsCompleted}+` },
-          { icon: Zap, label: 'XP Earned', value: `${celebrationMeta?.xp ?? (missionsTotal * 100)}` },
-          { icon: Clock, label: 'Time Spent', value: `~${Math.round(totalMinutes / 60)}h` },
-        ].map((stat, i) => (
-          <motion.div
+          { icon: CheckCircle2, label: 'Chapters', value: `${missionsTotal}`, tone: 'text-primary' },
+          { icon: Target, label: 'Steps Completed', value: `${stepsCompleted}+`, tone: 'text-primary' },
+          { icon: Zap, label: 'XP Earned', value: `${celebrationMeta?.xp ?? (missionsTotal * 100)}`, tone: 'text-reward-text' },
+          { icon: Clock, label: 'Time Spent', value: `~${Math.round(totalMinutes / 60)}h`, tone: 'text-primary' },
+        ].map((stat) => (
+          <div
             key={stat.label}
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: 0.5 + i * 0.1 }}
             className="card-glass rounded-2xl p-4 text-center"
           >
-            <stat.icon className="w-5 h-5 text-primary mx-auto mb-2" />
-            <p className="font-display text-2xl font-bold text-foreground">{stat.value}</p>
-            <p className="text-[10px] text-muted-foreground">{stat.label}</p>
-          </motion.div>
+            <stat.icon className={`w-5 h-5 ${stat.tone} mx-auto mb-2`} aria-hidden="true" />
+            <p className="font-display text-2xl font-bold text-foreground tabular-nums">{stat.value}</p>
+            <p className="text-[11px] text-muted-foreground">{stat.label}</p>
+          </div>
         ))}
       </div>
 
       {/* LinkedIn Share Card */}
-      <motion.div
-        initial={{ opacity: 0, y: 12 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ delay: 0.8 }}
-        className="card-glass rounded-2xl p-5 sm:p-6"
-      >
+      <div className="card-glass rounded-2xl p-5 sm:p-6">
         <h3 className="text-sm font-bold text-foreground mb-3 flex items-center gap-2">
-          <Share2 className="w-4 h-4 text-primary" />
+          <Share2 className="w-4 h-4 text-primary" aria-hidden="true" />
           Share Your Achievement
         </h3>
         <div className="bg-secondary/50 rounded-xl p-4 border border-border/50 mb-4">
@@ -133,46 +165,39 @@ export default function PhaseCompletionPage() {
                 'noopener,noreferrer'
               );
             }}
-            className="w-full sm:w-auto px-6 py-3 bg-[#0077B5] text-white rounded-xl font-bold text-sm hover:bg-[#006699] transition-colors"
+            className="w-full sm:w-auto px-6 py-3 bg-primary text-primary-foreground rounded-xl font-bold text-sm hover:bg-primary/90 transition-colors"
           >
             Share on LinkedIn
           </button>
         </div>
-      </motion.div>
+      </div>
 
       {/* Next Phase CTA */}
       {nextPhase ? (
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 1 }}
-          className="card-glass rounded-2xl p-5 sm:p-6"
-        >
+        <div className="card-glass rounded-2xl p-5 sm:p-6">
           <h3 className="text-lg font-bold text-foreground mb-1">Ready for the next challenge?</h3>
           <p className="text-sm text-muted-foreground mb-4">{nextPhase.title}: {nextPhase.description}</p>
           <button
-            onClick={() => navigate('/chapters')}
-            className="w-full sm:w-auto px-6 py-3 gradient-golden text-white rounded-xl font-bold text-sm shadow-lg hover:shadow-xl transition-all"
+            onClick={() => navigate(`/course/${nextPhase.id}/chapters`)}
+            className="w-full sm:w-auto px-6 py-3 gradient-golden text-reward-foreground rounded-xl font-bold text-sm shadow-sm hover:opacity-95 transition-opacity"
           >
             Start {nextPhase.title} <ArrowRight className="inline-block ml-2 w-4 h-4" />
           </button>
-        </motion.div>
+        </div>
       ) : (
-        <motion.div
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 1 }}
-          className="card-glass rounded-2xl p-5 sm:p-6 text-center"
-        >
-          <h3 className="text-lg font-bold text-foreground mb-1">🎓 Course Complete!</h3>
-          <p className="text-sm text-muted-foreground mb-4">You've completed the entire DSA OS curriculum. You're job-ready.</p>
+        <div className="card-glass rounded-2xl p-5 sm:p-6 text-center">
+          <h3 className="text-lg font-bold text-foreground mb-1 flex items-center justify-center gap-2">
+            <GraduationCap className="w-5 h-5 text-orange-500" aria-hidden="true" />
+            Course Complete!
+          </h3>
+          <p className="text-sm text-muted-foreground mb-4">You&apos;ve completed every published course in Forge.</p>
           <button
             onClick={() => navigate('/certificates')}
-            className="px-6 py-3 gradient-golden text-white rounded-xl font-bold text-sm shadow-lg"
+            className="px-6 py-3 gradient-golden text-reward-foreground rounded-xl font-bold text-sm shadow-sm hover:opacity-95 transition-opacity"
           >
             View Your Certificate
           </button>
-        </motion.div>
+        </div>
       )}
     </div>
   );

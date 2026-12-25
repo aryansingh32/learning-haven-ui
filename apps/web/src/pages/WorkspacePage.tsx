@@ -655,7 +655,7 @@ export default function WorkspacePage() {
               }}
               className="w-full"
             >
-              <TabsList className="grid w-full grid-cols-5">
+              <TabsList className="flex w-full justify-start overflow-x-auto sm:grid sm:grid-cols-5">
                 <TabsTrigger value="guide">Guide</TabsTrigger>
                 <TabsTrigger value="tests">Tests</TabsTrigger>
                 <TabsTrigger value="community">Community</TabsTrigger>

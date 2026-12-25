@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Search, Loader2, Trash2 } from 'lucide-react';
 import { useDebounce } from '@/hooks/useDebounce';
+import { useConfirm } from '@/components/ConfirmDialog';
 import { toast } from 'sonner';
 import CertificateTemplates from './CertificateTemplates';
 
@@ -23,6 +24,7 @@ const Certificates = () => {
     const [search, setSearch] = useState('');
     const debouncedSearch = useDebounce(search, 500);
     const queryClient = useQueryClient();
+    const { confirm, dialog: confirmDialog } = useConfirm();
 
     const { data, isLoading } = useQuery({
         queryKey: ['certificates', page, debouncedSearch],
@@ -122,8 +124,13 @@ const Certificates = () => {
                                             variant="ghost"
                                             size="sm"
                                             className="text-destructive hover:text-destructive hover:bg-destructive/10"
-                                            onClick={() => {
-                                                if (window.confirm('Are you sure you want to revoke this certificate?')) {
+                                            onClick={async () => {
+                                                if (await confirm({
+                                                    title: 'Revoke certificate?',
+                                                    description: `Revoke "${cert.certificate_name}" for ${cert.user_name}?`,
+                                                    confirmLabel: 'Revoke',
+                                                    variant: 'destructive',
+                                                })) {
                                                     revokeMutation.mutate(cert.id);
                                                 }
                                             }}
@@ -160,6 +167,7 @@ const Certificates = () => {
                 </Button>
             </div>
             <CertificateTemplates />
+            {confirmDialog}
         </div>
     );
 };

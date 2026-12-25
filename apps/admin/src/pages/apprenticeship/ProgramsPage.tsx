@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { MoreHorizontal, Plus, Loader2, GraduationCap, Archive, Eye } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { useConfirm } from '@/components/ConfirmDialog';
 import { toast } from 'sonner';
 
 interface Program {
@@ -27,18 +28,18 @@ interface Program {
 
 const getStatusColor = (status: string) => {
   switch (status) {
-    case 'active': return 'bg-emerald-100 text-emerald-800 hover:bg-emerald-100';
-    case 'draft': return 'bg-amber-100 text-amber-800 hover:bg-amber-100';
-    case 'archived': return 'bg-zinc-100 text-zinc-600 hover:bg-zinc-100';
+    case 'active': return 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30';
+    case 'draft': return 'bg-amber-500/15 text-amber-300 border-amber-500/30';
+    case 'archived': return 'bg-muted text-muted-foreground border-border';
     default: return '';
   }
 };
 
 const getDifficultyColor = (level: string) => {
   switch (level) {
-    case 'beginner': return 'bg-sky-100 text-sky-800 hover:bg-sky-100';
-    case 'intermediate': return 'bg-violet-100 text-violet-800 hover:bg-violet-100';
-    case 'advanced': return 'bg-rose-100 text-rose-800 hover:bg-rose-100';
+    case 'beginner': return 'bg-sky-500/15 text-sky-300 border-sky-500/30';
+    case 'intermediate': return 'bg-blue-500/15 text-blue-300 border-blue-500/30';
+    case 'advanced': return 'bg-rose-500/15 text-rose-300 border-rose-500/30';
     default: return '';
   }
 };
@@ -50,6 +51,7 @@ const formatPrice = (paise: number) => {
 const ProgramsPage = () => {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const { confirm, dialog: confirmDialog } = useConfirm();
 
   const { data, isLoading } = useQuery({
     queryKey: ['apprenticeship-programs'],
@@ -185,8 +187,13 @@ const ProgramsPage = () => {
                         {program.status !== 'archived' && (
                           <DropdownMenuItem
                             className="text-destructive focus:text-destructive"
-                            onClick={() => {
-                              if (confirm('Archive this program? Students can still complete but no new enrollments.')) {
+                            onClick={async () => {
+                              if (await confirm({
+                                title: `Archive "${program.title}"?`,
+                                description: 'Students can still complete it, but no new enrollments will be allowed.',
+                                confirmLabel: 'Archive',
+                                variant: 'destructive',
+                              })) {
                                 archiveMutation.mutate(program.id);
                               }
                             }}
@@ -204,6 +211,7 @@ const ProgramsPage = () => {
           </TableBody>
         </Table>
       </div>
+      {confirmDialog}
     </div>
   );
 };

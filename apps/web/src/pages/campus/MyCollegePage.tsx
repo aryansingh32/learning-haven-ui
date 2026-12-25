@@ -130,7 +130,7 @@ function AssignmentCard({ a, index }: { a: MyAssignment; index: number }) {
         {status.percent !== null && (
           <div className="text-right">
             <p className="text-lg font-display font-bold text-foreground leading-none">{status.percent}%</p>
-            <p className="text-[10px] text-muted-foreground mt-1">{a.bestScore} / {a.totalMarks}</p>
+            <p className="text-[11px] text-muted-foreground mt-1 tabular-nums">{a.bestScore} / {a.totalMarks}</p>
           </div>
         )}
         <ActionButton a={a} status={status} />
@@ -236,14 +236,20 @@ export default function MyCollegePage() {
   }, [assignments.data]);
 
   if (me.isLoading) {
-    return <div className="flex justify-center py-24"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>;
+    return (
+      <div className="max-w-5xl mx-auto py-16 text-center space-y-3">
+        <h1 className="sr-only">My College</h1>
+        <Loader2 className="mx-auto h-6 w-6 animate-spin text-primary" aria-label="Loading college workspace" />
+        <p className="text-sm text-muted-foreground">Loading your college workspace…</p>
+      </div>
+    );
   }
 
   if (me.isError) {
     return (
       <div className="max-w-lg mx-auto py-20 text-center space-y-3">
-        <AlertTriangle className="w-8 h-8 mx-auto text-reward" />
-        <p className="text-foreground font-semibold">College services are unavailable right now.</p>
+        <AlertTriangle className="w-8 h-8 mx-auto text-reward-text" aria-hidden="true" />
+        <h1 className="text-xl font-display font-bold text-foreground">College services are unavailable right now</h1>
         <p className="text-sm text-muted-foreground">Your Forge learning is unaffected. Please try again in a few minutes.</p>
         <Button variant="outline" onClick={() => me.refetch()}>Try again</Button>
       </div>
@@ -323,7 +329,7 @@ export default function MyCollegePage() {
                 )}
               >
                 {t.label}
-                <span className="ml-1.5 text-[10px] text-muted-foreground">{grouped[t.key].length}</span>
+                <span className="ml-1.5 text-[11px] text-muted-foreground tabular-nums">{grouped[t.key].length}</span>
               </button>
             ))}
           </div>
@@ -370,10 +376,14 @@ function StudyMaterialsSection() {
               <button className="w-full text-left" aria-expanded={open === m.id} onClick={() => setOpen(open === m.id ? null : m.id)}>
                 <span className="flex items-center gap-2 font-semibold text-foreground"><FileText className="h-4 w-4 text-muted-foreground" />{m.title}</span>
               </button>
-            ) : (
-              <a href={m.url ?? '#'} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 font-semibold text-foreground hover:underline">
+            ) : m.url ? (
+              <a href={m.url} target="_blank" rel="noopener noreferrer" className="flex items-center gap-2 font-semibold text-foreground hover:underline">
                 <ExternalLink className="h-4 w-4 text-muted-foreground" />{m.title}
               </a>
+            ) : (
+              <span className="flex items-center gap-2 font-semibold text-muted-foreground">
+                <FileText className="h-4 w-4" />{m.title} <span className="text-xs font-normal">(Link unavailable)</span>
+              </span>
             )}
             <p className="mt-0.5 text-xs text-muted-foreground">
               {m.batchName ? `For ${m.batchName}` : 'For the whole college'}{m.tags.length ? ` · ${m.tags.join(', ')}` : ''}

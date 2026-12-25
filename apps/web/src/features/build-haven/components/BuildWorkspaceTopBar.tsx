@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Badge } from '@/components/ui/badge';
 import { useTheme } from '@/hooks/useTheme';
-import { Moon, Sun, Hammer, Github, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Moon, Sun, Hammer, Github, CheckCircle2, AlertCircle, PanelLeftOpen } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -20,6 +20,7 @@ type Props = {
   isGithubConnected?: boolean;
   onConnectGithub?: () => void;
   onDisconnectGithub?: () => void;
+  onOpenStages?: () => void;
 };
 
 export function BuildWorkspaceTopBar({
@@ -32,20 +33,33 @@ export function BuildWorkspaceTopBar({
   isGithubConnected,
   onConnectGithub,
   onDisconnectGithub,
+  onOpenStages,
 }: Props) {
   const { theme, toggleTheme } = useTheme();
 
   return (
-    <header className="flex h-12 shrink-0 items-center justify-between gap-3 border-b border-border/60 bg-card/60 px-4 backdrop-blur-sm">
-      <div className="flex min-w-0 items-center gap-3">
+    <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-card/60 px-3 sm:px-4 py-1.5 backdrop-blur-sm">
+      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+        {onOpenStages && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 shrink-0 md:hidden"
+            onClick={onOpenStages}
+            aria-label="Open stages"
+          >
+            <PanelLeftOpen className="h-4 w-4" />
+          </Button>
+        )}
         <Link
           to="/projects"
           className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-primary transition-colors"
         >
-          <Hammer className="h-3.5 w-3.5" />
-          Projects
+          <Hammer className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="hidden sm:inline">Projects</span>
         </Link>
-        <span className="text-muted-foreground/40">/</span>
+        <span className="hidden sm:inline text-muted-foreground/40">/</span>
         <Link
           to={`/projects/${slug}`}
           className="truncate text-xs font-medium text-foreground hover:text-primary transition-colors"
@@ -61,17 +75,17 @@ export function BuildWorkspaceTopBar({
           </>
         )}
         {statusBadge === 'in_progress' && (
-          <Badge variant="secondary" className="hidden bg-primary/10 text-primary text-[10px] sm:inline-flex">
+          <Badge variant="secondary" className="hidden bg-primary/10 text-primary text-[11px] sm:inline-flex">
             In progress
           </Badge>
         )}
         {statusBadge === 'completed' && (
-          <Badge variant="secondary" className="hidden bg-success/10 text-success text-[10px] sm:inline-flex">
+          <Badge variant="secondary" className="hidden bg-success/10 text-success text-[11px] sm:inline-flex">
             Completed
           </Badge>
         )}
       </div>
-      <div className="flex items-center gap-3">
+      <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="secondary" size="sm" className="h-8 gap-1.5 text-xs bg-secondary/50 hover:bg-secondary">
@@ -109,7 +123,7 @@ export function BuildWorkspaceTopBar({
           </DropdownMenuContent>
         </DropdownMenu>
         {language && (
-          <Badge variant="secondary" className="capitalize text-[10px]">
+          <Badge variant="secondary" className="capitalize text-[11px]">
             {language}
           </Badge>
         )}

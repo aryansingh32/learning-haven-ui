@@ -69,7 +69,9 @@ export class BuildHavenController {
       res.json(ok(data));
     } catch (error: any) {
       logger.error('Error:', error);
-      res.status(400).json(fail(error.message || 'Failed to start challenge', 'E_BUILD_503'));
+      const status = error.statusCode === 403 || error.statusCode === 404 ? error.statusCode : 400;
+      const code = error.code || 'E_BUILD_503';
+      res.status(status).json(fail(error.message || 'Failed to start challenge', code, error.details));
     }
   }
 
@@ -277,23 +279,34 @@ export class BuildHavenController {
       if (!userId) return res.status(401).json(fail('Unauthorized', 'E_AUTH_401'));
       const slug = p(req.params.slug);
       const stageNumber = parseInt(p(req.params.stageNumber), 10);
-      if (isNaN(stageNumber)) return res.status(400).json(fail('Invalid stage number', 'E_BUILD_400'));
+      if (isNaN(stageNumber) || stageNumber < 1) return res.status(400).json(fail('Invalid stage number', 'E_BUILD_400'));
 
-      const enrollment = await BuildHavenService.celebrateStage(userId, slug, stageNumber);
+      const language = typeof req.body?.language === 'string' ? req.body.language : undefined;
+      const enrollmentId = typeof req.body?.enrollment_id === 'string' ? req.body.enrollment_id : undefined;
+
+      const enrollment = await BuildHavenService.celebrateStage(userId, slug, stageNumber, {
+        language,
+        enrollmentId,
+      });
       res.json(ok({ enrollment }));
     } catch (error: any) {
       logger.error('celebrateStage error:', error);
-      res.status(400).json(fail(error.message || 'Failed to celebrate stage', 'E_BUILD_505'));
+      const status = error.statusCode === 404 ? 404 : 400;
+      res.status(status).json(fail(error.message || 'Failed to celebrate stage', 'E_BUILD_505'));
     }
   }
 
   static async adminListEnrollments(req: Request, res: Response) {
     try {
       const programId = p(req.params.programId);
+      const limit = req.query.limit !== undefined ? Number(req.query.limit) : undefined;
+      const offset = req.query.offset !== undefined ? Number(req.query.offset) : undefined;
       const filters = {
         language: req.query.language as string | undefined,
         status: req.query.status as string | undefined,
         search: req.query.search as string | undefined,
+        limit: Number.isFinite(limit) ? limit : undefined,
+        offset: Number.isFinite(offset) ? offset : undefined,
       };
       const result = await BuildHavenService.adminListEnrollments(programId, filters);
       res.json(ok({ enrollments: result.enrollments, total: result.total }));
@@ -312,10 +325,21 @@ export class BuildHavenController {
       const stageId = p(req.params.stageId);
       const { submission_source, submission_ref } = req.body;
 
-      if (!submission_ref) return res.status(400).json(fail('submission_ref is required', 'E_BUILD_400'));
+      if (!submission_ref || typeof submission_ref !== 'string') {
+        return res.status(400).json(fail('submission_ref is required', 'E_BUILD_400'));
+      }
 
-      const source: 'github_push' | 'live_url' =
-        submission_source === 'live_url' ? 'live_url' : 'github_push';
+      if (
+        submission_source !== undefined &&
+        submission_source !== 'github_push' &&
+        submission_source !== 'live_url'
+      ) {
+        return res
+          .status(400)
+          .json(fail("submission_source must be 'github_push' or 'live_url'", 'E_BUILD_400'));
+      }
+
+      const source: 'github_push' | 'live_url' = submission_source ?? 'github_push';
 
       const result = await BuildHavenService.submitVibeStage({
         enrollmentId,
@@ -328,7 +352,7 @@ export class BuildHavenController {
       res.json(ok({ result }));
     } catch (error: any) {
       logger.error('vibeSubmitStage error:', error);
-      const status = error.statusCode === 403 ? 403 : 400;
+      const status = error.statusCode === 403 ? 403 : error.statusCode === 429 ? 429 : 400;
       res.status(status).json(fail(error.message || 'Failed to submit vibe stage', 'E_BUILD_560'));
     }
   }
@@ -352,13 +376,17 @@ export class BuildHavenController {
     try {
       const username = p(req.params.username);
       const slug = p(req.params.slug);
-      
-      const svg = await BuildHavenService.generateProgressBadgeSvg(username, slug);
+      const language = typeof req.query.language === 'string' ? req.query.language : undefined;
+
+      const svg = await BuildHavenService.generateProgressBadgeSvg(username, slug, language);
       if (!svg) {
         return res.status(404).send('Not found');
       }
 
-      res.setHeader('Content-Type', 'image/svg+xml');
+      res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
       res.setHeader('Cache-Control', 'public, max-age=3600');
       res.send(svg);
     } catch (error: any) {

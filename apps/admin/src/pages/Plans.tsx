@@ -13,6 +13,7 @@ import {
   Plus, Pencil, Trash2, Loader2, Save, X, CreditCard, Star,
   Code, Eye, ChevronDown, ChevronUp, Crown, Zap, Check, AlertCircle
 } from 'lucide-react';
+import { useConfirm } from '@/components/ConfirmDialog';
 import { toast } from 'sonner';
 
 type FormMode = 'visual' | 'json';
@@ -32,6 +33,7 @@ const EMPTY_FORM = {
 
 const Plans = () => {
   const queryClient = useQueryClient();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [editingId, setEditingId] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [formMode, setFormMode] = useState<FormMode>('visual');
@@ -385,12 +387,19 @@ const Plans = () => {
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => startEdit(p)}>
+                      <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
+                        <Button variant="ghost" size="icon" aria-label={`Edit ${p.name}`} className="h-8 w-8" onClick={() => startEdit(p)}>
                           <Pencil className="h-3.5 w-3.5" />
                         </Button>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive"
-                          onClick={() => { if (confirm('Delete this plan?')) deleteMut.mutate(p.id); }}
+                        <Button variant="ghost" size="icon" aria-label={`Delete ${p.name}`} className="h-8 w-8 text-destructive hover:text-destructive"
+                          onClick={async () => {
+                            if (await confirm({
+                              title: `Delete plan "${p.name}"?`,
+                              description: 'This plan will be removed from the catalog.',
+                              confirmLabel: 'Delete',
+                              variant: 'destructive',
+                            })) deleteMut.mutate(p.id);
+                          }}
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                         </Button>
@@ -403,6 +412,7 @@ const Plans = () => {
           </Table>
         </CardContent>
       </Card>
+      {confirmDialog}
     </div>
   );
 };

@@ -3,9 +3,9 @@ import {
   LayoutDashboard, BookOpen, Bot, Gift, Award,
   Menu, X, Moon, Sun, LogOut, Briefcase, FileText, Hammer, Trophy, CreditCard, ListChecks, ClipboardList, GraduationCap, Medal,
   Globe, ShieldCheck,
-  UsersRound, MoreHorizontal, ChevronDown,
+  UsersRound, MoreHorizontal, ChevronDown, Sparkles,
 } from "lucide-react";
-import { useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { useIsMobile, SHELL_BREAKPOINT } from "@/hooks/use-mobile";
 import { useTheme } from "@/hooks/useTheme";
@@ -13,8 +13,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useAuth } from "@/context/AuthContext";
 import { useApiQuery } from "@/hooks/useApi";
 import type { Identity } from "@/lib/gamification";
-import { RoadmapProvider } from "@/context/RoadmapContext";
-import { GlobalAIAssistant } from "@/components/GlobalAIAssistant";
+import { RoadmapProvider, useRoadmap } from "@/context/RoadmapContext";
 import { EntitlementProvider } from "@/services/entitlement.service";
 import { useCampusMe } from "@/hooks/useCampus";
 import { NotificationBell } from "@/features/campus/NotificationBell";
@@ -23,6 +22,10 @@ import { AnnouncementBar } from "@/features/system/SystemStatus";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+
+const GlobalAIAssistant = lazy(() =>
+  import("@/components/GlobalAIAssistant").then((m) => ({ default: m.GlobalAIAssistant }))
+);
 
 const primaryNav = [
   { to: "/dashboard", icon: LayoutDashboard, label: "Home" },
@@ -53,6 +56,56 @@ const careerNav = [
   { to: "/settings/account", icon: ShieldCheck, label: "Account" },
 ];
 
+const sectionTitles: Array<[string, string]> = [
+  ["/dashboard", "Home"],
+  ["/courses", "Learn"],
+  ["/course/", "Course"],
+  ["/chapter/", "Chapter"],
+  ["/topics", "Practice"],
+  ["/test-series", "Test Series"],
+  ["/projects", "Build Challenges"],
+  ["/ai-coach", "Mentor"],
+  ["/achievements", "Achievements"],
+  ["/profile", "Profile"],
+  ["/college/drives", "Placement Drives"],
+  ["/college/attempts/", "Test Result"],
+  ["/college", "My College"],
+  ["/community", "Community"],
+  ["/resume", "Resume"],
+  ["/jobs", "Jobs"],
+  ["/apprenticeship", "Apprenticeships"],
+  ["/referrals", "Referrals"],
+  ["/certificates", "Certificates"],
+  ["/subscription", "Billing"],
+  ["/settings/portfolio", "Portfolio"],
+  ["/settings/account", "Account & Security"],
+  ["/settings/notifications", "Notifications"],
+  ["/bundles/", "Course Bundle"],
+];
+
+const MobileAssistantTrigger = () => {
+  const { setAssistantOpen } = useRoadmap();
+  const location = useLocation();
+  if (
+    location.pathname.includes('/ai-coach') ||
+    location.pathname.includes('/workspace') ||
+    location.pathname.includes('/test-editor')
+  ) {
+    return null;
+  }
+  return (
+    <button
+      type="button"
+      onClick={() => setAssistantOpen(true)}
+      aria-label="Open AI Mentor"
+      title="AI Mentor"
+      className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl text-primary hover:bg-primary/10 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+    >
+      <Sparkles className="h-[18px] w-[18px]" aria-hidden="true" />
+    </button>
+  );
+};
+
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const isMobile = useIsMobile(SHELL_BREAKPOINT);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -61,9 +114,39 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, logout } = useAuth();
   const { data: identity } = useApiQuery<Identity>(['user-identity'], '/users/me/identity');
   const { isStudent } = useCampusMe();
-  // The mobile bottom bar stays as it is; My College lives in the sidebar and drawer.
+  const mainRef = useRef<HTMLElement>(null);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const drawerCloseRef = useRef<HTMLButtonElement>(null);
+  const mountedRef = useRef(false);
   const journeyNav = [...primaryNav.slice(0, -1), achievementsNavItem, primaryNav[primaryNav.length - 1]];
   const sidebarNav = isStudent ? [journeyNav[0], collegeNavItem, communityNavItem, ...journeyNav.slice(1)] : journeyNav;
+  const currentSection = sectionTitles.find(([prefix]) => location.pathname.startsWith(prefix))?.[1] ?? "Forge";
+
+  useEffect(() => {
+    if (!mountedRef.current) {
+      mountedRef.current = true;
+      return;
+    }
+    mainRef.current?.focus({ preventScroll: true });
+  }, [location.pathname]);
+
+  useEffect(() => {
+    if (!sidebarOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    drawerCloseRef.current?.focus();
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSidebarOpen(false);
+        menuButtonRef.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [sidebarOpen]);
 
   const themeButton = (className?: string) => (
     <button
@@ -71,11 +154,20 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       onClick={toggleTheme}
       aria-label={theme === "light" ? "Switch to dark mode" : "Switch to light mode"}
       title={theme === "light" ? "Dark mode" : "Light mode"}
-      className={cn("p-2 rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors", className)}
+      className={cn("min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary", className)}
     >
-      <motion.span key={theme} initial={{ rotate: -30, opacity: 0 }} animate={{ rotate: 0, opacity: 1 }} className="block">
-        {theme === "light" ? <Moon className="h-[18px] w-[18px]" /> : <Sun className="h-[18px] w-[18px]" />}
-      </motion.span>
+      <AnimatePresence mode="wait" initial={false}>
+        <motion.span
+          key={theme}
+          initial={{ rotate: -20, opacity: 0 }}
+          animate={{ rotate: 0, opacity: 1 }}
+          exit={{ rotate: 20, opacity: 0 }}
+          transition={{ duration: 0.14 }}
+          className="block"
+        >
+          {theme === "light" ? <Moon className="h-[18px] w-[18px]" aria-hidden="true" /> : <Sun className="h-[18px] w-[18px]" aria-hidden="true" />}
+        </motion.span>
+      </AnimatePresence>
     </button>
   );
 
@@ -83,9 +175,9 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   const accountMenu = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button type="button" aria-label="Account menu" className="flex items-center gap-1.5 rounded-xl p-1 pr-2 hover:bg-secondary transition-colors">
-          <span className="h-8 w-8 rounded-lg gradient-golden flex items-center justify-center text-primary-foreground font-display font-bold text-sm">{initial}</span>
-          <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+        <button type="button" aria-label="Account menu" className="flex items-center gap-1.5 rounded-xl p-1 pr-2 hover:bg-secondary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary">
+          <span className="h-8 w-8 rounded-lg bg-primary flex items-center justify-center text-primary-foreground font-display font-bold text-sm">{initial}</span>
+          <ChevronDown className="h-3.5 w-3.5 text-muted-foreground hidden sm:block" aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
@@ -112,7 +204,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       aria-label={item.label}
       className={({ isActive }) =>
         cn(
-          "flex items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 group relative",
+          "flex min-h-11 items-center gap-3 px-4 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 group relative",
           isActive
             ? "text-primary-foreground"
             : "text-muted-foreground hover:bg-secondary/80 hover:text-foreground"
@@ -138,15 +230,23 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen bg-depth transition-colors duration-400">
+    <EntitlementProvider>
+    <RoadmapProvider>
+    <div className="min-h-screen bg-depth overflow-x-clip">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-[60] focus:rounded-lg focus:bg-primary focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary-foreground"
+      >
+        Skip to main content
+      </a>
       {/* Desktop Sidebar */}
       {!isMobile && (
         <aside className="fixed left-0 top-0 bottom-0 w-[260px] bg-sidebar z-30 flex flex-col border-r border-border/40">
           <div className="h-16 px-6 border-b border-border/40 flex items-center">
             <div>
-              <h1 className="font-display text-xl font-bold text-foreground tracking-tight">
-                <span className="text-gradient-golden">FORGE</span>
-              </h1>
+              <RouterNavLink to="/dashboard" className="font-display text-xl font-bold text-primary tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-md">
+                FORGE
+              </RouterNavLink>
               <p className="text-meta text-muted-foreground mt-0.5 tracking-wide">From zero to hired</p>
             </div>
           </div>
@@ -179,11 +279,11 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
           </nav>
 
           <RouterNavLink to="/profile" className="m-3 flex items-center gap-3 p-2 rounded-xl border border-border/40 hover:bg-secondary/80 transition-colors">
-            <span className="h-9 w-9 shrink-0 rounded-xl gradient-golden flex items-center justify-center text-primary-foreground font-display font-bold text-sm">{initial}</span>
+            <span className="h-9 w-9 shrink-0 rounded-xl bg-primary flex items-center justify-center text-primary-foreground font-display font-bold text-sm">{initial}</span>
             <span className="flex-1 min-w-0">
               <span className="block text-sm font-medium text-foreground truncate">{user?.full_name || "User"}</span>
               <span className="block text-caption text-muted-foreground truncate">
-                <span className="text-reward font-semibold">{identity?.identity.title || 'Novice Coder'}</span> · Lv {identity?.level || (user as any)?.level || 1} · {identity?.xp || (user as any)?.xp || 0} XP
+                <span className="text-reward-text font-semibold">{identity?.identity.title || 'Novice Coder'}</span> · Lv {identity?.level || (user as any)?.level || 1} · {identity?.xp || (user as any)?.xp || 0} XP
               </span>
             </span>
           </RouterNavLink>
@@ -192,18 +292,27 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
 
       {/* Mobile Top Bar */}
       {isMobile && (
-        <header className="fixed top-0 left-0 right-0 h-14 card-glass z-30 flex items-center justify-between px-4 border-b border-border/40">
+        <header className="fixed top-0 left-0 right-0 h-14 surface-chrome z-30 flex items-center justify-between px-3 border-b border-border/60">
           <div className="flex items-center">
-            <button type="button" onClick={() => setSidebarOpen(!sidebarOpen)} aria-label={sidebarOpen ? "Close menu" : "Open menu"} aria-expanded={sidebarOpen} className="p-2 rounded-xl hover:bg-secondary transition-colors">
+            <button
+              ref={menuButtonRef}
+              type="button"
+              onClick={() => setSidebarOpen(!sidebarOpen)}
+              aria-label={sidebarOpen ? "Close menu" : "Open menu"}
+              aria-expanded={sidebarOpen}
+              className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl hover:bg-secondary transition-colors"
+            >
               {sidebarOpen ? <X className="h-5 w-5 text-foreground" /> : <Menu className="h-5 w-5 text-foreground" />}
             </button>
-            <h1 className="ml-3 font-display text-lg font-bold text-foreground">
-              <span className="text-gradient-golden">FORGE</span>
-            </h1>
+            <RouterNavLink to="/dashboard" className="ml-2 font-display text-lg font-bold text-primary">
+              FORGE
+            </RouterNavLink>
           </div>
-          <div className="flex items-center gap-1">
-          {themeButton()}
-          <NotificationBell />
+          <div className="flex items-center gap-0.5">
+            <MobileAssistantTrigger />
+            {themeButton()}
+            <NotificationBell />
+            {accountMenu}
           </div>
         </header>
       )}
@@ -213,6 +322,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
         {isMobile && sidebarOpen && (
           <>
             <motion.div
+              aria-hidden="true"
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
@@ -220,16 +330,26 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
               onClick={() => setSidebarOpen(false)}
             />
             <motion.aside
+              role="dialog"
+              aria-modal="true"
+              aria-label="Navigation menu"
               initial={{ x: -280 }}
               animate={{ x: 0 }}
               exit={{ x: -280 }}
-              transition={{ type: "spring", damping: 25, stiffness: 300 }}
-              className="fixed left-0 top-0 bottom-0 w-64 card-glass z-50 shadow-card-hover flex flex-col border-r border-border/40"
+              transition={{ duration: 0.16, ease: "easeOut" }}
+              className="fixed left-0 top-0 bottom-0 w-64 bg-card z-50 shadow-card-hover flex flex-col border-r border-border/70"
             >
-              <div className="p-6 border-b border-border/40">
-                <h1 className="font-display text-xl font-bold text-foreground">
-                  <span className="text-gradient-golden">FORGE</span>
-                </h1>
+              <div className="p-5 border-b border-border/40 flex items-center justify-between">
+                <p className="font-display text-xl font-bold text-primary">FORGE</p>
+                <button
+                  ref={drawerCloseRef}
+                  type="button"
+                  onClick={() => { setSidebarOpen(false); menuButtonRef.current?.focus(); }}
+                  aria-label="Close navigation menu"
+                  className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-xl hover:bg-secondary transition-colors"
+                >
+                  <X className="h-5 w-5 text-foreground" />
+                </button>
               </div>
               <nav aria-label="Main" className="flex-1 min-h-0 overflow-y-auto p-3 space-y-0.5">
                 <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest px-4 pt-2 pb-1">Journey</p>
@@ -243,14 +363,14 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                       onClick={() => setSidebarOpen(false)}
                       className={({ isActive }) =>
                         cn(
-                          "flex items-center gap-3 px-4 py-2 rounded-xl text-[13px] font-medium transition-all",
+                          "flex min-h-11 items-center gap-3 px-4 py-2 rounded-xl text-[13px] font-medium transition-all",
                           isActive
                             ? "bg-secondary text-foreground"
                             : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
                         )
                       }
                     >
-                      <item.icon className="h-4 w-4" />
+                      <item.icon className="h-4 w-4" aria-hidden="true" />
                       {item.label}
                     </RouterNavLink>
                   ))}
@@ -258,11 +378,24 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
                 <button
                   type="button"
                   onClick={() => { setSidebarOpen(false); logout(); }}
-                  className="mt-3 w-full flex items-center gap-3 px-4 py-2 rounded-xl text-[13px] font-medium text-muted-foreground hover:text-destructive"
+                  className="mt-3 w-full flex min-h-11 items-center gap-3 px-4 py-2 rounded-xl text-[13px] font-medium text-muted-foreground hover:text-destructive"
                 >
-                  <LogOut className="h-4 w-4" /> Sign out
+                  <LogOut className="h-4 w-4" aria-hidden="true" /> Sign out
                 </button>
               </nav>
+              <RouterNavLink
+                to="/profile"
+                onClick={() => setSidebarOpen(false)}
+                className="m-3 flex items-center gap-3 p-2 rounded-xl border border-border/40 hover:bg-secondary/80 transition-colors"
+              >
+                <span className="h-9 w-9 shrink-0 rounded-xl bg-primary flex items-center justify-center text-primary-foreground font-display font-bold text-sm">{initial}</span>
+                <span className="flex-1 min-w-0">
+                  <span className="block text-sm font-medium text-foreground truncate">{user?.full_name || "User"}</span>
+                  <span className="block text-caption text-muted-foreground truncate">
+                    <span className="text-reward-text font-semibold">{identity?.identity.title || 'Novice Coder'}</span> · Lv {identity?.level || (user as any)?.level || 1} · {identity?.xp || (user as any)?.xp || 0} XP
+                  </span>
+                </span>
+              </RouterNavLink>
             </motion.aside>
           </>
         )}
@@ -271,7 +404,7 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       {/* Mobile Floating Bottom Nav — primary only */}
       {isMobile && (
         <nav aria-label="Quick" className="fixed bottom-3 left-0 right-0 z-30 flex justify-center pb-[env(safe-area-inset-bottom)]">
-          <div className="card-glass floating-nav border border-border/40 flex justify-around gap-1 py-1.5 px-2 w-[calc(100%-1.5rem)] max-w-md">
+          <div className="surface-chrome floating-nav border border-border/60 flex justify-around gap-1 py-1.5 px-2 w-[calc(100%-1.5rem)] max-w-md">
             {mobileTabs.map((item) => (
               <RouterNavLink
                 key={item.to}
@@ -313,39 +446,39 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
       )}
 
       {/* Main Content */}
-      {/* Desktop top bar: theme next to notifications, account menu */}
+      {/* Desktop top bar: section context on left, theme + notifications + account on right */}
       {!isMobile && (
-        <header className="fixed top-0 right-0 left-[260px] h-16 z-20 flex items-center justify-end gap-1 px-6 lg:px-8 bg-background/80 backdrop-blur border-b border-border/40">
-          {themeButton()}
-          <NotificationBell />
-          <div className="ml-2">{accountMenu}</div>
+        <header className="fixed top-0 right-0 left-[260px] h-16 z-20 flex items-center justify-between px-6 lg:px-8 bg-background/85 backdrop-blur border-b border-border/40">
+          <p className="text-sm font-semibold text-muted-foreground truncate">{currentSection}</p>
+          <div className="flex items-center gap-1">
+            {themeButton()}
+            <NotificationBell />
+            <div className="ml-2">{accountMenu}</div>
+          </div>
         </header>
       )}
 
-      <main className={cn(
-        "min-h-screen transition-all duration-300",
-        isMobile ? "pt-14 pb-36 px-4" : "ml-[260px] pt-16 px-6 lg:px-8 pb-24"
-      )}>
+      <main
+        ref={mainRef}
+        id="main-content"
+        tabIndex={-1}
+        className={cn(
+          "min-h-screen min-w-0 focus:outline-none",
+          isMobile ? "pt-14 pb-28 px-4" : "ml-[260px] pt-16 px-6 lg:px-8 pb-16"
+        )}
+      >
         <div className={cn(isMobile ? "-mx-4" : "-mx-6 lg:-mx-8")}><AnnouncementBar /></div>
         <div className={isMobile ? "pt-4" : "pt-6 lg:pt-8"} />
-        <EntitlementProvider>
-          <RoadmapProvider>
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={location.pathname}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -5 }}
-                transition={{ duration: 0.25, ease: "easeOut" }}
-              >
-                <EmailVerifyBanner />
-                {children}
-              </motion.div>
-            </AnimatePresence>
-            <GlobalAIAssistant />
-          </RoadmapProvider>
-        </EntitlementProvider>
+        <div key={location.pathname} className="animate-route-enter">
+          <EmailVerifyBanner />
+          {children}
+        </div>
       </main>
+      <Suspense fallback={null}>
+        <GlobalAIAssistant />
+      </Suspense>
     </div>
+    </RoadmapProvider>
+    </EntitlementProvider>
   );
 }

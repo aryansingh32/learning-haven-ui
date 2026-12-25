@@ -1,12 +1,134 @@
-import { spawn, execSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { supabase, pool } from '../../config/database';
 import logger from '../../config/logger';
 import { GitHubService } from '../github/github.service';
+import { EntitlementsService } from '../entitlements/entitlements.service';
 import { validateBuildLanguageConfig } from './validation';
-import { CreateBuildChallengeInput, CreateBuildStageInput, UpsertLanguageInput, UpdateBuildChallengeInput, UpdateBuildStageInput, VibeVerificationResult, Journey } from './types';
-import { runVibeVerification, SubmissionUrlError } from './vibeVerifier';
+import { CreateBuildChallengeInput, CreateBuildStageInput, UpsertLanguageInput, UpdateBuildChallengeInput, UpdateBuildStageInput, VibeVerificationResult, Journey, AcceptanceContract } from './types';
+import { runVibeVerification, SubmissionUrlError, VibeBusyError } from './vibeVerifier';
+
+const PUBLIC_STAGE_COLUMNS =
+  'id, program_id, stage_number, short_id, title, difficulty, description, instructions, code_example, hints, timeout_seconds, verification_type, acceptance_contract, estimated_minutes, docs_url, concepts_content, image_url, is_active, sort_order, created_at, updated_at';
+
+const MAX_OUTPUT_BYTES = 1024 * 1024;
+const TRUNCATION_MARKER = '\n[output truncated at 1 MB]\n';
+const CONTAINER_NAME_RE = /^bh-verify-[0-9a-f-]+$/i;
+const GITHUB_REPO_RE = /^[A-Za-z0-9._-]+\/[A-Za-z0-9._-]+$/;
+const COMMIT_HASH_RE = /^[0-9a-fA-F]{7,40}$/;
+const BADGE_USERNAME_RE = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,38}$/;
+const BADGE_SLUG_RE = /^[a-z0-9][a-z0-9-]{0,127}$/i;
+
+const inFlightVibeEnrollments = new Set<string>();
+
+interface OutputAccumulator {
+  text: string;
+  bytes: number;
+  truncated: boolean;
+}
+
+function createOutputAccumulator(): OutputAccumulator {
+  return { text: '', bytes: 0, truncated: false };
+}
+
+function appendOutput(acc: OutputAccumulator, chunk: Buffer | string): void {
+  if (acc.truncated) return;
+  const buf = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk), 'utf8');
+  const remaining = MAX_OUTPUT_BYTES - acc.bytes;
+  if (buf.length <= remaining) {
+    acc.text += buf.toString('utf8');
+    acc.bytes += buf.length;
+  } else {
+    if (remaining > 0) {
+      acc.text += buf.subarray(0, remaining).toString('utf8');
+      acc.bytes += remaining;
+    }
+    acc.text += TRUNCATION_MARKER;
+    acc.truncated = true;
+  }
+}
+
+function escapeXml(value: string): string {
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function omitWebhookSecret<T>(record: T): T {
+  if (!record || typeof record !== 'object') return record;
+  const { webhook_secret: _secret, ...rest } = record as Record<string, unknown>;
+  return rest as T;
+}
+
+function sanitizeAcceptanceContract(contract: unknown): AcceptanceContract {
+  if (!contract || typeof contract !== 'object') return {};
+  const raw = contract as AcceptanceContract;
+  const sanitized: AcceptanceContract = { ...raw };
+  if (Array.isArray(raw.journeys)) {
+    sanitized.journeys = raw.journeys
+      .filter((journey) => journey && journey.public !== false)
+      .map((journey) => ({
+        ...journey,
+        steps: Array.isArray(journey.steps)
+          ? journey.steps.filter((step) => step && step.admin_only !== true)
+          : [],
+      }));
+  }
+  return sanitized;
+}
+
+function stripInlineScreenshots<T>(attempt: T): T {
+  if (!attempt || typeof attempt !== 'object') return attempt;
+  const record = attempt as Record<string, any>;
+  const feedback = record.structured_feedback;
+  if (!feedback || typeof feedback !== 'object' || !Array.isArray(feedback.gate_results)) {
+    return attempt;
+  }
+  return {
+    ...record,
+    structured_feedback: {
+      ...feedback,
+      gate_results: feedback.gate_results.map((gate: any) =>
+        gate && typeof gate.screenshot_url === 'string' && gate.screenshot_url.startsWith('data:image/')
+          ? { ...gate, screenshot_url: null }
+          : gate
+      ),
+    },
+  } as T;
+}
+
+function buildGitAuthEnv(token: string): NodeJS.ProcessEnv {
+  const envVars: NodeJS.ProcessEnv = {
+    ...process.env,
+    GIT_TERMINAL_PROMPT: '0',
+  };
+  if (token) {
+    const basic = Buffer.from(`x-access-token:${token}`).toString('base64');
+    envVars.GIT_CONFIG_COUNT = '1';
+    envVars.GIT_CONFIG_KEY_0 = 'http.https://github.com/.extraheader';
+    envVars.GIT_CONFIG_VALUE_0 = `Authorization: Basic ${basic}`;
+  }
+  return envVars;
+}
+
+function redactSecrets(text: string, extraSecrets: string[] = []): string {
+  let out = String(text)
+    .replace(/https:\/\/[^@/\s]+@/gi, 'https://[REDACTED]@')
+    .replace(/Authorization:\s*Basic\s+[A-Za-z0-9+/=]+/gi, 'Authorization: Basic [REDACTED]')
+    .replace(/\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9_]+\b/g, '[REDACTED_TOKEN]')
+    .replace(/\bgithub_pat_[A-Za-z0-9_]+\b/g, '[REDACTED_TOKEN]');
+  for (const secret of extraSecrets) {
+    if (!secret || secret.length < 4) continue;
+    out = out.split(secret).join('[REDACTED]');
+    const basic = Buffer.from(`x-access-token:${secret}`).toString('base64');
+    out = out.split(basic).join('[REDACTED]');
+  }
+  return out;
+}
 
 /**
  * Generate a 3-character alphanumeric short ID for stages.
@@ -22,37 +144,54 @@ function generateShortId(): string {
 }
 
 /**
- * Apply randomization config to a test command by replacing template variables.
- * Example config: { "random_fruit": { "type": "random_choice", "values": ["apple", "banana", "mango"] } }
- * Replaces occurrences of {{random_fruit}} in the command with a randomly chosen value.
+ * Apply randomization config to a test command using literal placeholder
+ * substitution (never RegExp) and strictly sanitized `[A-Za-z0-9_-]` values.
+ * Also returns matching `BH_RAND_<KEY>` env vars for the Docker container.
  */
-function applyRandomization(command: string, config: Record<string, unknown> | null | undefined): string {
-  if (!config || typeof config !== 'object') return command;
+function applyRandomization(
+  command: string,
+  config: Record<string, unknown> | null | undefined
+): { command: string; env: Record<string, string> } {
+  if (!config || typeof config !== 'object') return { command, env: {} };
   let result = command;
+  const env: Record<string, string> = {};
 
   for (const [key, def] of Object.entries(config)) {
-    const pattern = new RegExp(`\\{\\{${key}\\}\\}`, 'g');
-    if (!pattern.test(result)) continue;
+    if (!/^[a-z0-9_]+$/i.test(key)) continue;
+    const placeholder = `{{${key}}}`;
+    if (!result.includes(placeholder)) continue;
 
     const defObj = def as Record<string, unknown>;
+    let rawValue: string | null = null;
     if (defObj?.type === 'random_choice' && Array.isArray(defObj?.values) && defObj.values.length > 0) {
       const chosen = defObj.values[Math.floor(Math.random() * defObj.values.length)];
-      result = result.replace(pattern, String(chosen));
+      rawValue = String(chosen);
     } else if (defObj?.type === 'random_int') {
-      const min = Number(defObj?.min ?? 1);
-      const max = Number(defObj?.max ?? 100);
-      const value = Math.floor(Math.random() * (max - min + 1)) + min;
-      result = result.replace(pattern, String(value));
+      const rawMin = Number(defObj?.min ?? 1);
+      const rawMax = Number(defObj?.max ?? 100);
+      const clampedMin = Math.max(-1_000_000, Math.min(1_000_000, Number.isFinite(rawMin) ? Math.trunc(rawMin) : 1));
+      const clampedMax = Math.max(-1_000_000, Math.min(1_000_000, Number.isFinite(rawMax) ? Math.trunc(rawMax) : 100));
+      const lo = Math.min(clampedMin, clampedMax);
+      const hi = Math.max(clampedMin, clampedMax);
+      rawValue = String(Math.floor(Math.random() * (hi - lo + 1)) + lo);
     } else if (defObj?.type === 'random_string') {
-      const length = Number(defObj?.length ?? 8);
+      const rawLength = Number(defObj?.length ?? 8);
+      const length = Math.max(1, Math.min(64, Number.isFinite(rawLength) ? Math.trunc(rawLength) : 8));
       const chars = 'abcdefghijklmnopqrstuvwxyz0123456789';
       let str = '';
       for (let i = 0; i < length; i++) str += chars.charAt(Math.floor(Math.random() * chars.length));
-      result = result.replace(pattern, str);
+      rawValue = str;
     }
+
+    if (rawValue === null) continue;
+    const safeValue = rawValue.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 64);
+    if (!safeValue) continue;
+
+    env[`BH_RAND_${key.toUpperCase()}`] = safeValue;
+    result = result.split(placeholder).join(safeValue);
   }
 
-  return result;
+  return { command: result, env };
 }
 
 export class BuildHavenService {
@@ -110,7 +249,7 @@ export class BuildHavenService {
     const [{ data: stages }, { data: languages }] = await Promise.all([
       supabase
         .from('build_stages')
-        .select('*')
+        .select(PUBLIC_STAGE_COLUMNS)
         .eq('program_id', program.id)
         .eq('is_active', true)
         .order('sort_order', { ascending: true }),
@@ -123,9 +262,26 @@ export class BuildHavenService {
 
     return {
       ...program,
-      stages: stages || [],
+      stages: (stages || []).map((stage: any) => ({
+        ...stage,
+        acceptance_contract: sanitizeAcceptanceContract(stage.acceptance_contract),
+      })),
       languages: languages || [],
     };
+  }
+
+  /**
+   * Internal execution helper returning full stage spec (including test_command,
+   * docker_test_image, expected_exit_code, success_criteria, randomization_config,
+   * and hidden acceptance_contract journeys/steps). Never expose directly to API clients.
+   */
+  static async resolveStageForExecution(stageId: string) {
+    const { data: stage } = await supabase
+      .from('build_stages')
+      .select('*')
+      .eq('id', stageId)
+      .single();
+    return stage || null;
   }
 
   static async getChallengeById(id: string) {
@@ -400,14 +556,15 @@ export class BuildHavenService {
       .from('build_enrollments')
       .select('*')
       .eq('user_id', userId)
-      .eq('program_id', challenge.id);
+      .eq('program_id', challenge.id)
+      .is('deleted_at', null);
 
     if (language) {
       enrollmentQuery = enrollmentQuery.eq('language', language);
     }
 
     const { data: enrollmentRows } = await enrollmentQuery.order('updated_at', { ascending: false });
-    const enrollment = enrollmentRows?.[0] || null;
+    const enrollment = enrollmentRows?.[0] ? omitWebhookSecret(enrollmentRows[0]) : null;
 
     let attempts: any[] = [];
     if (enrollment?.id) {
@@ -418,7 +575,9 @@ export class BuildHavenService {
         .eq('enrollment_id', enrollment.id)
         .order('created_at', { ascending: false })
         .limit(50);
-      attempts = attemptRows || [];
+      attempts = (attemptRows || []).map((attempt: any, index: number) =>
+        index === 0 ? attempt : stripInlineScreenshots(attempt)
+      );
     }
 
     return { challenge, enrollment, attempts };
@@ -437,20 +596,74 @@ export class BuildHavenService {
     const languageConfig = (challenge.languages || []).find((l: any) => l.language === language);
     if (!languageConfig) throw new Error('Language is not configured for this challenge');
 
-    // Check for existing enrollment of same user+program+language (any mode)
+    // Check for existing active enrollment of same user+program+language (any mode)
     const { data: existingEnrollment } = await supabase
       .from('build_enrollments')
       .select('*')
       .eq('user_id', userId)
       .eq('program_id', challenge.id)
       .eq('language', language)
+      .is('deleted_at', null)
       .maybeSingle();
 
     if (existingEnrollment?.repo_url && buildMode === 'traditional') {
-      return { enrollment: existingEnrollment, repository: null, clone_command: `git clone ${existingEnrollment.repo_url}` };
+      let current = existingEnrollment;
+      if (current.build_mode !== 'traditional') {
+        const { rows: updated } = await pool.query(
+          `UPDATE public.build_enrollments SET build_mode = 'traditional', updated_at = now() WHERE id = $1 RETURNING *`,
+          [current.id]
+        );
+        if (updated[0]) current = updated[0];
+      }
+      return {
+        enrollment: omitWebhookSecret(current),
+        repository: null,
+        clone_command: `git clone ${current.repo_url}`,
+      };
     }
     if (existingEnrollment && buildMode === 'vibe') {
-      return { enrollment: existingEnrollment, repository: null, clone_command: null };
+      let current = existingEnrollment;
+      if (current.build_mode !== 'vibe') {
+        const { rows: updated } = await pool.query(
+          `UPDATE public.build_enrollments SET build_mode = 'vibe', updated_at = now() WHERE id = $1 RETURNING *`,
+          [current.id]
+        );
+        if (updated[0]) current = updated[0];
+      }
+      return { enrollment: omitWebhookSecret(current), repository: null, clone_command: null };
+    }
+
+    // Enforce challenge_limit only when starting a paid challenge with no existing active enrollment
+    if (!challenge.is_free) {
+      let hasActiveForChallenge = Boolean(existingEnrollment);
+      if (!hasActiveForChallenge) {
+        const { count: activeCount } = await supabase
+          .from('build_enrollments')
+          .select('id', { count: 'exact', head: true })
+          .eq('user_id', userId)
+          .eq('program_id', challenge.id)
+          .is('deleted_at', null);
+        hasActiveForChallenge = (activeCount || 0) > 0;
+      }
+      if (!hasActiveForChallenge) {
+        const entitlement = await EntitlementsService.checkEntitlement(userId, 'challenge_limit');
+        if (!entitlement.allowed) {
+          const err = new Error(entitlement.reason || 'Plan limit reached for challenges') as any;
+          err.statusCode = 403;
+          err.code = 'ENTITLEMENT_DENIED';
+          err.details = {
+            featureKey: 'challenge_limit',
+            upgradeRequired: true,
+            upgradeRequiredPlan: entitlement.upgradeRequiredPlan,
+            upgradeRequiredPlanName: entitlement.upgradeRequiredPlanName,
+            upgradePrice: entitlement.upgradePrice,
+            limit: entitlement.limit,
+            used: entitlement.used,
+            remaining: entitlement.remaining,
+          };
+          throw err;
+        }
+      }
     }
 
     const totalStages = challenge.stages.length;
@@ -464,12 +677,16 @@ export class BuildHavenService {
           progress_percentage, repo_full_name, repo_url, webhook_secret, status, updated_at
         ) VALUES ($1, $2, $3, 'vibe', $4, '{}', $5, 0, NULL, NULL, NULL, 'in_progress', now())
         ON CONFLICT (user_id, program_id, language)
-        DO UPDATE SET build_mode = 'vibe', updated_at = now()
+        DO UPDATE SET
+          build_mode = 'vibe',
+          deleted_at = NULL,
+          status = 'in_progress',
+          updated_at = now()
         RETURNING *;
         `,
         [userId, challenge.id, language, 1, totalStages]
       );
-      return { enrollment: rows[0], repository: null, clone_command: null };
+      return { enrollment: omitWebhookSecret(rows[0]), repository: null, clone_command: null };
     }
 
     // ── TRADITIONAL MODE: GitHub provisioning ─────────────────────────
@@ -495,9 +712,12 @@ export class BuildHavenService {
       ) VALUES ($1, $2, $3, 'traditional', $4, '{}', $5, $6, $7, $8, $9, $10, now())
       ON CONFLICT (user_id, program_id, language)
       DO UPDATE SET
+        build_mode = 'traditional',
         repo_full_name = EXCLUDED.repo_full_name,
         repo_url = EXCLUDED.repo_url,
         webhook_secret = EXCLUDED.webhook_secret,
+        deleted_at = NULL,
+        status = 'in_progress',
         updated_at = now()
       RETURNING *;
       `,
@@ -506,8 +726,8 @@ export class BuildHavenService {
     const data = rows[0];
 
     return {
-      enrollment: data,
-      repository: repo,
+      enrollment: omitWebhookSecret(data),
+      repository: omitWebhookSecret(repo),
       clone_command: `git clone ${repo.clone_url}`,
     };
   }
@@ -578,15 +798,23 @@ export class BuildHavenService {
       return lines.slice(-maxLines).join('\n');
     };
 
+    const token = params.githubToken || process.env.GITHUB_BOT_TOKEN || '';
+    const secretsToRedact = token ? [token] : [];
+
     try {
-      const token = params.githubToken || process.env.GITHUB_BOT_TOKEN || '';
-      const authPrefix = token ? `${token}@` : '';
-      await runProcess('git', ['clone', '--depth=1', `https://${authPrefix}github.com/${params.repoFullName}`, workdir], 180_000);
-      await runProcess('git', ['-C', workdir, 'fetch', '--depth=1', 'origin', params.commitHash], 120_000);
-      await runProcess('git', ['-C', workdir, 'checkout', params.commitHash], 60_000);
+      if (!GITHUB_REPO_RE.test(params.repoFullName)) {
+        throw new Error('Invalid repository name');
+      }
+      if (!COMMIT_HASH_RE.test(params.commitHash)) {
+        throw new Error('Invalid commit hash');
+      }
+      const gitEnv = buildGitAuthEnv(token);
+      await runProcess('git', ['clone', '--depth=1', `https://github.com/${params.repoFullName}`, workdir], 180_000, { env: gitEnv, secretsToRedact });
+      await runProcess('git', ['-C', workdir, 'fetch', '--depth=1', 'origin', params.commitHash], 120_000, { env: gitEnv, secretsToRedact });
+      await runProcess('git', ['-C', workdir, 'checkout', params.commitHash], 60_000, { env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, secretsToRedact });
 
       // Apply randomized template variables to prevent hardcoded responses
-      const command = applyRandomization(
+      const { command, env: randEnv } = applyRandomization(
         params.testCommand || 'echo "No test configured"',
         params.randomizationConfig
       );
@@ -596,6 +824,7 @@ export class BuildHavenService {
         shellCommand: command,
         timeoutMs: params.timeoutMs,
         containerName,
+        env: randEnv,
         onLogLine: params.onLogLine,
       });
 
@@ -646,8 +875,8 @@ export class BuildHavenService {
         structuredFeedback,
       };
     } catch (error: any) {
-      logger.error('Error:', error);
-      const msg = String(error?.message || 'Stage verification failed');
+      const msg = redactSecrets(String(error?.message || 'Stage verification failed'), secretsToRedact);
+      logger.error('Stage verification failed', { stageId: params.stageId, repoFullName: params.repoFullName, error: msg });
       const structuredFeedback: Record<string, unknown> = {
         verdict: 'failed',
         error: msg,
@@ -667,16 +896,18 @@ export class BuildHavenService {
     }
   }
 
-  static async completeStage(params: {
+  static async recordStageResult(params: {
     enrollmentId: string;
     stageId: string;
     userId: string;
-    commitHash: string;
-    status: 'passed' | 'failed';
+    commitHash: string | null;
+    status: 'passed' | 'failed' | 'pending_review';
     output: string;
-    exitCode: number;
+    exitCode: number | null;
     executionTimeMs: number;
     structuredFeedback: Record<string, unknown>;
+    submissionSource?: 'github_push' | 'live_url' | 'zip_upload' | 'sandbox_build' | null;
+    submissionRef?: string | null;
   }) {
     const { count } = await supabase
       .from('build_stage_results')
@@ -685,7 +916,7 @@ export class BuildHavenService {
       .eq('stage_id', params.stageId);
     const attemptNumber = (count || 0) + 1;
 
-    await supabase
+    const { error: insertError } = await supabase
       .from('build_stage_results')
       .insert({
         enrollment_id: params.enrollmentId,
@@ -698,53 +929,103 @@ export class BuildHavenService {
         execution_time_ms: params.executionTimeMs,
         attempt_number: attemptNumber,
         structured_feedback: params.structuredFeedback,
+        ...(params.submissionSource !== undefined ? { submission_source: params.submissionSource } : {}),
+        ...(params.submissionRef !== undefined ? { submission_ref: params.submissionRef } : {}),
         completed_at: new Date().toISOString(),
       });
+    if (insertError) throw insertError;
 
     if (params.status !== 'passed') {
       await supabase
         .from('build_enrollments')
         .update({ last_push_at: new Date().toISOString() })
         .eq('id', params.enrollmentId);
-      return;
     }
+  }
+
+  static async completeStage(params: {
+    enrollmentId: string;
+    stageId: string;
+    userId: string;
+    commitHash: string;
+    status: 'passed' | 'failed';
+    output: string;
+    exitCode: number;
+    executionTimeMs: number;
+    structuredFeedback: Record<string, unknown>;
+  }) {
+    await BuildHavenService.recordStageResult(params);
+    if (params.status !== 'passed') return;
 
     const { data: enrollment } = await supabase
       .from('build_enrollments')
-      .select('*')
+      .select('id, current_stage')
       .eq('id', params.enrollmentId)
       .single();
     if (!enrollment) return;
 
-    await BuildHavenService.advanceEnrollmentOnStagePass(enrollment);
+    await BuildHavenService.advanceEnrollmentOnStagePass(enrollment.id, enrollment.current_stage);
   }
 
   /**
-   * Shared progress-advancement logic for a passed stage — moves current_stage
-   * forward, records completed_stages, updates progress_percentage, and marks
-   * the enrollment 'completed' once every stage has passed. Used by both the
-   * traditional (Docker test) and vibe (Playwright gate) completion paths so
-   * they can never drift out of sync with each other.
+   * Atomically advance enrollment progress on a passed stage — merges the passed
+   * stage number into `completed_stages` in SQL (preventing lost updates from
+   * concurrent completions), recomputes `progress_percentage`, moves
+   * `current_stage` forward, and marks the enrollment `'completed'` once all
+   * stages are done.
    */
-  private static async advanceEnrollmentOnStagePass(enrollment: { id: string; current_stage: number; completed_stages?: number[]; total_stages: number }) {
-    const completed = Array.from(new Set([...(enrollment.completed_stages || []), enrollment.current_stage]));
-    const nextStage = enrollment.current_stage + 1;
-    const finished = nextStage > enrollment.total_stages;
-
-    const progressPct =
-      enrollment.total_stages > 0 ? Math.round((completed.length / enrollment.total_stages) * 10000) / 100 : 0;
-
-    await supabase
-      .from('build_enrollments')
-      .update({
-        completed_stages: completed,
-        current_stage: finished ? enrollment.current_stage : nextStage,
-        progress_percentage: progressPct,
-        status: finished ? 'completed' : 'in_progress',
-        completed_at: finished ? new Date().toISOString() : null,
-        last_push_at: new Date().toISOString(),
-      })
-      .eq('id', enrollment.id);
+  static async advanceEnrollmentOnStagePass(enrollmentId: string, passedStageNumber: number) {
+    const { rows } = await pool.query(
+      `
+      UPDATE public.build_enrollments
+      SET
+        completed_stages = (
+          SELECT ARRAY(
+            SELECT DISTINCT s
+            FROM unnest(COALESCE(completed_stages, '{}'::integer[]) || ARRAY[$2::integer]) AS s
+            ORDER BY s
+          )
+        ),
+        current_stage = CASE
+          WHEN (
+            SELECT COUNT(DISTINCT s)
+            FROM unnest(COALESCE(completed_stages, '{}'::integer[]) || ARRAY[$2::integer]) AS s
+          ) >= total_stages AND total_stages > 0 THEN current_stage
+          ELSE GREATEST(current_stage, $2::integer + 1)
+        END,
+        progress_percentage = CASE
+          WHEN total_stages > 0 THEN ROUND(
+            (
+              (SELECT COUNT(DISTINCT s)
+               FROM unnest(COALESCE(completed_stages, '{}'::integer[]) || ARRAY[$2::integer]) AS s)::numeric
+              / total_stages
+            ) * 100,
+            2
+          )
+          ELSE 0
+        END,
+        status = CASE
+          WHEN (
+            SELECT COUNT(DISTINCT s)
+            FROM unnest(COALESCE(completed_stages, '{}'::integer[]) || ARRAY[$2::integer]) AS s
+          ) >= total_stages AND total_stages > 0 THEN 'completed'
+          ELSE 'in_progress'
+        END,
+        completed_at = CASE
+          WHEN (
+            SELECT COUNT(DISTINCT s)
+            FROM unnest(COALESCE(completed_stages, '{}'::integer[]) || ARRAY[$2::integer]) AS s
+          ) >= total_stages AND total_stages > 0 THEN COALESCE(completed_at, now())
+          ELSE NULL
+        END,
+        last_push_at = now(),
+        updated_at = now()
+      WHERE id = $1
+      RETURNING *;
+      `,
+      [enrollmentId, passedStageNumber]
+    );
+    return rows?.[0] ? omitWebhookSecret(rows[0]) : null;
   }
 
   static async getMyEnrollments(userId: string) {
@@ -755,10 +1036,11 @@ export class BuildHavenService {
         apprenticeship_programs (*)
       `)
       .eq('user_id', userId)
+      .is('deleted_at', null)
       .order('updated_at', { ascending: false });
     
     if (error) throw error;
-    return data || [];
+    return (data || []).map((row: any) => omitWebhookSecret(row));
   }
 
   static async getLeaderboard(programId: string, language?: string) {
@@ -779,12 +1061,12 @@ export class BuildHavenService {
     const enrollments = data || [];
     const userIds = [...new Set(enrollments.map((row: { user_id: string }) => row.user_id))];
 
-    const userMap = new Map<string, { full_name?: string; email?: string }>();
+    const userMap = new Map<string, { full_name?: string }>();
     const githubMap = new Map<string, string>();
 
     if (userIds.length > 0) {
       const [{ data: users }, { data: connections }] = await Promise.all([
-        supabase.from('users').select('id, full_name, email').in('id', userIds),
+        supabase.from('users').select('id, full_name').in('id', userIds),
         supabase
           .from('apprenticeship_github_connections')
           .select('user_id, github_username')
@@ -792,7 +1074,7 @@ export class BuildHavenService {
           .eq('is_active', true),
       ]);
 
-      (users || []).forEach((u: { id: string; full_name?: string; email?: string }) => {
+      (users || []).forEach((u: { id: string; full_name?: string }) => {
         userMap.set(u.id, u);
       });
       (connections || []).forEach((c: { user_id: string; github_username: string }) => {
@@ -806,7 +1088,6 @@ export class BuildHavenService {
       const display_name =
         user?.full_name?.trim() ||
         githubUsername ||
-        (user?.email ? user.email.split('@')[0] : null) ||
         `Builder ${String(row.user_id).slice(0, 6)}`;
 
       return {
@@ -826,80 +1107,123 @@ export class BuildHavenService {
     return rows;
   }
 
-  static async celebrateStage(userId: string, slug: string, stageNumber: number) {
+  static async celebrateStage(
+    userId: string,
+    slug: string,
+    stageNumber: number,
+    opts?: { language?: string; enrollmentId?: string }
+  ) {
     const challenge = await this.getChallengeBySlug(slug);
     if (!challenge) throw new Error('Challenge not found');
 
-    const { data: enrollment, error: enrollmentError } = await supabase
-      .from('build_enrollments')
-      .select('*')
-      .eq('user_id', userId)
-      .eq('program_id', challenge.id)
-      .maybeSingle();
-
-    if (enrollmentError) throw enrollmentError;
-    if (!enrollment) throw new Error('Enrollment not found');
-
-    const celebratedStages: number[] = enrollment.celebrated_stages || [];
-    if (celebratedStages.includes(stageNumber)) {
-      return enrollment;
-    }
-
-    const updatedCelebrated = [...celebratedStages, stageNumber];
-    const { data, error } = await supabase
-      .from('build_enrollments')
-      .update({ celebrated_stages: updatedCelebrated })
-      .eq('id', enrollment.id)
-      .select()
-      .single();
-
-    if (error) throw error;
-    return data;
-  }
-
-  static async adminListEnrollments(programId: string, filters?: { language?: string; status?: string; search?: string }) {
     let query = supabase
       .from('build_enrollments')
-      .select('*', { count: 'exact' })
-      .eq('program_id', programId)
-      .order('created_at', { ascending: false })
-      .limit(50);
+      .select('id, celebrated_stages, language')
+      .eq('user_id', userId)
+      .eq('program_id', challenge.id)
+      .is('deleted_at', null);
 
-    if (filters?.language) query = query.eq('language', filters.language);
-    if (filters?.status) query = query.eq('status', filters.status);
+    if (opts?.enrollmentId) {
+      query = query.eq('id', opts.enrollmentId);
+    } else if (opts?.language) {
+      query = query.eq('language', opts.language);
+    }
 
-    const { data: enrollments, error, count } = await query;
-    if (error) throw error;
+    const { data: matches, error: enrollmentError } = await query;
+    if (enrollmentError) throw enrollmentError;
+    if (!matches || matches.length === 0) {
+      throw new Error('Enrollment not found');
+    }
+    if (matches.length > 1) {
+      const err = new Error('Multiple enrollments found for this challenge; provide language or enrollment_id') as any;
+      err.statusCode = 400;
+      throw err;
+    }
 
-    const enrollmentList = enrollments || [];
-    if (enrollmentList.length === 0) {
+    const targetId = matches[0].id;
+    const { rows } = await pool.query(
+      `
+      UPDATE public.build_enrollments
+      SET celebrated_stages = (
+        SELECT ARRAY(
+          SELECT DISTINCT s
+          FROM unnest(COALESCE(celebrated_stages, '{}'::integer[]) || ARRAY[$2::integer]) AS s
+          ORDER BY s
+        )
+      ),
+      updated_at = now()
+      WHERE id = $1 AND user_id = $3 AND deleted_at IS NULL
+      RETURNING *;
+      `,
+      [targetId, stageNumber, userId]
+    );
+    if (!rows[0]) throw new Error('Enrollment not found');
+    return omitWebhookSecret(rows[0]);
+  }
+
+  static async adminListEnrollments(
+    programId: string,
+    filters?: { language?: string; status?: string; search?: string; limit?: number; offset?: number }
+  ) {
+    const conditions: string[] = ['e.program_id = $1', 'e.deleted_at IS NULL'];
+    const params: unknown[] = [programId];
+
+    if (filters?.language) {
+      params.push(filters.language);
+      conditions.push(`e.language = $${params.length}`);
+    }
+    if (filters?.status) {
+      params.push(filters.status);
+      conditions.push(`e.status = $${params.length}`);
+    }
+    if (filters?.search && filters.search.trim()) {
+      const escaped = filters.search.trim().replace(/[\\%_]/g, '\\$&');
+      params.push(`%${escaped}%`);
+      conditions.push(`(u.full_name ILIKE $${params.length} ESCAPE '\\' OR u.email ILIKE $${params.length} ESCAPE '\\')`);
+    }
+
+    const whereClause = conditions.join(' AND ');
+    const limit = Math.min(100, Math.max(1, Math.trunc(Number(filters?.limit) || 50)));
+    const offset = Math.max(0, Math.trunc(Number(filters?.offset) || 0));
+
+    const countResult = await pool.query(
+      `
+      SELECT COUNT(*)::int AS total
+      FROM public.build_enrollments e
+      LEFT JOIN public.users u ON u.id = e.user_id
+      WHERE ${whereClause}
+      `,
+      params
+    );
+    const total = Number(countResult.rows[0]?.total || 0);
+
+    if (total === 0) {
       return { enrollments: [], total: 0 };
     }
 
-    // Fetch user info
-    const userIds = [...new Set(enrollmentList.map((e: any) => e.user_id))];
-    const { data: users } = await supabase
-      .from('users')
-      .select('id, full_name, email, avatar_url')
-      .in('id', userIds);
+    const pageParams = [...params, limit, offset];
+    const dataResult = await pool.query(
+      `
+      SELECT
+        e.id, e.user_id, e.program_id, e.language, e.build_mode,
+        e.current_stage, e.completed_stages, e.celebrated_stages,
+        e.total_stages, e.progress_percentage, e.repo_full_name, e.repo_url,
+        e.status, e.started_at, e.completed_at, e.last_push_at, e.created_at, e.updated_at,
+        u.full_name AS user_full_name, u.email AS user_email, u.avatar_url AS user_avatar_url
+      FROM public.build_enrollments e
+      LEFT JOIN public.users u ON u.id = e.user_id
+      WHERE ${whereClause}
+      ORDER BY e.created_at DESC
+      LIMIT $${pageParams.length - 1} OFFSET $${pageParams.length}
+      `,
+      pageParams
+    );
 
-    const userMap = new Map((users || []).map((u: any) => [u.id, u]));
-
-    // Apply search filter on user name (post-query since users is a separate table)
-    let enrichedEnrollments = enrollmentList.map((e: any) => ({
-      ...e,
-      user: userMap.get(e.user_id) || null,
-    }));
-
-    if (filters?.search) {
-      const searchLower = filters.search.toLowerCase();
-      enrichedEnrollments = enrichedEnrollments.filter((e: any) =>
-        e.user?.full_name?.toLowerCase().includes(searchLower) ||
-        e.user?.email?.toLowerCase().includes(searchLower)
-      );
+    const enrollmentList = dataResult.rows || [];
+    if (enrollmentList.length === 0) {
+      return { enrollments: [], total };
     }
 
-    // Fetch stage results for each enrollment
     const enrollmentIds = enrollmentList.map((e: any) => e.id);
     const { data: stageResults } = await supabase
       .from('build_stage_results')
@@ -914,12 +1238,21 @@ export class BuildHavenService {
       resultsByEnrollment.set(r.enrollment_id, list);
     }
 
-    enrichedEnrollments = enrichedEnrollments.map((e: any) => ({
-      ...e,
-      stage_results: resultsByEnrollment.get(e.id) || [],
-    }));
+    const enrichedEnrollments = enrollmentList.map((row: any) => {
+      const { user_full_name, user_email, user_avatar_url, ...enrollment } = row;
+      return {
+        ...enrollment,
+        user: {
+          id: row.user_id,
+          full_name: user_full_name,
+          email: user_email,
+          avatar_url: user_avatar_url,
+        },
+        stage_results: resultsByEnrollment.get(row.id) || [],
+      };
+    });
 
-    return { enrollments: enrichedEnrollments, total: count || enrichedEnrollments.length };
+    return { enrollments: enrichedEnrollments, total };
   }
 
   static async adminManualPassStage(enrollmentId: string, stageId: string, adminUserId: string) {
@@ -938,6 +1271,7 @@ export class BuildHavenService {
         .select('*')
         .eq('program_id', enrollment.program_id)
         .eq('stage_number', enrollment.current_stage)
+        .eq('is_active', true)
         .single();
       if (stageError || !currentStage) throw new Error('Stage not found');
       stage = currentStage;
@@ -948,11 +1282,21 @@ export class BuildHavenService {
         .eq('id', stageId)
         .single();
       if (stageError || !specificStage) throw new Error('Stage not found');
+      if (specificStage.program_id !== enrollment.program_id) {
+        throw new Error('Stage does not belong to this enrollment');
+      }
       stage = specificStage;
     }
 
+    const { count } = await supabase
+      .from('build_stage_results')
+      .select('id', { count: 'exact', head: true })
+      .eq('enrollment_id', enrollmentId)
+      .eq('stage_id', stage.id);
+    const attemptNumber = (count || 0) + 1;
+
     // Insert a passed result with manual override
-    await supabase
+    const { error: insertError } = await supabase
       .from('build_stage_results')
       .insert({
         enrollment_id: enrollmentId,
@@ -963,29 +1307,48 @@ export class BuildHavenService {
         test_output: 'Manually passed by admin',
         exit_code: 0,
         execution_time_ms: 0,
-        attempt_number: 1,
+        attempt_number: attemptNumber,
         structured_feedback: { verdict: 'passed', manual_override: true },
         is_manual_override: true,
         overridden_by_admin_id: adminUserId,
         completed_at: new Date().toISOString(),
       });
+    if (insertError) throw insertError;
 
-    // Update enrollment progress
-    const completed = Array.from(new Set([...(enrollment.completed_stages || []), stage.stage_number]));
-    const nextStage = Math.max(enrollment.current_stage, stage.stage_number) + 1;
-    const finished = nextStage > enrollment.total_stages;
+    // Determine active stages so current_stage moves to the lowest incomplete active
+    // stage and status becomes 'completed' only when all active stages are passed.
+    const { data: activeStages, error: activeStagesError } = await supabase
+      .from('build_stages')
+      .select('stage_number')
+      .eq('program_id', enrollment.program_id)
+      .eq('is_active', true)
+      .order('stage_number', { ascending: true });
+    if (activeStagesError) throw activeStagesError;
+
+    const completed = Array.from(new Set([...(enrollment.completed_stages || []), stage.stage_number])).sort((a, b) => a - b);
+    const activeStageNumbers: number[] = (activeStages || []).map((s: any) => s.stage_number);
+    const incompleteActive = activeStageNumbers.filter((n) => !completed.includes(n));
+    const finished = activeStageNumbers.length > 0 && incompleteActive.length === 0;
+    const totalActive = activeStageNumbers.length || enrollment.total_stages || 0;
+    const completedActiveCount = activeStageNumbers.length > 0
+      ? activeStageNumbers.filter((n) => completed.includes(n)).length
+      : completed.length;
+    const nextStage = finished
+      ? (activeStageNumbers[activeStageNumbers.length - 1] ?? enrollment.current_stage)
+      : (incompleteActive[0] ?? enrollment.current_stage);
 
     const progressPct =
-      enrollment.total_stages > 0 ? Math.round((completed.length / enrollment.total_stages) * 10000) / 100 : 0;
+      totalActive > 0 ? Math.round((completedActiveCount / totalActive) * 10000) / 100 : 0;
 
     const { error: updateError } = await supabase
       .from('build_enrollments')
       .update({
         completed_stages: completed,
-        current_stage: finished ? enrollment.current_stage : nextStage,
+        current_stage: nextStage,
+        total_stages: totalActive,
         progress_percentage: progressPct,
         status: finished ? 'completed' : 'in_progress',
-        completed_at: finished ? new Date().toISOString() : null,
+        completed_at: finished ? (enrollment.completed_at || new Date().toISOString()) : null,
       })
       .eq('id', enrollmentId);
 
@@ -994,8 +1357,7 @@ export class BuildHavenService {
 
   /**
    * Check that a GitHub repo URL points at a real, public repository.
-   * Uses the unauthenticated GitHub REST API (fine for a single lookup —
-   * subject to GitHub's 60 req/hr per-IP limit for unauthenticated calls).
+   * Uses `GITHUB_BOT_TOKEN` when configured to avoid unauthenticated 60 req/hr limits.
    */
   private static async checkGithubRepoAccessible(rawUrl: string): Promise<{ ok: boolean; reason?: string }> {
     let owner: string | undefined;
@@ -1011,13 +1373,20 @@ export class BuildHavenService {
     } catch {
       return { ok: false, reason: 'Enter a valid GitHub repository URL, e.g. https://github.com/you/your-app' };
     }
-    if (!owner || !repo) {
+    if (!owner || !repo || !/^[A-Za-z0-9._-]+$/.test(owner) || !/^[A-Za-z0-9._-]+$/.test(repo)) {
       return { ok: false, reason: 'Enter a valid GitHub repository URL, e.g. https://github.com/you/your-app' };
     }
 
     try {
-      const res = await fetch(`https://api.github.com/repos/${owner}/${repo}`, {
-        headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'learning-haven-build-haven' },
+      const headers: Record<string, string> = {
+        Accept: 'application/vnd.github+json',
+        'User-Agent': 'learning-haven-build-haven',
+      };
+      if (process.env.GITHUB_BOT_TOKEN) {
+        headers.Authorization = `Bearer ${process.env.GITHUB_BOT_TOKEN}`;
+      }
+      const res = await fetch(`https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`, {
+        headers,
         signal: AbortSignal.timeout(8_000),
       });
       if (res.status === 404) return { ok: false, reason: 'Repository not found — make sure it exists and is public.' };
@@ -1066,138 +1435,141 @@ export class BuildHavenService {
       throw new Error('This enrollment is not in vibe mode');
     }
 
-    const allowed = await BuildHavenService.checkRateLimit(params.enrollmentId, 20);
-    if (!allowed) {
-      throw new Error('Rate limit exceeded: maximum 20 submissions per hour. Please wait before trying again.');
+    if (inFlightVibeEnrollments.has(params.enrollmentId)) {
+      const err = new Error('A verification run is already in progress for this enrollment. Please wait for it to finish.') as any;
+      err.statusCode = 429;
+      throw err;
     }
+    inFlightVibeEnrollments.add(params.enrollmentId);
 
-    const { data: stage } = await supabase
-      .from('build_stages')
-      .select('*')
-      .eq('id', params.stageId)
-      .single();
+    try {
+      const allowed = await BuildHavenService.checkRateLimit(params.enrollmentId, 20);
+      if (!allowed) {
+        const err = new Error('Rate limit exceeded: maximum 20 submissions per hour. Please wait before trying again.') as Error & { statusCode?: number };
+        err.statusCode = 429;
+        throw err;
+      }
 
-    if (!stage) throw new Error('Stage not found');
-    if (stage.program_id !== enrollment.program_id) {
-      throw new Error('Stage does not belong to this enrollment');
-    }
-    if (stage.verification_type !== 'contract') {
-      throw new Error('Stage is not a vibe/contract stage');
-    }
-    if (stage.stage_number !== enrollment.current_stage) {
-      throw new Error('You can only submit your current stage — earlier and later stages are read-only here.');
-    }
+      const stage = await BuildHavenService.resolveStageForExecution(params.stageId);
 
-    const contract = (stage.acceptance_contract || {}) as { journeys?: Journey[] };
-    const journeys = contract.journeys || [];
+      if (!stage) throw new Error('Stage not found');
+      if (stage.program_id !== enrollment.program_id) {
+        throw new Error('Stage does not belong to this enrollment');
+      }
+      if (stage.verification_type !== 'contract') {
+        throw new Error('Stage is not a vibe/contract stage');
+      }
+      if (stage.stage_number !== enrollment.current_stage) {
+        throw new Error('You can only submit your current stage — earlier and later stages are read-only here.');
+      }
 
-    let result: VibeVerificationResult;
-    if (params.submissionSource === 'live_url') {
-      try {
-        result = await runVibeVerification({ journeys, submissionRef: params.submissionRef });
-      } catch (err) {
-        if (err instanceof SubmissionUrlError) throw err;
-        logger.error('Vibe verification failed unexpectedly', err);
+      const contract = (stage.acceptance_contract || {}) as { journeys?: Journey[] };
+      const journeys = contract.journeys || [];
+
+      let result: VibeVerificationResult;
+      if (params.submissionSource === 'live_url') {
+        try {
+          result = await runVibeVerification({ journeys, submissionRef: params.submissionRef });
+        } catch (err) {
+          if (err instanceof SubmissionUrlError || err instanceof VibeBusyError || (err as any)?.statusCode === 429) {
+            throw err;
+          }
+          logger.error('Vibe verification failed unexpectedly', err);
+          result = {
+            verdict: 'failed',
+            gates_passed: 0,
+            gates_total: journeys.length,
+            score_pct: 0,
+            gate_results: [],
+            logs_tail: `[vibe] Verification could not run: ${err instanceof Error ? err.message : String(err)}`,
+            duration_ms: 0,
+            submission_source: 'live_url',
+            submission_ref: params.submissionRef,
+          };
+        }
+      } else {
+        const startedAt = Date.now();
+        const check = await BuildHavenService.checkGithubRepoAccessible(params.submissionRef);
         result = {
-          verdict: 'failed',
+          verdict: check.ok ? 'pending_review' : 'failed',
           gates_passed: 0,
           gates_total: journeys.length,
           score_pct: 0,
-          gate_results: [],
-          logs_tail: `[vibe] Verification could not run: ${err instanceof Error ? err.message : String(err)}`,
-          duration_ms: 0,
-          submission_source: 'live_url',
+          gate_results: journeys.map((j) => ({
+            journeyId: j.id,
+            label: j.label,
+            passed: false,
+            steps_passed: 0,
+            steps_total: (j.steps || []).length,
+            failure_reason: check.ok
+              ? 'Automated verification for GitHub repo submissions is not available yet — this submission is queued for manual review.'
+              : check.reason,
+            screenshot_url: null,
+          })),
+          logs_tail: check.ok
+            ? `[vibe] Repository ${params.submissionRef} verified reachable and public. Automated build+test verification for repo submissions is not yet available — flagged for manual review. In the meantime, deploy your app and submit its live URL instead for instant automated verification.`
+            : `[vibe] ${check.reason}`,
+          duration_ms: Date.now() - startedAt,
+          submission_source: 'github_push',
           submission_ref: params.submissionRef,
         };
       }
-    } else {
-      const startedAt = Date.now();
-      const check = await BuildHavenService.checkGithubRepoAccessible(params.submissionRef);
-      result = {
-        verdict: check.ok ? 'pending_review' : 'failed',
-        gates_passed: 0,
-        gates_total: journeys.length,
-        score_pct: 0,
-        gate_results: journeys.map((j) => ({
-          journeyId: j.id,
-          label: j.label,
-          passed: false,
-          steps_passed: 0,
-          steps_total: (j.steps || []).length,
-          failure_reason: check.ok
-            ? 'Automated verification for GitHub repo submissions is not available yet — this submission is queued for manual review.'
-            : check.reason,
-          screenshot_url: null,
-        })),
-        logs_tail: check.ok
-          ? `[vibe] Repository ${params.submissionRef} verified reachable and public. Automated build+test verification for repo submissions is not yet available — flagged for manual review. In the meantime, deploy your app and submit its live URL instead for instant automated verification.`
-          : `[vibe] ${check.reason}`,
-        duration_ms: Date.now() - startedAt,
-        submission_source: 'github_push',
-        submission_ref: params.submissionRef,
-      };
-    }
 
-    const { count } = await supabase
-      .from('build_stage_results')
-      .select('id', { count: 'exact', head: true })
-      .eq('enrollment_id', params.enrollmentId)
-      .eq('stage_id', params.stageId);
+      const dbStatus: 'passed' | 'failed' | 'pending_review' =
+        result.verdict === 'passed'
+          ? 'passed'
+          : result.verdict === 'pending_review'
+            ? 'pending_review'
+            : 'failed';
 
-    const dbStatus: 'passed' | 'failed' = result.verdict === 'passed' ? 'passed' : 'failed';
-
-    await supabase.from('build_stage_results').insert({
-      enrollment_id: params.enrollmentId,
-      stage_id: params.stageId,
-      user_id: params.userId,
-      commit_hash: null,
-      status: dbStatus,
-      test_output: result.logs_tail,
-      exit_code: null,
-      execution_time_ms: result.duration_ms,
-      attempt_number: (count || 0) + 1,
-      structured_feedback: result as unknown as Record<string, unknown>,
-      submission_source: params.submissionSource,
-      submission_ref: params.submissionRef,
-      completed_at: new Date().toISOString(),
-    });
-
-    if (result.verdict === 'passed') {
-      await BuildHavenService.advanceEnrollmentOnStagePass(enrollment);
-    } else {
-      await supabase
-        .from('build_enrollments')
-        .update({ last_push_at: new Date().toISOString() })
-        .eq('id', params.enrollmentId);
-    }
-
-    // Broadcast on the same channel the traditional-mode worker uses so the
-    // workspace UI's existing realtime handler (stage-pass modal, confetti,
-    // leaderboard refresh) works identically for vibe submissions.
-    try {
-      await supabase.channel(`build:${params.enrollmentId}`).send({
-        type: 'broadcast',
-        event: 'stage_result',
-        payload: {
-          enrollmentId: params.enrollmentId,
-          stageId: params.stageId,
-          stageNumber: stage.stage_number,
-          stage_number: stage.stage_number,
-          status: dbStatus,
-          output: result.logs_tail,
-          structuredFeedback: result,
-        },
+      await BuildHavenService.recordStageResult({
+        enrollmentId: params.enrollmentId,
+        stageId: params.stageId,
+        userId: params.userId,
+        commitHash: null,
+        status: dbStatus,
+        output: result.logs_tail,
+        exitCode: null,
+        executionTimeMs: result.duration_ms,
+        structuredFeedback: result as unknown as Record<string, unknown>,
+        submissionSource: params.submissionSource,
+        submissionRef: params.submissionRef,
       });
-      await supabase.channel(`build:${params.enrollmentId}`).send({
-        type: 'broadcast',
-        event: 'verification_complete',
-        payload: { enrollmentId: params.enrollmentId, status: dbStatus },
-      });
-    } catch (err) {
-      logger.warn('Failed to broadcast vibe stage_result', { enrollmentId: params.enrollmentId, err });
-    }
 
-    return result;
+      if (result.verdict === 'passed') {
+        await BuildHavenService.advanceEnrollmentOnStagePass(enrollment.id, stage.stage_number);
+      }
+
+      // Broadcast on the same channel the traditional-mode worker uses so the
+      // workspace UI's existing realtime handler (stage-pass modal, confetti,
+      // leaderboard refresh) works identically for vibe submissions.
+      try {
+        await supabase.channel(`build:${params.enrollmentId}`).send({
+          type: 'broadcast',
+          event: 'stage_result',
+          payload: {
+            enrollmentId: params.enrollmentId,
+            stageId: params.stageId,
+            stageNumber: stage.stage_number,
+            stage_number: stage.stage_number,
+            status: dbStatus,
+            output: result.logs_tail,
+            structuredFeedback: result,
+          },
+        });
+        await supabase.channel(`build:${params.enrollmentId}`).send({
+          type: 'broadcast',
+          event: 'verification_complete',
+          payload: { enrollmentId: params.enrollmentId, status: dbStatus },
+        });
+      } catch (err) {
+        logger.warn('Failed to broadcast vibe stage_result', { enrollmentId: params.enrollmentId, err });
+      }
+
+      return result;
+    } finally {
+      inFlightVibeEnrollments.delete(params.enrollmentId);
+    }
   }
 
   private static async syncStageCount(programId: string) {
@@ -1291,8 +1663,8 @@ export class BuildHavenService {
 
     const resultList = results || [];
 
-    // Per-stage stats
-    const stageMap = new Map<string, { stage_number: number; title: string; attempts: number; passed: number; totalTimeMs: number }>();
+    // Per-stage stats (exclude pending_review from failed/pass-rate denominator)
+    const stageMap = new Map<string, { stage_number: number; title: string; attempts: number; passed: number; pending_review: number; totalTimeMs: number }>();
     for (const r of resultList as any[]) {
       const key = r.stage_id;
       if (!stageMap.has(key)) {
@@ -1301,10 +1673,15 @@ export class BuildHavenService {
           title: r.build_stages.title,
           attempts: 0,
           passed: 0,
+          pending_review: 0,
           totalTimeMs: 0,
         });
       }
       const entry = stageMap.get(key)!;
+      if (r.status === 'pending_review') {
+        entry.pending_review += 1;
+        continue;
+      }
       entry.attempts += 1;
       if (r.status === 'passed') entry.passed += 1;
       entry.totalTimeMs += r.execution_time_ms || 0;
@@ -1355,35 +1732,71 @@ export class BuildHavenService {
   }
 
   // ---- Phase 3: Progress Badge API ----
-  static async generateProgressBadgeSvg(username: string, challengeSlug: string): Promise<string | null> {
-    const { data: user } = await supabase
-      .from('profiles')
-      .select('id')
-      .eq('username', username)
-      .single();
-      
-    if (!user) return null;
+  static async generateProgressBadgeSvg(
+    username: string,
+    challengeSlug: string,
+    language?: string
+  ): Promise<string | null> {
+    if (!BADGE_USERNAME_RE.test(username) || !BADGE_SLUG_RE.test(challengeSlug)) {
+      return null;
+    }
+    if (language !== undefined && !/^[a-z][a-z0-9_-]{0,31}$/i.test(language)) {
+      return null;
+    }
+
+    // Look up public portfolio handle first, falling back to active GitHub username.
+    let userId: string | null = null;
+    const { data: portfolio } = await supabase
+      .from('learner_portfolios')
+      .select('user_id')
+      .eq('handle', username.toLowerCase())
+      .eq('is_public', true)
+      .maybeSingle();
+
+    if (portfolio?.user_id) {
+      userId = portfolio.user_id;
+    } else {
+      const { data: githubConn } = await supabase
+        .from('apprenticeship_github_connections')
+        .select('user_id')
+        .eq('github_username', username)
+        .eq('is_active', true)
+        .maybeSingle();
+      userId = githubConn?.user_id || null;
+    }
+
+    if (!userId) return null;
 
     const { data: program } = await supabase
       .from('apprenticeship_programs')
       .select('id, title, total_projects')
       .eq('slug', challengeSlug)
-      .single();
+      .eq('program_type', 'build_challenge')
+      .maybeSingle();
 
     if (!program) return null;
 
-    const { data: enrollment } = await supabase
+    let enrollmentQuery = supabase
       .from('build_enrollments')
-      .select('current_stage')
-      .eq('user_id', user.id)
+      .select('completed_stages, status')
+      .eq('user_id', userId)
       .eq('program_id', program.id)
-      .single();
+      .is('deleted_at', null);
 
-    const currentStage = enrollment ? enrollment.current_stage : 0;
-    const totalStages = program.total_projects || 1;
-    const isCompleted = currentStage > totalStages;
-    
-    const displayStage = isCompleted ? totalStages : Math.max(0, currentStage - 1);
+    if (language) {
+      enrollmentQuery = enrollmentQuery.eq('language', language.toLowerCase());
+    }
+
+    const { data: enrollment } = await enrollmentQuery
+      .order('progress_percentage', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+
+    const completedCount = Array.isArray(enrollment?.completed_stages) ? enrollment.completed_stages.length : 0;
+    const rawTotal = Number(program.total_projects) || 0;
+    const totalStages = Math.max(1, rawTotal);
+    const displayStage = Math.min(completedCount, totalStages);
+    const isCompleted = enrollment?.status === 'completed' || (rawTotal > 0 && completedCount >= rawTotal);
     const progress = Math.min(100, Math.round((displayStage / totalStages) * 100));
 
     // Colors
@@ -1395,12 +1808,14 @@ export class BuildHavenService {
 
     const width = 280;
     const height = 80;
+    const safeTitle = escapeXml(String(program.title || 'Challenge'));
+    const safeUsername = escapeXml(username);
 
     return `
       <svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" fill="none" xmlns="http://www.w3.org/2000/svg">
         <rect width="${width}" height="${height}" rx="8" fill="${bgColor}" stroke="${borderColor}" stroke-width="1.5" />
         <text x="20" y="30" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="14" font-weight="bold" fill="${textColor}">
-          Build ${program.title}
+          Build ${safeTitle}
         </text>
         <text x="${width - 20}" y="30" text-anchor="end" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="12" fill="${textColor}" opacity="0.8">
           ${displayStage}/${totalStages} stages
@@ -1408,7 +1823,7 @@ export class BuildHavenService {
         <rect x="20" y="45" width="${width - 40}" height="10" rx="5" fill="${progressBg}" />
         <rect x="20" y="45" width="${(width - 40) * (progress / 100)}" height="10" rx="5" fill="${progressFill}" />
         <text x="20" y="70" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif" font-size="10" fill="${textColor}" opacity="0.6">
-          @${username}
+          @${safeUsername}
         </text>
       </svg>
     `.trim();
@@ -1421,10 +1836,22 @@ async function runDockerInWorkspace(params: {
   shellCommand: string;
   timeoutMs: number;
   containerName: string;
+  env?: Record<string, string>;
   /** Callback fired for each line of stdout/stderr for live streaming */
   onLogLine?: (line: string) => void;
 }) {
+  const envArgs: string[] = [];
+  if (params.env) {
+    for (const [key, value] of Object.entries(params.env)) {
+      if (/^BH_RAND_[A-Z0-9_]+$/i.test(key) && /^[A-Za-z0-9_-]{0,64}$/.test(value)) {
+        envArgs.push('-e', `${key}=${value}`);
+      }
+    }
+  }
+
   return await new Promise<{ exitCode: number; stdout: string; stderr: string }>((resolve) => {
+    // Note: --user is omitted because existing stage test images may rely on their
+    // configured default user for tool caches and read-only workspace access.
     const child = spawn('docker', [
       'run',
       '--rm',
@@ -1434,8 +1861,24 @@ async function runDockerInWorkspace(params: {
       'none',
       '--memory',
       '512m',
+      '--memory-swap',
+      '512m',
       '--cpus',
       '0.5',
+      '--pids-limit',
+      '128',
+      '--cap-drop',
+      'ALL',
+      '--security-opt',
+      'no-new-privileges:true',
+      '--read-only',
+      '--tmpfs',
+      '/tmp:rw,noexec,nosuid,size=64m',
+      '--ulimit',
+      'nofile=256:256',
+      '-e',
+      'HOME=/tmp',
+      ...envArgs,
       '-v',
       `${params.workdir}:/workspace:ro`,
       '-w',
@@ -1446,29 +1889,29 @@ async function runDockerInWorkspace(params: {
       params.shellCommand,
     ], { stdio: ['ignore', 'pipe', 'pipe'] });
 
-    let stdout = '';
-    let stderr = '';
+    const stdoutAcc = createOutputAccumulator();
+    const stderrAcc = createOutputAccumulator();
     let stdoutBuffer = '';
     let stderrBuffer = '';
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
-      try {
-        execSync(`docker kill ${params.containerName} >/dev/null 2>&1`);
-      } catch (err: any) {
-      logger.error('Error:', err);
-        // ignore
+      if (CONTAINER_NAME_RE.test(params.containerName)) {
+        const killer = spawn('docker', ['kill', params.containerName], { stdio: 'ignore' });
+        killer.on('error', (err) => {
+          logger.warn('Failed to kill timed-out docker container', { containerName: params.containerName, err });
+        });
+        killer.unref();
       }
-      stderr += '\n[runner] docker timeout';
+      appendOutput(stderrAcc, '\n[runner] docker timeout');
       params.onLogLine?.('[runner] docker timeout');
-      resolve({ exitCode: 124, stdout, stderr });
+      resolve({ exitCode: 124, stdout: stdoutAcc.text, stderr: stderrAcc.text });
     }, params.timeoutMs);
 
     child.stdout.on('data', (chunk) => {
-      const text = String(chunk);
-      stdout += text;
-      // Stream each line individually for live log output
-      if (params.onLogLine) {
-        stdoutBuffer += text;
+      appendOutput(stdoutAcc, chunk);
+      // Stream each line individually for live log output until capped
+      if (params.onLogLine && !stdoutAcc.truncated) {
+        stdoutBuffer += String(chunk);
         const lines = stdoutBuffer.split('\n');
         stdoutBuffer = lines.pop() || '';
         for (const line of lines) {
@@ -1477,11 +1920,10 @@ async function runDockerInWorkspace(params: {
       }
     });
     child.stderr.on('data', (chunk) => {
-      const text = String(chunk);
-      stderr += text;
-      // Stream stderr lines too
-      if (params.onLogLine) {
-        stderrBuffer += text;
+      appendOutput(stderrAcc, chunk);
+      // Stream stderr lines too until capped
+      if (params.onLogLine && !stderrAcc.truncated) {
+        stderrBuffer += String(chunk);
         const lines = stderrBuffer.split('\n');
         stderrBuffer = lines.pop() || '';
         for (const line of lines) {
@@ -1491,9 +1933,9 @@ async function runDockerInWorkspace(params: {
     });
     child.on('error', (error) => {
       clearTimeout(timer);
-      stderr += `\n${error.message}`;
+      appendOutput(stderrAcc, `\n${error.message}`);
       params.onLogLine?.(error.message);
-      resolve({ exitCode: 1, stdout, stderr });
+      resolve({ exitCode: 1, stdout: stdoutAcc.text, stderr: stderrAcc.text });
     });
     child.on('close', (code) => {
       clearTimeout(timer);
@@ -1502,38 +1944,49 @@ async function runDockerInWorkspace(params: {
         if (stdoutBuffer) params.onLogLine(stdoutBuffer);
         if (stderrBuffer) params.onLogLine(stderrBuffer);
       }
-      resolve({ exitCode: code ?? 1, stdout, stderr });
+      resolve({ exitCode: code ?? 1, stdout: stdoutAcc.text, stderr: stderrAcc.text });
     });
   });
 }
 
-async function runProcess(command: string, args: string[], timeoutMs = 60_000) {
+async function runProcess(
+  command: string,
+  args: string[],
+  timeoutMs = 60_000,
+  options?: { env?: NodeJS.ProcessEnv; secretsToRedact?: string[] }
+) {
+  const secrets = options?.secretsToRedact || [];
   return await new Promise<{ stdout: string; stderr: string }>((resolve, reject) => {
-    const child = spawn(command, args, { stdio: ['ignore', 'pipe', 'pipe'] });
-    let stdout = '';
-    let stderr = '';
+    const child = spawn(command, args, {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      env: options?.env,
+    });
+    const stdoutAcc = createOutputAccumulator();
+    const stderrAcc = createOutputAccumulator();
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
       reject(new Error(`${command} timed out`));
     }, timeoutMs);
 
     child.stdout.on('data', (chunk) => {
-      stdout += String(chunk);
+      appendOutput(stdoutAcc, chunk);
     });
     child.stderr.on('data', (chunk) => {
-      stderr += String(chunk);
+      appendOutput(stderrAcc, chunk);
     });
     child.on('error', (error) => {
       clearTimeout(timer);
-      reject(error);
+      reject(new Error(redactSecrets(error.message, secrets)));
     });
     child.on('close', (code) => {
       clearTimeout(timer);
       if (code === 0) {
-        resolve({ stdout, stderr });
+        resolve({ stdout: stdoutAcc.text, stderr: stderrAcc.text });
       } else {
-        logger.warn('Process failed', { command, args, code, stderr });
-        reject(new Error(stderr || `${command} failed`));
+        const safeArgs = args.map((arg) => redactSecrets(arg, secrets));
+        const safeStderr = redactSecrets(stderrAcc.text, secrets);
+        logger.warn('Process failed', { command, args: safeArgs, code, stderr: safeStderr });
+        reject(new Error(safeStderr || `${command} failed`));
       }
     });
   });

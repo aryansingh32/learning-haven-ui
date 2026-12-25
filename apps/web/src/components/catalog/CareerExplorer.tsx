@@ -35,23 +35,14 @@ export function CareerExplorer({ title, careers, onCareerClick, onExploreAllClic
             type="button"
             onClick={() => onCareerClick?.(career)}
             className={cn(
-              'min-w-[280px] max-w-[280px] snap-start rounded-2xl border border-primary/20 bg-gradient-to-br from-card to-card/50 backdrop-blur-md p-5 flex flex-col',
-              'text-left hover:border-primary/50 hover:shadow-[0_8px_30px_rgb(0,0,0,0.12)] hover:-translate-y-1 transition-all shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary group'
+              'min-w-[260px] max-w-[260px] snap-start rounded-2xl border border-border/75 bg-card p-4 flex flex-col',
+              'text-left hover:border-primary/40 hover:shadow-sm transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary group'
             )}
           >
-            <div className="flex items-start justify-between mb-4">
-              <div className="space-y-1.5">
-                <h3 className="font-display font-semibold text-base leading-tight group-hover:text-primary transition-colors">{career.title}</h3>
-                <p className="text-xs font-medium text-reward flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-reward animate-pulse"></span>
-                  {career.salary} Avg. Salary
-                </p>
-              </div>
-            </div>
-            
-            <p className="text-sm text-muted-foreground mb-4">
-              <strong className="text-foreground">{career.jobs}</strong> open positions
-            </p>
+            <h3 className="font-display font-semibold text-base leading-tight group-hover:text-primary transition-colors mb-2">{career.title}</h3>
+            {career.description && (
+              <p className="text-xs text-muted-foreground line-clamp-2 mb-3">{career.description}</p>
+            )}
             
             {career.skills && career.skills.length > 0 && (
               <div className="flex flex-wrap gap-1.5 mt-auto pt-4 border-t border-border/50">

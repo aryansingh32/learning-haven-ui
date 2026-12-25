@@ -42,7 +42,7 @@ export function DailyProblemCard() {
       ) : null}
       <button
         onClick={() => navigate(`/problems/${p.slug}`)}
-        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold gradient-golden text-primary-foreground shrink-0"
+        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold gradient-golden text-reward-foreground hover:opacity-95 transition-opacity shrink-0"
       >
         {done ? 'Practise again' : 'Solve it'} <ArrowRight className="w-3.5 h-3.5" aria-hidden />
       </button>

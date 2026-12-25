@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
-import { Mail, Bell, Send, Save, Plus, Trash2, Loader2 } from 'lucide-react';
+import { Mail, Bell, Send, Save, Plus, Trash2, Loader2, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
 
 interface Template {
@@ -18,20 +18,20 @@ interface Template {
 }
 
 const DEFAULT_TEMPLATES: Template[] = [
-    { id: '1', name: 'Welcome Email', type: 'email', subject: 'Welcome to Learning Haven, {{name}}!', body: '<h1>Welcome!</h1>\n<p>Hi {{name}},</p>\n<p>We are thrilled to have you join Learning Haven. Start learning today!</p>' },
+    { id: '1', name: 'Welcome Email', type: 'email', subject: 'Welcome to Forge, {{name}}!', body: '<h1>Welcome!</h1>\n<p>Hi {{name}},</p>\n<p>We are thrilled to have you join Forge. Start learning today!</p>' },
     { id: '2', name: 'Subscription Activated', type: 'email', subject: 'Your PRO subscription is now active', body: '<h1>You\'re now PRO!</h1>\n<p>Hi {{name}},</p>\n<p>Your subscription has been activated. Enjoy unlimited access!</p>' },
     { id: '3', name: 'Streak Warning', type: 'push', body: 'You\'re about to lose your {{streak}}-day streak! Log in now to keep it going 🔥' },
 ];
 
 export default function CommunicationCenter() {
     const queryClient = useQueryClient();
-    const [templates, setTemplates] = useState<Template[]>(DEFAULT_TEMPLATES);
-    const [activeId, setActiveId] = useState<string>(DEFAULT_TEMPLATES[0].id);
+    const [templates, setTemplates] = useState<Template[]>([]);
+    const [activeId, setActiveId] = useState<string>('');
     const [edited, setEdited] = useState<Template>(DEFAULT_TEMPLATES[0]);
     const [sendingTest, setSendingTest] = useState(false);
 
     // Load templates from API
-    const { data: templatesData, isLoading } = useQuery({
+    const { data: templatesData, isLoading, isError, isFetching, refetch } = useQuery({
         queryKey: ['comm-templates'],
         queryFn: async () => {
             const res = await api.get('/admin/communication/templates');
@@ -39,14 +39,14 @@ export default function CommunicationCenter() {
         },
     });
 
-    // Sync state when API data loads
+    // Sync state when API data loads (only seed defaults if API succeeded with an empty list)
     useEffect(() => {
+        if (!templatesData) return;
         const fetched = (templatesData as any)?.templates;
-        if (fetched?.length > 0) {
-            setTemplates(fetched);
-            setActiveId(fetched[0].id);
-            setEdited(fetched[0]);
-        }
+        const initial = Array.isArray(fetched) && fetched.length > 0 ? fetched : DEFAULT_TEMPLATES;
+        setTemplates(initial);
+        setActiveId(initial[0].id);
+        setEdited(initial[0]);
     }, [templatesData]);
 
     // Sync edited when active changes
@@ -122,11 +122,11 @@ export default function CommunicationCenter() {
                     <p className="text-muted-foreground mt-1">Manage email and push notification templates</p>
                 </div>
                 <div className="flex gap-2">
-                    <Button variant="outline" onClick={sendTest} disabled={sendingTest || !active}>
+                    <Button variant="outline" onClick={sendTest} disabled={sendingTest || !active || isError}>
                         {sendingTest ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Send className="w-4 h-4 mr-2" />}
                         Send Test
                     </Button>
-                    <Button onClick={() => saveMut.mutate()} disabled={saveMut.isPending}>
+                    <Button onClick={() => saveMut.mutate()} disabled={saveMut.isPending || isError || !templatesData || !active}>
                         {saveMut.isPending ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Save className="w-4 h-4 mr-2" />}
                         Save Template
                     </Button>
@@ -135,6 +135,16 @@ export default function CommunicationCenter() {
 
             {isLoading ? (
                 <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
+            ) : isError || !templatesData ? (
+                <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-6 text-center space-y-3">
+                    <AlertCircle className="h-7 w-7 text-red-300 mx-auto" />
+                    <p className="text-sm text-red-200">
+                        Could not load communication templates. Saving is disabled so live templates are not overwritten with defaults.
+                    </p>
+                    <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+                        {isFetching ? 'Retrying…' : 'Retry'}
+                    </Button>
+                </div>
             ) : (
                 <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
                     {/* Template List Sidebar */}
@@ -143,7 +153,7 @@ export default function CommunicationCenter() {
                             <CardHeader className="pb-3">
                                 <CardTitle className="text-base flex items-center justify-between">
                                     Templates
-                                    <Button variant="ghost" size="icon" className="h-6 w-6" onClick={addTemplate}>
+                                    <Button variant="ghost" size="icon" aria-label="Add template" className="h-6 w-6" onClick={addTemplate}>
                                         <Plus className="w-4 h-4" />
                                     </Button>
                                 </CardTitle>
@@ -166,8 +176,10 @@ export default function CommunicationCenter() {
                                             <span className="truncate">{t.name}</span>
                                         </button>
                                         <button
-                                            className="opacity-0 group-hover:opacity-100 transition-opacity p-1 hover:text-destructive"
+                                            type="button"
+                                            className="opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100 transition-opacity p-1 hover:text-destructive"
                                             onClick={() => deleteTemplate(t.id)}
+                                            aria-label={`Delete ${t.name}`}
                                             title="Delete template"
                                         >
                                             <Trash2 className="w-3.5 h-3.5" />

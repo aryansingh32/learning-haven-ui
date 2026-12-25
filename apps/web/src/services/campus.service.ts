@@ -5,7 +5,7 @@
 // required for Forge-only learners: every call fails quietly when the Campus
 // API isn't configured, and the UI simply hides the college area.
 
-import { addDeviceHeaders } from '@/lib/device';
+import { addDeviceHeaders, peekDeviceIdentity } from '@/lib/device';
 import axios, { AxiosError, InternalAxiosRequestConfig } from 'axios';
 import { ensureValidAccessToken, getAccessToken, getRefreshToken, refreshAccessToken } from '@/lib/authSession';
 
@@ -44,7 +44,7 @@ client.interceptors.response.use(
       }
     }
     const message = error.response?.data?.error
-      || (error.code === 'ERR_NETWORK' ? 'You seem to be offline. Your answers are safe — reconnect and try again.' : error.message);
+      || (error.code === 'ERR_NETWORK' ? 'Couldn’t reach Forge Campus. Check your connection and try again.' : error.message);
     return Promise.reject(new CampusApiError(message, status));
   }
 );
@@ -277,12 +277,72 @@ export const startAssignment = (assignmentId: string, rules: string[] = []): Pro
 // Opening an attempt whose time ran out submits (and judges) it, so allow time.
 export const fetchAttemptView = (attemptId: string): Promise<AttemptView> => client.get(`/my/attempts/${attemptId}`, { timeout: 120_000 });
 
-export const saveCampusAnswer = (
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const isTransientError = (err: unknown): boolean => {
+  if (err instanceof CampusApiError) {
+    if (err.status === undefined) return true; // network/timeout
+    return err.status === 408 || err.status === 429 || err.status >= 500;
+  }
+  return true;
+};
+
+export const saveCampusAnswer = async (
   attemptId: string,
   questionId: string,
-  body: { selectedOptions?: string[] | null; natValue?: number | null; textValue?: string | null; code?: string | null; language?: CodeLanguage | null; markedForReview?: boolean }
-): Promise<{ questionId: string; status: AnswerStatus }> =>
-  client.put(`/my/attempts/${attemptId}/answers/${questionId}`, body);
+  body: { selectedOptions?: string[] | null; natValue?: number | null; textValue?: string | null; code?: string | null; language?: CodeLanguage | null; markedForReview?: boolean },
+  options?: { retries?: number },
+): Promise<{ questionId: string; status: AnswerStatus }> => {
+  const maxRetries = Math.max(0, options?.retries ?? 0);
+  let lastError: unknown;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await client.put(`/my/attempts/${attemptId}/answers/${questionId}`, body);
+    } catch (err) {
+      lastError = err;
+      if (attempt >= maxRetries || !isTransientError(err)) throw err;
+      await sleep(250 * (attempt + 1) + Math.floor(Math.random() * 120));
+    }
+  }
+  throw lastError;
+};
+
+/** Best-effort keepalive flush on pagehide/tab close for unsynced answers. */
+export const flushPendingKeepalive = (
+  attemptId: string,
+  entries: Array<[string, { selectedOptions?: string[] | null; natValue?: number | null; textValue?: string | null; code?: string | null; language?: CodeLanguage | null; markedForReview?: boolean }]>,
+): void => {
+  if (entries.length === 0 || typeof fetch !== 'function') return;
+  const token = getAccessToken();
+  if (!token) return;
+  let bytesSent = 0;
+  const MAX_KEEPALIVE_BYTES = 55_000;
+  const encoder = typeof TextEncoder !== 'undefined' ? new TextEncoder() : null;
+  const device = peekDeviceIdentity();
+  for (const [questionId, payload] of entries) {
+    const json = JSON.stringify(payload);
+    const byteLength = encoder ? encoder.encode(json).byteLength : json.length * 3;
+    if (bytesSent + byteLength > MAX_KEEPALIVE_BYTES) break;
+    bytesSent += byteLength;
+    try {
+      const headers: Record<string, string> = {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      };
+      if (device) {
+        headers['X-Device-Id'] = device.id;
+        headers['X-Device-Info'] = device.info;
+      }
+      void fetch(`${CAMPUS_BASE_URL}/my/attempts/${attemptId}/answers/${questionId}`, {
+        method: 'PUT',
+        keepalive: true,
+        headers,
+        body: json,
+      }).catch(() => {});
+    } catch {
+      /* ignore keepalive errors during unload */
+    }
+  }
+};
 
 /** Run code on the sample tests only. Doesn't save or score anything. */
 export const runCampusCode = (attemptId: string, questionId: string, body: { code: string; language: CodeLanguage }): Promise<CodeRunResult> =>

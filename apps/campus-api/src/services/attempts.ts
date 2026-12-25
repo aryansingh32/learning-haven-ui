@@ -25,6 +25,7 @@ import {
   SNAPSHOT_LIMITS,
 } from '@repo/assessment-core';
 import { asSystem, asUser, Db } from '../db';
+import { recordDevice } from '../controls';
 import type { DeviceInfo } from '@repo/assessment-core';
 import { badRequest, HttpError, notFound } from '../errors';
 import { JudgedLanguage, judgeCode, JudgeUnavailableError, languagesOf, StarterCode } from './judge';
@@ -514,6 +515,14 @@ export async function startAttempt(userId: string, assignmentId: string, consent
     }
   });
 
+  if (client?.deviceId) {
+    try {
+      await recordDevice(userId, client);
+    } catch (err) {
+      console.warn('Failed to record device on attempt start:', err instanceof Error ? err.message : String(err));
+    }
+  }
+
   return getAttemptView(userId, attemptId);
 }
 
@@ -666,86 +675,92 @@ export async function saveAnswer(
 ) {
   const attempt = await guardDevice(await closeIfExpired(await ownAttempt(userId, attemptId)), client);
   if (attempt.status !== 'in_progress') throw new HttpError(409, 'Time is up — this attempt has been submitted.');
-  assertInCurrentSection(attempt, questionId);
 
-  const answers: AnswerState[] = attempt.answers ?? [];
-  const idx = answers.findIndex((a) => a.question_id === questionId);
-  if (idx < 0) throw badRequest('That question is not part of this test.');
+  return asSystem(async (db) => {
+    const locked = (await db.query<AttemptRow>(
+      `select * from public.test_attempts where id = $1 for update`,
+      [attemptId]
+    )).rows[0];
+    if (!locked || locked.status !== 'in_progress' || new Date(locked.expires_at) <= new Date()) {
+      throw new HttpError(409, 'Time is up — this attempt has been submitted.');
+    }
+    assertInCurrentSection(locked, questionId);
 
-  const question = await asSystem(async (db) => (await db.query<Pick<QuestionRow, 'options' | 'question_type' | 'starter_code' | 'max_words'>>(
-    `select options, question_type, starter_code, max_words from public.testseries_questions where id = $1`, [questionId]
-  )).rows[0]);
-  if (!question) throw badRequest('That question is not part of this test.');
+    const answers: AnswerState[] = locked.answers ?? [];
+    const idx = answers.findIndex((a) => a.question_id === questionId);
+    if (idx < 0) throw badRequest('That question is not part of this test.');
 
-  if (question.question_type === 'coding') {
-    if (payload.selectedOptions?.length || (payload.natValue !== undefined && payload.natValue !== null)) {
-      throw badRequest('This is a coding question — save code, not an option.');
-    }
-    const previous = answers[idx];
-    const code = payload.code !== undefined ? payload.code : previous.code ?? null;
-    const language = payload.language !== undefined ? payload.language : previous.language ?? null;
-    if (code && (!language || !languagesOf(question.starter_code).includes(language as JudgedLanguage))) {
-      throw badRequest('Pick one of the languages this question allows.');
-    }
-    const hasCode = Boolean(code?.trim());
-    answers[idx] = {
-      question_id: questionId,
-      status: hasCode ? (payload.markedForReview ? 'answered_marked' : 'answered') : (payload.markedForReview ? 'marked_for_review' : 'visited'),
-      selected_options: null,
-      nat_value: null,
-      code,
-      language,
-    };
-  } else if (TEXT_TYPES.has(question.question_type)) {
-    if (payload.code || payload.selectedOptions?.length || (payload.natValue !== undefined && payload.natValue !== null)) {
-      throw badRequest('Type your answer for this question.');
-    }
-    const previous = answers[idx];
-    const text = payload.textValue !== undefined ? payload.textValue : previous.text_value ?? null;
-    if (text && text.length > MAX_TEXT_ANSWER) throw badRequest('That answer is too long.');
-    if (text && question.question_type === 'fib' && text.length > 500) throw badRequest('Keep this answer short — a word or a phrase.');
-    if (text && question.max_words && wordCount(text) > question.max_words) {
-      throw badRequest(`Keep your answer within ${question.max_words} words.`);
-    }
-    const hasText = Boolean(text?.trim());
-    answers[idx] = {
-      question_id: questionId,
-      status: hasText ? (payload.markedForReview ? 'answered_marked' : 'answered') : (payload.markedForReview ? 'marked_for_review' : 'visited'),
-      selected_options: null,
-      nat_value: null,
-      text_value: text,
-    };
-  } else {
-    if (payload.code) throw badRequest('Only coding questions take code.');
-    if (payload.textValue) throw badRequest('Pick an option for this question.');
-    if (payload.selectedOptions?.length) {
-      const ids = new Set((question.options ?? []).map((o) => o.id));
-      const single = question.question_type === 'mcq' || question.question_type === 'tf';
-      const valid = payload.selectedOptions.every((o) => ids.has(o)) && (!single || payload.selectedOptions.length === 1);
-      if (!valid) throw badRequest('That answer is not one of the options.');
-    }
-    const hasAnswer = Boolean(payload.selectedOptions?.length) || (payload.natValue !== undefined && payload.natValue !== null);
-    answers[idx] = {
-      question_id: questionId,
-      status: hasAnswer
-        ? (payload.markedForReview ? 'answered_marked' : 'answered')
-        : (payload.markedForReview ? 'marked_for_review' : 'visited'),
-      selected_options: payload.selectedOptions?.length ? payload.selectedOptions : null,
-      nat_value: payload.natValue ?? null,
-    };
-  }
-  const status = answers[idx].status;
+    const question = (await db.query<Pick<QuestionRow, 'options' | 'question_type' | 'starter_code' | 'max_words'>>(
+      `select options, question_type, starter_code, max_words from public.testseries_questions where id = $1`, [questionId]
+    )).rows[0];
+    if (!question) throw badRequest('That question is not part of this test.');
 
-  const updated = await asSystem(async (db) => {
-    const { rowCount } = await db.query(
+    if (question.question_type === 'coding') {
+      if (payload.selectedOptions?.length || (payload.natValue !== undefined && payload.natValue !== null)) {
+        throw badRequest('This is a coding question — save code, not an option.');
+      }
+      const previous = answers[idx];
+      const code = payload.code !== undefined ? payload.code : previous.code ?? null;
+      const language = payload.language !== undefined ? payload.language : previous.language ?? null;
+      if (code && (!language || !languagesOf(question.starter_code).includes(language as JudgedLanguage))) {
+        throw badRequest('Pick one of the languages this question allows.');
+      }
+      const hasCode = Boolean(code?.trim());
+      answers[idx] = {
+        question_id: questionId,
+        status: hasCode ? (payload.markedForReview ? 'answered_marked' : 'answered') : (payload.markedForReview ? 'marked_for_review' : 'visited'),
+        selected_options: null,
+        nat_value: null,
+        code,
+        language,
+      };
+    } else if (TEXT_TYPES.has(question.question_type)) {
+      if (payload.code || payload.selectedOptions?.length || (payload.natValue !== undefined && payload.natValue !== null)) {
+        throw badRequest('Type your answer for this question.');
+      }
+      const previous = answers[idx];
+      const text = payload.textValue !== undefined ? payload.textValue : previous.text_value ?? null;
+      if (text && text.length > MAX_TEXT_ANSWER) throw badRequest('That answer is too long.');
+      if (text && question.question_type === 'fib' && text.length > 500) throw badRequest('Keep this answer short — a word or a phrase.');
+      if (text && question.max_words && wordCount(text) > question.max_words) {
+        throw badRequest(`Keep your answer within ${question.max_words} words.`);
+      }
+      const hasText = Boolean(text?.trim());
+      answers[idx] = {
+        question_id: questionId,
+        status: hasText ? (payload.markedForReview ? 'answered_marked' : 'answered') : (payload.markedForReview ? 'marked_for_review' : 'visited'),
+        selected_options: null,
+        nat_value: null,
+        text_value: text,
+      };
+    } else {
+      if (payload.code) throw badRequest('Only coding questions take code.');
+      if (payload.textValue) throw badRequest('Pick an option for this question.');
+      if (payload.selectedOptions?.length) {
+        const ids = new Set((question.options ?? []).map((o) => o.id));
+        const single = question.question_type === 'mcq' || question.question_type === 'tf';
+        const valid = payload.selectedOptions.every((o) => ids.has(o)) && (!single || payload.selectedOptions.length === 1);
+        if (!valid) throw badRequest('That answer is not one of the options.');
+      }
+      const hasAnswer = Boolean(payload.selectedOptions?.length) || (payload.natValue !== undefined && payload.natValue !== null);
+      answers[idx] = {
+        question_id: questionId,
+        status: hasAnswer
+          ? (payload.markedForReview ? 'answered_marked' : 'answered')
+          : (payload.markedForReview ? 'marked_for_review' : 'visited'),
+        selected_options: payload.selectedOptions?.length ? payload.selectedOptions : null,
+        nat_value: payload.natValue ?? null,
+      };
+    }
+    const status = answers[idx].status;
+
+    await db.query(
       `update public.test_attempts set answers = $2::jsonb, last_seen_at = now()
-        where id = $1 and status = 'in_progress' and expires_at > now()`,
+        where id = $1`,
       [attemptId, JSON.stringify(answers)]
     );
-    return rowCount;
+    return { questionId, status };
   });
-  if (!updated) throw new HttpError(409, 'Time is up — this attempt has been submitted.');
-  return { questionId, status };
 }
 
 // One sample run per attempt at a time, and not more often than this.

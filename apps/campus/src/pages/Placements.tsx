@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -32,8 +32,8 @@ function DriveList({ orgId }: { orgId: string }) {
   const qc = useQueryClient();
   const [creating, setCreating] = useState(false);
   const drives = useQuery({ queryKey: ['drives', orgId], queryFn: () => api<Drive[]>(`/orgs/${orgId}/drives`) });
-  if (drives.isLoading) return <Loading />;
-  if (drives.error) return <ErrorNote error={drives.error} />;
+  if (drives.error && !drives.data) return <ErrorNote error={drives.error} onRetry={() => void drives.refetch()} retrying={drives.isFetching} />;
+  if (drives.isLoading || !drives.data) return <Loading />;
   const manage = can('placements.manage');
   return (
     <>
@@ -72,6 +72,7 @@ function DriveList({ orgId }: { orgId: string }) {
 }
 
 function NewDrive({ orgId, onClose, onCreated }: { orgId: string; onClose: () => void; onCreated: () => void }) {
+  const formRef = useRef<HTMLFormElement>(null);
   const batches = useQuery({ queryKey: ['batches', orgId], queryFn: () => api<Batch[]>(`/orgs/${orgId}/batches`) });
   const departments = useQuery({ queryKey: ['departments', orgId], queryFn: () => api<Department[]>(`/orgs/${orgId}/departments`) });
   const [f, setF] = useState({ company: '', roleTitle: '', ctc: '', location: '', jobType: 'full_time', description: '',
@@ -96,7 +97,7 @@ function NewDrive({ orgId, onClose, onCreated }: { orgId: string; onClose: () =>
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader><DialogTitle>New placement drive</DialogTitle></DialogHeader>
-        <form className="space-y-4" onSubmit={(e) => submit(e, true)}>
+        <form ref={formRef} className="space-y-4" onSubmit={(e) => submit(e, true)}>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Company" htmlFor="d-company"><Input id="d-company" required value={f.company} onChange={set('company')} /></Field>
             <Field label="Role" htmlFor="d-role"><Input id="d-role" required value={f.roleTitle} onChange={set('roleTitle')} placeholder="Graduate Engineer Trainee" /></Field>
@@ -112,6 +113,8 @@ function NewDrive({ orgId, onClose, onCreated }: { orgId: string; onClose: () =>
           <Field label="About the role (optional)" htmlFor="d-desc"><Textarea id="d-desc" rows={3} value={f.description} onChange={set('description')} /></Field>
           <fieldset className="space-y-3 rounded-md border p-4">
             <legend className="px-1 text-sm font-medium">Who may apply</legend>
+            {batches.error && <ErrorNote error={batches.error} onRetry={() => void batches.refetch()} retrying={batches.isFetching} />}
+            {departments.error && <ErrorNote error={departments.error} onRetry={() => void departments.refetch()} retrying={departments.isFetching} />}
             <div className="flex flex-wrap gap-3 text-sm">
               <span className="text-muted-foreground">Batches (none = all):</span>
               {(batches.data ?? []).map((b) => (
@@ -134,7 +137,17 @@ function NewDrive({ orgId, onClose, onCreated }: { orgId: string; onClose: () =>
             )}
           </fieldset>
           <DialogFooter className="gap-2">
-            <Button type="button" variant="outline" disabled={create.isPending} onClick={(e) => submit(e as unknown as FormEvent, false)}>Save as draft</Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={create.isPending}
+              onClick={() => {
+                if (!formRef.current?.reportValidity()) return;
+                create.mutate(false);
+              }}
+            >
+              Save as draft
+            </Button>
             <Button type="submit" disabled={create.isPending}>Open applications</Button>
           </DialogFooter>
         </form>
@@ -164,12 +177,13 @@ function DriveDetail({ orgId, driveId }: { orgId: string; driveId: string }) {
     onSuccess: () => { setRound({ name: '', kind: 'test', assignmentId: '', scheduledAt: '' }); refresh(); }, onError: fail });
   const removeRound = useMutation({ mutationFn: (id: string) => del(`/orgs/${orgId}/drives/${driveId}/rounds/${id}`), onSuccess: refresh, onError: fail });
 
-  if (drives.isLoading || students.isLoading) return <Loading />;
-  if (drives.error) return <ErrorNote error={drives.error} />;
-  const d = drives.data!.find((x) => x.id === driveId);
+  if (drives.error && !drives.data) return <ErrorNote error={drives.error} onRetry={() => void drives.refetch()} retrying={drives.isFetching} />;
+  if (drives.isLoading || !drives.data) return <Loading />;
+  const d = drives.data.find((x) => x.id === driveId);
   if (!d) return <ErrorNote error={new Error('Drive not found.')} />;
   const rows = (students.data?.rows ?? []).filter((r) => filter === 'all' || (r.status && r.status !== 'withdrawn'));
   const showCgpa = rows.some((r) => r.cgpa !== undefined);
+  const colCount = (manage ? 1 : 0) + 4 + (showCgpa ? 1 : 0);
   async function exportCsv() {
     try { await download(`/orgs/${orgId}/drives/${driveId}/students?format=csv`, 'applicants.csv'); } catch (e) { toast.error((e as Error).message); }
   }
@@ -203,6 +217,9 @@ function DriveDetail({ orgId, driveId }: { orgId: string; driveId: string }) {
         )}
         {manage && (
           <form className="mt-3 flex flex-wrap items-end gap-2" onSubmit={(e) => { e.preventDefault(); if (round.name.trim()) addRound.mutate(); }}>
+            {round.kind === 'test' && assignments.error && (
+              <div className="w-full"><ErrorNote error={assignments.error} onRetry={() => void assignments.refetch()} retrying={assignments.isFetching} /></div>
+            )}
             <Field label="Round" htmlFor="r-name"><Input id="r-name" value={round.name} onChange={(e) => setRound({ ...round, name: e.target.value })} placeholder="Online assessment" /></Field>
             <Field label="Kind" htmlFor="r-kind">
               <select id="r-kind" value={round.kind} onChange={(e) => setRound({ ...round, kind: e.target.value })} className="block rounded-md border bg-card px-3 py-2 text-sm">
@@ -226,9 +243,9 @@ function DriveDetail({ orgId, driveId }: { orgId: string; driveId: string }) {
       <section className="mt-6">
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <h2 className="font-semibold">Students</h2>
-          <div className="flex gap-1 text-sm" role="tablist" aria-label="Show">
+          <div className="flex gap-1 text-sm" role="group" aria-label="Show">
             {([['applied', 'Applied'], ['all', 'Everyone eligible']] as const).map(([v, l]) => (
-              <button key={v} role="tab" aria-selected={filter === v} onClick={() => setFilter(v)}
+              <button key={v} type="button" aria-pressed={filter === v} onClick={() => setFilter(v)}
                 className={`rounded-md px-3 py-1 ${filter === v ? 'bg-primary/10 font-medium text-primary' : 'text-muted-foreground hover:bg-accent'}`}>{l}</button>
             ))}
           </div>
@@ -241,6 +258,11 @@ function DriveDetail({ orgId, driveId }: { orgId: string; driveId: string }) {
             </div>
           )}
         </div>
+        {students.isLoading ? <Loading /> : students.error && !students.data ? (
+          <ErrorNote error={students.error} onRetry={() => void students.refetch()} retrying={students.isFetching} />
+        ) : (
+        <>
+        {students.error && <div className="mb-3"><ErrorNote error={students.error} onRetry={() => void students.refetch()} retrying={students.isFetching} /></div>}
         <div className="overflow-x-auto rounded-lg border bg-card">
           <table className="w-full text-sm">
             <thead className="border-b text-left text-xs uppercase tracking-wide text-muted-foreground">
@@ -248,7 +270,7 @@ function DriveDetail({ orgId, driveId }: { orgId: string; driveId: string }) {
                 {showCgpa && <th className="px-4 py-2.5 text-right font-medium">CGPA</th>}<th className="px-4 py-2.5 font-medium">Status</th><th className="px-4 py-2.5 font-medium">Applied</th></tr>
             </thead>
             <tbody className="divide-y">
-              {rows.length === 0 && <tr><td colSpan={6} className="px-4 py-8 text-center text-muted-foreground">{filter === 'applied' ? 'Nobody has applied yet.' : 'Nobody meets the rules.'}</td></tr>}
+              {rows.length === 0 && <tr><td colSpan={colCount} className="px-4 py-8 text-center text-muted-foreground">{filter === 'applied' ? 'Nobody has applied yet.' : 'Nobody meets the rules.'}</td></tr>}
               {rows.map((r) => (
                 <tr key={r.userId}>
                   {manage && <td className="px-3 py-2.5">{r.status && r.status !== 'withdrawn' && (
@@ -264,6 +286,8 @@ function DriveDetail({ orgId, driveId }: { orgId: string; driveId: string }) {
             </tbody>
           </table>
         </div>
+        </>
+        )}
       </section>
     </>
   );

@@ -1,23 +1,32 @@
 import { useState, useEffect } from "react";
-import { useNavigate, Link, useSearchParams } from "react-router-dom";
+import { useNavigate, useLocation, Link, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardFooter, CardHeader } from "@/components/ui/card";
 import { toast } from "sonner";
-import { Loader2 } from "lucide-react";
+import { Eye, EyeOff, Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { getAccessToken } from "@/lib/authSession";
 import { useSystemStatus } from "@/features/system/SystemStatus";
+import { readPendingRedirect, safeRedirectFrom, storePendingRedirect } from "@/lib/authRedirect";
 
 export default function SignUp() {
   const { signupsOpen } = useSystemStatus();
   const { register } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
   const [loading, setLoading] = useState(false);
   const [showReferral, setShowReferral] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+  const planParam = searchParams.get("plan");
+  const cycleParam = searchParams.get("cycle");
+  const planRedirect = planParam
+    ? `/pricing?plan=${encodeURIComponent(planParam)}${cycleParam === "monthly" || cycleParam === "annual" ? `&cycle=${cycleParam}` : ""}`
+    : null;
+  const from = safeRedirectFrom((location.state as { from?: unknown } | null)?.from) ?? planRedirect ?? readPendingRedirect();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -28,22 +37,34 @@ export default function SignUp() {
     const ref = searchParams.get("ref");
     if (ref) {
       setReferralCode(ref);
+      setShowReferral(true);
+      try { sessionStorage.setItem("forge_pending_ref", ref); } catch { /* ignore */ }
+    } else {
+      try {
+        const storedRef = sessionStorage.getItem("forge_pending_ref");
+        if (storedRef) setReferralCode(storedRef);
+      } catch { /* ignore */ }
     }
-  }, [searchParams]);
+    if (planRedirect) {
+      storePendingRedirect(planRedirect);
+    }
+  }, [searchParams, planRedirect]);
 
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
     try {
       await register({ email, password, full_name: fullName, referral_code: referralCode || undefined });
+      if (from) storePendingRedirect(from);
+      try { sessionStorage.removeItem("forge_pending_ref"); } catch { /* ignore */ }
       if (!getAccessToken()) {
         // Email confirmation is on: there's no session until the link is opened.
         toast.success("Account created! Check your inbox to confirm your email.");
-        navigate(`/verify-email?email=${encodeURIComponent(email)}`);
+        navigate(`/verify-email?email=${encodeURIComponent(email)}`, { state: from ? { from } : undefined });
         return;
       }
       toast.success("Account created!");
-      navigate("/onboarding");
+      navigate("/onboarding", { state: from ? { from } : undefined });
     } catch (error: any) {
       toast.error(error.message || "Failed to create account");
     } finally {
@@ -53,6 +74,7 @@ export default function SignUp() {
 
   const handleGoogleLogin = async () => {
     if (!supabase) return;
+    if (from) storePendingRedirect(from);
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'google',
@@ -68,6 +90,7 @@ export default function SignUp() {
 
   const handleGithubLogin = async () => {
     if (!supabase) return;
+    if (from) storePendingRedirect(from);
     try {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: 'github',
@@ -85,20 +108,20 @@ export default function SignUp() {
     return (
       <Card className="card-glass border-border/40 shadow-lg w-full max-w-md mx-auto">
         <CardHeader className="text-center">
-          <CardTitle className="text-2xl font-bold">Sign-ups are paused</CardTitle>
-          <CardDescription>We're not taking new accounts right now. Please check back soon.</CardDescription>
-        </CardHeader>
-        <CardFooter className="justify-center text-sm">
-          Already have an account?&nbsp;<Link to="/signin" className="font-medium text-primary underline">Sign in</Link>
-        </CardFooter>
-      </Card>
-    );
-  }
+        <h1 className="font-display text-2xl font-bold leading-none tracking-tight">Sign-ups are paused</h1>
+        <CardDescription>We're not taking new accounts right now. Please check back soon.</CardDescription>
+      </CardHeader>
+      <CardFooter className="justify-center text-sm">
+        Already have an account?&nbsp;<Link to="/signin" state={from ? { from } : undefined} className="inline-flex items-center py-1.5 font-medium text-primary underline">Sign in</Link>
+      </CardFooter>
+    </Card>
+  );
+}
 
   return (
     <Card className="card-glass border-border/40 shadow-lg w-full max-w-md mx-auto">
       <CardHeader className="text-center">
-        <CardTitle className="text-2xl font-bold">Start Your Journey</CardTitle>
+        <h1 className="font-display text-2xl font-bold leading-none tracking-tight">Start Your Journey</h1>
         <CardDescription>Just your email and password.</CardDescription>
       </CardHeader>
       <CardContent>
@@ -108,7 +131,8 @@ export default function SignUp() {
             <Input
               id="fullName"
               type="text"
-              placeholder="John Doe"
+              autoComplete="name"
+              placeholder="Your full name"
               value={fullName}
               onChange={(e) => setFullName(e.target.value)}
               required
@@ -119,6 +143,7 @@ export default function SignUp() {
             <Input
               id="email"
               type="email"
+              autoComplete="email"
               placeholder="you@example.com"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
@@ -127,14 +152,29 @@ export default function SignUp() {
           </div>
           <div className="space-y-2">
             <Label htmlFor="password">Password</Label>
-            <Input
-              id="password"
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              required
-              minLength={6}
-            />
+            <div className="relative">
+              <Input
+                id="password"
+                type={showPassword ? "text" : "password"}
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                aria-describedby="password-hint"
+                className="pr-11"
+                required
+                minLength={6}
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                aria-pressed={showPassword}
+                className="absolute right-0 top-0 h-full w-11 inline-flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors rounded-r-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+              </button>
+            </div>
+            <p id="password-hint" className="text-xs text-muted-foreground">At least 6 characters.</p>
           </div>
           {showReferral ? (
             <div className="space-y-2">
@@ -151,7 +191,7 @@ export default function SignUp() {
             <button
               type="button"
               onClick={() => setShowReferral(true)}
-              className="text-sm text-primary hover:underline text-left block w-full"
+              className="inline-flex items-center py-1.5 text-sm text-primary hover:underline text-left"
             >
               Have a referral code?
             </button>
@@ -165,7 +205,7 @@ export default function SignUp() {
               <span className="w-full border-t border-border" />
             </div>
             <div className="relative flex justify-center text-xs uppercase">
-              <span className="bg-background px-2 text-muted-foreground">
+              <span className="bg-card px-2 text-muted-foreground">
                 Or continue with
               </span>
             </div>
@@ -208,7 +248,7 @@ export default function SignUp() {
       <CardFooter className="flex justify-center">
         <p className="text-sm text-muted-foreground">
           Already have an account?{" "}
-          <Link to="/signin" className="text-primary hover:underline font-medium">
+          <Link to="/signin" state={from ? { from } : undefined} className="inline-flex items-center py-1.5 text-primary hover:underline font-medium">
             Sign in
           </Link>
         </p>

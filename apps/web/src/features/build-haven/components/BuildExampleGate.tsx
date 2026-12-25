@@ -16,7 +16,7 @@ type Props = {
   stageTitle?: string;
 };
 
-/** CodeCrafters-style spoiler guard before viewing code examples on an incomplete stage. */
+/** Spoiler guard shown before viewing code examples on an incomplete stage. */
 export function BuildExampleGate({ open, onOpenChange, onConfirm, stageTitle }: Props) {
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>

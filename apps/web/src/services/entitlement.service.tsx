@@ -266,9 +266,9 @@ export function PremiumGate({
 
   // Default upgrade prompt
   return (
-    <div className="rounded-2xl border border-dashed border-purple-500/30 bg-purple-500/5 p-6 text-center">
-      <div className="w-12 h-12 mx-auto rounded-xl bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center mb-3 shadow-lg">
-        <svg className="w-6 h-6 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+    <div className="rounded-2xl border border-dashed border-primary/30 bg-primary/5 p-6 text-center">
+      <div className="w-12 h-12 mx-auto rounded-xl bg-primary flex items-center justify-center mb-3 shadow-lg">
+        <svg className="w-6 h-6 text-primary-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z" />
         </svg>
       </div>
@@ -278,7 +278,7 @@ export function PremiumGate({
       </p>
       <a
         href="/pricing"
-        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-gradient-to-r from-purple-500 to-indigo-600 text-white text-sm font-bold shadow-lg hover:-translate-y-0.5 transition-all"
+        className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground text-sm font-bold shadow-lg hover:-translate-y-0.5 transition-all"
       >
         Upgrade to Pro
       </a>

@@ -25,6 +25,10 @@ const envSchema = z.object({
 
   // ── Database ──────────────────────────────────────────────
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+  DATABASE_SSL_CA: z.string().min(1).optional(),
+  DATABASE_SSL_REJECT_UNAUTHORIZED: z
+    .enum(['true', 'false'])
+    .optional(),
 
   // ── Redis ─────────────────────────────────────────────────
   REDIS_URL: z.string().min(1, 'REDIS_URL is required'),

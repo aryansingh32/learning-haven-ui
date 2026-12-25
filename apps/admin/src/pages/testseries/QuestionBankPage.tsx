@@ -13,6 +13,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Plus, Pencil, Trash2, Loader2, Search } from 'lucide-react';
+import { useConfirm } from '@/components/ConfirmDialog';
 
 const OPTION_LETTERS = ['a', 'b', 'c', 'd', 'e', 'f'] as const;
 type Letter = (typeof OPTION_LETTERS)[number];
@@ -176,6 +177,7 @@ const QuestionEditor = ({ form, setForm }: { form: QuestionForm; setForm: (f: Qu
 
 const QuestionBankPage = () => {
     const queryClient = useQueryClient();
+    const { confirm, dialog: confirmDialog } = useConfirm();
     const [search, setSearch] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
     const [topicFilter, setTopicFilter] = useState('all');
@@ -293,10 +295,17 @@ const QuestionBankPage = () => {
                                         <TableCell className="text-sm text-muted-foreground capitalize">{q.difficulty || '—'}</TableCell>
                                         <TableCell className="text-sm">+{q.marks}{q.negative_marks > 0 ? ` / -${q.negative_marks}` : ''}</TableCell>
                                         <TableCell>
-                                            <div className="flex gap-1 opacity-0 group-hover:opacity-100 transition-opacity">
-                                                <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => { setEditing(q); setForm(toForm(q)); }}><Pencil className="h-3.5 w-3.5" /></Button>
-                                                <Button variant="ghost" size="icon" className="h-8 w-8 text-destructive hover:text-destructive"
-                                                    onClick={() => { if (confirm('Delete this question? This also removes it from any test it is attached to.')) deleteMut.mutate(q.id); }}><Trash2 className="h-3.5 w-3.5" /></Button>
+                                            <div className="flex gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
+                                                <Button variant="ghost" size="icon" aria-label="Edit question" className="h-8 w-8" onClick={() => { setEditing(q); setForm(toForm(q)); }}><Pencil className="h-3.5 w-3.5" /></Button>
+                                                <Button variant="ghost" size="icon" aria-label="Delete question" className="h-8 w-8 text-destructive hover:text-destructive"
+                                                    onClick={async () => {
+                                                        if (await confirm({
+                                                            title: 'Delete this question?',
+                                                            description: 'This also removes it from any test it is attached to.',
+                                                            confirmLabel: 'Delete',
+                                                            variant: 'destructive',
+                                                        })) deleteMut.mutate(q.id);
+                                                    }}><Trash2 className="h-3.5 w-3.5" /></Button>
                                             </div>
                                         </TableCell>
                                     </TableRow>
@@ -330,6 +339,7 @@ const QuestionBankPage = () => {
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
+            {confirmDialog}
         </div>
     );
 };

@@ -204,7 +204,7 @@ export interface BuildEnrollment {
   progress_percentage: number;
   repo_full_name: string | null;
   repo_url: string | null;
-  webhook_secret: string | null;
+  webhook_secret?: string | null;
   status: 'in_progress' | 'completed' | 'abandoned';
   started_at: string;
   completed_at: string | null;
@@ -220,7 +220,7 @@ export interface BuildStageResult {
   stage_id: string;
   user_id: string;
   commit_hash: string | null;
-  status: 'pending' | 'running' | 'passed' | 'failed';
+  status: 'pending' | 'running' | 'passed' | 'failed' | 'pending_review';
   test_output: string | null;
   exit_code: number | null;
   execution_time_ms: number | null;

@@ -1,0 +1,543 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-23T14:02:57Z",
+  "title": "Design System: Forge Admin",
+  "extensions": {
+    "colorMeta": {
+      "electric-indigo": {
+        "role": "primary",
+        "displayName": "Electric Indigo",
+        "canonical": "hsl(234 89% 63%)",
+        "tonalRamp": [
+          "oklch(15% 0.101 272.0)",
+          "oklch(27% 0.157 272.0)",
+          "oklch(39% 0.197 272.0)",
+          "oklch(51% 0.224 272.0)",
+          "oklch(63% 0.224 272.0)",
+          "oklch(75% 0.168 272.0)",
+          "oklch(86% 0.094 272.0)",
+          "oklch(95% 0.036 272.0)"
+        ]
+      },
+      "pure-white": {
+        "role": "primary",
+        "displayName": "Pure White",
+        "canonical": "hsl(0 0% 100%)",
+        "tonalRamp": [
+          "oklch(15% 0 0)",
+          "oklch(27% 0 0)",
+          "oklch(39% 0 0)",
+          "oklch(51% 0 0)",
+          "oklch(63% 0 0)",
+          "oklch(75% 0 0)",
+          "oklch(86% 0 0)",
+          "oklch(95% 0 0)"
+        ]
+      },
+      "royal-violet": {
+        "role": "secondary",
+        "displayName": "Royal Violet",
+        "canonical": "hsl(258 90% 66%)",
+        "tonalRamp": [
+          "oklch(15% 0.1 292.2)",
+          "oklch(27% 0.155 292.2)",
+          "oklch(39% 0.195 292.2)",
+          "oklch(51% 0.221 292.2)",
+          "oklch(63% 0.221 292.2)",
+          "oklch(75% 0.166 292.2)",
+          "oklch(86% 0.093 292.2)",
+          "oklch(95% 0.035 292.2)"
+        ]
+      },
+      "signal-crimson": {
+        "role": "tertiary",
+        "displayName": "Signal Crimson",
+        "canonical": "hsl(0 63% 31%)",
+        "tonalRamp": [
+          "oklch(15% 0.061 25.8)",
+          "oklch(27% 0.094 25.8)",
+          "oklch(39% 0.119 25.8)",
+          "oklch(51% 0.135 25.8)",
+          "oklch(63% 0.135 25.8)",
+          "oklch(75% 0.101 25.8)",
+          "oklch(86% 0.057 25.8)",
+          "oklch(95% 0.022 25.8)"
+        ]
+      },
+      "success-emerald": {
+        "role": "tertiary",
+        "displayName": "Success Emerald",
+        "canonical": "hsl(142 76% 36%)",
+        "tonalRamp": [
+          "oklch(15% 0.076 149.2)",
+          "oklch(27% 0.118 149.2)",
+          "oklch(39% 0.149 149.2)",
+          "oklch(51% 0.169 149.2)",
+          "oklch(63% 0.169 149.2)",
+          "oklch(75% 0.127 149.2)",
+          "oklch(86% 0.071 149.2)",
+          "oklch(95% 0.027 149.2)"
+        ]
+      },
+      "success-teal": {
+        "role": "tertiary",
+        "displayName": "Success Teal",
+        "canonical": "hsl(160 84% 39%)",
+        "tonalRamp": [
+          "oklch(15% 0.067 162.4)",
+          "oklch(27% 0.104 162.4)",
+          "oklch(39% 0.13 162.4)",
+          "oklch(51% 0.148 162.4)",
+          "oklch(63% 0.148 162.4)",
+          "oklch(75% 0.111 162.4)",
+          "oklch(86% 0.062 162.4)",
+          "oklch(95% 0.024 162.4)"
+        ]
+      },
+      "warning-amber": {
+        "role": "tertiary",
+        "displayName": "Warning Amber",
+        "canonical": "hsl(38 92% 50%)",
+        "tonalRamp": [
+          "oklch(15% 0.074 70.6)",
+          "oklch(27% 0.115 70.6)",
+          "oklch(39% 0.145 70.6)",
+          "oklch(51% 0.165 70.6)",
+          "oklch(63% 0.165 70.6)",
+          "oklch(75% 0.123 70.6)",
+          "oklch(86% 0.069 70.6)",
+          "oklch(95% 0.026 70.6)"
+        ]
+      },
+      "warning-orange": {
+        "role": "tertiary",
+        "displayName": "Warning Orange",
+        "canonical": "hsl(25 95% 53%)",
+        "tonalRamp": [
+          "oklch(15% 0.084 48.1)",
+          "oklch(27% 0.13 48.1)",
+          "oklch(39% 0.164 48.1)",
+          "oklch(51% 0.186 48.1)",
+          "oklch(63% 0.186 48.1)",
+          "oklch(75% 0.139 48.1)",
+          "oklch(86% 0.078 48.1)",
+          "oklch(95% 0.03 48.1)"
+        ]
+      },
+      "danger-scarlet": {
+        "role": "tertiary",
+        "displayName": "Danger Scarlet",
+        "canonical": "hsl(0 84% 60%)",
+        "tonalRamp": [
+          "oklch(15% 0.094 25.4)",
+          "oklch(27% 0.146 25.4)",
+          "oklch(39% 0.183 25.4)",
+          "oklch(51% 0.208 25.4)",
+          "oklch(63% 0.208 25.4)",
+          "oklch(75% 0.156 25.4)",
+          "oklch(86% 0.087 25.4)",
+          "oklch(95% 0.033 25.4)"
+        ]
+      },
+      "danger-rose": {
+        "role": "tertiary",
+        "displayName": "Danger Rose",
+        "canonical": "hsl(340 82% 52%)",
+        "tonalRamp": [
+          "oklch(15% 0.103 9.7)",
+          "oklch(27% 0.16 9.7)",
+          "oklch(39% 0.201 9.7)",
+          "oklch(51% 0.229 9.7)",
+          "oklch(63% 0.229 9.7)",
+          "oklch(75% 0.171 9.7)",
+          "oklch(86% 0.096 9.7)",
+          "oklch(95% 0.037 9.7)"
+        ]
+      },
+      "abyss-midnight": {
+        "role": "neutral",
+        "displayName": "Abyss Midnight",
+        "canonical": "hsl(224 71% 4%)",
+        "tonalRamp": [
+          "oklch(15% 0.018 261.6)",
+          "oklch(27% 0.028 261.6)",
+          "oklch(39% 0.035 261.6)",
+          "oklch(51% 0.04 261.6)",
+          "oklch(63% 0.04 261.6)",
+          "oklch(75% 0.03 261.6)",
+          "oklch(86% 0.017 261.6)",
+          "oklch(95% 0.006 261.6)"
+        ]
+      },
+      "deep-slate-panel": {
+        "role": "neutral",
+        "displayName": "Deep Slate Panel",
+        "canonical": "hsl(225 45% 8%)",
+        "tonalRamp": [
+          "oklch(15% 0.018 269.2)",
+          "oklch(27% 0.028 269.2)",
+          "oklch(39% 0.035 269.2)",
+          "oklch(51% 0.04 269.2)",
+          "oklch(63% 0.04 269.2)",
+          "oklch(75% 0.03 269.2)",
+          "oklch(86% 0.017 269.2)",
+          "oklch(95% 0.006 269.2)"
+        ]
+      },
+      "navy-secondary": {
+        "role": "neutral",
+        "displayName": "Navy Secondary",
+        "canonical": "hsl(222 47% 11%)",
+        "tonalRamp": [
+          "oklch(15% 0.018 265.5)",
+          "oklch(27% 0.028 265.5)",
+          "oklch(39% 0.035 265.5)",
+          "oklch(51% 0.04 265.5)",
+          "oklch(63% 0.04 265.5)",
+          "oklch(75% 0.03 265.5)",
+          "oklch(86% 0.017 265.5)",
+          "oklch(95% 0.006 265.5)"
+        ]
+      },
+      "navy-muted": {
+        "role": "neutral",
+        "displayName": "Navy Muted",
+        "canonical": "hsl(223 47% 11%)",
+        "tonalRamp": [
+          "oklch(15% 0.018 266.6)",
+          "oklch(27% 0.028 266.6)",
+          "oklch(39% 0.035 266.6)",
+          "oklch(51% 0.04 266.6)",
+          "oklch(63% 0.04 266.6)",
+          "oklch(75% 0.03 266.6)",
+          "oklch(86% 0.017 266.6)",
+          "oklch(95% 0.006 266.6)"
+        ]
+      },
+      "steel-accent": {
+        "role": "neutral",
+        "displayName": "Steel Accent",
+        "canonical": "hsl(216 34% 17%)",
+        "tonalRamp": [
+          "oklch(15% 0.018 258.3)",
+          "oklch(27% 0.028 258.3)",
+          "oklch(39% 0.035 258.3)",
+          "oklch(51% 0.04 258.3)",
+          "oklch(63% 0.04 258.3)",
+          "oklch(75% 0.03 258.3)",
+          "oklch(86% 0.017 258.3)",
+          "oklch(95% 0.006 258.3)"
+        ]
+      },
+      "slate-muted-ink": {
+        "role": "neutral",
+        "displayName": "Slate Muted Ink",
+        "canonical": "hsl(218 11% 55%)",
+        "tonalRamp": [
+          "oklch(15% 0.012 261.4)",
+          "oklch(27% 0.018 261.4)",
+          "oklch(39% 0.023 261.4)",
+          "oklch(51% 0.026 261.4)",
+          "oklch(63% 0.026 261.4)",
+          "oklch(75% 0.02 261.4)",
+          "oklch(86% 0.011 261.4)",
+          "oklch(95% 0.004 261.4)"
+        ]
+      },
+      "frost-white": {
+        "role": "neutral",
+        "displayName": "Frost White",
+        "canonical": "hsl(213 31% 91%)",
+        "tonalRamp": [
+          "oklch(15% 0.006 253.3)",
+          "oklch(27% 0.009 253.3)",
+          "oklch(39% 0.011 253.3)",
+          "oklch(51% 0.013 253.3)",
+          "oklch(63% 0.013 253.3)",
+          "oklch(75% 0.009 253.3)",
+          "oklch(86% 0.005 253.3)",
+          "oklch(95% 0.002 253.3)"
+        ]
+      }
+    },
+    "typographyMeta": {
+      "display": {
+        "displayName": "Display",
+        "purpose": "Page-level h2 headings inside the main scrollable pane."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "Card titles, KPI numeric figures (with tabular-nums), and Login heading."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "Top header h1, DialogTitle, and detail tab-panel headings."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Tables, forms, buttons, card descriptions, and Markdown preview prose."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Uppercase KPI titles, badges, helper captions, timestamps, and metadata."
+      },
+      "rail-micro": {
+        "displayName": "Rail Micro",
+        "purpose": "Compact labels beneath icons inside the 72px primary category rail only."
+      },
+      "mono-code": {
+        "displayName": "Mono Code",
+        "purpose": "Prompts, JSON schemas, acceptance contracts, flag keys, IPs, and device IDs."
+      }
+    },
+    "shadows": [
+      {
+        "name": "shadow-sm",
+        "value": "0 1px 3px 0 rgba(0, 0, 0, 0.10), 0 1px 2px -1px rgba(0, 0, 0, 0.10)",
+        "purpose": "Default Card resting lift, compact KPI strips, and active TabsTrigger."
+      },
+      {
+        "name": "shadow-md",
+        "value": "0 4px 6px -1px rgba(0, 0, 0, 0.10), 0 2px 4px -2px rgba(0, 0, 0, 0.10)",
+        "purpose": "Primary content cards, dropdown menus, select popovers, tooltips, and active primary rail tile."
+      },
+      {
+        "name": "shadow-lg",
+        "value": "0 10px 15px -3px rgba(0, 0, 0, 0.10), 0 4px 6px -4px rgba(0, 0, 0, 0.10)",
+        "purpose": "Dialogs, Dashboard KPI cards, gradient icon wells, Switch thumb, and Toaster."
+      },
+      {
+        "name": "shadow-2xl",
+        "value": "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
+        "purpose": "Login sign-in card over radial background glows."
+      },
+      {
+        "name": "stat-card-hover",
+        "value": "0 8px 25px -5px color-mix(in srgb, var(--color-primary) 15%, transparent)",
+        "purpose": "Subtle electric-indigo hover glow under .stat-card on Dashboard."
+      }
+    ],
+    "motion": [
+      {
+        "name": "fade-in",
+        "value": "fade-in 0.4s ease-out forwards",
+        "purpose": "Staggered entrance for cards and login container (translateY 8px to 0)."
+      },
+      {
+        "name": "page-enter",
+        "value": "fade-in 0.3s ease-out",
+        "purpose": "Route transition wrapper around Outlet in DashboardLayout."
+      },
+      {
+        "name": "slide-in-left",
+        "value": "slide-in-left 0.3s ease-out forwards",
+        "purpose": "Defined in src/index.css (currently unused by components)."
+      },
+      {
+        "name": "scale-in",
+        "value": "scale-in 0.2s ease-out forwards",
+        "purpose": "Subtle scale entrance (0.95 to 1)."
+      },
+      {
+        "name": "shimmer",
+        "value": "shimmer 1.5s ease-in-out infinite",
+        "purpose": "Background-position sweep for .skeleton loading placeholders."
+      },
+      {
+        "name": "count-up",
+        "value": "count-up 0.5s ease-out forwards",
+        "purpose": "Defined in src/index.css (currently unused by components)."
+      },
+      {
+        "name": "stat-card-transition",
+        "value": "all 0.3s cubic-bezier(0.4, 0, 0.2, 1)",
+        "purpose": "Hover lift and glow easing on .stat-card."
+      },
+      {
+        "name": "sidebar-collapse",
+        "value": "all 0.3s ease-in-out",
+        "purpose": "Width and opacity transition on dual-rail Sidebar collapse/expand."
+      }
+    ],
+    "breakpoints": [
+      {
+        "name": "sm",
+        "value": "640px"
+      },
+      {
+        "name": "md",
+        "value": "768px"
+      },
+      {
+        "name": "lg",
+        "value": "1024px"
+      },
+      {
+        "name": "xl",
+        "value": "1280px"
+      },
+      {
+        "name": "2xl",
+        "value": "1536px"
+      }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "Default high-emphasis action trigger for creates, saves, and primary confirmations.",
+      "html": "<button type=\"button\" class=\"ds-btn-primary\">Save Changes</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 8px 16px; border: none; border-radius: 0.375rem; background: var(--color-primary, hsl(234 89% 63%)); color: var(--color-primary-foreground, hsl(0 0% 100%)); font-family: var(--font-sans, 'Inter', system-ui, sans-serif); font-size: 0.875rem; font-weight: 500; line-height: 1.25rem; cursor: pointer; white-space: nowrap; transition: background-color 150ms cubic-bezier(0.4, 0, 0.2, 1), opacity 150ms ease; } .ds-btn-primary:hover { background: hsl(234 89% 63% / 0.9); } .ds-btn-primary:active { background: hsl(234 89% 57%); } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-ring, hsl(234 89% 63%)); outline-offset: 2px; } .ds-btn-primary:disabled { opacity: 0.5; pointer-events: none; }"
+    },
+    {
+      "name": "Outline Button",
+      "kind": "button",
+      "refersTo": "button-outline",
+      "description": "Secondary bordered trigger used for filters, CSV exports, cancel actions, and toolbar controls.",
+      "html": "<button type=\"button\" class=\"ds-btn-outline\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4\"/><polyline points=\"7 10 12 15 17 10\"/><line x1=\"12\" x2=\"12\" y1=\"15\" y2=\"3\"/></svg>Export CSV</button>",
+      "css": ".ds-btn-outline { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 40px; padding: 8px 16px; border: 1px solid var(--color-input, hsl(216 34% 17%)); border-radius: 0.375rem; background: var(--color-background, hsl(224 71% 4%)); color: var(--color-foreground, hsl(213 31% 91%)); font-family: var(--font-sans, 'Inter', system-ui, sans-serif); font-size: 0.875rem; font-weight: 500; cursor: pointer; white-space: nowrap; transition: background-color 150ms ease, color 150ms ease; } .ds-btn-outline:hover { background: var(--color-accent, hsl(216 34% 17%)); color: var(--color-accent-foreground, hsl(213 31% 91%)); } .ds-btn-outline:active { background: hsl(216 34% 21%); } .ds-btn-outline:focus-visible { outline: 2px solid var(--color-ring, hsl(234 89% 63%)); outline-offset: 2px; }"
+    },
+    {
+      "name": "Destructive Button",
+      "kind": "button",
+      "refersTo": "button-destructive",
+      "description": "High-blast-radius confirmation trigger for banning users, deleting records, or suspending colleges.",
+      "html": "<button type=\"button\" class=\"ds-btn-destructive\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z\"/><path d=\"M12 8v4\"/><path d=\"M12 16h.01\"/></svg>Suspend College</button>",
+      "css": ".ds-btn-destructive { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 40px; padding: 8px 16px; border: none; border-radius: 0.375rem; background: var(--color-destructive, hsl(0 63% 31%)); color: var(--color-destructive-foreground, hsl(0 0% 100%)); font-family: var(--font-sans, 'Inter', system-ui, sans-serif); font-size: 0.875rem; font-weight: 500; cursor: pointer; white-space: nowrap; transition: background-color 150ms ease; } .ds-btn-destructive:hover { background: hsl(0 63% 31% / 0.9); } .ds-btn-destructive:active { background: hsl(0 63% 26%); } .ds-btn-destructive:focus-visible { outline: 2px solid var(--color-ring, hsl(234 89% 63%)); outline-offset: 2px; }"
+    },
+    {
+      "name": "Text Input",
+      "kind": "input",
+      "refersTo": "input-default",
+      "description": "Standard form field and search input used across dialogs, filters, and configuration cards.",
+      "html": "<div class=\"ds-input-wrap\"><svg class=\"ds-input-icon\" width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><circle cx=\"11\" cy=\"11\" r=\"8\"/><path d=\"m21 21-4.3-4.3\"/></svg><input class=\"ds-input\" type=\"search\" placeholder=\"Search users...\" aria-label=\"Search users\" /></div>",
+      "css": ".ds-input-wrap { position: relative; display: inline-flex; align-items: center; width: 250px; } .ds-input-icon { position: absolute; left: 10px; color: var(--color-muted-foreground, hsl(218 11% 55%)); pointer-events: none; } .ds-input { width: 100%; height: 40px; padding: 8px 12px 8px 34px; border: 1px solid var(--color-input, hsl(216 34% 17%)); border-radius: 0.375rem; background: var(--color-background, hsl(224 71% 4%)); color: var(--color-foreground, hsl(213 31% 91%)); font-family: var(--font-sans, 'Inter', system-ui, sans-serif); font-size: 0.875rem; transition: border-color 150ms ease, box-shadow 150ms ease; } .ds-input::placeholder { color: var(--color-muted-foreground, hsl(218 11% 55%)); } .ds-input:hover { border-color: hsl(216 34% 25%); } .ds-input:focus-visible { outline: 2px solid var(--color-ring, hsl(234 89% 63%)); outline-offset: 2px; } .ds-input:active { border-color: var(--color-primary, hsl(234 89% 63%)); }"
+    },
+    {
+      "name": "Status Badges",
+      "kind": "chip",
+      "refersTo": "badge-default",
+      "description": "Pill badges for roles, system states, and dark-safe translucent tenant statuses (CollegesPage pattern).",
+      "html": "<div class=\"ds-badge-row\"><span class=\"ds-badge ds-badge-default\" tabindex=\"0\">ADMIN</span><span class=\"ds-badge ds-badge-secondary\" tabindex=\"0\">Pending</span><span class=\"ds-badge ds-badge-active\" tabindex=\"0\">active</span><span class=\"ds-badge ds-badge-destructive\" tabindex=\"0\">Off</span></div>",
+      "css": ".ds-badge-row { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; } .ds-badge { display: inline-flex; align-items: center; padding: 2px 10px; border-radius: 9999px; border: 1px solid transparent; font-family: var(--font-sans, 'Inter', system-ui, sans-serif); font-size: 0.75rem; font-weight: 600; line-height: 1rem; transition: opacity 150ms ease, background-color 150ms ease; cursor: default; } .ds-badge:active { opacity: 0.88; } .ds-badge-default { background: var(--color-primary, hsl(234 89% 63%)); color: var(--color-primary-foreground, hsl(0 0% 100%)); } .ds-badge-default:hover { background: hsl(234 89% 63% / 0.8); } .ds-badge-secondary { background: var(--color-secondary, hsl(222 47% 11%)); color: var(--color-secondary-foreground, hsl(213 31% 91%)); } .ds-badge-secondary:hover { background: hsl(222 47% 11% / 0.8); } .ds-badge-active { background: hsl(160 84% 39% / 0.15); color: hsl(156 72% 55%); border-color: hsl(160 84% 39% / 0.3); } .ds-badge-active:hover { background: hsl(160 84% 39% / 0.22); } .ds-badge-destructive { background: var(--color-destructive, hsl(0 63% 31%)); color: var(--color-destructive-foreground, hsl(0 0% 100%)); } .ds-badge-destructive:hover { background: hsl(0 63% 31% / 0.8); } .ds-badge:focus-visible { outline: 2px solid var(--color-ring, hsl(234 89% 63%)); outline-offset: 2px; }"
+    },
+    {
+      "name": "Switch Control",
+      "kind": "input",
+      "refersTo": "switch-control",
+      "description": "Binary toggle for maintenance mode, kill switches, release flags, and AI intervention rules.",
+      "html": "<button type=\"button\" role=\"switch\" aria-checked=\"true\" aria-label=\"Feature rollout\" class=\"ds-switch\"><span class=\"ds-switch-thumb\"></span></button>",
+      "css": ".ds-switch { display: inline-flex; align-items: center; width: 44px; height: 24px; padding: 2px; border: 2px solid transparent; border-radius: 9999px; background: var(--color-primary, hsl(234 89% 63%)); cursor: pointer; transition: background-color 150ms ease; } .ds-switch[aria-checked=\"false\"] { background: var(--color-input, hsl(216 34% 17%)); } .ds-switch:hover { filter: brightness(1.08); } .ds-switch:active .ds-switch-thumb { transform: translateX(18px) scale(0.95); } .ds-switch:focus-visible { outline: 2px solid var(--color-ring, hsl(234 89% 63%)); outline-offset: 2px; } .ds-switch-thumb { display: block; width: 16px; height: 16px; border-radius: 9999px; background: var(--color-background, hsl(224 71% 4%)); box-shadow: 0 10px 15px -3px rgba(0,0,0,0.2), 0 4px 6px -4px rgba(0,0,0,0.2); transform: translateX(20px); transition: transform 150ms ease; } .ds-switch[aria-checked=\"false\"] .ds-switch-thumb { transform: translateX(0); }"
+    },
+    {
+      "name": "KPI Stat Card",
+      "kind": "card",
+      "refersTo": "card-default",
+      "description": "Signature Mission Control metric tile with tabular numerals, gradient icon well, and indigo hover lift.",
+      "html": "<a href=\"#users\" class=\"ds-stat-card\"><div class=\"ds-stat-meta\"><p class=\"ds-stat-label\">Total Users</p><p class=\"ds-stat-value\">12</p><p class=\"ds-stat-trend\"><svg width=\"12\" height=\"12\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M7 7h10v10\"/><path d=\"M7 17 17 7\"/></svg>Live count specimen</p></div><div class=\"ds-stat-icon\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\"/><circle cx=\"9\" cy=\"7\" r=\"4\"/><path d=\"M22 21v-2a4 4 0 0 0-3-3.87\"/><path d=\"M16 3.13a4 4 0 0 1 0 7.75\"/></svg></div></a>",
+      "css": ".ds-stat-card { display: flex; align-items: flex-start; justify-content: space-between; width: 280px; padding: 20px; text-decoration: none; border-radius: 0.5rem; background: var(--color-card, hsl(225 45% 8%)); color: var(--color-card-foreground, hsl(213 31% 91%)); font-family: var(--font-sans, 'Inter', system-ui, sans-serif); box-shadow: 0 10px 15px -3px rgba(0,0,0,0.10), 0 4px 6px -4px rgba(0,0,0,0.10); transition: transform 300ms cubic-bezier(0.4, 0, 0.2, 1), box-shadow 300ms cubic-bezier(0.4, 0, 0.2, 1); } .ds-stat-card:hover { transform: translateY(-2px); box-shadow: 0 8px 25px -5px hsl(234 89% 63% / 0.15); } .ds-stat-card:active { transform: translateY(0); } .ds-stat-card:focus-visible { outline: 2px solid var(--color-ring, hsl(234 89% 63%)); outline-offset: 2px; } .ds-stat-meta { display: flex; flex-direction: column; gap: 6px; } .ds-stat-label { margin: 0; font-size: 0.75rem; font-weight: 500; letter-spacing: 0.05em; text-transform: uppercase; color: var(--color-muted-foreground, hsl(218 11% 55%)); } .ds-stat-value { margin: 0; font-size: 1.5rem; font-weight: 700; line-height: 2rem; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; } .ds-stat-trend { margin: 0; display: flex; align-items: center; gap: 4px; font-size: 0.75rem; font-weight: 500; color: hsl(142 71% 45%); } .ds-stat-icon { width: 40px; height: 40px; border-radius: 0.75rem; flex-shrink: 0; display: flex; align-items: center; justify-content: center; color: hsl(0 0% 100%); background: linear-gradient(135deg, hsl(234 89% 63%), hsl(258 90% 66%)); box-shadow: 0 10px 15px -3px rgba(0,0,0,0.18); }"
+    },
+    {
+      "name": "Dual-Rail Navigation",
+      "kind": "nav",
+      "refersTo": "nav-rail-active",
+      "description": "Signature 72px icon category rail paired with a 240px contextual submenu and active left indicator bar.",
+      "html": "<nav class=\"ds-shell-nav\" aria-label=\"Admin navigation\"><div class=\"ds-rail\"><div class=\"ds-brand\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2.2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"M4 14a1 1 0 0 1-.78-1.63l9.9-10.2a.5.5 0 0 1 .86.46l-1.92 6.02A1 1 0 0 0 13 10h7a1 1 0 0 1 .78 1.63l-9.9 10.2a.5.5 0 0 1-.86-.46l1.92-6.02A1 1 0 0 0 11 14z\"/></svg></div><a href=\"#dashboard\" class=\"ds-rail-item ds-rail-item-active\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><rect width=\"7\" height=\"9\" x=\"3\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"14\" y=\"3\" rx=\"1\"/><rect width=\"7\" height=\"9\" x=\"14\" y=\"12\" rx=\"1\"/><rect width=\"7\" height=\"5\" x=\"3\" y=\"16\" rx=\"1\"/></svg><span>Dashboard</span></a><a href=\"#colleges\" class=\"ds-rail-item\"><svg width=\"18\" height=\"18\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" aria-hidden=\"true\"><path d=\"M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18Z\"/><path d=\"M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2\"/><path d=\"M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2\"/></svg><span>Colleges</span></a></div><div class=\"ds-subrail\"><div class=\"ds-subrail-head\">DASHBOARD</div><a href=\"#mission\" class=\"ds-sublink ds-sublink-active\"><span class=\"ds-subbar\" aria-hidden=\"true\"></span>Mission Control</a><a href=\"#analytics\" class=\"ds-sublink\">Analytics</a></div></nav>",
+      "css": ".ds-shell-nav { display: flex; width: 312px; height: 196px; overflow: hidden; border-radius: 0.5rem; border: 1px solid var(--color-border, hsl(216 34% 17%)); font-family: var(--font-sans, 'Inter', system-ui, sans-serif); } .ds-rail { width: 72px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 8px; background: hsl(225 45% 8% / 0.8); border-right: 1px solid var(--color-border, hsl(216 34% 17%)); backdrop-filter: blur(20px); } .ds-brand { width: 40px; height: 40px; border-radius: 0.75rem; margin-bottom: 4px; display: flex; align-items: center; justify-content: center; color: hsl(0 0% 100%); background: linear-gradient(135deg, hsl(234 89% 63%), hsl(258 90% 66%)); } .ds-rail-item { width: 100%; aspect-ratio: 1; border-radius: 0.75rem; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; text-decoration: none; font-size: 9px; font-weight: 600; line-height: 1; color: var(--color-muted-foreground, hsl(218 11% 55%)); transition: background-color 200ms ease, color 200ms ease; } .ds-rail-item:hover { background: var(--color-accent, hsl(216 34% 17%)); color: var(--color-foreground, hsl(213 31% 91%)); } .ds-rail-item:active { transform: scale(0.97); } .ds-rail-item:focus-visible { outline: 2px solid var(--color-ring, hsl(234 89% 63%)); outline-offset: 1px; } .ds-rail-item-active { background: var(--color-primary, hsl(234 89% 63%)); color: hsl(0 0% 100%); box-shadow: 0 4px 6px -1px hsl(234 89% 63% / 0.25); } .ds-subrail { flex: 1; display: flex; flex-direction: column; background: hsl(225 45% 8% / 0.4); } .ds-subrail-head { height: 48px; padding: 0 16px; display: flex; align-items: center; font-size: 0.875rem; font-weight: 700; letter-spacing: -0.025em; color: var(--color-foreground, hsl(213 31% 91%)); border-bottom: 1px solid var(--color-border, hsl(216 34% 17%)); } .ds-sublink { position: relative; display: flex; align-items: center; gap: 10px; margin: 4px 12px 0; padding: 10px 12px; border-radius: 0.5rem; font-size: 13px; font-weight: 500; text-decoration: none; color: var(--color-muted-foreground, hsl(218 11% 55%)); transition: background-color 200ms ease, color 200ms ease; } .ds-sublink:hover { background: hsl(216 34% 17% / 0.8); color: var(--color-foreground, hsl(213 31% 91%)); } .ds-sublink:active { background: var(--color-accent, hsl(216 34% 17%)); } .ds-sublink:focus-visible { outline: 2px solid var(--color-ring, hsl(234 89% 63%)); outline-offset: 1px; } .ds-sublink-active { color: var(--color-primary, hsl(234 89% 63%)); background: hsl(234 89% 63% / 0.1); } .ds-subbar { position: absolute; left: 0; top: 50%; transform: translateY(-50%); width: 4px; height: 16px; border-radius: 0 9999px 9999px 0; background: var(--color-primary, hsl(234 89% 63%)); }"
+    },
+    {
+      "name": "Data Table",
+      "kind": "custom",
+      "refersTo": "table-header",
+      "description": "Primary operational table with muted header row, subtle hover wash, seat meter, and translucent status pill.",
+      "html": "<div class=\"ds-table-wrap\"><table class=\"ds-table\"><thead><tr><th>College</th><th>Seats</th><th>Status</th></tr></thead><tbody><tr><td><strong>Example College</strong><div class=\"ds-table-sub\">example-college</div></td><td><div class=\"ds-seat-text\">45 <span>/ 250</span></div><div class=\"ds-seat-track\"><div class=\"ds-seat-fill\"></div></div></td><td><span class=\"ds-pill-active\">active</span></td></tr></tbody></table></div>",
+      "css": ".ds-table-wrap { width: 420px; overflow-x: auto; border: 1px solid var(--color-border, hsl(216 34% 17%)); border-radius: 0.375rem; background: var(--color-card, hsl(225 45% 8%)); font-family: var(--font-sans, 'Inter', system-ui, sans-serif); } .ds-table { width: 100%; border-collapse: collapse; font-size: 0.875rem; color: var(--color-foreground, hsl(213 31% 91%)); } .ds-table thead tr { border-bottom: 1px solid var(--color-border, hsl(216 34% 17%)); } .ds-table th { height: 48px; padding: 0 16px; text-align: left; font-weight: 500; color: var(--color-muted-foreground, hsl(218 11% 55%)); } .ds-table td { padding: 14px 16px; vertical-align: middle; } .ds-table tbody tr { transition: background-color 150ms ease; } .ds-table tbody tr:hover { background: hsl(223 47% 11% / 0.5); } .ds-table tbody tr:focus-within { background: var(--color-muted, hsl(223 47% 11%)); } .ds-table tbody tr:active { background: var(--color-muted, hsl(223 47% 11%)); } .ds-table-sub { font-size: 0.75rem; color: var(--color-muted-foreground, hsl(218 11% 55%)); } .ds-seat-text { font-size: 0.875rem; font-variant-numeric: tabular-nums; margin-bottom: 4px; } .ds-seat-text span { color: var(--color-muted-foreground, hsl(218 11% 55%)); } .ds-seat-track { width: 100px; height: 6px; border-radius: 9999px; background: var(--color-muted, hsl(223 47% 11%)); overflow: hidden; } .ds-seat-fill { width: 18%; height: 100%; border-radius: 9999px; background: var(--color-primary, hsl(234 89% 63%)); } .ds-pill-active { display: inline-flex; padding: 2px 10px; border-radius: 9999px; font-size: 0.75rem; font-weight: 600; background: hsl(160 84% 39% / 0.15); color: hsl(156 72% 55%); border: 1px solid hsl(160 84% 39% / 0.3); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Midnight Control Room",
+    "overview": "Forge Admin is an always-dark internal operations console built on React 19, Vite 7, Tailwind CSS v4, and shadcn/Radix UI primitives. The interface prioritizes rapid scanning, low eye fatigue during extended curation and governance sessions, and unambiguous separation between live controls, status readouts, and high-blast-radius actions. Rather than decorating operational surfaces with editorial or marketing flourishes, it anchors every route inside a locked viewport shell pairing deep navy structural planes, hairline slate dividers, electric-indigo active indicators, and crisp tabular numerals.\n\nThe lone atmospheric surface is the unauthenticated sign-in screen, which layers radial indigo and violet glows behind a frosted slate card. Inside the authenticated workspace, brand identity stays understated in a single gradient brand tile on the primary icon rail so tables, editors, rule builders, and monitoring panels dominate the viewport. All color primitives in `src/index.css` are authored in `hsl(...)` under Tailwind v4 `@theme` and serve as the single normative source of truth; light-theme variants are not implemented.",
+    "keyCharacteristics": [
+      "Always-dark midnight navy palette anchored on `abyss-midnight` (`hsl(224 71% 4%)`) and `deep-slate-panel` (`hsl(225 45% 8%)`).",
+      "Dual-rail persistent navigation (`72px` category icon rail + `240px` collapsible contextual submenu) with a mobile slide-over drawer below `768px`.",
+      "Compact shadcn/Radix primitives styled via `@theme` custom properties and paired with `Inter` plus system monospace for code, JSON, prompts, IPs, and device identifiers.",
+      "Tonal layering backed by translucent blurred chrome (`backdrop-blur-xl` / `backdrop-blur-sm`) and hairline `steel-accent` borders, reserving soft shadows and subtle indigo glow strictly for cards, overlays, and KPI hover lift.",
+      "Single-axis utility gradients limited to brand tiles, KPI icon wells, and the primary login button."
+    ],
+    "rules": [
+      {
+        "name": "The Single HSL Source Rule",
+        "body": "Define and reference normative theme tokens in `hsl(...)` inside `src/index.css` `@theme`; do not introduce duplicate hex definitions or un-tokenized light-mode swatches in page components.",
+        "section": "colors"
+      },
+      {
+        "name": "The Translucent Status Tint Rule",
+        "body": "On dark cards and tables, express semantic status pills using low-opacity tinted fills with matching borders (`bg-*-500/15 border-*-500/30`, matching `CollegesPage.tsx`) or `Badge` variants — never opaque `bg-*-100` pastel chips.",
+        "section": "colors"
+      },
+      {
+        "name": "The Rare Primary Rule",
+        "body": "Reserve `electric-indigo` for active navigation states, primary CTAs, focus rings, checked controls, and progress fills; neutral slate planes carry the surrounding workspace.",
+        "section": "colors"
+      },
+      {
+        "name": "The Tabular Numerals Rule",
+        "body": "Apply `tabular-nums` to all KPI figures, revenue readouts, counts, percentages, and live monitoring values so refreshes do not shift horizontal alignment.",
+        "section": "typography"
+      },
+      {
+        "name": "The Single-Family UI Rule",
+        "body": "Keep all interface chrome in `Inter` and restrict monospace strictly to code, JSON, prompts, feature-flag keys, IPs, device IDs, and hashes.",
+        "section": "typography"
+      },
+      {
+        "name": "The Locked-Shell Rule",
+        "body": "Keep viewport scrolling strictly inside `<main>` and sidebar `<nav>` regions; never re-introduce document-level scrolling that detaches the dual-rail shell or header bar.",
+        "section": "layout"
+      },
+      {
+        "name": "The Route-Header Parity Rule",
+        "body": "Every route registered in `Sidebar.tsx` and `App.tsx` must have a matching entry in `DashboardLayout.tsx` `pageNames`. (Audit gap: `14` of `47` sidebar hrefs currently fall back to `\"Dashboard\"` — including `/colleges`, `/build-challenges`, `/revenue`, `/bundles`, `/coupons`, `/permissions`, `/communications`, `/system-health`, `/experiments`, `/gamification`, `/roadmap-builder`, `/catalog-builder`, `/content-import`, and `/build-challenges/users`.)",
+        "section": "layout"
+      },
+      {
+        "name": "The Tonal-Before-Shadow Rule",
+        "body": "Build hierarchy through `abyss-midnight` vs. `deep-slate-panel` tonal steps and `1px` `steel-accent` borders first; keep shadows dark and subtle except for `.stat-card:hover`'s restrained indigo glow.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Motion Honesty Rule",
+        "body": "Do not rely on `tailwindcss-animate` utility classes (`animate-in`, `zoom-in-95`, `animate-collapsible-up`) until an animation plugin is installed; use the CSS keyframes in `src/index.css` or explicit CSS transitions instead.",
+        "section": "elevation"
+      },
+      {
+        "name": "The Radius-By-Role Rule",
+        "body": "Keep form inputs and buttons at `6px` (`rounded-md`), cards and modals at `8px` (`rounded-lg`), rail/KPI icon tiles at `12px` (`rounded-xl`), and badges/toggles/progress tracks fully pill-rounded (`9999px`).",
+        "section": "shapes"
+      }
+    ],
+    "dos": [
+      "Do reuse `src/components/ui/*` primitives, the dual-rail `Sidebar` categories, and `src/index.css` `@theme` tokens (`hsl(...)`) when building new modules so existing features remain unified and intact.",
+      "Do use dark-safe translucent status pills (`bg-emerald-500/15`, `bg-amber-500/15`, `bg-destructive/10` with matching `border-*/30`, following `CollegesPage.tsx`) for badges, review gates, and tenant states.",
+      "Do apply `tabular-nums` to KPI readouts, seat ratios, currency values, percentages, and table timestamps, and show explicit empty/loading/error states (`SkeletonCard`, `Loader2`, `role=\"alert\"` retry row) backed strictly by live API responses.",
+      "Do register every new route in `DashboardLayout.tsx` `pageNames` alongside `Sidebar.tsx` and `App.tsx` so the top header always reflects the active surface.",
+      "Do keep high-blast-radius controls (tenant suspension, kill switches, maintenance mode, bulk bans, role changes, publishing) explicit with `Dialog` confirmation sheets and `sonner` toast feedback when adding or updating flows.",
+      "Do preserve masked password inputs (`type=\"password\"`, `autoComplete=\"off\"`, server-side hint caption) for AI keys/secrets and `font-mono text-xs` with character counts and inline validation for prompts and JSON schemas.",
+      "Do use `Inter` across all UI chrome and keep inline chart strokes/tooltips aligned to `steel-accent`, `slate-muted-ink`, and `deep-slate-panel`.",
+      "Do resolve brand-title drift intentionally when approved — currently `Login.tsx` reads `\"Learning Haven\"`, `index.html` `<title>` reads `admin`, and `PRODUCT.md` / `CollegesPage.tsx` / `ControlCentre.tsx` reference `Forge` / `Forge Admin` / `Forge Campus`."
+    ],
+    "donts": [
+      "Don't introduce light-background pastel badges (`bg-green-100`, `bg-blue-100`, `bg-amber-100`, `bg-red-100`, `bg-gray-100` with `text-*-800`) on dark cards or tables.",
+      "Don't rely on Tailwind `dark:` prefixes to theme dark surfaces — Tailwind v4 binds `dark:` to `prefers-color-scheme: dark`, while `src/index.css` renders dark mode unconditionally.",
+      "Don't fabricate placeholder metrics, random scores, dummy chart series, or optimistic \"healthy\" readouts when backend data is missing or failing.",
+      "Don't add parallel navigation shells, duplicate UI primitive folders, or new ad-hoc `bg-gradient-to-br from-*-500 to-*-700` rainbow icon tiles outside the existing `Dashboard.tsx` KPI set; stick to the four `src/index.css` gradient classes or semantic translucent wells.",
+      "Don't use `electric-indigo` (`3.81:1` on `deep-slate-panel`, `4.04:1` on `abyss-midnight`) for small body copy or low-contrast links without ensuring adequate contrast or underline affordance.",
+      "Don't replicate `9px` micro-text (`Sidebar.tsx` rail label) inside cards, tables, or forms, and don't leave `hide-scrollbar` or `animate-in` / `animate-out` classes assumed to work without defining/installing them.",
+      "Don't use native browser `alert()`, `confirm()`, or `prompt()` in new authoring, import, or governance screens (replace legacy `32` occurrences incrementally with `Dialog` + `sonner`).",
+      "Don't hardcode light-theme chart colors (`#e5e7eb`, `#6b7280`) or leave obsolete `tailwind.config.js` edits expecting Tailwind v4 to read them — `src/index.css` `@theme` is the active configuration.",
+      "Don't strip or duplicate existing routes or modules when integrating new employability, curation, lab-authoring, or institutional capabilities."
+    ]
+  }
+}

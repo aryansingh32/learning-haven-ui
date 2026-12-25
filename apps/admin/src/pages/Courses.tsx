@@ -11,10 +11,12 @@ import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Plus, Pencil, Trash2, Loader2, Save, X, BookOpen, Image as ImageIcon, ListChecks } from 'lucide-react';
 import { CourseLearningSettingsDialog } from '../components/CourseLearningSettingsDialog';
+import { useConfirm } from '@/components/ConfirmDialog';
 import { toast } from 'sonner';
 
 const Courses = () => {
     const queryClient = useQueryClient();
+    const { confirm, dialog: confirmDialog } = useConfirm();
     const [learningCourse, setLearningCourse] = useState<Course | null>(null);
     const [editingId, setEditingId] = useState<string | null>(null);
     const [showCreate, setShowCreate] = useState(false);
@@ -215,8 +217,13 @@ const Courses = () => {
                         variant="destructive"
                         size="sm"
                         disabled={bulkDeleteMut.isPending}
-                        onClick={() => {
-                            if (confirm(`Are you sure you want to delete ${selectedIds.length} course(s)? This action cannot be undone.`)) {
+                        onClick={async () => {
+                            if (await confirm({
+                                title: `Delete ${selectedIds.length} course(s)?`,
+                                description: 'This action cannot be undone.',
+                                confirmLabel: 'Delete courses',
+                                variant: 'destructive',
+                            })) {
                                 bulkDeleteMut.mutate(selectedIds);
                             }
                         }}
@@ -267,7 +274,7 @@ const Courses = () => {
                                             <TableCell>
                                                 <div className="flex items-center gap-3">
                                                     <div className="w-10 h-10 rounded-md bg-secondary flex items-center justify-center shrink-0 overflow-hidden border">
-                                                        {c.cover_image ? <img src={c.cover_image} className="w-full h-full object-cover" /> : <BookOpen className="w-5 h-5 text-muted-foreground" />}
+                                                        {c.cover_image ? <img src={c.cover_image} alt={c.title} className="w-full h-full object-cover" /> : <BookOpen className="w-5 h-5 text-muted-foreground" />}
                                                     </div>
                                                     <div>
                                                         <div className="font-semibold">{c.title}</div>
@@ -296,11 +303,18 @@ const Courses = () => {
                                                 )}
                                             </TableCell>
                                             <TableCell className="text-right">
-                                                <div className="flex justify-end gap-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+                                                <div className="flex justify-end gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 sm:focus-within:opacity-100 transition-opacity">
                                                     <Button variant="ghost" size="icon" title="Learning settings" aria-label={`Learning settings for ${c.title}`} onClick={() => setLearningCourse(c)}><ListChecks className="h-4 w-4" /></Button>
-                                                    <Button variant="ghost" size="icon" title="Edit Metadata" onClick={() => startEdit(c)}><Pencil className="h-4 w-4" /></Button>
-                                                    <Button variant="ghost" size="icon" className="text-destructive hover:text-destructive"
-                                                        onClick={() => { if (confirm('Delete this course?')) deleteMut.mutate(c.id); }}
+                                                    <Button variant="ghost" size="icon" title="Edit Metadata" aria-label={`Edit ${c.title}`} onClick={() => startEdit(c)}><Pencil className="h-4 w-4" /></Button>
+                                                    <Button variant="ghost" size="icon" aria-label={`Delete ${c.title}`} className="text-destructive hover:text-destructive"
+                                                        onClick={async () => {
+                                                            if (await confirm({
+                                                                title: 'Delete course?',
+                                                                description: `Delete "${c.title}"? This action cannot be undone.`,
+                                                                confirmLabel: 'Delete',
+                                                                variant: 'destructive',
+                                                            })) deleteMut.mutate(c.id);
+                                                        }}
                                                     ><Trash2 className="h-4 w-4" /></Button>
                                                 </div>
                                             </TableCell>
@@ -313,6 +327,7 @@ const Courses = () => {
                 </CardContent>
             </Card>
             <CourseLearningSettingsDialog course={learningCourse} courses={courses || []} onClose={() => setLearningCourse(null)} />
+            {confirmDialog}
         </div>
     );
 };

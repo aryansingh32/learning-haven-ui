@@ -10,9 +10,9 @@ interface SiteConfig {
 }
 
 const defaultSiteConfig: SiteConfig = {
-    hero_title: 'Master Your Craft',
-    hero_subtitle: 'The best place to learn and build real-world projects.',
-    primary_color: '#f97316', // default orange
+    hero_title: '',
+    hero_subtitle: '',
+    primary_color: '#2563eb',
     trending_categories: 'Frontend,Backend,DevOps',
     features_json: '[]'
 };

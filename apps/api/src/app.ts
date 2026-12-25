@@ -46,6 +46,10 @@ if (env.NODE_ENV !== 'production') {
     'http://localhost:5173',
     'http://localhost:5174',
     'http://localhost:5175',
+    'http://localhost:5176',
+    'http://100.116.229.117:5174',
+    'http://100.116.229.117:5175',
+    'http://100.116.229.117:5176',
     'http://localhost:3000',
     'http://127.0.0.1:5173',
     'http://127.0.0.1:5174',
@@ -57,11 +61,16 @@ app.use(
     origin: (origin, callback) => {
       // Allow requests with no origin (server-to-server, Postman, curl)
       if (!origin) return callback(null, true);
-      // In development, allow all origins (including ngrok tunnels)
-      if (env.NODE_ENV !== 'production') return callback(null, true);
       if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
       if (isCollegePortalOrigin(origin)) return callback(null, true);
-      return callback(new Error(`Origin ${origin} not allowed by CORS`));
+      // In local development / tests, allow localhost and private/Tailscale LAN origins
+      if (
+        (env.NODE_ENV === 'development' || env.NODE_ENV === 'test') &&
+        /^https?:\/\/(localhost|127\.0\.0\.1|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|100\.\d{1,3}\.\d{1,3}\.\d{1,3})(:\d{1,5})?$/.test(origin)
+      ) {
+        return callback(null, true);
+      }
+      return callback(null, false);
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -97,8 +106,9 @@ app.use((req: express.Request, res: express.Response, next: express.NextFunction
         
         const userId = (req as any).user?.id || requestContext.getStore()?.userId;
         
+        const safePath = req.originalUrl.split('?')[0];
         logger.info('HTTP Request', {
-            action: `${req.method} ${req.originalUrl}`,
+            action: `${req.method} ${safePath}`,
             module,
             duration,
             status: res.statusCode,
@@ -150,6 +160,11 @@ app.get('/metrics', (req, res) => {
                 error: { code: 'UNAUTHORIZED', message: 'Unauthorized' },
             });
         }
+    } else if (process.env.NODE_ENV === 'production') {
+        return res.status(503).json({
+            success: false,
+            error: { code: 'METRICS_DISABLED', message: 'METRICS_SECRET_TOKEN is not configured' },
+        });
     }
 
     res.setHeader('Content-Type', 'text/plain; version=0.0.4');

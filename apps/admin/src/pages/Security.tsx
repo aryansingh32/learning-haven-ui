@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { Loader2, ShieldAlert } from 'lucide-react';
+import { AlertCircle, Loader2, ShieldAlert } from 'lucide-react';
 import api from '../services/api';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { when } from '../features/security/UserDevices';
 
@@ -14,8 +15,20 @@ interface Overview {
 
 /** Devices across Forge: devices shared by several accounts, accounts on many devices. */
 export default function Security() {
-  const { data, isLoading } = useQuery({ queryKey: ['security-devices'], queryFn: async () => (await api.get<Overview>('/admin/security/devices')).data });
-  if (isLoading || !data) return <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin" /></div>;
+  const { data, isLoading, isError, isFetching, refetch } = useQuery({ queryKey: ['security-devices'], queryFn: async () => (await api.get<Overview>('/admin/security/devices')).data });
+  if (isLoading) return <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin" /></div>;
+  if (isError || !data) {
+    return (
+      <div role="alert" className="max-w-lg mx-auto my-20 rounded-lg border border-destructive/40 bg-destructive/10 p-6 text-center space-y-3">
+        <AlertCircle className="h-7 w-7 text-red-300 mx-auto" />
+        <h2 className="text-lg font-semibold">Could not load security telemetry</h2>
+        <p className="text-sm text-muted-foreground">Device sharing records could not be retrieved right now.</p>
+        <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+          {isFetching ? 'Retrying…' : 'Retry'}
+        </Button>
+      </div>
+    );
+  }
   const t = data.totals;
   return (
     <div className="max-w-5xl space-y-6">
@@ -57,12 +70,14 @@ export default function Security() {
         </CardHeader>
         <CardContent>
           {data.manyDevices.length === 0 ? <p className="text-sm text-muted-foreground">None.</p> : (
-            <table className="w-full text-sm">
-              <thead><tr className="border-b text-left text-xs text-muted-foreground"><th className="py-2 font-medium">Account</th><th className="text-right font-medium">Devices</th><th className="text-right font-medium">IPs</th><th className="text-right font-medium">Last seen</th></tr></thead>
-              <tbody>{data.manyDevices.map((a) => (
-                <tr key={a.id} className="border-b last:border-0"><td className="py-1.5"><Link className="underline" to={`/users/${a.id}`}>{a.name || a.email}</Link></td><td className="text-right tabular-nums">{a.devices}</td><td className="text-right tabular-nums">{a.ips}</td><td className="text-right text-xs">{when(a.lastSeenAt)}</td></tr>
-              ))}</tbody>
-            </table>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead><tr className="border-b text-left text-xs text-muted-foreground"><th className="py-2 pr-3 font-medium">Account</th><th className="px-2 py-2 text-right font-medium">Devices</th><th className="px-2 py-2 text-right font-medium">IPs</th><th className="py-2 pl-2 text-right font-medium">Last seen</th></tr></thead>
+                <tbody>{data.manyDevices.map((a) => (
+                  <tr key={a.id} className="border-b last:border-0"><td className="py-1.5 pr-3"><Link className="underline" to={`/users/${a.id}`}>{a.name || a.email}</Link></td><td className="px-2 text-right tabular-nums">{a.devices}</td><td className="px-2 text-right tabular-nums">{a.ips}</td><td className="pl-2 text-right text-xs tabular-nums">{when(a.lastSeenAt)}</td></tr>
+                ))}</tbody>
+              </table>
+            </div>
           )}
         </CardContent>
       </Card>

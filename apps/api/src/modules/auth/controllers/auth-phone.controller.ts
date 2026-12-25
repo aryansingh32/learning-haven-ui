@@ -6,6 +6,9 @@ import axios from 'axios';
 import { v4 as uuidv4 } from 'uuid';
 import jwt from 'jsonwebtoken';
 
+if (process.env.NODE_ENV === 'production' && !process.env.OTP_SALT) {
+    throw new Error('OTP_SALT environment variable is required in production');
+}
 const OTP_SALT = process.env.OTP_SALT || 'development-otp-salt-12345';
 const MSG91_API_KEY = process.env.MSG91_API_KEY;
 const MSG91_TEMPLATE_ID = process.env.MSG91_TEMPLATE_ID;
@@ -41,7 +44,7 @@ export const phoneSendOtp = async (req: Request, res: Response) => {
         }
 
         // 2. Generate 6-digit OTP
-        const otp = Math.floor(100000 + Math.random() * 900000).toString();
+        const otp = crypto.randomInt(100000, 1000000).toString();
 
         // 3. Hash OTP
         const otpHash = generateOtpHash(phone, otp);
@@ -54,8 +57,13 @@ export const phoneSendOtp = async (req: Request, res: Response) => {
 
         if (insertError) throw insertError;
 
-        // 5. Send via MSG91 or log in DEV
-        if (process.env.NODE_ENV === 'development' || !MSG91_API_KEY) {
+        // 5. Send via MSG91 or log in non-production only
+        if (!MSG91_API_KEY) {
+            if (process.env.NODE_ENV === 'production') {
+                logger.error('MSG91_API_KEY is missing in production; refusing phone OTP send');
+                await supabase.from('otp_verifications').delete().eq('phone', phone).eq('otp_hash', otpHash);
+                return res.status(503).json({ error: 'SMS service is temporarily unavailable' });
+            }
             logger.info(`[DEV] Phone: ${phone}, OTP: ${otp}`);
         } else {
             // Call MSG91 API
@@ -107,20 +115,29 @@ export const phoneVerifyOtp = async (req: Request, res: Response) => {
 
         const record = records[0];
 
-        // 3. Check attempts
-        if (record.attempts >= 3) {
-            await supabase.from('otp_verifications').delete().eq('id', record.id);
-            return res.status(429).json({ error: 'Maximum attempts reached. Request a new OTP.' });
-        }
-
-        // 2. Compare Hash
+        // 2. Compare hash in constant time, and increment attempts atomically to prevent race bypass
         const incomingHash = generateOtpHash(phone, otp);
-        if (incomingHash !== record.otp_hash) {
-            await supabase
+        const expectedBuf = Buffer.from(String(record.otp_hash || ''), 'hex');
+        const incomingBuf = Buffer.from(incomingHash, 'hex');
+        const isMatch = expectedBuf.length === incomingBuf.length && crypto.timingSafeEqual(expectedBuf, incomingBuf);
+        if (!isMatch) {
+            const { data: bump } = await supabase
                 .from('otp_verifications')
                 .update({ attempts: record.attempts + 1 })
-                .eq('id', record.id);
-            return res.status(400).json({ error: 'Incorrect OTP', attempts_left: 2 - record.attempts });
+                .eq('id', record.id)
+                .eq('attempts', record.attempts)
+                .lt('attempts', 3)
+                .select('attempts')
+                .maybeSingle();
+            if (!bump) {
+                await supabase.from('otp_verifications').delete().eq('id', record.id);
+                return res.status(429).json({ error: 'Maximum attempts reached. Request a new OTP.' });
+            }
+            if (bump.attempts >= 3) {
+                await supabase.from('otp_verifications').delete().eq('id', record.id);
+                return res.status(429).json({ error: 'Maximum attempts reached. Request a new OTP.' });
+            }
+            return res.status(400).json({ error: 'Incorrect OTP', attempts_left: Math.max(0, 3 - bump.attempts) });
         }
 
         // 5. Correct OTP -> mark verified
@@ -175,16 +192,21 @@ export const phoneCompleteProfile = async (req: Request, res: Response) => {
     if (!phone || !verification_id || !name) {
         return res.status(400).json({ error: 'Missing required fields' });
     }
+    if (!/^[6-9]\d{9}$/.test(String(phone))) {
+        return res.status(400).json({ error: 'Invalid Indian mobile number' });
+    }
 
     try {
-        // Verify that this phone was actually verified recently
+        // Verify that this phone was actually verified recently and atomically consume the row.
         const { data: verifyRecord } = await supabase
             .from('otp_verifications')
-            .select('*')
+            .delete()
             .eq('id', verification_id)
             .eq('phone', phone)
             .eq('verified', true)
-            .single();
+            .gte('expires_at', new Date().toISOString())
+            .select('*')
+            .maybeSingle();
 
         if (!verifyRecord) {
             return res.status(401).json({ error: 'Phone verification failed or expired' });
@@ -225,8 +247,11 @@ export const phoneCompleteProfile = async (req: Request, res: Response) => {
 
         if (profileError) {
             logger.error('Error inserting into public.users:', profileError);
-            // Non-fatal, they can update profile later, but let's return error ideally.
-            // For now, continue to login.
+            // Roll back auth user so we don't leave an orphaned auth account behind
+            await supabase.auth.admin.deleteUser(userId).catch((cleanupErr) => {
+                logger.error('Failed to roll back auth user after profile insert failure:', cleanupErr);
+            });
+            return res.status(500).json({ error: 'Failed to create user profile' });
         }
 
         // 4. Create session JWT

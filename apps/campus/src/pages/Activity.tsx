@@ -60,13 +60,13 @@ export default function Activity() {
     <>
       <PageHeader title="Activity" description="Every change to tests, questions, assignments, people and roles — and every export — with who did it."
         actions={<Button variant="outline" onClick={exportCsv}><Download className="mr-2 h-4 w-4" /> Export CSV</Button>} />
-      <div className="mb-4 flex flex-wrap gap-1 text-sm" role="tablist" aria-label="Filter activity">
+      <div className="mb-4 flex flex-wrap gap-1 text-sm" role="group" aria-label="Filter activity">
         {FILTERS.map(([v, label]) => (
-          <button key={v} role="tab" aria-selected={entity === v} onClick={() => setEntity(v)}
+          <button key={v} type="button" aria-pressed={entity === v} onClick={() => setEntity(v)}
             className={`rounded-md px-3 py-1.5 ${entity === v ? 'bg-primary/10 font-medium text-primary' : 'text-muted-foreground hover:bg-accent'}`}>{label}</button>
         ))}
       </div>
-      {q.isLoading ? <Loading /> : q.error ? <ErrorNote error={q.error} /> : rows.length === 0 ? <EmptyState title="Nothing recorded yet" /> : (
+      {q.isLoading ? <Loading /> : q.error && !q.data ? <ErrorNote error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} /> : rows.length === 0 ? <EmptyState title="Nothing recorded yet" /> : (
         <>
           <ol className="divide-y rounded-lg border bg-card">
             {rows.map((r) => (

@@ -104,7 +104,7 @@ export const LinkedInAchievementCard = forwardRef<HTMLDivElement, LinkedInAchiev
                   — Chapter {chapterNumber} on {courseTitle}.
                 </>
               ) : (
-                <> on Learning Haven.</>
+                <> on FORGE.</>
               )}{' '}
               Another step toward interview-ready DSA skills.
             </p>
@@ -131,7 +131,7 @@ export const LinkedInAchievementCard = forwardRef<HTMLDivElement, LinkedInAchiev
 
             <div className="rounded-2xl bg-black/25 border border-white/15 px-4 py-3 backdrop-blur-md text-left">
               <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-amber-100/90 mb-0.5">
-                Learning Haven
+                FORGE
               </p>
               <p className="text-[11px] text-white/75 leading-snug">
                 Structured DSA courses · Placement-ready projects · Built for Tier 2/3 engineers

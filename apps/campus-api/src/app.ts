@@ -1,18 +1,19 @@
-import express from 'express';
+import crypto from 'crypto';
+import express, { Request, Response, NextFunction } from 'express';
 import 'express-async-errors';
 import cors from 'cors';
 import helmet from 'helmet';
 import { requireUser } from './auth';
 import { requireActiveCollege } from './collegeStatus';
 import { moduleSwitch, rejectSuspended } from './controls';
-import { allowOrigin } from './env';
+import { pool } from './db';
+import { allowOrigin, env } from './env';
 import { errorHandler, HttpError } from './errors';
 import { analyticsRouter } from './routes/analytics';
 import { assignmentsRouter } from './routes/assignments';
 import { communityRouter } from './routes/community';
 import { contentRouter } from './routes/content';
 import { drivesRouter } from './routes/drives';
-import { env } from './env';
 import { runScheduler } from './services/notify';
 import { courseAssignmentsRouter, orgCoursesRouter } from './routes/courses';
 import { meRouter } from './routes/me';
@@ -24,23 +25,101 @@ import { testsRouter } from './routes/tests';
 
 export const app = express();
 
+// Bounded in-memory sliding-window limiter (no external dependency).
+function ipRateLimit(max: number, windowMs: number, maxEntries = 20_000) {
+  const hits = new Map<string, number[]>();
+  const timer = setInterval(() => {
+    const cutoff = Date.now() - windowMs;
+    for (const [key, timestamps] of hits) {
+      const fresh = timestamps.filter((t) => t > cutoff);
+      if (fresh.length === 0) hits.delete(key);
+      else hits.set(key, fresh);
+    }
+  }, windowMs);
+  timer.unref?.();
+
+  return (req: Request, res: Response, next: NextFunction) => {
+    const now = Date.now();
+    const cutoff = now - windowMs;
+    const key = req.ip || 'unknown';
+    const recent = (hits.get(key) ?? []).filter((t) => t > cutoff);
+    if (recent.length >= max) {
+      const retryAfterSec = Math.max(1, Math.ceil((recent[0] + windowMs - now) / 1000));
+      res.setHeader('Retry-After', String(retryAfterSec));
+      return res.status(429).json({
+        error: 'Too many requests. Please try again later.',
+        code: 'RATE_LIMITED',
+        requestId: res.locals.requestId,
+        retryable: true,
+      });
+    }
+    recent.push(now);
+    if (!hits.has(key) && hits.size >= maxEntries) {
+      const oldest = hits.keys().next().value;
+      if (oldest !== undefined) hits.delete(oldest);
+    }
+    hits.set(key, recent);
+    next();
+  };
+}
+
+function safeSecretEqual(expected: string, provided: string | undefined): boolean {
+  if (!provided) return false;
+  const a = Buffer.from(expected, 'utf8');
+  const b = Buffer.from(provided, 'utf8');
+  if (a.length !== b.length) return false;
+  return crypto.timingSafeEqual(a, b);
+}
+
 app.set('trust proxy', 1);
+app.use((req, res, next) => {
+  const incoming = req.header('x-request-id');
+  const requestId = incoming && /^[a-zA-Z0-9._-]{1,128}$/.test(incoming) ? incoming : crypto.randomUUID();
+  res.locals.requestId = requestId;
+  res.setHeader('X-Request-Id', requestId);
+  next();
+});
 app.use(helmet());
 app.use(cors({ origin: allowOrigin, credentials: false, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] }));
 app.use(express.json({ limit: '3mb' })); // roster CSVs travel as JSON text
 
 app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 
+app.get('/ready', async (_req, res) => {
+  let timeout: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      pool.query('SELECT 1'),
+      new Promise((_, reject) => {
+        timeout = setTimeout(() => reject(new Error('DB readiness ping timed out')), 2000);
+      }),
+    ]);
+    return res.json({ status: 'ok', db: 'ok' });
+  } catch {
+    return res.status(503).json({ status: 'error', db: 'unreachable' });
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
+});
+
 // Reminders and email, for a cron service (or a timer in server.ts). Not a user route.
-app.post('/campus/internal/scheduler', async (req, res) => {
-  if (!env.CRON_SECRET || req.header('x-cron-secret') !== env.CRON_SECRET) return res.status(401).json({ error: 'Unauthorized' });
+app.post('/campus/internal/scheduler', ipRateLimit(30, 60_000), async (req, res) => {
+  if (!env.CRON_SECRET || !safeSecretEqual(env.CRON_SECRET, req.header('x-cron-secret'))) {
+    return res.status(401).json({
+      error: 'Unauthorized',
+      code: 'UNAUTHORIZED',
+      requestId: res.locals.requestId,
+      retryable: false,
+    });
+  }
   res.json(await runScheduler());
 });
 
 // Before sign-in: a college's name and branding for its portal address (vit.forge.com).
-app.use('/campus/v1/public', publicRouter);
+app.use('/campus/v1/public', ipRateLimit(120, 60_000), publicRouter);
 
 const api = express.Router();
+api.use(ipRateLimit(1200, 60_000));
 api.use(requireUser, rejectSuspended);
 api.use('/me', meRouter);
 api.use('/my', studentRouter);

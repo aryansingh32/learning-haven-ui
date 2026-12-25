@@ -3,7 +3,7 @@ import { apprenticeshipApi } from '../../services/apprenticeship.service';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Loader2, Activity, Users, IndianRupee, Award, TrendingUp, ArrowRight } from 'lucide-react';
+import { Loader2, Activity, Users, IndianRupee, Award, TrendingUp, ArrowRight, AlertCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
 const formatNumber = (value: number | string | null | undefined) => Number(value || 0).toLocaleString('en-IN');
@@ -11,11 +11,25 @@ const formatMoney = (value: number | string | null | undefined) => `₹${formatN
 
 const OverviewPage = () => {
   const navigate = useNavigate();
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['apprenticeship-admin-overview'],
     queryFn: () => apprenticeshipApi.getOverview(),
     refetchInterval: 10000,
   });
+
+  if (isError && !data) {
+    return (
+      <Card className="border-destructive/30 bg-destructive/5">
+        <CardContent className="p-8 text-center space-y-3" role="alert">
+          <AlertCircle className="h-7 w-7 text-destructive mx-auto" />
+          <p className="text-sm font-medium">We couldn&apos;t load the apprenticeship overview.</p>
+          <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
+            Try again
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
 
   const overview = data?.overview;
   const kpis = overview?.kpis || {};

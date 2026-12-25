@@ -20,13 +20,13 @@ export interface BuildChallengeCardData {
 }
 
 const LANGUAGE_COLORS: Record<string, string> = {
-  python: 'bg-[#3776AB]/15 text-[#3776AB] dark:text-[#5B9BD5]',
-  javascript: 'bg-[#F7DF1E]/20 text-[#8a7c00] dark:text-[#F7DF1E]',
-  java: 'bg-[#E76F00]/15 text-[#E76F00]',
-  go: 'bg-[#00ADD8]/15 text-[#00ADD8]',
-  rust: 'bg-[#DEA584]/25 text-[#8a5a35] dark:text-[#DEA584]',
-  c: 'bg-[#555]/15 text-muted-foreground',
-  cpp: 'bg-[#00599C]/15 text-[#00599C] dark:text-[#4FA8DC]',
+  python: 'bg-[#3776AB]/15 text-[#2b5e8a] dark:text-[#74b0e8]',
+  javascript: 'bg-[#F7DF1E]/20 text-[#6f6300] dark:text-[#F7DF1E]',
+  java: 'bg-[#E76F00]/15 text-[#b35300] dark:text-[#ff9c42]',
+  go: 'bg-[#00ADD8]/15 text-[#006d88] dark:text-[#45d0f2]',
+  rust: 'bg-[#DEA584]/25 text-[#784a27] dark:text-[#eab798]',
+  c: 'bg-secondary text-secondary-foreground',
+  cpp: 'bg-[#00599C]/15 text-[#004a82] dark:text-[#6ab6f0]',
 };
 
 export function BuildChallengeCard({ challenge, index = 0 }: { challenge: BuildChallengeCardData; index?: number }) {
@@ -71,28 +71,28 @@ export function BuildChallengeCard({ challenge, index = 0 }: { challenge: BuildC
           <div className="absolute left-2 top-2 flex flex-wrap gap-1.5">
             {challenge.difficulty_level && <BuildDifficultyBadge difficulty={challenge.difficulty_level} />}
             {isVibeEnabled && (
-              <span className="inline-flex items-center gap-1 rounded-md bg-violet-600/90 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm">
-                <Sparkles className="h-2.5 w-2.5" /> Vibe Coded
+              <span className="inline-flex items-center gap-1 rounded-md bg-primary/90 px-2 py-0.5 text-[11px] font-bold text-primary-foreground shadow-sm backdrop-blur-sm">
+                <Sparkles className="h-2.5 w-2.5" aria-hidden="true" /> Vibe Coded
               </span>
             )}
           </div>
           {challenge.is_free && (
-            <span className="absolute right-2 top-2 rounded-md bg-success/90 px-2 py-0.5 text-[10px] font-bold text-white shadow-sm backdrop-blur-sm">
+            <span className="absolute right-2 top-2 rounded-md bg-success/90 px-2 py-0.5 text-[11px] font-bold text-success-foreground shadow-sm backdrop-blur-sm">
               Free
             </span>
           )}
           {challenge.stages_count ? (
-            <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-md bg-card/85 px-1.5 py-0.5 text-[10px] font-semibold text-foreground backdrop-blur-sm">
-              <Layers className="h-2.5 w-2.5" /> {challenge.stages_count} stages
+            <span className="absolute bottom-2 left-2 inline-flex items-center gap-1 rounded-md bg-card/85 px-1.5 py-0.5 text-[11px] font-semibold text-foreground backdrop-blur-sm">
+              <Layers className="h-2.5 w-2.5" aria-hidden="true" /> {challenge.stages_count} stages
             </span>
           ) : null}
         </div>
 
         {/* Body */}
         <div className="flex flex-1 flex-col gap-2 p-4">
-          <h3 className="font-display text-base font-bold leading-snug text-foreground line-clamp-2 transition-colors group-hover:text-primary">
+          <h2 className="font-display text-base font-bold leading-snug text-foreground line-clamp-2 transition-colors group-hover:text-primary">
             {challenge.title}
-          </h3>
+          </h2>
           {challenge.short_tagline ? (
             <p className="text-xs font-medium text-primary/90 line-clamp-1">{challenge.short_tagline}</p>
           ) : challenge.description ? (
@@ -105,7 +105,7 @@ export function BuildChallengeCard({ challenge, index = 0 }: { challenge: BuildC
                 <span
                   key={lang}
                   className={cn(
-                    'rounded-md px-1.5 py-0.5 text-[10px] font-semibold capitalize',
+                    'rounded-md px-1.5 py-0.5 text-[11px] font-semibold capitalize',
                     LANGUAGE_COLORS[lang] || 'bg-secondary text-muted-foreground'
                   )}
                 >

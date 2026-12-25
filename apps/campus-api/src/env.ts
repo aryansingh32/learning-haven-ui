@@ -5,6 +5,8 @@ const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   PORT: z.coerce.number().default(5100),
   DATABASE_URL: z.string().min(1, 'DATABASE_URL is required'),
+  DATABASE_SSL_CA: z.string().min(1).optional(),
+  DATABASE_SSL_REJECT_UNAUTHORIZED: z.enum(['true', 'false']).optional(),
   SUPABASE_URL: z.string().url('SUPABASE_URL must be a URL'),
   SUPABASE_JWT_SECRET: z.string().min(1).optional(),
   CORS_ORIGINS: z.string().default('http://localhost:5173,http://localhost:5175'),
@@ -45,8 +47,10 @@ const escapeRe = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 /** A college subdomain of CAMPUS_BASE_DOMAIN: https only, except on localhost. */
 export function isCollegeOrigin(origin: string, base = env.CAMPUS_BASE_DOMAIN): boolean {
   if (!base) return false;
-  const scheme = base === 'localhost' ? 'https?' : 'https';
-  return new RegExp(`^${scheme}://[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.${escapeRe(base)}(?::\\d{1,5})?$`).test(origin);
+  const isLoopback = base === 'localhost' || base === '127.0.0.1' || base === '[::1]';
+  const scheme = isLoopback ? 'https?' : 'https';
+  const port = isLoopback || env.NODE_ENV !== 'production' ? '(?::\\d{1,5})?' : '';
+  return new RegExp(`^${scheme}://[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.${escapeRe(base)}${port}$`).test(origin);
 }
 
 export const allowOrigin = (origin: string | undefined, cb: (err: Error | null, allow?: boolean) => void) =>

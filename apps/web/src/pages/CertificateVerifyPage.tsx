@@ -18,7 +18,7 @@ interface VerifyResult {
 export default function CertificateVerifyPage() {
   const { code = "" } = useParams<{ code: string }>();
 
-  const { data, isLoading } = useQuery<VerifyResult>({
+  const { data, isLoading, isError, refetch, isFetching } = useQuery<VerifyResult>({
     queryKey: ["certificate-verify", code],
     queryFn: () => api.get(`/certificates/verify/${code}`),
     enabled: Boolean(code),
@@ -26,7 +26,7 @@ export default function CertificateVerifyPage() {
   });
 
   useEffect(() => {
-    document.title = data?.valid ? "Verified Certificate — Learning Haven" : "Certificate Verification — Learning Haven";
+    document.title = data?.valid ? "Verified Certificate — FORGE" : "Certificate Verification — FORGE";
   }, [data]);
 
   return (
@@ -50,12 +50,27 @@ export default function CertificateVerifyPage() {
             <p className="text-xs text-slate-400">
               Issued on {new Date(data.certificate.issued_at).toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric' })}
             </p>
-            <p className="mt-4 text-[10px] font-mono text-slate-500 break-all">
+            <p className="mt-4 text-[11px] font-mono text-slate-400 break-all">
               Verification code: {data.certificate.verification_code}
             </p>
             <p className="mt-6 text-xs text-slate-400">
-              This certificate was issued by Learning Haven and is authentic.
+              This certificate was issued by FORGE and is authentic.
             </p>
+          </div>
+        ) : isError && !data ? (
+          <div role="alert" className="rounded-2xl border border-amber-400/20 bg-slate-900 p-8 text-center shadow-xl space-y-4">
+            <h1 className="text-xl font-bold">Couldn&apos;t verify right now</h1>
+            <p className="text-sm text-slate-300">
+              We had trouble reaching the verification service. Please try again.
+            </p>
+            <button
+              type="button"
+              onClick={() => refetch()}
+              disabled={isFetching}
+              className="inline-flex items-center justify-center rounded-xl border border-slate-700 bg-slate-800 px-4 py-2 text-sm font-medium text-white hover:bg-slate-700 disabled:opacity-50"
+            >
+              Try again
+            </button>
           </div>
         ) : (
           <div className="rounded-2xl border border-red-400/20 bg-slate-900 p-8 text-center shadow-xl">

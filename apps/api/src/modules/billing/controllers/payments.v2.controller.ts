@@ -5,7 +5,7 @@ import { InvoiceService, InvoiceError, cleanBillingProfile } from '../services/i
 import { verifyWebhookSignature } from '../../../config/razorpay';
 import logger from '../../../config/logger';
 import { pool } from '../../../config/database';
-import { ok, created, badRequest, conflict, serverError } from '../../../utils/api-response';
+import { ok, created, badRequest, notFound, fail, serverError } from '../../../utils/api-response';
 
 export class PaymentsV2Controller {
   /**
@@ -149,7 +149,12 @@ export class PaymentsV2Controller {
       const signature = req.headers['x-razorpay-signature'] as string;
       if (!signature) return badRequest(res, 'Missing signature');
 
-      const isValid = verifyWebhookSignature(JSON.stringify(req.body), signature);
+      const rawBody = Buffer.isBuffer((req as any).rawBody)
+        ? (req as any).rawBody.toString('utf8')
+        : typeof (req as any).rawBody === 'string'
+          ? (req as any).rawBody
+          : JSON.stringify(req.body);
+      const isValid = verifyWebhookSignature(rawBody, signature);
       if (!isValid) return badRequest(res, 'Invalid signature');
 
       const { event, payload } = req.body;
@@ -187,6 +192,10 @@ export class PaymentsV2Controller {
         }
       }
 
+      if (basePrice == null) {
+        return badRequest(res, 'Valid plan_slug and billing_cycle are required to validate a coupon');
+      }
+
       const result = await PaymentsV2Service.validateCoupon(code, plan_slug || '', userId, basePrice);
       return ok(res, result);
     } catch (error: any) {
@@ -211,6 +220,23 @@ export class PaymentsV2Controller {
   }
 
   /**
+   * GET /api/v2/payments/orders/:razorpayOrderId/status
+   */
+  static async getOrderStatus(req: Request, res: Response) {
+    try {
+      const userId = (req as AuthRequest).user!.id;
+      const razorpayOrderId = String(req.params.razorpayOrderId || '');
+      if (!razorpayOrderId) return badRequest(res, 'razorpayOrderId is required');
+      const status = await PaymentsV2Service.getOrderStatus(userId, razorpayOrderId);
+      if (!status) return notFound(res, 'Order');
+      return ok(res, status);
+    } catch (error) {
+      logger.error('Get order status error:', error);
+      return serverError(res);
+    }
+  }
+
+  /**
    * GET /api/v2/payments/history
    */
   static async getPaymentHistory(req: Request, res: Response) {
@@ -228,10 +254,13 @@ export class PaymentsV2Controller {
   static async getInvoice(req: Request, res: Response) {
     try {
       const paymentId = String(req.params.paymentId);
-      if (!/^[0-9a-f-]{36}$/i.test(paymentId)) return res.status(404).json({ success: false, error: 'Payment not found' });
+      if (!/^[0-9a-f-]{36}$/i.test(paymentId)) return notFound(res, 'Payment');
       return ok(res, await InvoiceService.getForUser((req as AuthRequest).user!.id, paymentId));
     } catch (error: any) {
-      if (error instanceof InvoiceError) return res.status(error.status).json({ success: false, error: error.message });
+      if (error instanceof InvoiceError) {
+        const code = error.status === 404 ? 'NOT_FOUND' : error.status === 400 ? 'BAD_REQUEST' : 'INVOICE_ERROR';
+        return fail(res, error.status, code, error.message);
+      }
       logger.error('Invoice error:', error);
       return serverError(res);
     }
@@ -250,7 +279,7 @@ export class PaymentsV2Controller {
   /** PUT /v2/payments/billing-profile — name, state and GSTIN printed on future invoices. */
   static async saveBillingProfile(req: Request, res: Response) {
     const cleaned = cleanBillingProfile(req.body ?? {});
-    if ('error' in cleaned) return res.status(400).json({ success: false, error: cleaned.error });
+    if ('error' in cleaned) return badRequest(res, cleaned.error);
     try {
       return ok(res, await InvoiceService.saveProfile((req as AuthRequest).user!.id, cleaned.value));
     } catch (error) {

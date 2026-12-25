@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { CheckCircle2, Loader2, Mail, Pause, Play, Plug, RotateCcw, Send, Server, Trash2, XCircle } from 'lucide-react';
 import api from '../services/api';
+import { useConfirm } from '@/components/ConfirmDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -39,8 +40,9 @@ export default function Operations() {
 
 function Queues() {
   const qc = useQueryClient();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [open, setOpen] = useState<string | null>(null);
-  const { data, isLoading, error } = useQuery({
+  const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ['ops-queues'], queryFn: async () => (await api.get<QueueInfo[]>('/admin/ops/queues')).data, refetchInterval: 15_000, retry: false,
   });
   const jobs = useQuery({
@@ -66,7 +68,14 @@ function Queues() {
         <CardDescription>Project checks, referrals and subscription upkeep run in the background. Failed jobs are kept for 7 days. Retrying, clearing and pausing need a super admin.</CardDescription>
       </CardHeader>
       <CardContent>
-        {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : error ? <p className="text-sm text-destructive">{errorOf(error)}</p> : (
+        {isLoading ? <Loader2 className="h-5 w-5 animate-spin" /> : error ? (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-red-200">
+            <span>{errorOf(error)}</span>
+            <Button size="sm" variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+              {isFetching ? 'Retrying…' : 'Retry'}
+            </Button>
+          </div>
+        ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead><tr className="border-b text-left text-xs text-muted-foreground">
@@ -94,7 +103,14 @@ function Queues() {
                         <Button size="sm" variant="ghost" disabled={!q.counts.failed || act.isPending} aria-label={`Retry failed jobs in ${q.label}`}
                           onClick={() => act.mutate({ name: q.name, action: 'retry' })}><RotateCcw className="h-3.5 w-3.5" /></Button>
                         <Button size="sm" variant="ghost" disabled={!q.counts.failed || act.isPending} aria-label={`Clear failed jobs in ${q.label}`}
-                          onClick={() => { if (window.confirm(`Delete ${q.counts.failed} failed job(s) in ${q.label}?`)) act.mutate({ name: q.name, action: 'clean', body: { state: 'failed' } }); }}><Trash2 className="h-3.5 w-3.5" /></Button>
+                          onClick={async () => {
+                            if (await confirm({
+                              title: `Clear failed jobs in ${q.label}?`,
+                              description: `Delete ${q.counts.failed} failed job(s)? This cannot be undone.`,
+                              confirmLabel: 'Delete failed jobs',
+                              variant: 'destructive',
+                            })) act.mutate({ name: q.name, action: 'clean', body: { state: 'failed' } });
+                          }}><Trash2 className="h-3.5 w-3.5" /></Button>
                         <Button size="sm" variant="ghost" disabled={act.isPending} aria-label={`${q.paused ? 'Resume' : 'Pause'} ${q.label}`}
                           onClick={() => act.mutate({ name: q.name, action: 'pause', body: { paused: !q.paused } })}>{q.paused ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}</Button>
                       </div>
@@ -122,12 +138,13 @@ function Queues() {
           </div>
         )}
       </CardContent>
+      {confirmDialog}
     </Card>
   );
 }
 
 function Email() {
-  const { data } = useQuery({ queryKey: ['ops-email'], queryFn: async () => (await api.get<EmailInfo>('/admin/ops/email')).data });
+  const { data, isLoading, isError, isFetching, refetch } = useQuery({ queryKey: ['ops-email'], queryFn: async () => (await api.get<EmailInfo>('/admin/ops/email')).data });
   const [to, setTo] = useState('');
   const test = useMutation({
     mutationFn: async () => (await api.post<{ sent: boolean; message: string }>('/admin/ops/email/test', to ? { to } : {})).data,
@@ -141,6 +158,13 @@ function Email() {
         <CardDescription>Set on the server (RESEND_API_KEY, RESEND_FROM_EMAIL).</CardDescription>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
+        {isLoading && <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />}
+        {isError && (
+          <div role="alert" className="flex items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-red-200">
+            <span>Could not load email configuration.</span>
+            <Button size="sm" variant="outline" disabled={isFetching} onClick={() => void refetch()}>Retry</Button>
+          </div>
+        )}
         {data && (
           <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
             <dt className="text-muted-foreground">Provider</dt><dd>{data.provider} {data.configured ? <Badge>Set up</Badge> : <Badge variant="destructive">Not set up</Badge>}</dd>
@@ -159,7 +183,7 @@ function Email() {
 }
 
 function Integrations() {
-  const { data } = useQuery({ queryKey: ['ops-integrations'], queryFn: async () => (await api.get<Integration[]>('/admin/ops/integrations')).data });
+  const { data, isLoading, isError, isFetching, refetch } = useQuery({ queryKey: ['ops-integrations'], queryFn: async () => (await api.get<Integration[]>('/admin/ops/integrations')).data });
   return (
     <Card>
       <CardHeader>
@@ -167,15 +191,24 @@ function Integrations() {
         <CardDescription>Which outside services the server has keys for. Keys themselves are never shown; AI keys are under AI Config.</CardDescription>
       </CardHeader>
       <CardContent>
-        <ul className="space-y-1.5 text-sm">
-          {(data ?? []).map((i) => (
-            <li key={i.key} className="flex items-center gap-2">
-              {i.configured ? <CheckCircle2 className="h-4 w-4 text-green-600" aria-label="Set up" /> : <XCircle className="h-4 w-4 text-muted-foreground" aria-label="Not set up" />}
-              <span className={i.configured ? '' : 'text-muted-foreground'}>{i.label}</span>
-              {i.mode && i.configured && <Badge variant={i.mode === 'live' ? 'default' : 'outline'}>{i.mode}</Badge>}
-            </li>
-          ))}
-        </ul>
+        {isLoading ? (
+          <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
+        ) : isError ? (
+          <div role="alert" className="flex items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-red-200">
+            <span>Could not load integration status.</span>
+            <Button size="sm" variant="outline" disabled={isFetching} onClick={() => void refetch()}>Retry</Button>
+          </div>
+        ) : (
+          <ul className="space-y-1.5 text-sm">
+            {(data ?? []).map((i) => (
+              <li key={i.key} className="flex items-center gap-2">
+                {i.configured ? <CheckCircle2 className="h-4 w-4 text-emerald-400" aria-label="Set up" /> : <XCircle className="h-4 w-4 text-muted-foreground" aria-label="Not set up" />}
+                <span className={i.configured ? '' : 'text-muted-foreground'}>{i.label}</span>
+                {i.mode && i.configured && <Badge variant={i.mode === 'live' ? 'default' : 'outline'}>{i.mode}</Badge>}
+              </li>
+            ))}
+          </ul>
+        )}
       </CardContent>
     </Card>
   );

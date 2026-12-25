@@ -139,7 +139,7 @@ export default function ProblemPage() {
       <Button
         size="sm"
         variant="ghost"
-        className={cn('h-8 text-xs', problem.status === 'revision' ? 'text-purple-300' : 'text-zinc-400 hover:text-zinc-100')}
+        className={cn('h-8 text-xs', problem.status === 'revision' ? 'text-primary' : 'text-zinc-400 hover:text-zinc-100')}
         disabled={status.isPending || problem.status === 'revision'}
         onClick={() => status.mutate('revision')}
         title="Add to your revision list"

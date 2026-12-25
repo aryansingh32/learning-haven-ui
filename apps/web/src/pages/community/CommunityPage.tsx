@@ -30,7 +30,7 @@ export default function CommunityPage() {
   const tab = (TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'doubts') as Tab;
   const setTab = (t: Tab) => { const n = new URLSearchParams(params); n.set('tab', t); setParams(n, { replace: true }); };
 
-  if (isLoading) return <div className="flex justify-center py-24"><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" /></div>;
+  if (isLoading) return <div className="flex justify-center py-24" role="status"><h1 className="sr-only">Community</h1><Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-hidden="true" /></div>;
   if (!college) {
     return (
       <div className="mx-auto max-w-lg px-4 py-24 text-center">

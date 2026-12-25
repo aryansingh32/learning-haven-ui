@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import { useNavigate } from "react-router-dom";
-import { Send, Mic, Bot, User, Lightbulb, Bug, HelpCircle, FileText, Sparkles, Trash2, ArrowRight, Brain, AlertTriangle, Briefcase, TrendingUp } from "lucide-react";
+import { Send, Mic, Bot, User, Lightbulb, Bug, HelpCircle, FileText, Sparkles, Trash2, ArrowRight, AlertTriangle, Briefcase, TrendingUp } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 import { useApiQuery, useApiMutation } from "@/hooks/useApi";
@@ -165,25 +165,25 @@ const AICoachPage = () => {
               const dataStr = line.slice(6);
               if (dataStr === '[DONE]') continue;
               if (dataStr.startsWith('[ERROR:')) {
-                console.error(dataStr);
+                const errText = dataStr.slice(7).replace(/\]$/, '').trim() || 'The AI Coach ran into an error. Please try again.';
+                setMessages(prev => [...prev, { role: 'assistant', content: errText, isCode: false }]);
                 continue;
               }
               try {
                 const data = JSON.parse(dataStr);
                 if (data.content) {
                   setMessages(prev => {
-                    const newMsgs = [...prev];
-                    const last = newMsgs[newMsgs.length - 1];
-                    if (last.role === 'assistant') {
-                      last.content += data.content;
-                      last.isCode = last.content.includes('```');
-                    } else {
-                      newMsgs.push({ role: 'assistant', content: data.content, isCode: data.content.includes('```') });
+                    const last = prev[prev.length - 1];
+                    if (last?.role === 'assistant') {
+                      const nextContent = last.content + data.content;
+                      return [...prev.slice(0, -1), { ...last, content: nextContent, isCode: nextContent.includes('```') }];
                     }
-                    return newMsgs;
+                    return [...prev, { role: 'assistant', content: data.content, isCode: data.content.includes('```') }];
                   });
                 }
-              } catch (e) {}
+              } catch {
+                // Ignore incomplete SSE JSON fragments until the next chunk arrives.
+              }
             }
           }
         }
@@ -192,7 +192,7 @@ const AICoachPage = () => {
       if (error.name === 'AbortError') {
         // User-initiated cancellation — nothing to report.
       } else {
-        console.error("AI Error:", error);
+        setMessages(prev => [...prev, { role: 'assistant', content: 'Couldn\'t reach the AI Coach right now. Check your connection and try again.', isCode: false }]);
       }
     } finally {
       setIsTyping(false);
@@ -228,14 +228,14 @@ const AICoachPage = () => {
   return (
     <div className="max-w-4xl mx-auto flex flex-col min-h-[calc(100vh-6rem)]">
       {/* Header */}
-      <div className="mb-5 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="h-11 w-11 rounded-xl bg-primary flex items-center justify-center shadow-lg">
-            <Sparkles className="h-5 w-5 text-primary-foreground" />
+      <div className="mb-5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="h-11 w-11 rounded-xl bg-primary flex items-center justify-center shadow-sm shrink-0">
+            <Sparkles className="h-5 w-5 text-primary-foreground" aria-hidden="true" />
           </div>
-          <div>
+          <div className="min-w-0">
             <h1 className="font-display text-section-title font-bold text-foreground">AI Mentor</h1>
-            <p className="text-meta text-muted-foreground">
+            <p className="text-meta text-muted-foreground truncate">
               {mentorContext?.context.activeChapter
                 ? `Focused on: ${mentorContext.context.activeChapter}`
                 : usage ? `${usage.remaining || 0} queries remaining today` : "Contextual guidance from your progress"}
@@ -244,7 +244,7 @@ const AICoachPage = () => {
         </div>
         <button
           onClick={handleClearChat}
-          className="p-2 rounded-xl hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors border border-border/40"
+          className="p-2 rounded-xl hover:bg-destructive/10 text-muted-foreground hover:text-destructive transition-colors border border-border/40 shrink-0"
           title="Clear History"
           aria-label="Clear chat history"
         >
@@ -256,22 +256,19 @@ const AICoachPage = () => {
       {mentorContext && mentorContext.actions.length > 0 && (
         <div className="mb-4 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {mentorContext.actions.map((action, i) => (
-            <motion.button
+            <button
               key={action.label}
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: i * 0.05 }}
               onClick={() => handleMentorAction(action)}
               className={cn(
-                "flex items-center justify-between gap-2 px-4 py-3.5 rounded-xl text-sm font-semibold transition-all border",
+                "flex items-center justify-between gap-2 px-4 py-3 rounded-xl text-sm font-semibold transition-colors border text-left",
                 i === 0
                   ? "bg-reward text-reward-foreground border-reward/30 shadow-[0_0_16px_hsl(32_100%_50%/0.25)] hover:bg-reward/90"
                   : "card-glass text-foreground border-border/50 hover:bg-secondary/60"
               )}
             >
-              {action.label}
+              <span className="min-w-0 truncate">{action.label}</span>
               <ArrowRight className="w-4 h-4 shrink-0" />
-            </motion.button>
+            </button>
           ))}
         </div>
       )}
@@ -337,15 +334,15 @@ const AICoachPage = () => {
                   </div>
                 )}
                 <div className={cn(
-                  "max-w-[85%] rounded-2xl px-4 py-3 text-body leading-relaxed relative group shadow-sm",
+                  "max-w-[85%] min-w-0 rounded-2xl px-4 py-3 text-body leading-relaxed relative group shadow-sm",
                   msg.role === "user"
                     ? "bg-primary text-primary-foreground rounded-br-lg"
                     : "card-glass text-foreground rounded-bl-lg border border-border/50"
                 )}>
                   {msg.role === 'user' ? (
-                    <div className="whitespace-pre-wrap">{msg.content}</div>
+                    <div className="whitespace-pre-wrap break-words">{msg.content}</div>
                   ) : (
-                    <div className="prose prose-sm dark:prose-invert max-w-none break-words">
+                    <div className="prose prose-sm dark:prose-invert max-w-none break-words overflow-x-auto">
                       <ReactMarkdown remarkPlugins={[remarkGfm]}>
                         {msg.content}
                       </ReactMarkdown>
@@ -393,8 +390,8 @@ const AICoachPage = () => {
           animate={{ opacity: 1, y: 0 }}
           className="mt-4 p-4 rounded-xl border border-reward/30 bg-reward/5 text-center flex flex-col items-center gap-3"
         >
-          <div className="w-10 h-10 rounded-full bg-reward/10 flex items-center justify-center text-reward mb-1">
-            <Sparkles className="w-5 h-5" />
+          <div className="w-10 h-10 rounded-full bg-reward/10 flex items-center justify-center text-reward-text mb-1">
+            <Sparkles className="w-5 h-5" aria-hidden="true" />
           </div>
           <div>
             <h3 className="text-sm font-bold text-foreground">You've reached your daily AI limit</h3>
@@ -441,7 +438,8 @@ const AICoachPage = () => {
             <motion.button
               whileTap={{ scale: 0.85 }}
               onClick={handleStop}
-              className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-lg bg-destructive/90 text-destructive-foreground flex items-center justify-center transition-all shadow-md hover:shadow-lg"
+              aria-label="Stop generating"
+              className="absolute right-2 top-1/2 -translate-y-1/2 h-8 w-8 rounded-lg bg-destructive/90 text-destructive-foreground flex items-center justify-center transition-all shadow-sm hover:bg-destructive"
             >
               <div className="h-3 w-3 rounded-sm bg-current" />
             </motion.button>
@@ -450,7 +448,7 @@ const AICoachPage = () => {
               whileTap={{ scale: 0.85 }}
               onClick={() => handleSend()}
               disabled={!input.trim() || usage?.remaining === 0}
-              className="absolute right-2 top-1/2 -translate-y-1/2 h-9 w-9 rounded-lg bg-reward text-reward-foreground flex items-center justify-center transition-all shadow-md hover:shadow-lg hover:bg-reward/90 disabled:opacity-40 disabled:grayscale focus-visible:ring-2 focus-visible:ring-reward"
+              className="absolute right-2 top-1/2 -translate-y-1/2 h-9 w-9 rounded-lg bg-reward text-reward-foreground flex items-center justify-center transition-colors shadow-sm hover:bg-reward/90 disabled:opacity-40 disabled:grayscale focus-visible:ring-2 focus-visible:ring-reward"
               aria-label="Send message"
             >
               <Send className="h-4 w-4" />
@@ -471,34 +469,30 @@ function KnowledgeContextPanel({ onAskTopic }: { onAskTopic: (topic: string) => 
   if (isLoading || knowledgeGraph.length === 0) return null;
 
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      className="mb-4 grid gap-3 sm:grid-cols-2"
-    >
+    <div className="mb-4 grid gap-3 sm:grid-cols-2">
       {/* Weak Areas */}
       {weakAreas.length > 0 && (
-        <div className="rounded-xl border border-orange-500/20 bg-orange-500/5 p-4">
-          <p className="text-[10px] font-bold uppercase tracking-widest text-orange-500 mb-2.5 flex items-center gap-1">
-            <AlertTriangle className="w-3 h-3" /> Topics to Review
+        <div className="rounded-xl border border-reward/25 bg-reward/5 p-4 min-w-0">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-reward-text mb-2.5 flex items-center gap-1">
+            <AlertTriangle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> Topics to Review
           </p>
           <div className="space-y-2">
             {weakAreas.slice(0, 3).map((area) => (
               <button
                 key={area.topic}
                 onClick={() => onAskTopic(area.topic)}
-                className="w-full flex items-center gap-2 px-3 py-2 rounded-lg bg-background/60 hover:bg-background border border-border/30 transition-colors text-left group"
+                className="w-full flex items-center gap-2 px-3 py-2 rounded-lg bg-background/80 hover:bg-background border border-border/40 transition-colors text-left group min-w-0"
               >
                 <div className="flex-1 min-w-0">
                   <p className="text-xs font-semibold text-foreground truncate">{area.topic}</p>
                   <div className="flex items-center gap-1.5 mt-0.5">
-                    <div className="w-12 h-1 bg-secondary rounded-full overflow-hidden">
-                      <div className="h-full bg-orange-500 rounded-full" style={{ width: `${area.proficiency}%` }} />
+                    <div className="w-12 h-1 bg-secondary rounded-full overflow-hidden shrink-0">
+                      <div className="h-full bg-reward rounded-full" style={{ width: `${area.proficiency}%` }} />
                     </div>
-                    <span className="text-[10px] font-bold text-orange-500">{area.proficiency}%</span>
+                    <span className="text-[11px] font-bold text-reward-text tabular-nums">{area.proficiency}%</span>
                   </div>
                 </div>
-                <span className="text-[10px] text-primary font-semibold opacity-0 group-hover:opacity-100 transition-opacity shrink-0">
+                <span className="text-[11px] text-primary font-semibold sm:opacity-0 sm:group-hover:opacity-100 transition-opacity shrink-0">
                   Ask →
                 </span>
               </button>
@@ -509,34 +503,36 @@ function KnowledgeContextPanel({ onAskTopic }: { onAskTopic: (topic: string) => 
 
       {/* Career Readiness */}
       {careerReadiness && (
-        <div className="rounded-xl border border-purple-500/20 bg-purple-500/5 p-4">
-          <p className="text-[10px] font-bold uppercase tracking-widest text-purple-400 mb-2.5 flex items-center gap-1">
-            <Briefcase className="w-3 h-3" /> Career Context
+        <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 min-w-0">
+          <p className="text-[11px] font-bold uppercase tracking-wider text-primary mb-2.5 flex items-center gap-1">
+            <Briefcase className="w-3.5 h-3.5 shrink-0" aria-hidden="true" /> Career Context
           </p>
-          <div className="flex items-center gap-3 mb-2">
-            <div className="text-2xl font-display font-bold text-foreground">
+          <div className="flex items-center gap-3 mb-2 min-w-0">
+            <div className="text-2xl font-display font-bold text-foreground tabular-nums shrink-0">
               {careerReadiness.readinessPercent}%
             </div>
-            <div>
-              <p className="text-xs font-semibold text-foreground">{careerReadiness.targetRole}</p>
-              <div className="flex items-center gap-1">
-                <TrendingUp className="w-3 h-3 text-reward" />
-                <span className="text-[10px] font-bold text-reward">{careerReadiness.salaryBand}</span>
-              </div>
+            <div className="min-w-0">
+              <p className="text-xs font-semibold text-foreground truncate">{careerReadiness.targetRole}</p>
+              {careerReadiness.salaryBand && (
+                <div className="flex items-center gap-1">
+                  <TrendingUp className="w-3 h-3 text-reward-text shrink-0" aria-hidden="true" />
+                  <span className="text-[11px] font-bold text-reward-text truncate">{careerReadiness.salaryBand}</span>
+                </div>
+              )}
             </div>
           </div>
           <div className="h-1.5 bg-secondary rounded-full overflow-hidden mb-2">
-            <div className="h-full bg-purple-500 rounded-full" style={{ width: `${careerReadiness.readinessPercent}%` }} />
+            <div className="h-full bg-primary rounded-full" style={{ width: `${careerReadiness.readinessPercent}%` }} />
           </div>
           {careerReadiness.skillsMissing.length > 0 && (
-            <div className="flex flex-wrap gap-1">
+            <div className="flex flex-wrap gap-1.5">
               {careerReadiness.skillsMissing.slice(0, 3).map(s => (
-                <span key={s} className="text-[9px] px-2 py-0.5 rounded-full bg-destructive/10 text-destructive font-semibold">{s}</span>
+                <span key={s} className="text-[11px] px-2 py-0.5 rounded-full bg-destructive/10 text-destructive font-semibold">{s}</span>
               ))}
             </div>
           )}
         </div>
       )}
-    </motion.div>
+    </div>
   );
 }

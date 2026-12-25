@@ -1,5 +1,6 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { Loader2 } from 'lucide-react';
 import { studentAppUrl, forgeAdminUrl } from '@/api/client';
 import { EmptyState, Loading } from '@/components/common';
 import Layout from '@/components/Layout';
@@ -33,6 +34,24 @@ const ProblemEditor = lazy(() => import('@/pages/content/ProblemEditor'));
 function Home() {
   const { staffOrgs, me, signOut, hostCollege } = useCampus();
   if (staffOrgs.length > 0) return <Navigate to={`/o/${staffOrgs[0].orgId}/overview`} replace />;
+  const isStudent = me?.memberships.some((m) => m.role === 'student');
+  if (hostCollege && isStudent) {
+    return (
+      <main className="mx-auto max-w-lg px-4 py-24">
+        <EmptyState
+          title="Campus is for college staff"
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button asChild><a href={`${studentAppUrl.replace(/\/+$/, '')}/college`}>Go to my tests</a></Button>
+              <Button variant="outline" onClick={signOut}>Sign out</Button>
+            </div>
+          }
+        >
+          Your tests and results for {hostCollege.name} are in the Forge app.
+        </EmptyState>
+      </main>
+    );
+  }
   // On a college's own address: a closed college or someone from elsewhere.
   if (hostCollege) {
     const elsewhere = me?.memberships.some((m) => m.type === 'college' && m.permissions.length > 0);
@@ -46,7 +65,6 @@ function Home() {
       </main>
     );
   }
-  const isStudent = me?.memberships.some((m) => m.role === 'student');
   const closed = me?.unavailableColleges?.find((c) => c.role !== 'student');
   // Forge staff manage colleges from Forge's admin panel; the Campus portal is only each college's own workspace.
   const title = closed ? `${closed.orgName} is ${closed.status}`
@@ -63,7 +81,7 @@ function Home() {
         action={
           <div className="flex justify-center gap-2">
             {me?.isPlatformAdmin && !closed && <Button asChild><a href={`${forgeAdminUrl}/colleges`}>Open Forge admin</a></Button>}
-            {isStudent && <Button asChild><a href={studentAppUrl}>Go to my tests</a></Button>}
+            {isStudent && <Button asChild><a href={`${studentAppUrl.replace(/\/+$/, '')}/college`}>Go to my tests</a></Button>}
             <Button variant="outline" onClick={signOut}>Sign out</Button>
           </div>
         }
@@ -82,8 +100,32 @@ function OrgGate() {
   return <Layout />;
 }
 
+function NotFound({ to, label }: { to: string; label: string }) {
+  return (
+    <div className="mx-auto max-w-lg py-16">
+      <EmptyState title="Page not found" action={<Button asChild variant="outline"><Link to={to}>{label}</Link></Button>}>
+        That address doesn’t exist in Forge Campus. Check the link or go back.
+      </EmptyState>
+    </div>
+  );
+}
+
 export default function App() {
-  const { session, loadingMe } = useCampus();
+  const { session, loadingMe, collegeLookupFailed, retryingCollegeLookup, retryCollegeLookup } = useCampus();
+  if (collegeLookupFailed) {
+    return (
+      <main className="mx-auto max-w-lg px-4 py-24">
+        <div role="alert" className="mb-4 space-y-2">
+          <h1 className="text-xl font-semibold">We couldn’t check your Campus access</h1>
+          <p className="text-sm text-muted-foreground">Try again to load your college workspace.</p>
+        </div>
+        <Button onClick={retryCollegeLookup} disabled={retryingCollegeLookup}>
+          {retryingCollegeLookup && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          Try again
+        </Button>
+      </main>
+    );
+  }
   if (!session) return <Login />;
   if (loadingMe) return <Loading label="Loading your colleges…" />;
 
@@ -117,8 +159,9 @@ export default function App() {
             <Route path="content/courses/:courseId" element={<CourseEditor />} />
             <Route path="content/problems/:problemId" element={<ProblemEditor />} />
             <Route path="settings" element={<Settings />} />
+            <Route path="*" element={<NotFound to="overview" label="Back to overview" />} />
           </Route>
-          <Route path="*" element={<Navigate to="/" replace />} />
+          <Route path="*" element={<main className="px-4"><NotFound to="/" label="Go home" /></main>} />
         </Routes>
       </Suspense>
     </BrowserRouter>

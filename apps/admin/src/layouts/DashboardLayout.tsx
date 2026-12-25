@@ -1,32 +1,59 @@
 import { useState } from 'react';
-import { Outlet, useLocation } from 'react-router-dom';
+import { Outlet, matchPath, useLocation } from 'react-router-dom';
 import Sidebar from '@/components/Sidebar';
 import { useAuth } from '@/context/AuthContext';
-import { Bell, Menu, Search } from 'lucide-react';
+import { Menu } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 
 const pageNames: Record<string, string> = {
     '/': 'Dashboard',
     '/analytics': 'Analytics',
     '/users': 'User Management',
+    '/users/:id': 'User Detail',
+    '/colleges': 'Colleges',
+    '/colleges/:id': 'College Detail',
     '/problems': 'Problem Management',
+    '/problems/new': 'New Problem',
+    '/problems/:id': 'Edit Problem',
     '/categories': 'Categories',
     '/patterns': 'Patterns',
     '/courses': 'Courses',
+    '/roadmap-builder': 'Visual Roadmap Builder',
+    '/catalog-builder': 'Landing Page CMS',
     '/chapters': 'Learn Chapters',
     '/tasks': 'Task Assignment',
+    '/content-import': 'Content Import',
+    '/build-challenges': 'Build Challenges',
+    '/build-challenges/users': 'Challenge Users',
     '/feedback': 'Feedback',
     '/referrals': 'Referrals',
     '/certificates': 'Certificates',
+    '/permissions': 'Permissions',
+    '/communications': 'Communications',
     '/plans': 'Subscription Plans',
+    '/bundles': 'Bundles',
+    '/coupons': 'Coupons',
+    '/revenue': 'Revenue',
     '/withdrawals': 'Withdrawals',
     '/apprenticeship': 'Apprenticeship Platform',
+    '/apprenticeship/programs': 'Programs',
     '/apprenticeship/programs/new': 'Create Program',
+    '/apprenticeship/programs/:id/edit': 'Edit Program',
+    '/apprenticeship/programs/:id/projects/new': 'Create Project',
+    '/apprenticeship/programs/:id/projects/:projectId/edit': 'Edit Project',
+    '/apprenticeship/submissions': 'Submissions',
+    '/apprenticeship/students': 'Students',
+    '/apprenticeship/students/:userId': 'Student Detail',
+    '/apprenticeship/analytics': 'Apprenticeship Analytics',
+    '/apprenticeship/coupons': 'Apprenticeship Coupons',
+    '/apprenticeship/notifications': 'Apprenticeship Notifications',
     '/leaderboard': 'Leaderboard Config',
+    '/gamification': 'Gamification Settings',
     '/ai-config': 'AI Configuration',
     '/control-centre': 'Control Centre',
     '/operations': 'Operations',
+    '/system-health': 'System Health',
+    '/experiments': 'Experiments',
     '/security': 'Security',
     '/settings': 'System Settings',
     '/logs': 'Audit Logs',
@@ -35,7 +62,11 @@ const pageNames: Record<string, string> = {
     '/test-series/categories': 'Exam Categories',
     '/test-series': 'Test Series',
     '/test-series/questions': 'Question Bank',
+    '/test-series/:seriesId/tests': 'Series Tests',
+    '/test-series/tests/:testId/builder': 'Test Builder',
 };
+
+const dynamicPagePatterns = Object.entries(pageNames).filter(([path]) => path.includes(':'));
 
 const DashboardLayout = () => {
     const { user } = useAuth();
@@ -45,10 +76,10 @@ const DashboardLayout = () => {
     const getPageName = () => {
         const exact = pageNames[location.pathname];
         if (exact) return exact;
-        for (const [path, name] of Object.entries(pageNames)) {
-            if (location.pathname.startsWith(path) && path !== '/') return name;
+        for (const [pattern, name] of dynamicPagePatterns) {
+            if (matchPath({ path: pattern, end: true }, location.pathname)) return name;
         }
-        return 'Dashboard';
+        return 'Forge Admin';
     };
 
     return (
@@ -62,6 +93,7 @@ const DashboardLayout = () => {
                             variant="ghost"
                             size="icon"
                             className="h-9 w-9 shrink-0 md:hidden"
+                            aria-label="Open navigation menu"
                             onClick={() => setMobileNavOpen(true)}
                         >
                             <Menu className="h-5 w-5" />
@@ -74,18 +106,11 @@ const DashboardLayout = () => {
                         </div>
                     </div>
                     <div className="flex items-center gap-3">
-                        <div className="relative hidden md:block">
-                            <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                            <Input
-                                placeholder="Search..."
-                                className="pl-9 w-[200px] h-9 bg-accent/50 border-transparent focus:border-primary/30 text-sm"
-                            />
-                        </div>
-                        <Button variant="ghost" size="icon" className="relative h-9 w-9">
-                            <Bell className="h-4 w-4" />
-                            <span className="absolute top-1.5 right-1.5 w-2 h-2 rounded-full bg-destructive" />
-                        </Button>
-                        <div className="w-8 h-8 rounded-full gradient-primary flex items-center justify-center text-white text-xs font-bold">
+                        <div
+                            className="w-8 h-8 rounded-full gradient-primary flex items-center justify-center text-white text-xs font-bold"
+                            aria-label={user?.full_name || 'Admin'}
+                            title={user?.full_name || 'Admin'}
+                        >
                             {user?.full_name?.charAt(0)?.toUpperCase() || 'A'}
                         </div>
                     </div>

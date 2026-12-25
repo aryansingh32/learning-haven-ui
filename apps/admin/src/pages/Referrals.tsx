@@ -26,12 +26,12 @@ function ReferralOverview() {
 
     const s = data || {};
     const stats = [
-        { label: 'Total Referrals', value: s.total ?? 0, icon: Users, color: 'bg-blue-100 text-blue-600' },
-        { label: 'Pending Review', value: s.pending ?? 0, icon: Clock, color: 'bg-yellow-100 text-yellow-600' },
-        { label: 'Active Referrals', value: s.active ?? 0, icon: CheckCircle, color: 'bg-emerald-100 text-emerald-600' },
-        { label: 'Paid Out', value: s.paid ?? 0, icon: DollarSign, color: 'bg-purple-100 text-purple-600' },
-        { label: 'Rejected', value: s.rejected ?? 0, icon: XCircle, color: 'bg-red-100 text-red-600' },
-        { label: 'Total Earned', value: `₹${((s.total_earned ?? 0) / 100).toLocaleString('en-IN')}`, icon: TrendingUp, color: 'bg-indigo-100 text-indigo-600' },
+        { label: 'Total Referrals', value: s.total ?? 0, icon: Users, color: 'bg-blue-500/15 text-blue-300 border border-blue-500/30' },
+        { label: 'Pending Review', value: s.pending ?? 0, icon: Clock, color: 'bg-amber-500/15 text-amber-300 border border-amber-500/30' },
+        { label: 'Active Referrals', value: s.active ?? 0, icon: CheckCircle, color: 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' },
+        { label: 'Paid Out', value: s.paid ?? 0, icon: DollarSign, color: 'bg-amber-500/15 text-amber-300 border border-amber-500/30' },
+        { label: 'Rejected', value: s.rejected ?? 0, icon: XCircle, color: 'bg-destructive/15 text-red-300 border border-destructive/30' },
+        { label: 'Total Earned', value: `₹${((s.total_earned ?? 0) / 100).toLocaleString('en-IN')}`, icon: TrendingUp, color: 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' },
     ];
 
     return (
@@ -44,7 +44,7 @@ function ReferralOverview() {
                                 <stat.icon className="w-4 h-4" />
                             </div>
                             <p className="text-xs text-muted-foreground font-medium">{stat.label}</p>
-                            <p className="text-2xl font-bold mt-0.5">{stat.value}</p>
+                            <p className="text-2xl font-bold mt-0.5 tabular-nums">{stat.value}</p>
                         </CardContent>
                     </Card>
                 ))}
@@ -169,7 +169,7 @@ export default function Referrals() {
                                         <div>
                                             <div className="flex items-center gap-2">
                                                 <span className="font-bold text-primary">{c.code}</span>
-                                                {c.is_primary && <span className="bg-orange-100 text-orange-700 px-1.5 py-0.5 rounded text-[10px] font-bold flex items-center gap-1"><Star className="w-3 h-3"/> Primary</span>}
+                                                {c.is_primary && <span className="bg-amber-500/15 text-amber-300 border border-amber-500/30 px-1.5 py-0.5 rounded text-[10px] font-bold flex items-center gap-1"><Star className="w-3 h-3"/> Primary</span>}
                                             </div>
                                             <p className="text-xs text-muted-foreground mt-1">User: {c.users?.full_name} ({c.user_id})</p>
                                         </div>

@@ -33,7 +33,7 @@ export function BuildLanguageGrid({
           >
             <div className="font-display text-lg font-semibold capitalize text-foreground">{item.language}</div>
             {item.starter_repo_url ? (
-              <p className="mt-2 line-clamp-2 font-mono text-[10px] text-muted-foreground">{item.starter_repo_url}</p>
+              <p className="mt-2 line-clamp-2 font-mono text-[11px] text-muted-foreground">{item.starter_repo_url}</p>
             ) : null}
           </button>
         );

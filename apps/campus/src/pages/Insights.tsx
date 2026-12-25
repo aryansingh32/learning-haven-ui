@@ -42,8 +42,8 @@ function Overview() {
   const { orgId } = useParams();
   const [months, setMonths] = useState(6);
   const q = useQuery({ queryKey: ['insights-overview', orgId, months], queryFn: () => api<CollegeOverview>(`/orgs/${orgId}/analytics/overview?months=${months}`), placeholderData: (p) => p });
-  if (q.isLoading) return <Loading />;
-  if (q.error) return <ErrorNote error={q.error} />;
+  if (q.error && !q.data) return <ErrorNote error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />;
+  if (q.isLoading || !q.data) return <Loading />;
   const d = q.data!;
   const totalTests = d.months.reduce((n, m) => n + m.tests, 0);
   return (
@@ -122,9 +122,11 @@ function Students() {
     catch (e) { toast.error((e as Error).message); }
   }
   const showRecord = rows.some((r) => r.record);
+  const colCount = showRecord ? 7 : 6;
 
   return (
     <div className={q.isFetching ? 'opacity-60 transition-opacity' : ''}>
+      {batches.error && <div className="mb-3"><ErrorNote error={batches.error} onRetry={() => void batches.refetch()} retrying={batches.isFetching} /></div>}
       <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
         <select aria-label="Batch" value={batchId} onChange={(e) => setBatchId(e.target.value)} className="rounded-md border bg-card px-2 py-1.5">
           <option value="">All batches</option>
@@ -133,9 +135,9 @@ function Students() {
         <select aria-label="Period" value={days} onChange={(e) => setDays(Number(e.target.value))} className="rounded-md border bg-card px-2 py-1.5">
           <option value={30}>Last 30 days</option><option value={90}>Last 90 days</option><option value={180}>Last 6 months</option><option value={365}>Last year</option>
         </select>
-        <div className="flex gap-1" role="tablist" aria-label="Filter by risk">
+        <div className="flex flex-wrap gap-1" role="group" aria-label="Filter by risk">
           {(['all', 'high', 'medium', 'low'] as const).map((v) => (
-            <button key={v} role="tab" aria-selected={level === v} onClick={() => setLevel(v)}
+            <button key={v} type="button" aria-pressed={level === v} onClick={() => setLevel(v)}
               className={`rounded-md px-3 py-1.5 ${level === v ? 'bg-primary/10 font-medium text-primary' : 'text-muted-foreground hover:bg-accent'}`}>
               {v === 'all' ? 'All' : RISK[v].label}
             </button>
@@ -143,7 +145,7 @@ function Students() {
         </div>
         {can('reports.export') && <Button size="sm" variant="outline" className="ml-auto" onClick={exportCsv}><Download className="mr-2 h-4 w-4" /> Placement CSV</Button>}
       </div>
-      {q.isLoading ? <Loading /> : q.error ? <ErrorNote error={q.error} /> : (
+      {q.isLoading ? <Loading /> : q.error && !q.data ? <ErrorNote error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} /> : (
         <>
           <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
             <Stat label="Students" value={q.data!.summary.students} />
@@ -160,7 +162,7 @@ function Students() {
                   <th className="px-4 py-2.5 font-medium">Last test</th></tr>
               </thead>
               <tbody className="divide-y">
-                {rows.length === 0 && <tr><td colSpan={7} className="px-4 py-8 text-center text-muted-foreground">No students here.</td></tr>}
+                {rows.length === 0 && <tr><td colSpan={colCount} className="px-4 py-8 text-center text-muted-foreground">No students here.</td></tr>}
                 {rows.map((r) => (
                   <tr key={r.userId} className="align-top">
                     <td className="px-4 py-2.5">

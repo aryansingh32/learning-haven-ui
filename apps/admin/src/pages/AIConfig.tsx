@@ -297,7 +297,7 @@ const AIConfig = () => {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-1 rounded">IF</span>
+                      <span className="text-xs font-bold text-blue-300 bg-blue-500/15 border border-blue-500/30 px-2 py-1 rounded">IF</span>
                       <select
                         value={rule.condition}
                         onChange={(e) => updateRule(rule.id, 'condition', e.target.value)}
@@ -318,7 +318,7 @@ const AIConfig = () => {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-bold text-emerald-600 bg-emerald-50 px-2 py-1 rounded">THEN</span>
+                      <span className="text-xs font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-500/30 px-2 py-1 rounded">THEN</span>
                       <select
                         value={rule.action}
                         onChange={(e) => updateRule(rule.id, 'action', e.target.value)}

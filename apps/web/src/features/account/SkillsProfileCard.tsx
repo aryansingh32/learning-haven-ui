@@ -5,6 +5,7 @@ import { Award, Code2, Hammer, Loader2, Plus, Sparkles, X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { cn } from '@/lib/utils';
 import { LEVELS, accountApi, type Skill, type SkillCategory, type SkillLevel } from './account.service';
 
 const CATEGORIES: Array<{ value: SkillCategory | ''; label: string }> = [
@@ -15,7 +16,7 @@ const CATEGORIES: Array<{ value: SkillCategory | ''; label: string }> = [
   { value: 'concept', label: 'Concept' },
   { value: 'soft', label: 'Soft skill' },
 ];
-const selectCls = 'h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground';
+const selectCls = 'h-9 rounded-md border border-input bg-background px-2 text-sm text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring';
 const same = (a: Skill[], b: Skill[]) => JSON.stringify(a) === JSON.stringify(b);
 
 /** Skills profile on the Profile page (slice W2-A1): what you say you know, and what your work on Forge shows. */
@@ -26,6 +27,7 @@ export function SkillsProfileCard() {
   const [name, setName] = useState('');
   const [level, setLevel] = useState<SkillLevel>('intermediate');
   const [category, setCategory] = useState<SkillCategory | ''>('');
+  const [showAddForm, setShowAddForm] = useState(false);
   useEffect(() => { if (q.data) setDraft(q.data.skills); }, [q.data]);
   const save = useMutation({
     mutationFn: accountApi.saveSkills,
@@ -45,20 +47,24 @@ export function SkillsProfileCard() {
   const projects = evidence.filter((e) => e.source === 'project');
 
   return (
-    <section className="card-glass rounded-2xl p-5 sm:p-6 space-y-4" aria-labelledby="skills-h">
+    <section className="rounded-2xl border border-border/75 bg-card p-5 sm:p-6 space-y-4" aria-labelledby="skills-h">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="skills-h" className="font-display font-bold text-foreground flex items-center gap-2"><Sparkles className="h-4 w-4 text-primary" /> Skills profile</h2>
+        <h2 id="skills-h" className="font-display font-bold text-foreground flex items-center gap-2">
+          <Sparkles className="h-4 w-4 text-primary" aria-hidden="true" /> Skills profile
+        </h2>
         {dirty && (
-          <div className="flex gap-2">
-            <Button size="sm" variant="ghost" onClick={() => q.data && setDraft(q.data.skills)}>Undo</Button>
-            <Button size="sm" onClick={() => save.mutate(draft)} disabled={save.isPending}>
-              {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Save skills
-            </Button>
-          </div>
+          <span className="inline-flex items-center rounded-full bg-reward/15 px-2.5 py-0.5 text-[11px] font-semibold text-reward-text">
+            Unsaved changes
+          </span>
         )}
       </div>
-      {q.isLoading && <Loader2 className="h-5 w-5 animate-spin text-primary" />}
-      {q.isError && <p className="text-sm text-muted-foreground">Your skills can't be loaded right now.</p>}
+      {q.isLoading && (
+        <div role="status" className="flex items-center gap-2 text-sm text-muted-foreground">
+          <Loader2 className="h-4 w-4 animate-spin text-primary" aria-hidden="true" />
+          <span>Loading skills…</span>
+        </div>
+      )}
+      {q.isError && <p className="text-sm text-muted-foreground">Your skills can&apos;t be loaded right now.</p>}
       {q.data && (
         <>
           <div>
@@ -74,9 +80,9 @@ export function SkillsProfileCard() {
                       onChange={(e) => setDraft((d) => d.map((x, j) => (j === i ? { ...x, level: e.target.value as SkillLevel } : x)))}>
                       {LEVELS.map((l) => <option key={l.value} value={l.value}>{l.label}</option>)}
                     </select>
-                    <button type="button" aria-label={`Remove ${s.name}`} className="rounded p-1 text-muted-foreground hover:text-destructive"
+                    <button type="button" aria-label={`Remove ${s.name}`} className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-destructive transition-colors"
                       onClick={() => setDraft((d) => d.filter((_, j) => j !== i))}>
-                      <X className="h-4 w-4" />
+                      <X className="h-4 w-4" aria-hidden="true" />
                     </button>
                   </li>
                 ))}
@@ -84,15 +90,41 @@ export function SkillsProfileCard() {
             )}
           </div>
 
-          <form className="grid gap-2 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end"
+          {!showAddForm && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="sm:hidden min-h-9"
+              onClick={() => setShowAddForm(true)}
+            >
+              <Plus className="mr-1.5 h-4 w-4" aria-hidden="true" /> Add skill
+            </Button>
+          )}
+
+          <form
+            className={cn(
+              'gap-2 sm:grid sm:grid-cols-[1fr_auto_auto_auto] sm:items-end',
+              showAddForm ? 'grid' : 'hidden'
+            )}
             onSubmit={(e) => {
               e.preventDefault();
               if (!trimmed || nameProblem || full) return;
               add({ name: trimmed, level, category: category || null });
               setName('');
-            }}>
+            }}
+          >
             <div className="space-y-1">
-              <Label htmlFor="skill-name">Add a skill</Label>
+              <div className="flex items-center justify-between gap-2">
+                <Label htmlFor="skill-name">Add a skill</Label>
+                <button
+                  type="button"
+                  onClick={() => setShowAddForm(false)}
+                  className="sm:hidden text-xs font-medium text-muted-foreground hover:text-foreground"
+                >
+                  Hide
+                </button>
+              </div>
               <Input id="skill-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Java, React, SQL" maxLength={60}
                 aria-invalid={Boolean(nameProblem)} aria-describedby="skill-name-hint" />
             </div>
@@ -102,7 +134,7 @@ export function SkillsProfileCard() {
             <select aria-label="Category" className={selectCls} value={category} onChange={(e) => setCategory(e.target.value as SkillCategory | '')}>
               {CATEGORIES.map((c) => <option key={c.value} value={c.value}>{c.label}</option>)}
             </select>
-            <Button type="submit" size="sm" variant="outline" disabled={!trimmed || Boolean(nameProblem) || full}><Plus className="mr-1 h-4 w-4" /> Add</Button>
+            <Button type="submit" size="sm" variant="outline" className="min-h-9" disabled={!trimmed || Boolean(nameProblem) || full}><Plus className="mr-1 h-4 w-4" aria-hidden="true" /> Add</Button>
             <p id="skill-name-hint" className={nameProblem ? 'text-xs text-destructive sm:col-span-4' : 'text-xs text-muted-foreground sm:col-span-4'}>
               {nameProblem ?? (full ? 'You have the maximum of 30 skills.' : `${draft.length} of 30. Remember to save.`)}
             </p>
@@ -114,9 +146,9 @@ export function SkillsProfileCard() {
               <div className="flex flex-wrap gap-2">
                 {q.data.suggestions.filter((s) => !names.has(s.name.toLowerCase())).map((s) => (
                   <button key={s.name} type="button" disabled={full} onClick={() => add({ name: s.name, level: 'intermediate', category: s.category })}
-                    className="inline-flex items-center gap-1 rounded-full border border-border px-3 py-1 text-xs font-medium text-foreground hover:bg-secondary disabled:opacity-50"
+                    className="inline-flex min-h-8 items-center gap-1 rounded-full border border-border px-3 py-1 text-xs font-medium text-foreground hover:bg-secondary disabled:opacity-50"
                     aria-label={`Add ${s.name} from your resume`}>
-                    <Plus className="h-3 w-3" /> {s.name}
+                    <Plus className="h-3 w-3" aria-hidden="true" /> {s.name}
                   </button>
                 ))}
               </div>
@@ -132,22 +164,37 @@ export function SkillsProfileCard() {
               <ul className="flex flex-wrap gap-2" aria-label="Skills shown by your work">
                 {practice.map((e) => (
                   <li key={`p-${e.skill}`} className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-3 py-1 text-xs text-foreground">
-                    <Code2 className="h-3 w-3 text-primary" aria-hidden /> {e.skill} · {e.amount} solved
+                    <Code2 className="h-3 w-3 text-primary" aria-hidden="true" /> {e.skill} · {e.amount} solved
                   </li>
                 ))}
                 {certs.map((e) => (
-                  <li key={`c-${e.skill}-${e.amount}`} className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 px-3 py-1 text-xs text-foreground">
-                    <Award className="h-3 w-3 text-amber-600" aria-hidden /> {e.skill} · certificate
+                  <li key={`c-${e.skill}-${e.amount}`} className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 text-amber-600 px-3 py-1 text-xs">
+                    <Award className="h-3 w-3 text-amber-600" aria-hidden="true" /> {e.skill} · certificate
                   </li>
                 ))}
                 {projects.map((e, i) => (
-                  <li key={`b-${e.skill}-${i}`} className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 px-3 py-1 text-xs text-foreground">
-                    <Hammer className="h-3 w-3 text-emerald-600" aria-hidden /> {e.skill}{e.detail ? ` · ${e.detail}` : ''}
+                  <li key={`b-${e.skill}-${i}`} className="inline-flex items-center gap-1 rounded-full bg-emerald-500/10 text-emerald-600 px-3 py-1 text-xs">
+                    <Hammer className="h-3 w-3 text-emerald-600" aria-hidden="true" /> {e.skill}{e.detail ? ` · ${e.detail}` : ''}
                   </li>
                 ))}
               </ul>
             )}
           </div>
+
+          {dirty && (
+            <div
+              role="status"
+              className="sticky bottom-[calc(5.5rem+env(safe-area-inset-bottom))] lg:bottom-4 z-20 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-primary/30 bg-card px-4 py-3 shadow-[var(--shadow-card-hover)]"
+            >
+              <span className="text-xs font-semibold text-foreground">Unsaved skill changes</span>
+              <div className="flex items-center gap-2">
+                <Button type="button" size="sm" variant="ghost" onClick={() => q.data && setDraft(q.data.skills)}>Undo</Button>
+                <Button type="button" size="sm" onClick={() => save.mutate(draft)} disabled={save.isPending}>
+                  {save.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" />} Save skills
+                </Button>
+              </div>
+            </div>
+          )}
         </>
       )}
     </section>

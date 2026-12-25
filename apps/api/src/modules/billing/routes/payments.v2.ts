@@ -37,6 +37,26 @@ const validateCouponSchema = z.object({
   }),
 });
 
+const createCourseOrderSchema = z.object({
+  body: z.object({
+    course_id: z.string().uuid(),
+    coupon_code: z.string().max(50).optional(),
+  }),
+});
+
+const createBundleOrderSchema = z.object({
+  body: z.object({
+    bundle_id: z.string().uuid(),
+    coupon_code: z.string().max(50).optional(),
+  }),
+});
+
+const cancelSubscriptionSchema = z.object({
+  body: z.object({
+    reason: z.string().max(500).optional(),
+  }),
+});
+
 // Routes
 router.get('/plans', PaymentsV2Controller.getPlans);
 
@@ -56,6 +76,7 @@ router.post(
   authenticateUser,
   requireVerifiedEmail,
   writeRateLimit,
+  validate(createCourseOrderSchema),
   PaymentsV2Controller.createCourseOrder
 );
 
@@ -64,6 +85,7 @@ router.post(
   authenticateUser,
   requireVerifiedEmail,
   writeRateLimit,
+  validate(createBundleOrderSchema),
   PaymentsV2Controller.createBundleOrder
 );
 
@@ -84,8 +106,14 @@ router.post(
   PaymentsV2Controller.validateCoupon
 );
 
-router.post('/cancel-subscription', authenticateUser, PaymentsV2Controller.cancelSubscription);
+router.post(
+  '/cancel-subscription',
+  authenticateUser,
+  validate(cancelSubscriptionSchema),
+  PaymentsV2Controller.cancelSubscription
+);
 
+router.get('/orders/:razorpayOrderId/status', authenticateUser, PaymentsV2Controller.getOrderStatus);
 router.get('/history', authenticateUser, PaymentsV2Controller.getPaymentHistory);
 router.get('/invoices/:paymentId', authenticateUser, PaymentsV2Controller.getInvoice);
 router.get('/billing-profile', authenticateUser, PaymentsV2Controller.getBillingProfile);

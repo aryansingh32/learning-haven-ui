@@ -11,6 +11,13 @@ import { Label } from '@/components/ui/label';
 import { Loader2, Plus, Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 
+function getInitials(name?: string): string {
+  const parts = (name || 'User').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'U';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
+}
+
 // Reusable preview component matching the web app UI
 function TestimonialsPreview({ config }: { config: any }) {
   const items = config?.items || [];
@@ -23,30 +30,39 @@ function TestimonialsPreview({ config }: { config: any }) {
   const previewItems = items.slice(0, 2);
 
   return (
-    <div className="grid gap-x-8 gap-y-12 md:grid-cols-2 bg-[#05050f] p-8 rounded-lg">
+    <div className="grid gap-x-8 gap-y-12 md:grid-cols-2 bg-background border border-border p-8 rounded-lg">
       {previewItems.map((t: any, idx: number) => (
-        <div key={idx} className="relative border-l border-white/10 pl-6 py-1">
+        <div key={idx} className="relative border-l border-border pl-6 py-1">
           <div className="flex gap-4 mb-6">
-            <div className="flex-shrink-0 text-[#6366f1] mt-0.5">
+            <div className="flex-shrink-0 text-primary mt-0.5">
               <svg className="h-5 w-5" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M14.017 21v-7.391c0-5.704 3.731-9.57 8.983-10.609l.995 2.151c-2.432.917-3.995 3.638-3.995 5.849h4v10h-9.983zm-14.017 0v-7.391c0-5.704 3.748-9.57 9-10.609l.996 2.151c-2.433.917-3.996 3.638-3.996 5.849h4v10h-10z" />
               </svg>
             </div>
-            <p className="text-[15px] leading-relaxed text-gray-300">
+            <p className="text-[15px] leading-relaxed text-foreground/90">
               {t.text || "Testimonial text goes here..."}
             </p>
           </div>
           <div className="flex items-center gap-3">
-            <img
-              src={t.author_avatar || `https://ui-avatars.com/api/?name=${encodeURIComponent(t.author_name || 'User')}&background=random`}
-              alt={t.author_name}
-              className="h-10 w-10 rounded-full object-cover border border-white/10"
-            />
+            {t.author_avatar ? (
+              <img
+                src={t.author_avatar}
+                alt={t.author_name || 'Author'}
+                className="h-10 w-10 rounded-full object-cover border border-border"
+              />
+            ) : (
+              <div
+                aria-hidden="true"
+                className="h-10 w-10 rounded-full bg-primary/15 text-primary border border-primary/30 flex items-center justify-center text-xs font-semibold shrink-0"
+              >
+                {getInitials(t.author_name)}
+              </div>
+            )}
             <div>
-              <p className="text-sm font-semibold text-white">
+              <p className="text-sm font-semibold text-foreground">
                 {t.author_name || "Author Name"}
               </p>
-              <p className="text-xs text-gray-400">{t.author_title || "Author Title"}</p>
+              <p className="text-xs text-muted-foreground">{t.author_title || "Author Title"}</p>
             </div>
           </div>
         </div>
@@ -182,6 +198,7 @@ export function ProjectFeedbackTab() {
                     <Button 
                       variant="ghost" 
                       size="icon" 
+                      aria-label="Remove testimonial"
                       className="absolute top-2 right-2 text-destructive hover:bg-destructive/10"
                       onClick={() => removeItem(idx)}
                     >

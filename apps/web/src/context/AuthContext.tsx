@@ -29,6 +29,7 @@ export interface AuthContextType {
   isLoading: boolean;
   login: (credentials: { email: string; password: string }) => Promise<void>;
   register: (data: { email: string; password: string; full_name: string; referral_code?: string }) => Promise<void>;
+  refreshUser: () => Promise<boolean>;
   logout: () => void;
 }
 
@@ -152,7 +153,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   return (
-    <AuthContext.Provider value={{ user, isAuthenticated: !!user, isLoading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, isAuthenticated: !!user, isLoading, login, register, refreshUser: hydrateUser, logout }}>
       {children}
     </AuthContext.Provider>
   );

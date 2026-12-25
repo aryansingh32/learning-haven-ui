@@ -29,7 +29,7 @@ export async function rejectSuspended(req: Request, _res: Response, next: NextFu
   } catch {
     // never lock everyone out over a lookup
   }
-  recordDevice(id, req);
+  void recordDevice(id, clientOf(req), req.get('user-agent') ?? null);
   next();
 }
 
@@ -40,20 +40,26 @@ export function clientOf(req: Request): ClientContext {
 }
 
 const DEVICE_THROTTLE_MS = 10 * 60_000;
-const seenDevices = new Map<string, number>();
+const seenDevices = new Map<string, { at: number; pending: Promise<void> }>();
 /** Same record as the Forge API keeps (public.user_devices), at most every 10 minutes per device and IP. */
-function recordDevice(userId: string, req: Request) {
-  const c = clientOf(req);
+export async function recordDevice(userId: string, c: ClientContext, userAgent: string | null = null): Promise<void> {
   if (!c.deviceId) return;
   const key = `${userId}|${c.deviceId}|${c.ip}`;
   const last = seenDevices.get(key);
-  if (last && Date.now() - last < DEVICE_THROTTLE_MS) return;
+  if (last && Date.now() - last.at < DEVICE_THROTTLE_MS) {
+    return last.pending;
+  }
   if (seenDevices.size > 50_000) seenDevices.clear();
-  seenDevices.set(key, Date.now());
-  Promise.resolve()
-    .then(() => pool.query(`select public.record_device($1, $2, $3::inet, $4, $5::jsonb)`,
-      [userId, c.deviceId, c.ip, req.get('user-agent') ?? null, JSON.stringify(c.info)]))
-    .catch(() => seenDevices.delete(key));
+  const pending = pool
+    .query(`select public.record_device($1, $2, $3::inet, $4, $5::jsonb)`,
+      [userId, c.deviceId, c.ip, userAgent, JSON.stringify(c.info)])
+    .then(() => undefined)
+    .catch((err) => {
+      seenDevices.delete(key);
+      console.warn('Failed to record device:', err instanceof Error ? err.message : String(err));
+    });
+  seenDevices.set(key, { at: Date.now(), pending });
+  return pending;
 }
 
 /** Refuses a module's requests while Forge staff have switched it off. */

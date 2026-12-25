@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
-import { ArrowLeft, CalendarClock, CheckCircle2, Flame, Loader2, Lock, NotebookText } from 'lucide-react';
+import { ArrowLeft, CalendarClock, CheckCircle2, ChevronDown, Flame, Loader2, Lock, NotebookText } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import {
   fetchChapterWithProgress,
@@ -69,6 +69,7 @@ export default function LearnChapterPage() {
   } | null>(null);
   const [cinemaMode, setCinemaMode] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
+  const [mobileStepsOpen, setMobileStepsOpen] = useState(false);
 
   // Live pricing — never hardcode prices, they must match what checkout actually charges.
 
@@ -81,7 +82,7 @@ export default function LearnChapterPage() {
   const stepMutation = useMutation({
     mutationFn: (stepId: string) =>
       api.post(`/chapters/${chapterId}/progress/step`, { step_id: stepId }),
-    onSuccess: () => {
+    onSettled: () => {
       void qc.invalidateQueries({ queryKey: ['chapter', chapterId] });
       void qc.invalidateQueries({ queryKey: ['learn-chapters'] });
     },
@@ -162,6 +163,7 @@ export default function LearnChapterPage() {
 
   const activeStep = steps[activeStepIndex];
   const activeStepIsVideo = activeStep?.type === 'video';
+  const stepProgressPercent = steps.length > 0 ? Math.round((completedSet.size / steps.length) * 100) : 0;
 
   const handleStart = () => {
     setStarted(true);
@@ -202,10 +204,6 @@ export default function LearnChapterPage() {
         onError: () => {
           setActiveStepIndex(index);
           toast.error('Could not save progress. Please try again.');
-          void qc.invalidateQueries({ queryKey: ['chapter', chapterId] });
-        },
-        onSettled: () => {
-          void qc.invalidateQueries({ queryKey: ['chapter', chapterId] });
         },
       });
     },
@@ -219,30 +217,25 @@ export default function LearnChapterPage() {
       return;
     }
     toast.info('Pass the quiz (≥66%) and complete the task to unlock the next chapter and earn XP.');
-    setCelebrationPayload({
-      xp: xpReward,
-      badge: celebrationMeta?.badge_name || `${chapter?.title} Master`,
-      streak: data?.user?.streak_day ?? 1,
-    });
-    setShowCelebration(true);
   };
 
   if (isLoading) {
     return (
-      <motion.div className="flex min-h-[40vh] items-center justify-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
-        <Loader2 className="h-8 w-8 animate-spin text-orange-500" />
+      <motion.div className="flex min-h-[40vh] items-center justify-center" initial={{ opacity: 0 }} animate={{ opacity: 1 }} role="status">
+        <h1 className="sr-only">Loading chapter</h1>
+        <Loader2 className="h-8 w-8 animate-spin text-reward-text" aria-hidden="true" />
       </motion.div>
     );
   }
 
   if (error || !chapter) {
     return (
-      <div className="max-w-7xl mx-auto card-layer-2 rounded-2xl p-6 text-center">
+      <div className="max-w-7xl mx-auto rounded-2xl border border-border/75 bg-card p-6 text-center">
         <p className="text-lg font-semibold">Chapter not found</p>
         <button
           type="button"
           onClick={() => navigate('/courses')}
-          className="mt-4 inline-flex items-center gap-2 rounded-xl bg-primary text-primary-foreground px-4 py-2 text-sm font-semibold"
+          className="mt-4 inline-flex items-center gap-2 rounded-xl bg-reward hover:bg-reward/90 text-reward-foreground px-4 py-2 text-sm font-semibold transition-colors"
         >
           <ArrowLeft className="h-4 w-4" /> Back to courses
         </button>
@@ -255,9 +248,9 @@ export default function LearnChapterPage() {
     const gate = data?.gate;
     const backToCourse = () => navigate(data?.course?.id ? `/course/${data.course.id}/chapters` : '/courses');
     return (
-      <motion.div className="max-w-3xl mx-auto card-layer-2 rounded-2xl p-6 sm:p-8 text-center space-y-4" data-testid="chapter-gate">
+      <div className="max-w-3xl mx-auto rounded-2xl border border-border/75 bg-card p-6 sm:p-8 text-center space-y-4" data-testid="chapter-gate">
         {gate?.code === 'DRIP' ? (
-          <CalendarClock className="h-10 w-10 mx-auto text-orange-500" aria-hidden="true" />
+          <CalendarClock className="h-10 w-10 mx-auto text-reward-text" aria-hidden="true" />
         ) : (
           <Lock className="h-10 w-10 mx-auto text-muted-foreground" aria-hidden="true" />
         )}
@@ -290,14 +283,14 @@ export default function LearnChapterPage() {
             </ChapterCta>
           )}
         </div>
-      </motion.div>
+      </div>
     );
   }
 
   if (isLocked || progress?.status === 'LOCKED_PAYWALL') {
     const isPaywall = progress?.status === 'LOCKED_PAYWALL';
     return (
-      <motion.div className="max-w-7xl mx-auto card-layer-2 rounded-2xl p-8 text-center space-y-4">
+      <div className="max-w-7xl mx-auto rounded-2xl border border-border/75 bg-card p-6 sm:p-8 text-center space-y-4">
         {isPaywall ? (
            <div className="flex justify-center mb-2">
              <PremiumLockBadge className="text-sm px-4 py-1" />
@@ -321,7 +314,7 @@ export default function LearnChapterPage() {
             </ChapterCta>
           )}
         </div>
-      </motion.div>
+      </div>
     );
   }
 
@@ -473,111 +466,230 @@ export default function LearnChapterPage() {
   };
 
   return (
-    <motion.div
-      className="max-w-7xl mx-auto space-y-6 pb-20 md:pb-8"
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-    >
-      <div className="flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => navigate(data?.course?.id ? `/course/${data.course.id}/chapters` : '/courses')}
-          className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors"
-        >
-          <ArrowLeft className="h-4 w-4" /> Back to course
-        </button>
-        {started && (
+    <div className="max-w-7xl mx-auto space-y-4 sm:space-y-6 pb-20 lg:pb-8 animate-route-enter">
+      {started && !(cinemaMode && activeStepIsVideo) ? (
+        <header className="rounded-xl border border-border/75 bg-card px-3 py-2 sm:px-4">
+          <div className="flex items-center gap-2 sm:gap-3">
+            <button
+              type="button"
+              onClick={() => navigate(data?.course?.id ? `/course/${data.course.id}/chapters` : '/courses')}
+              aria-label="Back to course"
+              className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+            >
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <h1 className="min-w-0 flex-1 truncate font-display text-sm sm:text-base font-bold text-foreground">
+              Ch {chapter.chapter_number} · {chapter.title}
+            </h1>
+            <div className="hidden sm:flex shrink-0 items-center gap-2">
+              <span className="inline-flex items-center rounded-full bg-secondary px-2.5 py-0.5 text-[11px] font-semibold text-foreground whitespace-nowrap tabular-nums">
+                ~{estMinutes}m
+              </span>
+              <span className="inline-flex items-center gap-1 rounded-full bg-reward/15 px-2.5 py-0.5 text-[11px] font-semibold text-reward-text whitespace-nowrap tabular-nums">
+                <Flame className="h-3 w-3 shrink-0 text-reward-text" aria-hidden="true" /> +{xpReward} XP
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => setNotesOpen(true)}
+              aria-label="My Notes"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-lg border border-border/75 bg-secondary/50 hover:bg-secondary px-2.5 sm:px-3 text-xs font-semibold text-foreground transition-colors"
+            >
+              <NotebookText className="h-3.5 w-3.5 text-reward-text shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">My Notes</span>
+            </button>
+          </div>
+          <div className="mt-1 flex sm:hidden items-center gap-1.5 pl-11">
+            <span className="inline-flex items-center rounded-full bg-secondary px-2 py-0.5 text-[11px] font-semibold text-foreground whitespace-nowrap tabular-nums">
+              ~{estMinutes}m
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-reward/15 px-2 py-0.5 text-[11px] font-semibold text-reward-text whitespace-nowrap tabular-nums">
+              <Flame className="h-3 w-3 shrink-0 text-reward-text" aria-hidden="true" /> +{xpReward} XP
+            </span>
+          </div>
+        </header>
+      ) : (
+        <div className="flex items-center justify-between gap-3">
           <button
             type="button"
-            onClick={() => setNotesOpen(true)}
-            className="inline-flex items-center gap-2 rounded-xl border border-border/60 bg-secondary/40 hover:bg-secondary/80 px-3.5 py-2 text-xs font-bold text-foreground transition-colors"
+            onClick={() => navigate(data?.course?.id ? `/course/${data.course.id}/chapters` : '/courses')}
+            className="inline-flex min-h-9 items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors"
           >
-            <NotebookText className="h-3.5 w-3.5 text-orange-500" /> My Notes
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to course
           </button>
-        )}
-      </div>
+          {started && (
+            <button
+              type="button"
+              onClick={() => setNotesOpen(true)}
+              className="inline-flex min-h-9 items-center gap-2 rounded-xl border border-border/75 bg-secondary/50 hover:bg-secondary px-3.5 py-2 text-xs font-semibold text-foreground transition-colors"
+            >
+              <NotebookText className="h-3.5 w-3.5 text-reward-text" aria-hidden="true" /> My Notes
+            </button>
+          )}
+        </div>
+      )}
 
-      {/* Story hero — hidden in YouTube cinema mode */}
-      {!(started && cinemaMode && activeStepIsVideo) && (
-      <section className="rounded-2xl bg-[#111111] border border-white/10 text-white p-6 md:p-10 shadow-2xl relative overflow-hidden">
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_80%_0%,rgba(249,115,22,0.15),transparent_60%)] pointer-events-none" />
-        <div className="relative z-10 flex flex-wrap items-start justify-between gap-6">
-          <div className="flex-1 min-w-[280px]">
-            <div className="text-[10px] font-bold tracking-widest uppercase text-white/50 mb-3">
-              {courseTitle.toUpperCase()} • CHAPTER {chapter.chapter_number}
-            </div>
-            <h1 className="font-display text-3xl sm:text-4xl font-extrabold">{chapter.title}</h1>
-            <p className="mt-4 text-sm text-white/80 max-w-2xl leading-relaxed">
-              {chapter.story_hook || celebrationMeta?.identity_affirmation || 'Master this chapter step by step.'}
-            </p>
-            <div className="mt-6 flex flex-wrap gap-2 text-[10px] font-semibold">
-              <span
-                className={cn(
-                  'px-3 py-1.5 rounded-full',
-                  difficultyStyles[formatDifficulty(chapter.difficulty)] || difficultyStyles.BEGINNER
-                )}
-              >
-                {formatDifficulty(chapter.difficulty)}
-              </span>
-              <span className="px-3 py-1.5 rounded-full bg-white/10 text-white">~{estMinutes} minutes</span>
-              <span className="px-3 py-1.5 rounded-full bg-white/10 text-white flex items-center gap-1">
-                <Flame className="w-3 h-3 text-orange-400" /> +{xpReward} XP
-              </span>
+      {/* Full story hero — only before the learner starts the chapter */}
+      {!started && (
+        <section className="rounded-2xl bg-card border border-border/75 text-foreground p-5 sm:p-8 md:p-10 relative overflow-hidden">
+          <div className="relative z-10 flex flex-wrap items-start justify-between gap-6">
+            <div className="flex-1 min-w-0">
+              <h1 className="font-display text-2xl sm:text-4xl font-bold tracking-tight text-foreground">{chapter.title}</h1>
+              <p className="mt-1.5 text-xs font-medium text-muted-foreground">
+                {courseTitle} · Chapter {chapter.chapter_number}
+              </p>
+              <p className="mt-4 text-sm text-muted-foreground max-w-2xl leading-relaxed">
+                {chapter.story_hook || celebrationMeta?.identity_affirmation || 'Master this chapter step by step.'}
+              </p>
+              <div className="mt-5 flex flex-wrap gap-2 text-xs font-semibold">
+                <span
+                  className={cn(
+                    'px-3 py-1.5 rounded-full',
+                    difficultyStyles[formatDifficulty(chapter.difficulty)] || difficultyStyles.BEGINNER
+                  )}
+                >
+                  {formatDifficulty(chapter.difficulty)}
+                </span>
+                <span className="px-3 py-1.5 rounded-full bg-secondary text-foreground tabular-nums">~{estMinutes} minutes</span>
+                <span className="px-3 py-1.5 rounded-full bg-reward/15 text-reward-text flex items-center gap-1 tabular-nums">
+                  <Flame className="w-3.5 h-3.5 text-reward-text" aria-hidden="true" /> +{xpReward} XP
+                </span>
+              </div>
             </div>
           </div>
-        </div>
-        {!started && (
           <ChapterCta
             variant="primary"
             icon="play"
             onClick={handleStart}
-            className="relative z-10 mt-8 px-8 py-3.5 shadow-[0_0_20px_rgba(249,115,22,0.3)]"
+            className="relative z-10 mt-6 sm:mt-8 px-6 sm:px-8 py-3"
           >
             Start Your Journey
           </ChapterCta>
-        )}
-      </section>
+        </section>
       )}
 
-      {!started && (
-        <div className="space-y-4 opacity-40 blur-[2px] select-none pointer-events-none px-2 max-w-3xl">
-          {Array.from({ length: Math.min(6, steps.length || 6) }).map((_, i) => (
-            <div
-              key={i}
-              className="flex items-center gap-4 p-4 rounded-2xl border border-border/50 bg-secondary/20"
-            >
-              <motion.div className="w-4 h-4 rounded-full border-[3px] border-border/60 shrink-0" />
-              <div className="h-3 bg-border/40 rounded-full w-48" />
-              <Lock className="w-3.5 h-3.5 text-muted-foreground ml-auto" />
-            </div>
-          ))}
-        </div>
+      {!started && steps.length > 0 && (
+        <section aria-label="Chapter outline" className="max-w-3xl space-y-2.5">
+          <p className="text-xs font-semibold text-muted-foreground">
+            What you&apos;ll cover ({steps.length} {steps.length === 1 ? 'step' : 'steps'})
+          </p>
+          <ol className="space-y-2">
+            {steps.map((step: ChapterStep, i: number) => (
+              <li
+                key={step.id || i}
+                className="flex items-center gap-3.5 rounded-xl border border-border/75 bg-card px-4 py-3 text-sm"
+              >
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-secondary font-mono text-xs font-semibold text-muted-foreground tabular-nums">
+                  {i + 1}
+                </span>
+                <span className="flex-1 font-medium text-foreground truncate">{step.title || `Step ${i + 1}`}</span>
+                {(step as ChapterStep & { duration_minutes?: number }).duration_minutes ? (
+                  <span className="text-xs text-muted-foreground tabular-nums">~{(step as ChapterStep & { duration_minutes?: number }).duration_minutes}m</span>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        </section>
       )}
 
       {started && (
         <section
           className={cn(
-            'grid gap-6',
+            'grid gap-4 lg:gap-6',
             cinemaMode && activeStepIsVideo ? 'grid-cols-1' : 'lg:grid-cols-[260px_1fr]'
           )}
         >
-          {/* Timeline — below video in cinema mode */}
+          {/* Mobile compact collapsible stepper (<lg, hidden in cinema mode) */}
+          {steps.length > 0 && !(cinemaMode && activeStepIsVideo) && (
+            <div className="lg:hidden rounded-xl border border-border/75 bg-card overflow-hidden">
+              <button
+                type="button"
+                onClick={() => setMobileStepsOpen((o) => !o)}
+                aria-expanded={mobileStepsOpen}
+                aria-controls="mobile-chapter-steps"
+                className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-left min-h-11 hover:bg-secondary/40 transition-colors"
+              >
+                <span className="min-w-0 flex-1 truncate text-xs font-semibold text-foreground tabular-nums">
+                  Step {activeStepIndex + 1} of {steps.length}: {activeStep?.title || `Step ${activeStepIndex + 1}`}
+                </span>
+                <ChevronDown
+                  className={cn('h-4 w-4 shrink-0 text-muted-foreground transition-transform', mobileStepsOpen && 'rotate-180')}
+                  aria-hidden="true"
+                />
+              </button>
+              <div
+                className="h-1 w-full bg-secondary"
+                role="progressbar"
+                aria-valuenow={stepProgressPercent}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label="Chapter step progress"
+              >
+                <div
+                  className="h-full bg-reward transition-[width] duration-300"
+                  style={{ width: `${stepProgressPercent}%` }}
+                />
+              </div>
+              {mobileStepsOpen && (
+                <div id="mobile-chapter-steps" className="divide-y divide-border/50 border-t border-border/60">
+                  {steps.map((step, index) => {
+                    const locked = !isStepUnlocked(index);
+                    const done = isStepDone(step.id);
+                    const active = index === activeStepIndex && !locked;
+                    return (
+                      <button
+                        key={step.id}
+                        type="button"
+                        disabled={locked}
+                        onClick={() => {
+                          if (!locked) {
+                            setActiveStepIndex(index);
+                            setMobileStepsOpen(false);
+                          }
+                        }}
+                        className={cn(
+                          'w-full flex items-center gap-3 px-3.5 py-2.5 text-left text-xs min-h-10 transition-colors',
+                          active ? 'bg-reward/10 text-foreground font-semibold' : 'text-muted-foreground hover:bg-secondary/40',
+                          locked && 'opacity-50 cursor-not-allowed'
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            'h-4 w-4 rounded-full border-2 shrink-0 flex items-center justify-center',
+                            done
+                              ? 'border-reward bg-reward'
+                              : active
+                                ? 'border-reward bg-card'
+                                : 'border-border bg-card'
+                          )}
+                        >
+                          {locked && <Lock className="h-2.5 w-2.5 text-muted-foreground" aria-hidden="true" />}
+                        </span>
+                        <span className="min-w-0 flex-1 truncate">{step.title}</span>
+                        {done && <CheckCircle2 className="h-3.5 w-3.5 text-success shrink-0" aria-hidden="true" />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Desktop sticky sidebar timeline (lg+, or below video in cinema mode) */}
           <div
             className={cn(
-              'relative h-fit rounded-2xl card-layer-2 p-5 border border-border/40',
+              'relative h-fit rounded-2xl border border-border/75 bg-card p-5',
               cinemaMode && activeStepIsVideo
-                ? 'order-2'
-                : 'order-1 lg:order-none lg:sticky lg:top-24'
+                ? 'block order-2'
+                : 'hidden lg:block order-1 lg:order-none lg:sticky lg:top-24'
             )}
           >
-            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground mb-5">Timeline</p>
+            <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted-foreground mb-5">Timeline</p>
             <div className="relative">
-              <div className="absolute left-[7px] top-2 bottom-2 w-[2px] bg-secondary/50 rounded-full" />
-              <motion.div
-                className="absolute left-[7px] top-2 w-[2px] bg-orange-500 origin-top rounded-full"
-                initial={{ scaleY: 0 }}
-                animate={{ scaleY: activeStepIndex / Math.max(1, steps.length - 1) }}
-                transition={{ duration: 0.5 }}
+              <div className="absolute left-[7px] top-2 bottom-2 w-[2px] bg-secondary rounded-full" />
+              <div
+                className="absolute left-[7px] top-2 bottom-2 w-[2px] bg-reward origin-top rounded-full transition-transform duration-300"
+                style={{ transform: `scaleY(${steps.length > 1 ? activeStepIndex / (steps.length - 1) : 0})` }}
               />
               <div className="space-y-4 relative z-10">
                 {steps.map((step, index) => {
@@ -592,22 +704,22 @@ export default function LearnChapterPage() {
                       onClick={() => !locked && setActiveStepIndex(index)}
                       disabled={locked}
                       className={cn(
-                        'w-full flex items-center gap-3 text-left group transition-all relative',
-                        locked && 'opacity-30'
+                        'w-full flex items-center gap-3 text-left group transition-colors relative',
+                        locked && 'opacity-50 cursor-not-allowed'
                       )}
                     >
                       <div
                         className={cn(
-                          'h-4 w-4 rounded-full border-[3px] shrink-0 bg-background transition-all duration-300 relative z-10',
+                          'h-4 w-4 rounded-full border-[3px] shrink-0 bg-card transition-colors duration-200 relative z-10 flex items-center justify-center',
                           done
-                            ? 'border-orange-500 bg-orange-500 scale-90'
+                            ? 'border-reward bg-reward'
                             : active
-                              ? 'border-orange-500 animate-pulse shadow-[0_0_10px_rgba(249,115,22,0.4)] scale-110'
-                              : 'border-border/80 group-hover:border-border scale-95'
+                              ? 'border-reward ring-4 ring-reward/15'
+                              : 'border-border group-hover:border-muted-foreground/60'
                         )}
                       >
                         {locked && (
-                          <Lock className="absolute inset-0 m-auto w-2 h-2 text-muted-foreground/50" />
+                          <Lock className="w-2 h-2 text-muted-foreground" aria-hidden="true" />
                         )}
                       </div>
                       <span
@@ -630,7 +742,7 @@ export default function LearnChapterPage() {
           {/* Active step — above timeline in cinema mode */}
           <div
             className={cn(
-              'space-y-4',
+              'space-y-4 min-w-0',
               cinemaMode && activeStepIsVideo ? 'order-1' : 'order-2 lg:order-none'
             )}
           >
@@ -641,30 +753,28 @@ export default function LearnChapterPage() {
               if (!active) return null;
 
               return (
-                <motion.div
+                <div
                   key={step.id}
-                  initial={{ opacity: 0, y: 10 }}
-                  animate={{ opacity: 1, y: 0 }}
                   className={cn(
-                    'rounded-2xl border p-5 md:p-6',
-                    locked ? 'bg-secondary/40 border-border/50' : 'bg-background/90 border-border/60',
-                    cinemaMode && step.type === 'video' && 'border-0 p-0 md:p-0 bg-transparent shadow-none'
+                    'rounded-2xl border p-4 sm:p-5 md:p-6 min-w-0',
+                    locked ? 'bg-secondary/40 border-border/60' : 'bg-card border-border/75',
+                    cinemaMode && step.type === 'video' && 'border-0 p-0 sm:p-0 md:p-0 bg-transparent'
                   )}
                 >
                   {!(cinemaMode && step.type === 'video') && (
-                    <div className="flex items-start justify-between mb-6">
-                      <div>
-                        <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-orange-500 mb-1">
-                          Step {index + 1}
+                    <div className="flex items-start justify-between gap-3 mb-5">
+                      <div className="min-w-0">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-reward-text mb-1 tabular-nums">
+                          Step {index + 1} of {steps.length}
                         </p>
-                        <h3 className="text-2xl font-extrabold text-foreground tracking-tight">{step.title}</h3>
+                        <h2 className="font-display text-xl sm:text-2xl font-bold text-foreground tracking-tight">{step.title}</h2>
                       </div>
-                      {done && <CheckCircle2 className="h-6 w-6 text-success shrink-0" />}
+                      {done && <CheckCircle2 className="h-6 w-6 text-success shrink-0" aria-label="Completed" />}
                     </div>
                   )}
 
                   {renderStepContent(step, index)}
-                </motion.div>
+                </div>
               );
             })}
 
@@ -721,6 +831,6 @@ export default function LearnChapterPage() {
         chapterTitle={chapter.title}
         courseId={data?.course?.id}
       />
-    </motion.div>
+    </div>
   );
 }

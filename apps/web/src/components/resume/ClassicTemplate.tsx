@@ -21,27 +21,25 @@ export function ClassicTemplate({ data }: Props) {
             {/* Top Header Section */}
             <div className="flex w-full pt-12 px-10">
                 {/* Left Photo Area */}
-                <div className="w-[30%] shrink-0 relative">
-                    <div className="absolute top-[-48px] left-[-40px] w-[140%] h-[240px] bg-[#f1f1f1] z-0 print-exact" />
-                    <div className="relative z-10 w-full aspect-square bg-[#111] mt-4 print-exact overflow-hidden rounded-br-[40px]">
-                        {data.personalInfo.avatarUrl ? (
-                            <img src={data.personalInfo.avatarUrl} alt="Avatar" className="w-full h-full object-cover grayscale" />
-                        ) : (
-                            <div className="w-full h-full bg-[#333]" />
-                        )}
+                {data.personalInfo.avatarUrl && (
+                    <div className="w-[30%] shrink-0 relative">
+                        <div className="absolute top-[-48px] left-[-40px] w-[140%] h-[240px] bg-[#f1f1f1] z-0 print-exact" />
+                        <div className="relative z-10 w-full aspect-square bg-[#111] mt-4 print-exact overflow-hidden rounded-br-[40px]">
+                            <img src={data.personalInfo.avatarUrl} alt={data.personalInfo.fullName || 'Profile photo'} className="w-full h-full object-cover grayscale" />
+                        </div>
+                        {/* Amber accent triangle */}
+                        <div className="absolute bottom-[-16px] left-0 w-12 h-12 bg-[#b45309] print-exact" style={{ clipPath: 'polygon(0 0, 100% 100%, 0 100%)' }} />
                     </div>
-                    {/* Orange accent triangle */}
-                    <div className="absolute bottom-[-16px] left-0 w-12 h-12 bg-[#FBBF24] print-exact" style={{ clipPath: 'polygon(0 0, 100% 100%, 0 100%)' }} />
-                </div>
+                )}
 
                 {/* Right Header Area */}
-                <div className="w-[70%] pl-8 flex flex-col justify-center">
+                <div className={data.personalInfo.avatarUrl ? "w-[70%] pl-8 flex flex-col justify-center" : "w-full flex flex-col justify-center"}>
                     <div className="flex justify-between items-start">
                         <div className="flex-1 pr-6">
-                            <h1 className="text-[42px] font-bold leading-[1.1] mb-2 tracking-tight">
-                                <span className="text-[#FBBF24]">/</span>{data.personalInfo.fullName.split(' ')[0]}<br/>
-                                {data.personalInfo.fullName.split(' ').slice(1).join(' ')}
-                            </h1>
+                            <h2 className="text-[42px] font-bold leading-[1.1] mb-2 tracking-tight">
+                                <span className="text-[#b45309]">/</span>{(data.personalInfo.fullName || 'Your Name').split(' ')[0]}<br/>
+                                {(data.personalInfo.fullName || 'Your Name').split(' ').slice(1).join(' ')}
+                            </h2>
                             <div className="text-[13px] tracking-widest uppercase mb-4 text-[#333] border-l-2 border-[#111] pl-3 print-exact">
                                 {data.personalInfo.role || 'PROFESSIONAL TITLE'}
                             </div>

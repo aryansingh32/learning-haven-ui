@@ -24,10 +24,10 @@ export default function ApprenticeshipCertificatePage() {
   });
 
   const certificate = query.data?.certificate;
-  const programTitle = certificate?.program?.title || "Learning Haven Apprenticeship";
+  const programTitle = certificate?.program?.title || "FORGE Apprenticeship";
   const shareText = useMemo(() => {
     if (!certificate) return "";
-    return `I'm excited to share that I've completed the ${programTitle} at Learning Haven.\n\nCertificate: ${window.location.href}\n\n#WebDevelopment #LearningHaven`;
+    return `I'm excited to share that I've completed the ${programTitle} at FORGE.\n\nCertificate: ${window.location.href}\n\n#WebDevelopment #FORGE`;
   }, [certificate]);
 
   const shareOnLinkedIn = () => {
@@ -40,8 +40,19 @@ export default function ApprenticeshipCertificatePage() {
     return (
       <div className="container mx-auto max-w-4xl px-4 py-16">
         <Card>
-          <CardContent className="py-16 text-center text-muted-foreground">
-            {query.isLoading ? "Verifying certificate..." : "Certificate not found."}
+          <CardContent className="py-16 text-center space-y-3 text-muted-foreground">
+            {query.isLoading ? (
+              "Verifying certificate..."
+            ) : query.isError ? (
+              <div role="alert" className="space-y-3">
+                <p>Couldn&apos;t verify this certificate right now. Check your connection and try again.</p>
+                <Button variant="outline" size="sm" onClick={() => query.refetch()} disabled={query.isFetching}>
+                  Try again
+                </Button>
+              </div>
+            ) : (
+              "Certificate not found."
+            )}
           </CardContent>
         </Card>
       </div>
@@ -55,7 +66,7 @@ export default function ApprenticeshipCertificatePage() {
           <CheckCircle2 className="h-6 w-6 text-emerald-400" />
           <div>
             <h1 className="text-3xl font-bold">Verified Certificate</h1>
-            <p className="text-slate-300">This certificate is authentic and was issued by Learning Haven.</p>
+            <p className="text-slate-300">This certificate is authentic and was issued by FORGE.</p>
           </div>
         </div>
 
@@ -67,7 +78,7 @@ export default function ApprenticeshipCertificatePage() {
             </div>
 
             <div className="space-y-3 text-center">
-              <p className="text-sm uppercase tracking-[0.35em] text-amber-200">Learning Haven</p>
+              <p className="text-sm uppercase tracking-[0.35em] text-amber-200">FORGE</p>
               <h2 className="text-5xl font-semibold tracking-tight">{certificate.recipient_name}</h2>
               <p className="mx-auto max-w-3xl text-lg text-slate-200">
                 successfully completed the apprenticeship program with a final grade of {certificate.final_grade}.
@@ -98,7 +109,7 @@ export default function ApprenticeshipCertificatePage() {
         <div className="flex flex-wrap gap-3">
           {certificate.pdf_url ? (
             <Button asChild onClick={() => tracker.track("certificate_downloaded", { code })}>
-              <a href={certificate.pdf_url} target="_blank" rel="noreferrer">
+              <a href={certificate.pdf_url} target="_blank" rel="noopener noreferrer">
                 <Download className="mr-2 h-4 w-4" />
                 Download PDF
               </a>

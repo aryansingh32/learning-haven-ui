@@ -40,7 +40,7 @@ function buildLinkedInCaption(props: {
     .concat(props.skills.filter(Boolean).slice(0, 2).map((s) => `#${s.replace(/[^a-zA-Z0-9]/g, '')}`))
     .join(' ');
 
-  return `🎉 I just completed "${props.chapterTitle}" on Learning Haven!
+  return `🎉 I just completed "${props.chapterTitle}" on FORGE!
 
 ✅ Milestone: ${props.badgeName}
 ⚡ +${props.xpEarned} XP earned
@@ -160,7 +160,7 @@ export default function CelebrationOverlay({
       const dataUrl = await generatePng();
       const link = document.createElement('a');
       const slug = chapterTitle.replace(/[^a-z0-9]+/gi, '-').toLowerCase();
-      link.download = `learning-haven-${slug}.png`;
+      link.download = `forge-${slug}.png`;
       link.href = dataUrl;
       document.body.appendChild(link);
       link.click();
@@ -193,11 +193,11 @@ export default function CelebrationOverlay({
       if (!dataUrl) return;
 
       const blob = await (await fetch(dataUrl)).blob();
-      const file = new File([blob], 'learning-haven-achievement.png', { type: 'image/png' });
+      const file = new File([blob], 'forge-achievement.png', { type: 'image/png' });
 
       if (navigator.share && navigator.canShare?.({ files: [file] })) {
         await navigator.share({
-          title: 'Learning Haven — Chapter complete',
+          title: 'FORGE — Chapter complete',
           text: caption,
           files: [file],
         });
@@ -206,7 +206,7 @@ export default function CelebrationOverlay({
       }
 
       const link = document.createElement('a');
-      link.download = `learning-haven-${chapterTitle.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`;
+      link.download = `forge-${chapterTitle.replace(/[^a-z0-9]+/gi, '-').toLowerCase()}.png`;
       link.href = dataUrl;
       document.body.appendChild(link);
       link.click();
@@ -262,12 +262,12 @@ export default function CelebrationOverlay({
               onClick={(e) => e.stopPropagation()}
             >
               {/* Hero — the achievement itself leads */}
-              <div className="relative shrink-0 overflow-hidden bg-gradient-to-br from-orange-500 via-amber-500 to-yellow-500 px-6 pb-6 pt-7 text-center text-white">
+              <div className="relative shrink-0 overflow-hidden gradient-golden px-6 pb-6 pt-7 text-center text-reward-foreground">
                 <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_15%,rgba(255,255,255,0.28),transparent_55%)]" />
                 <button
                   type="button"
                   onClick={onClose}
-                  className="absolute right-3 top-3 z-10 rounded-full bg-black/20 p-2 text-white transition-colors hover:bg-black/35"
+                  className="absolute right-3 top-3 z-10 rounded-full bg-slate-950/15 p-2 text-reward-foreground transition-colors hover:bg-slate-950/25"
                   aria-label="Close"
                 >
                   <X className="h-4 w-4" />
@@ -277,19 +277,19 @@ export default function CelebrationOverlay({
                   initial={{ scale: 0, rotate: -18 }}
                   animate={{ scale: 1, rotate: 0 }}
                   transition={{ delay: 0.12, type: 'spring', stiffness: 220, damping: 14 }}
-                  className="relative mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-white/20 ring-4 ring-white/25 backdrop-blur-sm"
+                  className="relative mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-950/10 ring-4 ring-slate-950/10"
                 >
                   <Trophy className="h-8 w-8" />
                 </motion.div>
 
-                <p className="relative text-[10px] font-bold uppercase tracking-[0.18em] text-white/80">
+                <p className="relative text-[10px] font-bold uppercase tracking-[0.18em] text-reward-foreground/80">
                   {chapterNumber ? `Chapter ${chapterNumber} complete` : 'Chapter complete'}
                 </p>
                 <h2 id="celebration-title" className="relative mt-1 text-2xl font-extrabold leading-tight">
                   {chapterTitle}
                 </h2>
                 {courseTitle && (
-                  <p className="relative mt-1 text-xs font-medium text-white/75">{courseTitle}</p>
+                  <p className="relative mt-1 text-xs font-medium text-reward-foreground/75">{courseTitle}</p>
                 )}
               </div>
 
@@ -331,7 +331,7 @@ export default function CelebrationOverlay({
                   <button
                     type="button"
                     onClick={onNext}
-                    className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 py-3.5 text-sm font-bold text-white shadow-lg transition-all hover:from-orange-600 hover:to-amber-600 hover:shadow-xl"
+                    className="flex w-full items-center justify-center gap-2 rounded-xl gradient-golden py-3.5 text-sm font-bold text-reward-foreground shadow-sm transition-opacity hover:opacity-95"
                   >
                     Continue to next chapter <ArrowRight className="h-4 w-4" />
                   </button>
@@ -343,7 +343,7 @@ export default function CelebrationOverlay({
                     'w-full rounded-xl py-2.5 text-sm font-semibold transition-colors',
                     onNext
                       ? 'border border-border text-muted-foreground hover:bg-secondary'
-                      : 'bg-gradient-to-r from-orange-500 to-amber-500 text-white shadow-lg hover:from-orange-600 hover:to-amber-600'
+                      : 'gradient-golden text-reward-foreground shadow-sm hover:opacity-95'
                   )}
                 >
                   {onNext ? 'Back to chapter' : 'Back to course'}

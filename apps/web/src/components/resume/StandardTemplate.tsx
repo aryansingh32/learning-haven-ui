@@ -19,9 +19,9 @@ export function StandardTemplate({ data }: Props) {
 
             {/* Header */}
             <div className="text-center mb-6">
-                <h1 className="text-2xl font-bold uppercase tracking-wide text-slate-900 border-b-2 border-slate-900 pb-1 inline-block mb-3">
+                <h2 className="text-2xl font-bold uppercase tracking-wide text-slate-900 border-b-2 border-slate-900 pb-1 inline-block mb-3">
                     {data.personalInfo.fullName || 'YOUR NAME'}
-                </h1>
+                </h2>
                 <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 text-sm font-sans">
                     {data.personalInfo.email && <span className="flex items-center gap-1">• {data.personalInfo.email}</span>}
                     {data.personalInfo.phone && <span className="flex items-center gap-1">• {data.personalInfo.phone}</span>}

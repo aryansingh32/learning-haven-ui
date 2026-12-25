@@ -110,19 +110,19 @@ export default function MockTestPage() {
         <motion.div
           initial={{ opacity: 0, y: 8 }}
           animate={{ opacity: 1, y: 0 }}
-          className="rounded-2xl card-layer-2 border border-border/40 p-8 text-center space-y-4"
+          className="rounded-2xl bg-card border border-border/75 p-6 sm:p-8 text-center space-y-4"
         >
-          <Trophy className="h-10 w-10 mx-auto text-orange-500" />
+          <Trophy className="h-10 w-10 mx-auto text-reward-text" aria-hidden="true" />
           <h1 className="font-display text-2xl font-extrabold text-foreground">Mock Test</h1>
           <p className="text-sm text-muted-foreground max-w-md mx-auto">
-            A timed test pulling questions from every chapter you've covered in this course. Your score
+            A timed test pulling questions from every chapter you&apos;ve covered in this course. Your score
             and answer review are saved to your notebook.
           </p>
           <button
             type="button"
             onClick={() => startMutation.mutate()}
             disabled={startMutation.isPending}
-            className="inline-flex items-center gap-2 rounded-xl bg-orange-500 hover:bg-orange-600 disabled:opacity-50 shadow-md text-white px-6 py-3 text-sm font-bold transition-all"
+            className="inline-flex items-center gap-2 rounded-xl bg-reward hover:bg-reward/90 disabled:opacity-50 text-reward-foreground px-6 py-3 text-sm font-semibold transition-colors"
           >
             {startMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trophy className="h-4 w-4" />}
             Start Mock Test
@@ -132,17 +132,17 @@ export default function MockTestPage() {
 
       {phase === 'in_progress' && test && (
         <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-5">
-          <div className="sticky top-16 z-10 flex items-center justify-between rounded-xl bg-[#111111] text-white px-5 py-3 shadow-lg">
-            <span className="text-sm font-bold">{test.course_title}</span>
-            <span className={cn('inline-flex items-center gap-1.5 text-sm font-extrabold', remaining < 60 && 'text-red-400 animate-pulse')}>
-              <Clock className="h-4 w-4" /> {formatTime(remaining)}
+          <div className="sticky top-16 z-10 flex items-center justify-between gap-3 rounded-xl bg-card border border-border px-4 sm:px-5 py-3 shadow-sm">
+            <span className="text-sm font-semibold text-foreground truncate">{test.course_title}</span>
+            <span className={cn('inline-flex items-center gap-1.5 text-sm font-bold tabular-nums shrink-0', remaining < 60 ? 'text-destructive' : 'text-reward-text')}>
+              <Clock className="h-4 w-4" aria-hidden="true" /> {formatTime(remaining)}
             </span>
           </div>
 
           <div className="space-y-4">
             {test.questions.map((q, qi) => (
-              <div key={qi} className="rounded-xl border border-border/50 bg-secondary/20 p-4">
-                <p className="text-[10px] font-bold uppercase tracking-widest text-orange-500 mb-1">
+              <div key={qi} className="rounded-xl border border-border/75 bg-card p-4">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-reward-text mb-1">
                   Question {qi + 1} · {q.chapter_title}
                 </p>
                 <p className="text-sm font-semibold text-foreground mb-3 leading-relaxed">{q.question}</p>
@@ -153,10 +153,10 @@ export default function MockTestPage() {
                       type="button"
                       onClick={() => setAnswers((prev) => ({ ...prev, [qi]: oi }))}
                       className={cn(
-                        'w-full text-left rounded-lg border-2 px-3 py-2.5 text-sm font-medium transition-all',
+                        'w-full text-left rounded-lg border px-3 py-2.5 text-sm font-medium transition-colors',
                         answers[qi] === oi
-                          ? 'border-orange-500 bg-orange-500/10 ring-1 ring-orange-500/30'
-                          : 'border-border/50 hover:border-orange-400/50 bg-background'
+                          ? 'border-reward bg-reward/10 text-foreground ring-1 ring-reward/30'
+                          : 'border-border hover:border-reward/50 bg-background text-foreground'
                       )}
                     >
                       {opt}
@@ -171,7 +171,7 @@ export default function MockTestPage() {
             type="button"
             onClick={() => submitMutation.mutate()}
             disabled={!allAnswered || submitMutation.isPending}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-orange-500 hover:bg-orange-600 disabled:opacity-50 shadow-md text-white px-6 py-3.5 text-sm font-bold transition-all"
+            className="w-full inline-flex items-center justify-center gap-2 rounded-xl bg-reward hover:bg-reward/90 disabled:opacity-50 text-reward-foreground px-6 py-3.5 text-sm font-semibold transition-colors"
           >
             {submitMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             Submit Test
@@ -184,31 +184,31 @@ export default function MockTestPage() {
           <div
             className={cn(
               'rounded-2xl border p-6 text-center',
-              result.score_percent >= 66 ? 'bg-emerald-500/10 border-emerald-500/30' : 'bg-orange-500/10 border-orange-500/30'
+              result.score_percent >= 66 ? 'bg-success/10 border-success/30' : 'bg-reward/10 border-reward/30'
             )}
           >
-            <p className="text-4xl font-extrabold text-foreground">{result.score_percent}%</p>
-            <p className="text-sm font-semibold text-muted-foreground mt-1">
+            <p className="text-4xl font-extrabold text-foreground tabular-nums">{result.score_percent}%</p>
+            <p className="text-sm font-semibold text-muted-foreground mt-1 tabular-nums">
               {result.correct_count} / {result.total_questions} correct
             </p>
           </div>
 
           <div className="space-y-3">
             {result.answers.map((qa, i) => (
-              <div key={i} className={cn('rounded-xl border-l-4 bg-secondary/20 p-4', qa.is_correct ? 'border-emerald-500/70' : 'border-red-400/70')}>
+              <div key={i} className={cn('rounded-xl border bg-card p-4', qa.is_correct ? 'border-success/40' : 'border-destructive/40')}>
                 <div className="flex items-start gap-2">
                   {qa.is_correct ? (
-                    <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                    <CheckCircle2 className="h-4 w-4 text-success shrink-0 mt-0.5" aria-hidden="true" />
                   ) : (
-                    <XCircle className="h-4 w-4 text-red-500 shrink-0 mt-0.5" />
+                    <XCircle className="h-4 w-4 text-destructive shrink-0 mt-0.5" aria-hidden="true" />
                   )}
-                  <p className="text-sm font-semibold leading-relaxed">{i + 1}. {qa.question}</p>
+                  <p className="text-sm font-semibold leading-relaxed text-foreground">{i + 1}. {qa.question}</p>
                 </div>
                 <p className="text-xs mt-1.5 pl-6 text-muted-foreground">
-                  Your answer: <span className={cn('font-semibold', qa.is_correct ? 'text-emerald-600' : 'text-red-500')}>{qa.selected_text || '(skipped)'}</span>
+                  Your answer: <span className={cn('font-semibold', qa.is_correct ? 'text-success' : 'text-destructive')}>{qa.selected_text || '(skipped)'}</span>
                 </p>
                 {!qa.is_correct && qa.correct_option && (
-                  <p className="text-xs pl-6 text-emerald-600 font-semibold">Correct answer: {qa.correct_option}</p>
+                  <p className="text-xs pl-6 text-success font-semibold">Correct answer: {qa.correct_option}</p>
                 )}
                 {qa.explanation && <p className="text-xs pl-6 mt-1 text-muted-foreground">{qa.explanation}</p>}
               </div>
@@ -221,12 +221,12 @@ export default function MockTestPage() {
               onClick={handleRetake}
               className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-border text-sm font-semibold hover:bg-secondary"
             >
-              <RotateCcw className="h-4 w-4" /> Retake
+              <RotateCcw className="h-4 w-4" aria-hidden="true" /> Retake
             </button>
             <button
               type="button"
               onClick={() => navigate(courseId ? `/course/${courseId}/notebook` : '/courses')}
-              className="inline-flex items-center gap-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white px-5 py-2.5 text-sm font-bold transition-all"
+              className="inline-flex items-center gap-2 rounded-xl bg-reward hover:bg-reward/90 text-reward-foreground px-5 py-2.5 text-sm font-semibold transition-colors"
             >
               <NotebookText className="h-4 w-4" /> View in Notebook
             </button>

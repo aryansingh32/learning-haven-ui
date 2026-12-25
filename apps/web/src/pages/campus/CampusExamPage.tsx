@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { useMyAssignments } from '@/hooks/useCampus';
 import {
-  CampusApiError, campusHeartbeat, fetchAttemptView, finishCampusSection, reportProctoringEvent, runCampusCode, saveCampusAnswer, startAssignment, submitCampusAttempt,
+  CampusApiError, campusHeartbeat, fetchAttemptView, finishCampusSection, flushPendingKeepalive, reportProctoringEvent, runCampusCode, saveCampusAnswer, startAssignment, submitCampusAttempt,
   type AnswerStatus, type AttemptAnswer, type AttemptView, type CodeLanguage, type ExamQuestion, type MyAssignment, type ProctoringEvent,
 } from '@/services/campus.service';
 import { CodingQuestion } from '@/features/campus/CodingQuestion';
@@ -309,10 +309,14 @@ function QuestionView({
         </div>
       )}
 
-      <p className="text-lg leading-relaxed text-foreground whitespace-pre-wrap">{q.body}</p>
+      <p id={`q-body-${q.id}`} className="text-lg leading-relaxed text-foreground whitespace-pre-wrap">{q.body}</p>
 
       {(q.type === 'mcq' || q.type === 'msq' || q.type === 'tf') && (
-        <div className="space-y-2.5" role={SINGLE.has(q.type) ? 'radiogroup' : 'group'}>
+        <div
+          className="space-y-2.5"
+          role={SINGLE.has(q.type) ? 'radiogroup' : 'group'}
+          aria-labelledby={`q-body-${q.id}`}
+        >
           {q.options?.map((opt, i) => {
             const on = selected.includes(opt.id);
             return (
@@ -440,13 +444,51 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
   const attemptId = initial.attemptId;
   const questions = initial.questions;
 
-  const [answers, setAnswers] = useState<Record<string, AttemptAnswer>>(() =>
-    Object.fromEntries((initial.answers ?? []).map((a) => [a.question_id, a]))
-  );
+  const pendingKey = `campus-pending:${attemptId}`;
+  const unsyncedKey = `campus-unsynced:${attemptId}`;
+  const questionIds = useMemo(() => new Set(questions.map((x) => x.id)), [questions]);
+
+  const readStoredPending = (): Array<[string, SavePayload]> => {
+    try {
+      const raw = sessionStorage.getItem(pendingKey);
+      if (!raw) return [];
+      const parsed = JSON.parse(raw) as Record<string, SavePayload>;
+      if (!parsed || typeof parsed !== 'object') return [];
+      return Object.entries(parsed).filter(([qid, v]) => questionIds.has(qid) && v && typeof v === 'object');
+    } catch {
+      return [];
+    }
+  };
+
+  const [answers, setAnswers] = useState<Record<string, AttemptAnswer>>(() => {
+    const base = Object.fromEntries((initial.answers ?? []).map((a) => [a.question_id, a]));
+    for (const [qid, payload] of readStoredPending()) {
+      const prev = base[qid];
+      const code = payload.code !== undefined ? payload.code : prev?.code ?? null;
+      const language = payload.language !== undefined ? payload.language : prev?.language ?? null;
+      const text = payload.textValue !== undefined ? payload.textValue : prev?.text_value ?? null;
+      const selectedOptions = payload.selectedOptions !== undefined ? (payload.selectedOptions?.length ? payload.selectedOptions : null) : prev?.selected_options ?? null;
+      const natValue = payload.natValue !== undefined ? payload.natValue : prev?.nat_value ?? null;
+      base[qid] = {
+        question_id: qid,
+        status: statusFor({ selectedOptions, natValue, textValue: text, code, markedForReview: payload.markedForReview ?? isMarked(prev?.status) }),
+        selected_options: selectedOptions,
+        nat_value: natValue,
+        code,
+        language,
+        text_value: text,
+      };
+    }
+    return base;
+  });
+  const answersRef = useRef(answers);
+  useEffect(() => { answersRef.current = answers; }, [answers]);
+
   const [current, setCurrent] = useState(0);
   const [natDraft, setNatDraft] = useState('');
   const [textDraft, setTextDraft] = useState('');
   const [saveState, setSaveState] = useState<SaveState>('idle');
+  const [syncError, setSyncError] = useState<string | null>(null);
   const [violations, setViolations] = useState(initial.violationCount);
   const [warning, setWarning] = useState<null | { kind: 'warning' | 'violation'; count: number; max: number | null }>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -473,33 +515,117 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
 
   const pending = useRef(new Map<string, SavePayload>());
   const inFlight = useRef(false);
+  const flushPromiseRef = useRef<Promise<void> | null>(null);
   const retryTimer = useRef<ReturnType<typeof setTimeout>>();
   const natTimer = useRef<ReturnType<typeof setTimeout>>();
   const textTimer = useRef<ReturnType<typeof setTimeout>>();
   const codeTimer = useRef<ReturnType<typeof setTimeout>>();
+  const natPending = useRef<{ qid: string; value: string } | null>(null);
+  const textPending = useRef<{ qid: string; question: ExamQuestion; value: string } | null>(null);
   /** Code typed but not yet queued (saves are debounced while typing). */
   const codePending = useRef<{ qid: string; payload: SavePayload } | null>(null);
   const finished = useRef(false);
 
   const q = questions[current];
 
-  /** Last chance to get unsaved answers in before the server scores or closes a section. */
-  const drainSaves = useCallback(async () => {
+  const tooLong = (x: ExamQuestion, text: string) => x.type === 'descriptive' && !!x.maxWords && countWords(text) > x.maxWords;
+
+  const persistPending = useCallback(() => {
+    try {
+      if (pending.current.size === 0) {
+        sessionStorage.removeItem(pendingKey);
+      } else {
+        sessionStorage.setItem(pendingKey, JSON.stringify(Object.fromEntries(pending.current.entries())));
+      }
+    } catch { /* storage blocked or full */ }
+  }, [pendingKey]);
+
+  const persistUnsyncedToLocal = useCallback(() => {
+    if (pending.current.size === 0) return;
+    try {
+      localStorage.setItem(unsyncedKey, JSON.stringify({
+        savedAt: new Date().toISOString(),
+        entries: Object.fromEntries(pending.current.entries()),
+      }));
+    } catch { /* storage blocked or full */ }
+  }, [unsyncedKey]);
+
+  /** Flushes any debounced draft timers into pending.current using answersRef to avoid stale closures. */
+  const flushDraftTimers = useCallback(() => {
+    let changed = false;
+
+    clearTimeout(natTimer.current);
+    if (natPending.current) {
+      const { qid, value } = natPending.current;
+      natPending.current = null;
+      const raw = value.trim();
+      const n = raw === '' ? null : Number(raw);
+      if (raw === '' || (n !== null && Number.isFinite(n))) {
+        pending.current.set(qid, { natValue: n, markedForReview: isMarked(answersRef.current[qid]?.status) });
+        changed = true;
+      }
+    }
+
+    clearTimeout(textTimer.current);
+    if (textPending.current) {
+      const { qid, question, value } = textPending.current;
+      textPending.current = null;
+      if (!tooLong(question, value)) {
+        pending.current.set(qid, { textValue: value.trim() ? value : null, markedForReview: isMarked(answersRef.current[qid]?.status) });
+        changed = true;
+      }
+    }
+
     clearTimeout(codeTimer.current);
     if (codePending.current) {
-      pending.current.set(codePending.current.qid, codePending.current.payload);
+      const { qid, payload } = codePending.current;
       codePending.current = null;
+      pending.current.set(qid, { ...payload, markedForReview: isMarked(answersRef.current[qid]?.status) });
+      changed = true;
     }
-    for (const [qid, payload] of pending.current) {
-      try { await saveCampusAnswer(attemptId, qid, payload); } catch { /* scored on what the server already has */ }
-    }
-    pending.current.clear();
-  }, [attemptId]);
 
-  const toResult = useCallback((reason: string) => {
+    if (changed) persistPending();
+  }, [persistPending]);
+
+  /** Last chance to get unsaved answers in before the server scores or closes a section. */
+  const drainSaves = useCallback(async (): Promise<{ failedCount: number }> => {
+    flushDraftTimers();
+    if (flushPromiseRef.current) {
+      try { await flushPromiseRef.current; } catch { /* handled below */ }
+    }
+    const snapshot = Array.from(pending.current.entries());
+    for (const [qid, payload] of snapshot) {
+      try {
+        const res = await saveCampusAnswer(attemptId, qid, payload, { retries: 2 });
+        if (pending.current.get(qid) === payload) {
+          pending.current.delete(qid);
+          setAnswers((prev) => ({
+            ...prev,
+            [qid]: { ...(prev[qid] ?? { question_id: qid, selected_options: null, nat_value: null }), status: res.status },
+          }));
+        }
+      } catch (e) {
+        if (e instanceof CampusApiError && (e.status === 409 || e.status === 423)) {
+          if (pending.current.get(qid) === payload) pending.current.delete(qid);
+        }
+        // Keep failed keys in pending.current so nothing is silently lost.
+      }
+    }
+    persistPending();
+    const failedCount = pending.current.size;
+    if (failedCount === 0) {
+      setSaveState('saved');
+      setSyncError(null);
+    } else {
+      setSaveState('error');
+    }
+    return { failedCount };
+  }, [attemptId, flushDraftTimers, persistPending]);
+
+  const toResult = useCallback((reason: string, unsyncedCount = 0) => {
     exitFullscreen();
     void queryClient.invalidateQueries({ queryKey: ['campus-my-assignments'] });
-    navigate(`/college/attempts/${attemptId}`, { replace: true, state: { justSubmitted: true, reason } });
+    navigate(`/college/attempts/${attemptId}`, { replace: true, state: { justSubmitted: true, reason, ...(unsyncedCount > 0 ? { unsyncedCount } : {}) } });
   }, [attemptId, navigate, queryClient]);
 
   /** Leave the current timed section: early (student's choice) or because its time is up. */
@@ -507,10 +633,22 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     if (finished.current) return;
     finished.current = true;
     setFinishing(true);
-    await drainSaves();
+    const { failedCount } = await drainSaves();
+    if (failedCount > 0) {
+      if (mode === 'early') {
+        finished.current = false;
+        setFinishing(false);
+        const msg = `${failedCount} ${failedCount === 1 ? 'answer hasn’t' : 'answers haven’t'} saved yet. Retry syncing before finishing this section.`;
+        setSyncError(msg);
+        toast.error(msg);
+        return;
+      }
+      persistUnsyncedToLocal();
+      toast.warning(`${failedCount} ${failedCount === 1 ? 'answer' : 'answers'} could not sync before time ran out and were kept locally on this device.`);
+    }
     try {
       const view = mode === 'early' ? await finishCampusSection(attemptId) : await fetchAttemptView(attemptId);
-      if (view.status === 'completed') return toResult(mode === 'early' ? 'manual' : 'timeout');
+      if (view.status === 'completed') return toResult(mode === 'early' ? 'manual' : 'timeout', mode === 'timeout' ? failedCount : 0);
       if (view.currentSection?.index === sectionIndex) {
         // The server's clock hasn't closed the section yet: keep going; the timer asks again.
         finished.current = false;
@@ -524,13 +662,25 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
       setFinishing(false);
       toast.error((e as Error).message || 'Could not move to the next section. Check your connection and try again.');
     }
-  }, [attemptId, drainSaves, onSectionChange, sectionIndex, section?.name, toResult]);
+  }, [attemptId, drainSaves, onSectionChange, persistUnsyncedToLocal, sectionIndex, section?.name, toResult]);
 
   const finish = useCallback(async (reason: 'manual' | 'timeout' | 'violations') => {
     if (finished.current) return;
     finished.current = true;
     setFinishing(true);
-    await drainSaves();
+    const { failedCount } = await drainSaves();
+    if (failedCount > 0) {
+      if (reason === 'manual') {
+        finished.current = false;
+        setFinishing(false);
+        const msg = `${failedCount} ${failedCount === 1 ? 'answer hasn’t' : 'answers haven’t'} saved yet. Retry syncing before submitting.`;
+        setSyncError(msg);
+        toast.error(msg);
+        return;
+      }
+      persistUnsyncedToLocal();
+      toast.warning(`${failedCount} ${failedCount === 1 ? 'answer' : 'answers'} could not sync before leaving and were kept locally on this device.`);
+    }
     try {
       if (reason !== 'violations') await submitCampusAttempt(attemptId);
     } catch (e) {
@@ -542,75 +692,153 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
         return;
       }
     }
-    toResult(reason);
-  }, [attemptId, drainSaves, toResult]);
+    if (failedCount === 0) {
+      try { sessionStorage.removeItem(pendingKey); } catch { /* ignore */ }
+    }
+    toResult(reason, failedCount);
+  }, [attemptId, drainSaves, pendingKey, persistUnsyncedToLocal, toResult]);
 
   // ── Autosave queue ──
-  const flush = useCallback(async () => {
+  const flush = useCallback(async (): Promise<void> => {
     if (inFlight.current || finished.current) return;
     const next = pending.current.entries().next();
-    if (next.done) { setSaveState((s) => (s === 'saving' ? 'saved' : s)); return; }
+    if (next.done) {
+      setSaveState((s) => (s === 'saving' ? 'saved' : s));
+      setSyncError(null);
+      return;
+    }
     const [qid, payload] = next.value;
     inFlight.current = true;
     setSaveState('saving');
-    try {
-      const res = await saveCampusAnswer(attemptId, qid, payload);
-      if (pending.current.get(qid) === payload) {
-        pending.current.delete(qid);
-        // Only trust the server's status if nothing newer was queued meanwhile.
-        setAnswers((prev) => ({ ...prev, [qid]: { ...(prev[qid] ?? { question_id: qid, selected_options: null, nat_value: null }), status: res.status } }));
+    const run = (async () => {
+      try {
+        const res = await saveCampusAnswer(attemptId, qid, payload, { retries: 1 });
+        if (pending.current.get(qid) === payload) {
+          pending.current.delete(qid);
+          persistPending();
+          // Only trust the server's status if nothing newer was queued meanwhile.
+          setAnswers((prev) => ({
+            ...prev,
+            [qid]: { ...(prev[qid] ?? { question_id: qid, selected_options: null, nat_value: null }), status: res.status },
+          }));
+        }
+        inFlight.current = false;
+        if (pending.current.size === 0) {
+          setSaveState('saved');
+          setSyncError(null);
+        }
+        await flush();
+      } catch (e) {
+        inFlight.current = false;
+        if (e instanceof CampusApiError && e.status === 409) {
+          if (pending.current.get(qid) === payload) {
+            pending.current.delete(qid);
+            persistPending();
+          }
+          void finish('timeout');
+          return;
+        }
+        if (e instanceof CampusApiError && e.status === 423) {
+          if (pending.current.get(qid) === payload) {
+            pending.current.delete(qid);
+            persistPending();
+          }
+          void leaveSection('timeout');
+          return;
+        }
+        if (e instanceof CampusApiError && (e.status === 400 || e.status === 422)) {
+          if (pending.current.get(qid) === payload) {
+            pending.current.delete(qid);
+            persistPending();
+          }
+          setSaveState('error');
+          setSyncError(e.message || 'That answer could not be saved. Review it and try again.');
+          return;
+        }
+        setSaveState('error');
+        setSyncError(e instanceof Error && e.message ? e.message : 'Network error saving your answer. Retrying…');
+        clearTimeout(retryTimer.current);
+        retryTimer.current = setTimeout(() => void flush(), 4000);
       }
-      inFlight.current = false;
-      if (pending.current.size === 0) setSaveState('saved');
-      void flush();
-    } catch (e) {
-      inFlight.current = false;
-      if (e instanceof CampusApiError && e.status === 409) { void finish('timeout'); return; }
-      if (e instanceof CampusApiError && e.status === 423) { pending.current.delete(qid); void leaveSection('timeout'); return; }
-      setSaveState('error');
-      clearTimeout(retryTimer.current);
-      retryTimer.current = setTimeout(() => void flush(), 4000);
+    })();
+    flushPromiseRef.current = run;
+    try { await run; } finally {
+      if (flushPromiseRef.current === run) flushPromiseRef.current = null;
     }
-  }, [attemptId, finish, leaveSection]);
+  }, [attemptId, finish, leaveSection, persistPending]);
+
+  const retrySaves = useCallback(async () => {
+    clearTimeout(retryTimer.current);
+    flushDraftTimers();
+    await flush();
+  }, [flush, flushDraftTimers]);
 
   const queueSave = useCallback((qid: string, payload: SavePayload) => {
     pending.current.set(qid, payload);
+    persistPending();
     setAnswers((prev) => {
-      // The server keeps saved code when a save (e.g. mark for review) doesn't send any.
+      // The server keeps saved code/nat/text/options when a save doesn't send them.
       const code = payload.code !== undefined ? payload.code : prev[qid]?.code ?? null;
       const language = payload.language !== undefined ? payload.language : prev[qid]?.language ?? null;
       const text = payload.textValue !== undefined ? payload.textValue : prev[qid]?.text_value ?? null;
-      return {
+      const selectedOptions = payload.selectedOptions !== undefined
+        ? (payload.selectedOptions?.length ? payload.selectedOptions : null)
+        : prev[qid]?.selected_options ?? null;
+      const natValue = payload.natValue !== undefined ? payload.natValue : prev[qid]?.nat_value ?? null;
+      const nextAnswers = {
         ...prev,
         [qid]: {
           question_id: qid,
-          status: statusFor({ ...payload, code, textValue: text }),
-          selected_options: payload.selectedOptions?.length ? payload.selectedOptions : null,
-          nat_value: payload.natValue ?? null,
+          status: statusFor({ ...payload, selectedOptions, natValue, code, textValue: text }),
+          selected_options: selectedOptions,
+          nat_value: natValue,
           code,
           language,
           text_value: text,
         },
       };
+      answersRef.current = nextAnswers;
+      return nextAnswers;
     });
     void flush();
-  }, [flush]);
+  }, [flush, persistPending]);
+
+  // Hydrate any unsynced answers left in sessionStorage on mount and flush them.
+  useEffect(() => {
+    const stored = readStoredPending();
+    if (stored.length > 0) {
+      for (const [qid, payload] of stored) pending.current.set(qid, payload);
+      persistPending();
+      void flush();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const commitCode = useCallback(() => {
     clearTimeout(codeTimer.current);
     const next = codePending.current;
     codePending.current = null;
-    if (next) queueSave(next.qid, next.payload);
+    if (next) queueSave(next.qid, { ...next.payload, markedForReview: isMarked(answersRef.current[next.qid]?.status) });
   }, [queueSave]);
 
   useEffect(() => {
     const online = () => void flush();
+    const onPageHide = () => {
+      if (finished.current) return;
+      flushDraftTimers();
+      persistPending();
+      if (pending.current.size > 0) {
+        flushPendingKeepalive(attemptId, Array.from(pending.current.entries()));
+      }
+    };
     window.addEventListener('online', online);
+    window.addEventListener('pagehide', onPageHide);
     return () => {
       window.removeEventListener('online', online);
+      window.removeEventListener('pagehide', onPageHide);
       clearTimeout(retryTimer.current); clearTimeout(natTimer.current); clearTimeout(codeTimer.current); clearTimeout(textTimer.current);
     };
-  }, [flush]);
+  }, [attemptId, flush, flushDraftTimers, persistPending]);
 
   // ── Timer ──
   const warned = useRef({ five: false, one: false });
@@ -718,8 +946,11 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     if (TEXT_TYPES.has(q.type)) return { textValue: textDraft.trim() ? textDraft : null, markedForReview: m };
     if (q.type === 'nat') {
       const raw = (overrides.nat ?? natDraft).trim();
-      const n = raw === '' ? null : Number(raw);
-      return { natValue: n !== null && Number.isFinite(n) ? n : null, markedForReview: m };
+      if (raw === '') return { natValue: null, markedForReview: m };
+      const n = Number(raw);
+      // Never coerce a non-empty invalid draft to null — preserve the last valid saved number.
+      if (!Number.isFinite(n) || /[.eE+-]$/.test(raw)) return { markedForReview: m };
+      return { natValue: n, markedForReview: m };
     }
     const sel = overrides.selected ?? a?.selected_options ?? [];
     return { selectedOptions: sel.length ? sel : null, markedForReview: m };
@@ -737,36 +968,43 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     setNatDraft(value);
     clearTimeout(natTimer.current);
     const qid = q.id;
+    natPending.current = { qid, value };
     natTimer.current = setTimeout(() => {
+      natPending.current = null;
       const raw = value.trim();
       const n = raw === '' ? null : Number(raw);
-      if (raw !== '' && !Number.isFinite(n)) return;
-      queueSave(qid, { natValue: n, markedForReview: isMarked(answers[qid]?.status) });
+      if (raw !== '' && (!Number.isFinite(n) || /[.eE+-]$/.test(raw))) return;
+      queueSave(qid, { natValue: n, markedForReview: isMarked(answersRef.current[qid]?.status) });
     }, 600);
   };
 
   const commitNatNow = () => {
     if (q.type !== 'nat') return;
     clearTimeout(natTimer.current);
+    natPending.current = null;
+    const raw = natDraft.trim();
+    if (raw !== '' && (!Number.isFinite(Number(raw)) || /[.eE+-]$/.test(raw))) return;
     const p = payloadFor();
     const savedValue = a?.nat_value ?? null;
-    if (p.natValue !== savedValue) queueSave(q.id, p);
+    if (p.natValue !== undefined && p.natValue !== savedValue) queueSave(q.id, p);
   };
 
-  const tooLong = (x: ExamQuestion, text: string) => x.type === 'descriptive' && !!x.maxWords && countWords(text) > x.maxWords;
   const onText = (value: string) => {
     setTextDraft(value);
     clearTimeout(textTimer.current);
     const qid = q.id;
     const question = q;
+    textPending.current = { qid, question, value };
     textTimer.current = setTimeout(() => {
+      textPending.current = null;
       if (tooLong(question, value)) return; // the server would refuse it; the counter says why
-      queueSave(qid, { textValue: value.trim() ? value : null, markedForReview: isMarked(answers[qid]?.status) });
+      queueSave(qid, { textValue: value.trim() ? value : null, markedForReview: isMarked(answersRef.current[qid]?.status) });
     }, 800);
   };
   const commitTextNow = () => {
     if (!TEXT_TYPES.has(q.type)) return;
     clearTimeout(textTimer.current);
+    textPending.current = null;
     if (tooLong(q, textDraft)) return;
     const saved = a?.text_value ?? '';
     if (textDraft !== saved) queueSave(q.id, payloadFor());
@@ -811,7 +1049,10 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
   const clear = () => {
     setNatDraft('');
     setTextDraft('');
+    clearTimeout(natTimer.current);
+    natPending.current = null;
     clearTimeout(textTimer.current);
+    textPending.current = null;
     if (q.type === 'coding') {
       if (codePending.current?.qid === q.id) { clearTimeout(codeTimer.current); codePending.current = null; }
       setCodeText((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => !k.startsWith(`${q.id}:`))));
@@ -844,7 +1085,18 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
         <div className="hidden md:flex items-center gap-1.5 text-xs text-muted-foreground" aria-live="polite">
           {saveState === 'saving' && <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving…</>}
           {saveState === 'saved' && <><CheckCircle2 className="w-3.5 h-3.5 text-success" /> All answers saved</>}
-          {saveState === 'error' && <span className="text-red-600 dark:text-red-400 flex items-center gap-1.5"><CloudOff className="w-3.5 h-3.5" /> Not saved — retrying</span>}
+          {saveState === 'error' && (
+            <span className="text-red-600 dark:text-red-400 flex items-center gap-2">
+              <CloudOff className="w-3.5 h-3.5" aria-hidden="true" /> Not saved — retrying
+              <button
+                type="button"
+                onClick={() => void retrySaves()}
+                className="underline font-semibold hover:text-red-700 dark:hover:text-red-300"
+              >
+                Retry now
+              </button>
+            </span>
+          )}
         </div>
 
         {initial.proctoring.enabled && (
@@ -875,9 +1127,19 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
         </Button>
       </header>
 
-      {saveState === 'error' && (
-        <div className="md:hidden bg-red-500/10 text-red-600 dark:text-red-400 text-xs px-4 py-1.5 flex items-center gap-1.5">
-          <CloudOff className="w-3.5 h-3.5" /> Connection lost — we'll keep retrying your answers.
+      {(saveState === 'error' || syncError) && (
+        <div role="status" className={cn('bg-red-500/10 text-red-600 dark:text-red-400 text-xs px-4 py-1.5 flex items-center justify-between gap-2', !syncError && 'md:hidden')}>
+          <span className="flex items-center gap-1.5 min-w-0">
+            <CloudOff className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span className="truncate">{syncError || 'Some answers haven’t saved. Keep this tab open while we retry.'}</span>
+          </span>
+          <button
+            type="button"
+            onClick={() => void retrySaves()}
+            className="shrink-0 underline font-semibold hover:text-red-700 dark:hover:text-red-300"
+          >
+            Retry now
+          </button>
         </div>
       )}
 
@@ -957,13 +1219,39 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
                 ) : (
                   <p>You still have <strong className="text-foreground">{formatClock(remaining)}</strong>. Once you submit, you can't change your answers.</p>
                 )}
+                {saveState === 'saving' && (
+                  <p className="text-primary font-medium flex items-center gap-1.5">
+                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> Waiting for your latest answers to finish saving…
+                  </p>
+                )}
+                {saveState === 'error' && (
+                  <div className="rounded-lg border border-red-500/30 bg-red-500/10 p-2.5 text-red-600 dark:text-red-400 space-y-1.5">
+                    <p>Only saved answers count. Keep working to give unsaved answers time to sync before you submit.</p>
+                    <button
+                      type="button"
+                      onClick={() => void retrySaves()}
+                      className="text-xs font-semibold underline"
+                    >
+                      Retry syncing now
+                    </button>
+                  </div>
+                )}
               </div>
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Keep working</AlertDialogCancel>
             {/* Timed sections end through the section endpoint, so the last one is recorded correctly too. */}
-            <AlertDialogAction onClick={() => void (sections ? leaveSection('early') : finish('manual'))}>
+            <AlertDialogAction
+              disabled={finishing || saveState === 'saving' || saveState === 'error'}
+              onClick={(e) => {
+                if (saveState === 'saving' || saveState === 'error') {
+                  e.preventDefault();
+                  return;
+                }
+                void (sections ? leaveSection('early') : finish('manual'));
+              }}
+            >
               {finishing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null} {midSections ? 'Finish section' : 'Submit now'}
             </AlertDialogAction>
           </AlertDialogFooter>

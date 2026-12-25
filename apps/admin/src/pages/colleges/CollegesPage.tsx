@@ -13,9 +13,9 @@ import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 
 export const STATUS_STYLE: Record<CollegeStatus, string> = {
-    active: 'bg-emerald-500/15 text-emerald-600 border-emerald-500/30',
-    suspended: 'bg-amber-500/15 text-amber-600 border-amber-500/30',
-    archived: 'bg-muted text-muted-foreground',
+    active: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
+    suspended: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
+    archived: 'bg-muted text-muted-foreground border-border',
 };
 
 export function SeatBar({ used, limit }: { used: number; limit: number | null }) {
@@ -97,7 +97,7 @@ const CollegesPage = () => {
     const [q, setQ] = useState('');
     const [status, setStatus] = useState<'all' | CollegeStatus>('all');
     const [creating, setCreating] = useState(false);
-    const { data, isLoading, isError, error } = useQuery({ queryKey: ['colleges'], queryFn: collegesService.list });
+    const { data, isLoading, isError, isFetching, error, refetch } = useQuery({ queryKey: ['colleges'], queryFn: collegesService.list });
 
     const rows = useMemo(() => (data ?? []).filter((c: CollegeSummary) =>
         (status === 'all' || c.status === status)
@@ -123,7 +123,7 @@ const CollegesPage = () => {
                 {[['Colleges', totals.colleges], ['Active', totals.active], ['Students', totals.students], ['Test attempts (30 days)', totals.attempts]].map(([label, n]) => (
                     <Card key={label as string} className="border-0 shadow-sm"><CardContent className="p-4">
                         <p className="text-xs text-muted-foreground">{label}</p>
-                        <p className="text-2xl font-bold">{n}</p>
+                        <p className="text-2xl font-bold tabular-nums">{isError && !data ? '—' : n}</p>
                     </CardContent></Card>
                 ))}
             </div>
@@ -150,7 +150,12 @@ const CollegesPage = () => {
                     {isLoading ? (
                         <div className="flex justify-center py-10"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>
                     ) : isError ? (
-                        <p className="py-6 text-sm text-destructive">Could not load colleges: {(error as Error).message}</p>
+                        <div role="alert" className="py-8 text-center space-y-3">
+                            <p className="text-sm text-red-200">Could not load colleges: {(error as Error).message}</p>
+                            <Button size="sm" variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+                                {isFetching ? 'Retrying…' : 'Retry'}
+                            </Button>
+                        </div>
                     ) : rows.length === 0 ? (
                         <div className="py-10 text-center text-sm text-muted-foreground">
                             <Building2 className="mx-auto mb-2 h-6 w-6" />{data?.length ? 'No college matches.' : 'No colleges yet. Create the first one.'}

@@ -163,6 +163,13 @@ router.put('/settings', requireSuperAdmin, AdminController.updateSettings);
 import { getCustomReferrals, createCustomReferral, updateCustomReferral } from '../controllers/admin.referrals.controller';
 import * as AdminCommerceController from '../controllers/admin.commerce.controller';
 
+// Legacy-compatible commerce endpoints consumed by apps/admin Revenue & Coupons screens.
+router.get('/coupons', AdminCommerceController.listCoupons);
+router.post('/coupons', requireSuperAdmin, AdminCommerceController.createCoupon);
+router.put('/coupons/:id', requireSuperAdmin, AdminCommerceController.updateCoupon);
+router.delete('/coupons/:id', requireSuperAdmin, AdminCommerceController.deleteCoupon);
+router.get('/analytics/revenue', AdminCommerceController.getRevenueStats);
+
 // ══════════════════════════════════════════════════════════
 // REFERRAL MANAGEMENT (Enhanced)
 // ══════════════════════════════════════════════════════════
@@ -210,13 +217,16 @@ router.get('/logs', AdminController.getAuditLogs);
 // CERTIFICATES MANAGEMENT (BUG-020)
 // ══════════════════════════════════════════════════════════
 import { pool } from '../../../config/database';
-import { ok, serverError } from '../../../utils/api-response';
+import { ok, badRequest, notFound, serverError } from '../../../utils/api-response';
+import { CacheService } from '../../core/services/cache.service';
 
 router.get('/certificates', async (req, res) => {
   try {
     const search = req.query.search as string | undefined;
-    const page = parseInt(req.query.page as string || '1', 10);
-    const limit = Math.min(parseInt(req.query.limit as string || '20', 10), 100);
+    const rawPage = parseInt(String(req.query.page ?? '1'), 10);
+    const page = Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1;
+    const rawLimit = parseInt(String(req.query.limit ?? '20'), 10);
+    const limit = Number.isFinite(rawLimit) ? Math.min(Math.max(rawLimit, 1), 100) : 20;
     const offset = (page - 1) * limit;
 
     let query = `
@@ -226,18 +236,20 @@ router.get('/certificates', async (req, res) => {
       JOIN public.users u ON u.id = c.user_id
     `;
     const params: any[] = [];
-    if (search) {
-      params.push(`%${search}%`);
-      query += ` WHERE (u.full_name ILIKE $1 OR u.email ILIKE $1 OR c.topic ILIKE $1 OR c.verification_code ILIKE $1)`;
+    const escapedSearch = search ? search.replace(/[\\%_]/g, '\\$&') : '';
+    if (escapedSearch) {
+      params.push(`%${escapedSearch}%`);
+      query += ` WHERE (u.full_name ILIKE $1 ESCAPE '\\' OR u.email ILIKE $1 ESCAPE '\\' OR c.topic ILIKE $1 ESCAPE '\\' OR c.verification_code ILIKE $1 ESCAPE '\\')`;
     }
-    query += ` ORDER BY c.issued_at DESC LIMIT ${limit} OFFSET ${offset}`;
+    params.push(limit, offset);
+    query += ` ORDER BY c.issued_at DESC LIMIT $${params.length - 1} OFFSET $${params.length}`;
 
     const result = await pool.query(query, params);
 
     // Count total
     let countQuery = `SELECT COUNT(*) FROM public.certificates c JOIN public.users u ON u.id = c.user_id`;
-    if (search) countQuery += ` WHERE (u.full_name ILIKE $1 OR u.email ILIKE $1 OR c.topic ILIKE $1 OR c.verification_code ILIKE $1)`;
-    const countResult = await pool.query(countQuery, search ? [`%${search}%`] : []);
+    if (escapedSearch) countQuery += ` WHERE (u.full_name ILIKE $1 ESCAPE '\\' OR u.email ILIKE $1 ESCAPE '\\' OR c.topic ILIKE $1 ESCAPE '\\' OR c.verification_code ILIKE $1 ESCAPE '\\')`;
+    const countResult = await pool.query(countQuery, escapedSearch ? [`%${escapedSearch}%`] : []);
     const total = parseInt(countResult.rows[0].count, 10);
 
     return ok(res, {
@@ -251,11 +263,13 @@ router.get('/certificates', async (req, res) => {
 
 router.delete('/certificates/:id', requireSuperAdmin, async (req, res) => {
   try {
-    const { id } = req.params;
-    await pool.query(
+    const id = z.string().uuid().safeParse(req.params.id);
+    if (!id.success) return badRequest(res, 'Invalid certificate id');
+    const result = await pool.query(
       `UPDATE public.certificates SET is_valid = false, revoked_at = NOW() WHERE id = $1`,
-      [id]
+      [id.data]
     );
+    if (!result.rowCount) return notFound(res, 'Certificate');
     return ok(res, { revoked: true });
   } catch (error) {
     return serverError(res);
@@ -454,31 +468,48 @@ router.get('/users/:id/intelligence', async (req: any, res: any) => {
 // ══════════════════════════════════════════════════════════
 // TASK 2: Manual XP Adjustment Endpoint
 // ══════════════════════════════════════════════════════════
+const xpAdjustmentSchema = z.object({
+  delta: z.number().int().min(-1_000_000).max(1_000_000),
+  reason: z.string().trim().max(500).optional(),
+});
+
 router.put('/users/:id/xp', requireSuperAdmin, async (req: any, res: any) => {
   try {
+    const userId = z.string().uuid().safeParse(req.params.id);
+    if (!userId.success) return res.status(400).json({ error: 'Invalid user id' });
+    const parsed = xpAdjustmentSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid XP delta' });
+    const { delta, reason } = parsed.data;
+
     const { pool } = await import('../../../config/database');
-    const { delta, reason } = req.body; // delta can be positive or negative
-    if (typeof delta !== 'number') return res.status(400).json({ error: 'delta (number) required' });
-    
     const result = await pool.query(`
-      UPDATE public.users
-      SET xp = GREATEST(0, COALESCE(xp, 0) + $1),
+      WITH old AS (SELECT id, xp FROM public.users WHERE id = $2)
+      UPDATE public.users u
+      SET xp = GREATEST(0, COALESCE(u.xp, 0) + $1),
           updated_at = NOW()
-      WHERE id = $2
-      RETURNING id, xp, full_name
-    `, [delta, req.params.id]);
-    
+      FROM old
+      WHERE u.id = old.id
+      RETURNING u.id, u.xp, u.full_name, old.xp AS old_xp
+    `, [delta, userId.data]);
+
     if (!result.rows[0]) return res.status(404).json({ error: 'User not found' });
-    
-    // Log audit
+    const { old_xp, ...user } = result.rows[0];
+
     try {
       await pool.query(`
-        INSERT INTO public.admin_audit_logs (admin_id, action, target_id, metadata)
-        VALUES ($1, 'xp_adjustment', $2, $3)
-      `, [(req as any).user.id, req.params.id, JSON.stringify({ delta, reason })]);
-    } catch { /* audit table may not exist */ }
-    
-    res.json({ success: true, user: result.rows[0] });
+        INSERT INTO public.admin_audit_logs (admin_id, action, entity_type, entity_id, old_value, new_value)
+        VALUES ($1, 'xp_adjustment', 'user', $2, $3, $4)
+      `, [
+        req.user.id,
+        userId.data,
+        JSON.stringify({ xp: old_xp }),
+        JSON.stringify({ xp: user.xp, delta, reason: reason ?? null }),
+      ]);
+    } catch (auditErr) {
+      logger.warn('Failed to write XP adjustment audit log', { error: auditErr, targetUserId: userId.data });
+    }
+
+    res.json({ success: true, user });
   } catch (err) {
     logger.error('XP adjustment error:', err);
     res.status(500).json({ error: 'Failed to adjust XP' });
@@ -488,32 +519,53 @@ router.put('/users/:id/xp', requireSuperAdmin, async (req: any, res: any) => {
 // ══════════════════════════════════════════════════════════
 // TASK 3: Manual Plan Override Endpoint
 // ══════════════════════════════════════════════════════════
+const planOverrideSchema = z.object({
+  plan: z.enum(['free', 'basic', 'pro', 'ultra']),
+  reason: z.string().trim().max(500).optional(),
+});
+
 router.put('/users/:id/plan', requireSuperAdmin, async (req: any, res: any) => {
   try {
+    const userId = z.string().uuid().safeParse(req.params.id);
+    if (!userId.success) return res.status(400).json({ error: 'Invalid user id' });
+    const parsed = planOverrideSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'Invalid plan' });
+    const { plan, reason } = parsed.data;
+
     const { pool } = await import('../../../config/database');
-    const { plan, reason } = req.body;
-    const validPlans = ['free', 'basic', 'pro', 'ultra'];
-    if (!plan || !validPlans.includes(plan)) {
-      return res.status(400).json({ error: `plan must be one of: ${validPlans.join(', ')}` });
-    }
-    
     const result = await pool.query(`
-      UPDATE public.users
+      WITH old AS (SELECT id, current_plan FROM public.users WHERE id = $2)
+      UPDATE public.users u
       SET current_plan = $1, updated_at = NOW()
-      WHERE id = $2
-      RETURNING id, current_plan, full_name, email
-    `, [plan, req.params.id]);
-    
+      FROM old
+      WHERE u.id = old.id
+      RETURNING u.id, u.current_plan, u.full_name, u.email, old.current_plan AS old_plan
+    `, [plan, userId.data]);
+
     if (!result.rows[0]) return res.status(404).json({ error: 'User not found' });
-    
+    const { old_plan, ...user } = result.rows[0];
+
+    await Promise.all([
+      CacheService.delPattern(`entitlements:${userId.data}`),
+      CacheService.delPattern(`content_entitlements:${userId.data}`),
+      CacheService.del(`user_plan:${userId.data}`),
+    ]);
+
     try {
       await pool.query(`
-        INSERT INTO public.admin_audit_logs (admin_id, action, target_id, metadata)
-        VALUES ($1, 'plan_override', $2, $3)
-      `, [(req as any).user.id, req.params.id, JSON.stringify({ plan, reason })]);
-    } catch { /* audit table may not exist */ }
-    
-    res.json({ success: true, user: result.rows[0] });
+        INSERT INTO public.admin_audit_logs (admin_id, action, entity_type, entity_id, old_value, new_value)
+        VALUES ($1, 'plan_override', 'user', $2, $3, $4)
+      `, [
+        req.user.id,
+        userId.data,
+        JSON.stringify({ current_plan: old_plan }),
+        JSON.stringify({ current_plan: user.current_plan, reason: reason ?? null }),
+      ]);
+    } catch (auditErr) {
+      logger.warn('Failed to write plan override audit log', { error: auditErr, targetUserId: userId.data });
+    }
+
+    res.json({ success: true, user });
   } catch (err) {
     logger.error('Plan override error:', err);
     res.status(500).json({ error: 'Failed to override plan' });
@@ -523,39 +575,45 @@ router.put('/users/:id/plan', requireSuperAdmin, async (req: any, res: any) => {
 // ══════════════════════════════════════════════════════════
 // TASK 6: Manual Certificate Grant
 // ══════════════════════════════════════════════════════════
+const grantCertificateSchema = z.object({
+  topic_name: z.string().trim().min(1).max(200),
+  reason: z.string().trim().max(500).optional(),
+});
+
 router.post('/users/:id/grant-certificate', requireSuperAdmin, async (req: any, res: any) => {
   try {
+    const userId = z.string().uuid().safeParse(req.params.id);
+    if (!userId.success) return res.status(400).json({ error: 'Invalid user id' });
+    const parsed = grantCertificateSchema.safeParse(req.body);
+    if (!parsed.success) return res.status(400).json({ error: parsed.error.issues[0]?.message ?? 'topic_name required' });
+    const { topic_name } = parsed.data;
+
     const { pool } = await import('../../../config/database');
-    const { topic_name, reason } = req.body;
-    if (!topic_name) return res.status(400).json({ error: 'topic_name required' });
-    
     const code = `CERT-MANUAL-${Date.now().toString(36).toUpperCase()}`;
-    const result = await pool.query(`
-      INSERT INTO public.certificates (user_id, topic_name, certificate_code, is_valid, issued_by_admin)
-      VALUES ($1, $2, $3, true, true)
-      ON CONFLICT (user_id, topic_name) DO UPDATE
-        SET is_valid = true, certificate_code = EXCLUDED.certificate_code, updated_at = NOW()
-      RETURNING *
-    `, [req.params.id, topic_name, code]);
-    
+
+    const existing = await pool.query(
+      `SELECT id FROM public.certificates WHERE user_id = $1 AND topic = $2 LIMIT 1`,
+      [userId.data, topic_name]
+    );
+    const result = existing.rows[0]
+      ? await pool.query(
+          `UPDATE public.certificates
+           SET is_valid = true, revoked_at = NULL, verification_code = $2
+           WHERE id = $1
+           RETURNING *`,
+          [existing.rows[0].id, code]
+        )
+      : await pool.query(
+          `INSERT INTO public.certificates (user_id, topic, verification_code, is_valid, revoked_at)
+           VALUES ($1, $2, $3, true, NULL)
+           RETURNING *`,
+          [userId.data, topic_name, code]
+        );
+
     res.json({ success: true, certificate: result.rows[0] });
   } catch (err: any) {
+    if (err?.code === '23503') return res.status(404).json({ error: 'User not found' });
     logger.error('Grant cert error:', err);
-    // Handle missing column gracefully
-    if (err.message?.includes('issued_by_admin') || err.message?.includes('column')) {
-      try {
-        const { pool } = await import('../../../config/database');
-        const code = `CERT-MANUAL-${Date.now().toString(36).toUpperCase()}`;
-        const result = await pool.query(`
-          INSERT INTO public.certificates (user_id, topic_name, certificate_code, is_valid)
-          VALUES ($1, $2, $3, true)
-          ON CONFLICT (user_id, topic_name) DO UPDATE SET is_valid = true RETURNING *
-        `, [req.params.id, req.body.topic_name, code]);
-        return res.json({ success: true, certificate: result.rows[0] });
-      } catch (e2) {
-        return res.status(500).json({ error: 'Failed to grant certificate' });
-      }
-    }
     res.status(500).json({ error: 'Failed to grant certificate' });
   }
 });
@@ -572,13 +630,23 @@ router.get('/communication/templates', async (req: any, res: any) => {
       .select('value')
       .eq('key', 'communication_templates')
       .maybeSingle();
-    
-    let templates = [];
-    if (data?.value) {
-      try { templates = JSON.parse(data.value); } catch { templates = []; }
+
+    let templates: unknown[] = [];
+    if (Array.isArray(data?.value)) {
+      templates = data.value;
+    } else if (data?.value && typeof data.value === 'object') {
+      templates = [data.value];
+    } else if (typeof data?.value === 'string') {
+      try {
+        const parsed = JSON.parse(data.value);
+        if (Array.isArray(parsed)) templates = parsed;
+      } catch {
+        templates = [];
+      }
     }
     res.json({ templates });
   } catch (err) {
+    logger.warn('Failed to load communication templates:', err);
     res.json({ templates: [] });
   }
 });
@@ -588,14 +656,14 @@ router.put('/communication/templates', requireSuperAdmin, async (req: any, res: 
     const adminId = req.user.id;
     const { templates } = req.body;
     if (!Array.isArray(templates)) return res.status(400).json({ error: 'templates array required' });
-    
+
     const { error } = await supabase.from('system_settings').upsert({
       key: 'communication_templates',
-      value: JSON.stringify(templates),
+      value: templates,
       updated_by: adminId,
       updated_at: new Date().toISOString(),
     }, { onConflict: 'key' });
-    
+
     if (error) throw error;
     res.json({ success: true });
   } catch (err) {
@@ -604,18 +672,14 @@ router.put('/communication/templates', requireSuperAdmin, async (req: any, res: 
   }
 });
 
-router.post('/communication/send', requireSuperAdmin, async (req: any, res: any) => {
-  try {
-    const { type, recipient, subject, body, template_id } = req.body;
-    // Log the send attempt (actual sending would use email/WhatsApp service)
-    logger.info('Admin communication send', { type, recipient, subject, template_id, adminId: req.user.id });
-    
-    // For now store in system logs — real impl would call email/WhatsApp provider
-    res.json({ success: true, message: 'Message queued for delivery' });
-  } catch (err) {
-    logger.error('Communication send error:', err);
-    res.status(500).json({ error: 'Failed to send message' });
-  }
+router.post('/communication/send', requireSuperAdmin, async (_req: any, res: any) => {
+  return res.status(501).json({
+    success: false,
+    error: {
+      code: 'NOT_IMPLEMENTED',
+      message: 'Bulk email/WhatsApp dispatch is not configured yet.',
+    },
+  });
 });
 
 export default router;

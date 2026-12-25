@@ -237,56 +237,58 @@ export default function ResumePage() {
     };
 
     return (
-        <div className="max-w-[1400px] mx-auto space-y-6 pb-20 px-4 xl:px-8">
-            <div className="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4 print:hidden">
-                <div className="flex items-center gap-3">
-                    <div className="h-12 w-12 rounded-xl gradient-golden flex items-center justify-center shadow-lg">
-                        <FileText className="h-6 w-6 text-primary-foreground" />
+        <div className="max-w-[1400px] mx-auto space-y-6 pb-20 min-w-0">
+            <div className="mb-6 flex flex-col lg:flex-row lg:items-center justify-between gap-4 print:hidden">
+                <div className="flex items-center gap-3 min-w-0">
+                    <div className="h-11 w-11 shrink-0 rounded-xl bg-primary flex items-center justify-center shadow-sm">
+                        <FileText className="h-5 w-5 text-primary-foreground" aria-hidden="true" />
                     </div>
-                    <div>
-                        <h1 className="font-display text-2xl font-bold text-foreground">ATS Resume Builder</h1>
+                    <div className="min-w-0">
+                        <h1 className="font-display text-xl sm:text-2xl font-bold text-foreground">ATS Resume Builder</h1>
                         <p className="text-sm text-muted-foreground">Craft a resume that passes the screening.</p>
                     </div>
                 </div>
-                <div className="flex gap-3 items-center">
-                    <div className="flex flex-col items-end mr-4">
-                        <span className="text-xs font-bold uppercase tracking-wide text-muted-foreground mb-1">Resume Completeness</span>
+                <div className="flex flex-wrap gap-2.5 items-center">
+                    <div className="flex flex-col mr-auto sm:mr-2">
+                        <span className="text-[11px] font-bold uppercase tracking-wide text-muted-foreground mb-1">Completeness</span>
                         <div className="flex items-center gap-2">
-                            <div className="w-32 h-2.5 bg-secondary rounded-full overflow-hidden">
+                            <div className="w-24 sm:w-32 h-2.5 bg-secondary rounded-full overflow-hidden">
                                 <motion.div
-                                    className={`h-full ${atsScore > 75 ? 'bg-success' : atsScore > 50 ? 'bg-yellow-500' : 'bg-destructive'}`}
+                                    className={`h-full ${atsScore > 75 ? 'bg-success' : atsScore > 50 ? 'bg-reward' : 'bg-destructive'}`}
                                     initial={{ width: 0 }}
                                     animate={{ width: `${atsScore}%` }}
                                 />
                             </div>
-                            <span className="font-bold font-display text-foreground">{atsScore}/100</span>
+                            <span className="text-sm font-bold font-display text-foreground tabular-nums">{atsScore}/100</span>
                         </div>
                     </div>
                     {/* BH-2.4: Save status indicator */}
                     {saveStatus !== 'idle' && (
-                        <div className={`flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-lg ${
+                        <div className={`flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg shrink-0 ${
                             saveStatus === 'saving' ? 'bg-secondary text-muted-foreground' :
                             saveStatus === 'saved' ? 'bg-success/15 text-success' :
                             'bg-destructive/15 text-destructive'
                         }`}>
-                            {saveStatus === 'saving' && <Loader2 className="h-3 w-3 animate-spin" />}
-                            {saveStatus === 'saved' && <CheckCircle2 className="h-3 w-3" />}
-                            {saveStatus === 'error' && <AlertCircle className="h-3 w-3" />}
+                            {saveStatus === 'saving' && <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />}
+                            {saveStatus === 'saved' && <CheckCircle2 className="h-3 w-3" aria-hidden="true" />}
+                            {saveStatus === 'error' && <AlertCircle className="h-3 w-3" aria-hidden="true" />}
                             {saveStatus === 'saving' ? 'Saving...' : saveStatus === 'saved' ? 'Saved' : 'Save failed'}
                         </div>
                     )}
                     <button
+                        type="button"
                         onClick={handleAutoFill}
-                        className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-secondary text-secondary-foreground font-semibold hover:bg-secondary/80 transition-colors"
+                        className="inline-flex min-h-10 items-center gap-1.5 px-3.5 py-2 rounded-xl bg-secondary text-secondary-foreground text-sm font-semibold hover:bg-secondary/80 transition-colors shrink-0"
                     >
-                        <Wand2 className="h-4 w-4" /> Auto-Fill
+                        <Wand2 className="h-4 w-4" aria-hidden="true" /> Auto-Fill
                     </button>
                     <button
+                        type="button"
                         onClick={handleDownloadPDF}
                         disabled={isPrinting}
-                        className="flex items-center gap-2 px-5 py-2.5 rounded-xl bg-primary text-primary-foreground font-semibold hover:bg-primary/90 transition-colors shadow-md shadow-primary/20 disabled:opacity-50"
+                        className="inline-flex min-h-10 items-center gap-1.5 px-4 py-2 rounded-xl bg-primary text-primary-foreground text-sm font-semibold hover:bg-primary/90 transition-colors shadow-sm disabled:opacity-50 shrink-0"
                     >
-                        <Download className="h-4 w-4" /> {isPrinting ? 'Printing...' : 'Export PDF'}
+                        <Download className="h-4 w-4" aria-hidden="true" /> {isPrinting ? 'Printing...' : 'Export PDF'}
                     </button>
                 </div>
             </div>
@@ -319,7 +321,7 @@ export default function ResumePage() {
 
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 relative items-start">
                 {/* Left Side: Builder Form (Col Span 5) */}
-                <div className="lg:col-span-5 space-y-4 print:hidden overflow-y-auto max-h-[85vh] pr-2 custom-scrollbar">
+                <div className="lg:col-span-5 min-w-0 space-y-4 print:hidden lg:overflow-y-auto lg:max-h-[85vh] lg:pr-2 custom-scrollbar">
                     {/* 1. Personal Info Section */}
                     <div className="card-glass rounded-2xl overflow-hidden border border-border/50 transition-all">
                         <button
@@ -331,26 +333,26 @@ export default function ResumePage() {
                         </button>
                         {activeSection === 'personal' && (
                             <div className="p-4 border-t border-border/50 space-y-4 bg-background/50">
-                                <div className="grid grid-cols-2 gap-4">
-                                    <div className="col-span-2">
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div className="sm:col-span-2">
                                         <label className="text-xs font-semibold text-muted-foreground mb-1 block">Full Name</label>
-                                        <input type="text" value={data.personalInfo.fullName} onChange={e => updateNestedField('personalInfo', 'fullName', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm" placeholder="John Doe" />
+                                        <input type="text" value={data.personalInfo.fullName} onChange={e => updateNestedField('personalInfo', 'fullName', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm" placeholder="Your full name" />
                                     </div>
-                                    <div className="col-span-2">
+                                    <div className="sm:col-span-2">
                                         <label className="text-xs font-semibold text-muted-foreground mb-1 block">Professional Role / Title</label>
-                                        <input type="text" value={data.personalInfo.role} onChange={e => updateNestedField('personalInfo', 'role', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm" placeholder="Senior Software Engineer" />
+                                        <input type="text" value={data.personalInfo.role} onChange={e => updateNestedField('personalInfo', 'role', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm" placeholder="Software Engineer" />
                                     </div>
-                                    <div className="col-span-2">
+                                    <div className="sm:col-span-2">
                                         <label className="text-xs font-semibold text-muted-foreground mb-1 block">Summary / Objective</label>
-                                        <textarea value={data.personalInfo.summary} onChange={e => updateNestedField('personalInfo', 'summary', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm min-h-[80px]" placeholder="Solution-driven developer with..." />
+                                        <textarea value={data.personalInfo.summary} onChange={e => updateNestedField('personalInfo', 'summary', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm min-h-[80px]" placeholder="Brief summary of your experience, strengths, and goals..." />
                                     </div>
-                                    <div className="col-span-2">
+                                    <div className="sm:col-span-2">
                                         <label className="text-xs font-semibold text-muted-foreground mb-1 block">Photo URL (For templates that use it)</label>
                                         <input type="text" value={data.personalInfo.avatarUrl || ''} onChange={e => updateNestedField('personalInfo', 'avatarUrl', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm" placeholder="https://..." />
                                     </div>
                                     <div>
                                         <label className="text-xs font-semibold text-muted-foreground mb-1 block">Email</label>
-                                        <input type="email" value={data.personalInfo.email} onChange={e => updateNestedField('personalInfo', 'email', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm" placeholder="john@example.com" />
+                                        <input type="email" value={data.personalInfo.email} onChange={e => updateNestedField('personalInfo', 'email', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm" placeholder="you@example.com" />
                                     </div>
                                     <div>
                                         <label className="text-xs font-semibold text-muted-foreground mb-1 block">Phone</label>
@@ -362,15 +364,15 @@ export default function ResumePage() {
                                     </div>
                                     <div>
                                         <label className="text-xs font-semibold text-muted-foreground mb-1 block">LinkedIn URL</label>
-                                        <input type="text" value={data.personalInfo.linkedin} onChange={e => updateNestedField('personalInfo', 'linkedin', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm" placeholder="linkedin.com/in/johndoe" />
+                                        <input type="text" value={data.personalInfo.linkedin} onChange={e => updateNestedField('personalInfo', 'linkedin', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm" placeholder="linkedin.com/in/your-name" />
                                     </div>
                                     <div>
                                         <label className="text-xs font-semibold text-muted-foreground mb-1 block">GitHub</label>
-                                        <input type="text" value={data.personalInfo.github} onChange={e => updateNestedField('personalInfo', 'github', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm" placeholder="github.com/johndoe" />
+                                        <input type="text" value={data.personalInfo.github} onChange={e => updateNestedField('personalInfo', 'github', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm" placeholder="github.com/your-username" />
                                     </div>
                                     <div>
                                         <label className="text-xs font-semibold text-muted-foreground mb-1 block">Portfolio Website</label>
-                                        <input type="text" value={data.personalInfo.portfolio} onChange={e => updateNestedField('personalInfo', 'portfolio', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm" placeholder="johndoe.com" />
+                                        <input type="text" value={data.personalInfo.portfolio} onChange={e => updateNestedField('personalInfo', 'portfolio', e.target.value)} className="w-full px-3 py-2 rounded-lg bg-background border border-border focus:ring-2 focus:ring-primary/20 outline-none text-sm" placeholder="your-site.com" />
                                     </div>
                                 </div>
                             </div>
@@ -590,7 +592,7 @@ export default function ResumePage() {
                                 <div>
                                     <label className="font-semibold text-foreground mb-3 block text-sm">Spoken Languages</label>
                                     {data.languages.map(lang => (
-                                        <div key={lang.id} className="relative p-3 border border-border/60 rounded-xl bg-card mb-3 flex gap-3 pr-8">
+                                        <div key={lang.id} className="relative p-3 border border-border/60 rounded-xl bg-card mb-3 flex flex-col sm:flex-row gap-2 sm:gap-3 pr-9">
                                             <button onClick={() => removeArrayItem('languages', lang.id)} className="absolute top-2 right-2 p-1.5 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
                                             <input type="text" value={lang.name} onChange={e => updateArrayItem('languages', lang.id, 'name', e.target.value)} className="flex-1 px-2 py-1.5 rounded-md bg-background border text-xs" placeholder="English" />
                                             <input type="text" value={lang.proficiency} onChange={e => updateArrayItem('languages', lang.id, 'proficiency', e.target.value)} className="flex-1 px-2 py-1.5 rounded-md bg-background border text-xs" placeholder="Native / Fluent" />
@@ -606,9 +608,9 @@ export default function ResumePage() {
                                 <div>
                                     <label className="font-semibold text-foreground mb-3 block text-sm">References</label>
                                     {data.references.map(ref => (
-                                        <div key={ref.id} className="relative p-3 border border-border/60 rounded-xl bg-card mb-3 grid grid-cols-2 gap-3 pr-8">
+                                        <div key={ref.id} className="relative p-3 border border-border/60 rounded-xl bg-card mb-3 grid grid-cols-1 sm:grid-cols-2 gap-3 pr-9">
                                             <button onClick={() => removeArrayItem('references', ref.id)} className="absolute top-2 right-2 p-1.5 text-muted-foreground hover:text-destructive"><Trash2 className="h-4 w-4" /></button>
-                                            <div className="col-span-2">
+                                            <div className="sm:col-span-2">
                                                 <input type="text" value={ref.name} onChange={e => updateArrayItem('references', ref.id, 'name', e.target.value)} className="w-full px-2 py-1.5 rounded-md bg-background border text-xs" placeholder="Lisa Turner" />
                                             </div>
                                             <div>
@@ -617,7 +619,7 @@ export default function ResumePage() {
                                             <div>
                                                 <input type="text" value={ref.company} onChange={e => updateArrayItem('references', ref.id, 'company', e.target.value)} className="w-full px-2 py-1.5 rounded-md bg-background border text-xs" placeholder="TBG Inc." />
                                             </div>
-                                            <div className="col-span-2">
+                                            <div className="sm:col-span-2">
                                                 <input type="text" value={ref.contact} onChange={e => updateArrayItem('references', ref.id, 'contact', e.target.value)} className="w-full px-2 py-1.5 rounded-md bg-background border text-xs" placeholder="lisa@example.com / 555-123-4567" />
                                             </div>
                                         </div>
@@ -639,7 +641,7 @@ export default function ResumePage() {
                 </div>
 
                 {/* Right Side: Live Resume Preview (Col Span 7) */}
-                <div className="lg:col-span-7 bg-white rounded-md shadow-2xl overflow-hidden print:col-span-12 print:m-0 print:border-none print:shadow-none min-h-[1056px] relative">
+                <div className="lg:col-span-7 min-w-0 bg-white rounded-md shadow-2xl overflow-x-auto print:col-span-12 print:m-0 print:border-none print:shadow-none min-h-[420px] lg:min-h-[1056px] relative">
                     {selectedTemplate === 'modern' && <ModernTemplate data={data} />}
                     {selectedTemplate === 'classic' && <ClassicTemplate data={data} />}
                     {selectedTemplate === 'standard' && <StandardTemplate data={data} />}

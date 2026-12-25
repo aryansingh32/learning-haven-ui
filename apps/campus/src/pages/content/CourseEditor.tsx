@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { ArrowDown, ArrowLeft, ArrowUp, Plus, Save, Trash2 } from 'lucide-react';
 import { api, del, patch, post, put } from '@/api/client';
 import { ErrorNote, Field, Loading, PageHeader } from '@/components/common';
+import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -35,6 +36,8 @@ export default function CourseEditor() {
   const [details, setDetails] = useState({ title: '', description: '', difficulty: 'beginner' });
   const [openChapter, setOpenChapter] = useState<string | null>(null);
   const [newChapter, setNewChapter] = useState('');
+  const [confirmDeleteCourse, setConfirmDeleteCourse] = useState(false);
+  const [removingChapter, setRemovingChapter] = useState<Chapter | null>(null);
   useEffect(() => { if (q.data) setDetails({ title: q.data.title, description: q.data.description ?? '', difficulty: q.data.difficulty }); }, [q.data]);
   const refresh = () => { qc.invalidateQueries({ queryKey: ['own-course', courseId] }); qc.invalidateQueries({ queryKey: ['own-courses', orgId] }); };
 
@@ -50,16 +53,20 @@ export default function CourseEditor() {
     mutationFn: () => post<{ id: string }>(`${base}/courses/${courseId}/chapters`, { title: newChapter }),
     onSuccess: (c) => { setNewChapter(''); setOpenChapter(c.id); refresh(); }, onError: (e) => toast.error(e.message),
   });
-  const removeChapter = useMutation({ mutationFn: (id: string) => del(`${base}/chapters/${id}`), onSuccess: refresh, onError: (e) => toast.error(e.message) });
+  const removeChapter = useMutation({
+    mutationFn: (id: string) => del(`${base}/chapters/${id}`),
+    onSuccess: () => { setRemovingChapter(null); refresh(); },
+    onError: (e) => toast.error(e.message),
+  });
   const removeCourse = useMutation({
     mutationFn: () => del(`${base}/courses/${courseId}`),
-    onSuccess: () => { toast.success('Course deleted'); qc.invalidateQueries({ queryKey: ['own-courses', orgId] }); navigate('../content'); },
+    onSuccess: () => { toast.success('Course deleted'); setConfirmDeleteCourse(false); qc.invalidateQueries({ queryKey: ['own-courses', orgId] }); navigate('../content'); },
     onError: (e) => toast.error(e.message),
   });
 
-  if (q.isLoading) return <Loading />;
-  if (q.error) return <ErrorNote error={q.error} />;
-  const c = q.data!;
+  if (q.error && !q.data) return <ErrorNote error={q.error} onRetry={() => void q.refetch()} retrying={q.isFetching} />;
+  if (q.isLoading || !q.data) return <Loading />;
+  const c = q.data;
   return (
     <>
       <Link to="../content" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" />Content</Link>
@@ -77,7 +84,7 @@ export default function CourseEditor() {
           </Field>
           <div className="sm:col-span-2"><Field label="Description" htmlFor="ce-desc"><Textarea id="ce-desc" value={details.description} onChange={(e) => setDetails({ ...details, description: e.target.value })} /></Field></div>
           <div className="flex justify-between sm:col-span-2">
-            <Button type="button" variant="ghost" className="text-destructive" onClick={() => { if (window.confirm('Delete this course? Students lose access to it.')) removeCourse.mutate(); }}><Trash2 className="mr-1.5 h-4 w-4" />Delete course</Button>
+            <Button type="button" variant="ghost" className="text-destructive" onClick={() => setConfirmDeleteCourse(true)}><Trash2 className="mr-1.5 h-4 w-4" />Delete course</Button>
             <Button type="submit" disabled={saveDetails.isPending}><Save className="mr-1.5 h-4 w-4" />Save details</Button>
           </div>
         </form>
@@ -91,7 +98,7 @@ export default function CourseEditor() {
               <button className="flex-1 text-left font-medium" onClick={() => setOpenChapter(openChapter === ch.id ? null : ch.id)} aria-expanded={openChapter === ch.id}>
                 {ch.number}. {ch.title} <span className="text-xs font-normal text-muted-foreground">· {ch.steps.length} steps</span>
               </button>
-              <Button size="sm" variant="ghost" aria-label={`Delete chapter ${ch.title}`} onClick={() => { if (window.confirm(`Delete chapter "${ch.title}"?`)) removeChapter.mutate(ch.id); }}><Trash2 className="h-4 w-4" /></Button>
+              <Button size="sm" variant="ghost" aria-label={`Delete chapter ${ch.title}`} onClick={() => setRemovingChapter(ch)}><Trash2 className="h-4 w-4" /></Button>
             </div>
             {openChapter === ch.id && <ChapterSteps base={base} chapter={ch} onSaved={refresh} />}
           </div>
@@ -101,6 +108,24 @@ export default function CourseEditor() {
         <Input placeholder="New chapter title" value={newChapter} onChange={(e) => setNewChapter(e.target.value)} aria-label="New chapter title" className="max-w-sm" />
         <Button type="submit" variant="outline" disabled={!newChapter.trim() || addChapter.isPending}><Plus className="mr-1.5 h-4 w-4" />Add chapter</Button>
       </form>
+      <ConfirmDialog
+        open={confirmDeleteCourse}
+        onOpenChange={setConfirmDeleteCourse}
+        title="Delete this course?"
+        description="Students lose access to this course and its chapters."
+        confirmLabel="Delete course"
+        loading={removeCourse.isPending}
+        onConfirm={() => removeCourse.mutate()}
+      />
+      <ConfirmDialog
+        open={Boolean(removingChapter)}
+        onOpenChange={(next) => { if (!next) setRemovingChapter(null); }}
+        title={removingChapter ? `Delete chapter “${removingChapter.title}”?` : 'Delete chapter?'}
+        description="All steps inside this chapter will be removed."
+        confirmLabel="Delete chapter"
+        loading={removeChapter.isPending}
+        onConfirm={() => { if (removingChapter) removeChapter.mutate(removingChapter.id); }}
+      />
     </>
   );
 }

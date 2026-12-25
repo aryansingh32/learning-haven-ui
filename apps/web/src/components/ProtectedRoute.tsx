@@ -1,6 +1,7 @@
 import { Navigate, useLocation } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 import { Loader2 } from "lucide-react";
+import { consumePendingRedirect, readPendingRedirect, storePendingRedirect } from "@/lib/authRedirect";
 
 export const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
     const { user, isAuthenticated, isLoading } = useAuth();
@@ -15,11 +16,26 @@ export const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
     }
 
     if (!isAuthenticated) {
+        storePendingRedirect(location);
         return <Navigate to="/signin" state={{ from: location }} replace />;
     }
 
-    if (user && !user.onboarding_completed && location.pathname !== '/onboarding') {
-        return <Navigate to="/onboarding" replace />;
+    const allowBeforeOnboarding =
+        location.pathname === '/onboarding' ||
+        location.pathname === '/college' ||
+        location.pathname.startsWith('/college/tests/');
+
+    if (user && !user.onboarding_completed && !allowBeforeOnboarding) {
+        storePendingRedirect(location);
+        return <Navigate to="/onboarding" state={{ from: location }} replace />;
+    }
+
+    if (location.pathname === '/dashboard') {
+        const pending = readPendingRedirect();
+        if (pending && pending !== '/dashboard') {
+            consumePendingRedirect();
+            return <Navigate to={pending} replace />;
+        }
     }
 
     return <>{children}</>;

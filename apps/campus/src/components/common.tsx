@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { AlertCircle, Loader2 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
@@ -22,11 +23,20 @@ export function Loading({ label = 'Loading…' }: { label?: string }) {
   );
 }
 
-export function ErrorNote({ error }: { error: unknown }) {
+export function ErrorNote({ error, onRetry, retrying }: { error: unknown; onRetry?: () => void; retrying?: boolean }) {
   const message = error instanceof Error ? error.message : 'Something went wrong.';
   return (
-    <div className="flex items-start gap-2 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" role="alert">
-      <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" /> {message}
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive" role="alert">
+      <span className="flex items-start gap-2">
+        <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+        <span>{message}</span>
+      </span>
+      {onRetry && (
+        <Button type="button" size="sm" variant="outline" onClick={onRetry} disabled={retrying} className="shrink-0 text-foreground">
+          {retrying && <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />}
+          Try again
+        </Button>
+      )}
     </div>
   );
 }

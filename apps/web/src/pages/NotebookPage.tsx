@@ -96,22 +96,24 @@ export default function NotebookPage() {
 
   if (isLoading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center">
-        <Loader2 className="h-8 w-8 animate-spin text-orange-500" />
+      <div className="flex min-h-[50vh] flex-col items-center justify-center gap-2" role="status">
+        <h1 className="sr-only">Loading notebook</h1>
+        <Loader2 className="h-8 w-8 animate-spin text-reward-text" aria-hidden="true" />
+        <p className="text-sm text-muted-foreground">Loading notebook…</p>
       </div>
     );
   }
 
   if (!notebook) {
     return (
-      <div className="max-w-3xl mx-auto card-layer-2 rounded-2xl p-8 text-center">
+      <div className="max-w-3xl mx-auto rounded-2xl border border-border/75 bg-card p-8 text-center">
         <p className="text-lg font-semibold">Notebook not found</p>
         <button
           type="button"
           onClick={() => navigate('/courses')}
-          className="mt-4 inline-flex items-center gap-2 rounded-xl bg-primary text-primary-foreground px-4 py-2 text-sm font-semibold"
+          className="mt-4 inline-flex items-center gap-2 rounded-xl bg-reward hover:bg-reward/90 text-reward-foreground px-4 py-2 text-sm font-semibold transition-colors"
         >
-          <ArrowLeft className="h-4 w-4" /> Back to courses
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to courses
         </button>
       </div>
     );
@@ -126,27 +128,27 @@ export default function NotebookPage() {
   };
 
   return (
-    <div className="max-w-4xl mx-auto space-y-5 pb-20 md:pb-8">
-      <div className="flex items-center justify-between gap-3">
+    <div className="max-w-4xl mx-auto space-y-5 pb-20 lg:pb-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <button
           type="button"
           onClick={() => navigate(courseId ? `/course/${courseId}/chapters` : '/courses')}
-          className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors"
+          className="inline-flex min-h-9 items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors"
         >
-          <ArrowLeft className="h-4 w-4" /> Back to course
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to course
         </button>
 
         <button
           type="button"
           onClick={() => exportMutation.mutate()}
           disabled={exportMutation.isPending || !notebook.has_content}
-          className="inline-flex items-center gap-2 rounded-xl bg-orange-500 hover:bg-orange-600 disabled:opacity-50 disabled:cursor-not-allowed shadow-md text-white px-4 py-2 text-sm font-bold transition-all"
+          className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-reward hover:bg-reward/90 disabled:opacity-50 disabled:cursor-not-allowed text-reward-foreground px-4 py-2 text-sm font-bold transition-colors"
           title={!notebook.has_content ? 'Add some notes first' : undefined}
         >
           {exportMutation.isPending ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           ) : (
-            <Download className="h-4 w-4" />
+            <Download className="h-4 w-4" aria-hidden="true" />
           )}
           Download PDF
           <PremiumLockBadge className="ml-1" />
@@ -154,13 +156,13 @@ export default function NotebookPage() {
       </div>
 
       <div className="text-center">
-        <p className="text-[11px] uppercase tracking-[0.28em] text-muted-foreground font-bold">My Notebook</p>
-        <h1 className="font-display text-2xl font-extrabold text-foreground">{notebook.course.title}</h1>
+        <p className="text-[11px] uppercase tracking-[0.2em] text-muted-foreground font-bold">My Notebook</p>
+        <h1 className="font-display text-2xl font-bold text-foreground">{notebook.course.title}</h1>
       </div>
 
       {/* Book viewport */}
       <div className="relative mx-auto w-full max-w-2xl" style={{ perspective: 1800 }}>
-        <div className="relative min-h-[480px] sm:min-h-[560px] rounded-2xl shadow-2xl border border-[#e8e0d0] overflow-hidden">
+        <div className="relative min-h-[480px] sm:min-h-[560px] rounded-2xl shadow-[var(--shadow-card-hover)] border border-[#e8e0d0] overflow-hidden">
           <AnimatePresence mode="wait" custom={direction} initial={false}>
             <motion.div
               key={pageIndex}
@@ -171,18 +173,18 @@ export default function NotebookPage() {
               exit="exit"
               transition={{ duration: 0.38, ease: 'easeInOut' }}
               style={{ transformStyle: 'preserve-3d', backfaceVisibility: 'hidden' }}
-              className="absolute inset-0 bg-[#fdfbf5] text-[#2a2419] p-6 sm:p-10 overflow-y-auto"
+              className="absolute inset-0 bg-[#fdfbf5] text-[#2a2419] [--reward-text:24_95%_38%] p-4 pb-10 sm:p-10 sm:pb-12 overflow-y-auto overflow-x-hidden"
             >
               {page?.kind === 'cover' && (
                 <div className="h-full flex flex-col items-center justify-center text-center gap-4">
-                  <NotebookText className="h-12 w-12 text-orange-500" />
-                  <h2 className="font-display text-3xl font-extrabold">{notebook.course.title}</h2>
+                  <NotebookText className="h-12 w-12 text-reward-text" aria-hidden="true" />
+                  <h2 className="font-display text-2xl sm:text-3xl font-bold">{notebook.course.title}</h2>
                   <p className="text-sm text-[#6b5f45]">{notebook.learner_name}</p>
-                  <p className="text-xs text-[#8a7d5f]">
+                  <p className="text-xs text-[#6b5f45] tabular-nums">
                     {notebook.completed_chapters}/{notebook.total_chapters} chapters completed
                   </p>
-                  <p className="text-[11px] uppercase tracking-[0.2em] text-[#8a7d5f] mt-6">
-                    Generated by Learning Haven
+                  <p className="text-[11px] uppercase tracking-[0.2em] text-[#6b5f45] mt-6">
+                    Generated by Forge
                   </p>
                 </div>
               )}
@@ -190,7 +192,7 @@ export default function NotebookPage() {
               {page?.kind === 'toc' && (
                 <div className="space-y-4">
                   <h3 className="font-display text-xl font-bold flex items-center gap-2">
-                    <ListChecks className="h-5 w-5 text-orange-500" /> Table of Contents
+                    <ListChecks className="h-5 w-5 text-reward-text" aria-hidden="true" /> Table of Contents
                   </h3>
                   <div className="space-y-1.5">
                     {notebook.mock_test && (
@@ -199,10 +201,11 @@ export default function NotebookPage() {
                         onClick={() => goTo(pages.findIndex((p) => p.kind === 'mock_test'))}
                         className="w-full flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm font-bold hover:bg-[#f0ead9] transition-colors"
                       >
-                        <span className="flex items-center gap-2">
-                          <Trophy className="h-3.5 w-3.5 text-orange-500 shrink-0" /> Mock Test Results
+                        <span className="flex items-center gap-2 min-w-0">
+                          <Trophy className="h-3.5 w-3.5 text-reward-text shrink-0" aria-hidden="true" />
+                          <span className="truncate">Mock Test Results</span>
                         </span>
-                        <span className="text-[10px] font-bold text-orange-600 shrink-0">{notebook.mock_test.score_percent}%</span>
+                        <span className="text-[11px] font-bold text-reward-text shrink-0 tabular-nums">{notebook.mock_test.score_percent}%</span>
                       </button>
                     )}
                     {notebook.entries.map((entry) => (
@@ -212,12 +215,12 @@ export default function NotebookPage() {
                         onClick={() => goTo(pages.findIndex((p) => p.kind === 'chapter' && p.entry.chapter_id === entry.chapter_id))}
                         className="w-full flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-left text-sm hover:bg-[#f0ead9] transition-colors"
                       >
-                        <span className="flex items-center gap-2">
-                          {entry.status === 'COMPLETED' && <CheckCircle2 className="h-3.5 w-3.5 text-success shrink-0" />}
-                          Chapter {entry.chapter_number}: {entry.title}
+                        <span className="flex items-center gap-2 min-w-0">
+                          {entry.status === 'COMPLETED' && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-700 shrink-0" aria-hidden="true" />}
+                          <span className="truncate">Chapter {entry.chapter_number}: {entry.title}</span>
                         </span>
                         {entry.quiz_score !== null && (
-                          <span className="text-[10px] font-bold text-orange-600 shrink-0">{entry.quiz_score}%</span>
+                          <span className="text-[11px] font-bold text-reward-text shrink-0 tabular-nums">{entry.quiz_score}%</span>
                         )}
                       </button>
                     ))}
@@ -228,11 +231,11 @@ export default function NotebookPage() {
               {page?.kind === 'mock_test' && notebook.mock_test && (
                 <div className="space-y-4">
                   <h3 className="font-display text-xl font-bold flex items-center gap-2">
-                    <Trophy className="h-5 w-5 text-orange-500" /> Mock Test Results
+                    <Trophy className="h-5 w-5 text-reward-text" aria-hidden="true" /> Mock Test Results
                   </h3>
-                  <div className="rounded-xl bg-orange-500/10 border border-orange-500/20 p-4 text-center">
-                    <p className="text-3xl font-extrabold text-orange-600">{notebook.mock_test.score_percent}%</p>
-                    <p className="text-xs text-[#5b5138] mt-1">
+                  <div className="rounded-xl bg-reward/10 border border-reward/25 p-4 text-center">
+                    <p className="font-display text-3xl font-bold text-reward-text tabular-nums">{notebook.mock_test.score_percent}%</p>
+                    <p className="text-xs text-[#5b5138] mt-1 tabular-nums">
                       {notebook.mock_test.correct_count} / {notebook.mock_test.total_questions} correct
                     </p>
                   </div>
@@ -241,24 +244,24 @@ export default function NotebookPage() {
                       <div
                         key={qi}
                         className={cn(
-                          'rounded-lg border-l-4 bg-white/40 p-3',
-                          qa.is_correct ? 'border-emerald-500/70' : 'border-red-400/70'
+                          'rounded-lg border p-3',
+                          qa.is_correct ? 'border-emerald-600/35 bg-emerald-500/5' : 'border-red-500/35 bg-red-500/5'
                         )}
                       >
                         <div className="flex items-start gap-2">
                           {qa.is_correct ? (
-                            <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                            <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
                           ) : (
-                            <XCircle className="h-4 w-4 text-red-500 shrink-0 mt-0.5" />
+                            <XCircle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" aria-hidden="true" />
                           )}
-                          <p className="text-sm font-semibold leading-relaxed">{qi + 1}. {qa.question}</p>
+                          <p className="text-sm font-semibold leading-relaxed min-w-0 break-words">{qi + 1}. {qa.question}</p>
                         </div>
-                        {qa.chapter_title && <p className="text-[10px] pl-6 text-[#8a7d5f] uppercase tracking-wide">{qa.chapter_title}</p>}
-                        <p className="text-xs mt-1.5 pl-6 text-[#5b5138]">
-                          Your answer: <span className={cn('font-semibold', qa.is_correct ? 'text-emerald-700' : 'text-red-600 line-through decoration-red-400')}>{qa.selected_text || '(skipped)'}</span>
+                        {qa.chapter_title && <p className="text-[11px] pl-6 text-[#6b5f45] uppercase tracking-wide">{qa.chapter_title}</p>}
+                        <p className="text-xs mt-1.5 pl-6 text-[#5b5138] break-words">
+                          Your answer: <span className={cn('font-semibold', qa.is_correct ? 'text-emerald-700' : 'text-red-700 line-through decoration-red-400')}>{qa.selected_text || '(skipped)'}</span>
                         </p>
                         {!qa.is_correct && qa.correct_option && (
-                          <p className="text-xs pl-6 text-emerald-700 font-semibold">Correct answer: {qa.correct_option}</p>
+                          <p className="text-xs pl-6 text-emerald-700 font-semibold break-words">Correct answer: {qa.correct_option}</p>
                         )}
                       </div>
                     ))}
@@ -267,14 +270,14 @@ export default function NotebookPage() {
               )}
 
               {page?.kind === 'chapter' && (
-                <div className="space-y-5">
+                <div className="space-y-5 min-w-0">
                   <div>
-                    <p className="text-[10px] uppercase tracking-[0.2em] text-[#8a7d5f] font-bold">
+                    <p className="text-[11px] uppercase tracking-[0.16em] text-[#6b5f45] font-bold">
                       Chapter {page.entry.chapter_number}
                     </p>
-                    <h3 className="font-display text-2xl font-extrabold">{page.entry.title}</h3>
+                    <h3 className="font-display text-2xl font-bold break-words">{page.entry.title}</h3>
                     {page.entry.quiz_score !== null && (
-                      <span className="inline-flex items-center gap-1 mt-2 text-xs font-bold text-orange-600 bg-orange-500/10 px-2.5 py-1 rounded-full">
+                      <span className="inline-flex items-center gap-1 mt-2 text-xs font-bold text-reward-text bg-reward/10 px-2.5 py-1 rounded-full tabular-nums">
                         Quiz score: {page.entry.quiz_score}%
                       </span>
                     )}
@@ -282,10 +285,10 @@ export default function NotebookPage() {
 
                   {page.entry.doc_summary ? (
                     <div>
-                      <p className="text-xs font-bold uppercase tracking-widest text-[#8a7d5f] mb-2 flex items-center gap-1.5">
+                      <p className="text-xs font-bold uppercase tracking-widest text-[#6b5f45] mb-2 flex items-center gap-1.5">
                         Chapter Summary
                       </p>
-                      <p className="text-sm leading-relaxed text-[#3a3222]">{page.entry.doc_summary}</p>
+                      <p className="text-sm leading-relaxed text-[#3a3222] break-words">{page.entry.doc_summary}</p>
                       {page.entry.doc_images?.length ? (
                         <div className="mt-3 grid grid-cols-2 gap-2">
                           {page.entry.doc_images.map((src, i) => (
@@ -305,23 +308,23 @@ export default function NotebookPage() {
 
                   <div>
                     <div className="flex items-center justify-between mb-2">
-                      <p className="text-xs font-bold uppercase tracking-widest text-[#8a7d5f]">My Notes</p>
+                      <p className="text-xs font-bold uppercase tracking-widest text-[#6b5f45]">My Notes</p>
                       {editingChapterId === page.entry.chapter_id ? (
-                        <div className="flex items-center gap-1.5">
+                        <div className="flex items-center gap-2">
                           <button
                             type="button"
                             onClick={() => saveNotesMutation.mutate({ chapterId: page.entry.chapter_id, content: editContent })}
                             disabled={saveNotesMutation.isPending}
-                            className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-800"
+                            className="inline-flex min-h-8 items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-800"
                           >
-                            {saveNotesMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" /> : <Save className="h-3 w-3" />} Save
+                            {saveNotesMutation.isPending ? <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" /> : <Save className="h-3 w-3" aria-hidden="true" />} Save
                           </button>
                           <button
                             type="button"
                             onClick={() => setEditingChapterId(null)}
-                            className="inline-flex items-center gap-1 text-[11px] font-bold text-[#8a7d5f] hover:text-[#5b5138]"
+                            className="inline-flex min-h-8 items-center gap-1 text-[11px] font-bold text-[#6b5f45] hover:text-[#3a3222]"
                           >
-                            <X className="h-3 w-3" /> Cancel
+                            <X className="h-3 w-3" aria-hidden="true" /> Cancel
                           </button>
                         </div>
                       ) : (
@@ -331,9 +334,9 @@ export default function NotebookPage() {
                             setEditingChapterId(page.entry.chapter_id);
                             setEditContent(page.entry.notes);
                           }}
-                          className="inline-flex items-center gap-1 text-[11px] font-bold text-orange-600 hover:text-orange-700"
+                          className="inline-flex min-h-8 items-center gap-1 text-[11px] font-bold text-reward-text hover:opacity-80"
                         >
-                          <Pencil className="h-3 w-3" /> Edit
+                          <Pencil className="h-3 w-3" aria-hidden="true" /> Edit
                         </button>
                       )}
                     </div>
@@ -342,21 +345,21 @@ export default function NotebookPage() {
                       <Textarea
                         value={editContent}
                         onChange={(e) => setEditContent(e.target.value)}
-                        className="min-h-[160px] text-sm bg-white/60 text-[#2a2419]"
+                        className="min-h-[160px] text-sm bg-white/70 text-[#2a2419]"
                         placeholder="Write your notes for this chapter..."
                       />
                     ) : page.entry.notes ? (
-                      <div className="prose prose-sm max-w-none text-[#2a2419]">
+                      <div className="prose prose-sm max-w-none text-[#2a2419] break-words overflow-x-auto">
                         <ReactMarkdown remarkPlugins={[remarkGfm]}>{page.entry.notes}</ReactMarkdown>
                       </div>
                     ) : (
-                      <p className="text-xs text-[#a89a76] italic">No notes yet — click Edit to add some.</p>
+                      <p className="text-xs text-[#6b5f45] italic">No notes yet — click Edit to add some.</p>
                     )}
                   </div>
 
                   {page.entry.highlights?.length ? (
                     <div data-testid="notebook-highlights">
-                      <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-[#8a7d5f] mb-2">
+                      <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-widest text-[#6b5f45] mb-2">
                         <Highlighter className="h-3 w-3" aria-hidden="true" /> Highlights
                       </p>
                       <ul className="space-y-1.5">
@@ -369,9 +372,9 @@ export default function NotebookPage() {
                               onClick={() => removeHighlightMutation.mutate(h.id)}
                               disabled={removeHighlightMutation.isPending}
                               aria-label={`Remove highlight: ${h.text.slice(0, 60)}`}
-                              className="shrink-0 inline-flex h-7 w-7 items-center justify-center rounded-lg text-[#8a7d5f] hover:text-red-700 hover:bg-red-50"
+                              className="shrink-0 inline-flex h-8 w-8 items-center justify-center rounded-lg text-[#6b5f45] hover:text-red-700 hover:bg-red-50"
                             >
-                              <Trash2 className="h-3.5 w-3.5" />
+                              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
                           </li>
                         ))}
@@ -381,29 +384,29 @@ export default function NotebookPage() {
 
                   {page.entry.quiz_answers?.length ? (
                     <div>
-                      <p className="text-xs font-bold uppercase tracking-widest text-[#8a7d5f] mb-2">Quiz Review</p>
+                      <p className="text-xs font-bold uppercase tracking-widest text-[#6b5f45] mb-2">Quiz Review</p>
                       <div className="space-y-3">
                         {page.entry.quiz_answers.map((qa, qi) => (
                           <div
                             key={qi}
                             className={cn(
-                              'rounded-lg border-l-4 bg-white/40 p-3',
-                              qa.is_correct ? 'border-emerald-500/70' : 'border-red-400/70'
+                              'rounded-lg border p-3',
+                              qa.is_correct ? 'border-emerald-600/35 bg-emerald-500/5' : 'border-red-500/35 bg-red-500/5'
                             )}
                           >
                             <div className="flex items-start gap-2">
                               {qa.is_correct ? (
-                                <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0 mt-0.5" />
+                                <CheckCircle2 className="h-4 w-4 text-emerald-700 shrink-0 mt-0.5" aria-hidden="true" />
                               ) : (
-                                <XCircle className="h-4 w-4 text-red-500 shrink-0 mt-0.5" />
+                                <XCircle className="h-4 w-4 text-red-600 shrink-0 mt-0.5" aria-hidden="true" />
                               )}
-                              <p className="text-sm font-semibold leading-relaxed">{qi + 1}. {qa.question}</p>
+                              <p className="text-sm font-semibold leading-relaxed min-w-0 break-words">{qi + 1}. {qa.question}</p>
                             </div>
-                            <p className="text-xs mt-1.5 pl-6 text-[#5b5138]">
-                              Your answer: <span className={cn('font-semibold', qa.is_correct ? 'text-emerald-700' : 'text-red-600 line-through decoration-red-400')}>{qa.selected_text}</span>
+                            <p className="text-xs mt-1.5 pl-6 text-[#5b5138] break-words">
+                              Your answer: <span className={cn('font-semibold', qa.is_correct ? 'text-emerald-700' : 'text-red-700 line-through decoration-red-400')}>{qa.selected_text}</span>
                             </p>
                             {!qa.is_correct && qa.correct_option && (
-                              <p className="text-xs pl-6 text-emerald-700 font-semibold">Correct answer: {qa.correct_option}</p>
+                              <p className="text-xs pl-6 text-emerald-700 font-semibold break-words">Correct answer: {qa.correct_option}</p>
                             )}
                           </div>
                         ))}
@@ -413,35 +416,35 @@ export default function NotebookPage() {
 
                   {page.entry.task_response ? (
                     <div>
-                      <p className="text-xs font-bold uppercase tracking-widest text-[#8a7d5f] mb-2">Task Response</p>
-                      <p className="text-sm whitespace-pre-wrap leading-relaxed">{page.entry.task_response}</p>
+                      <p className="text-xs font-bold uppercase tracking-widest text-[#6b5f45] mb-2">Task Response</p>
+                      <p className="text-sm whitespace-pre-wrap leading-relaxed break-words">{page.entry.task_response}</p>
                     </div>
                   ) : null}
 
                 </div>
               )}
 
-              <div className="absolute bottom-3 right-4 text-[10px] text-[#a89a76]">{pageIndex + 1} / {pages.length}</div>
+              <div className="absolute bottom-3 right-4 text-[11px] text-[#6b5f45] tabular-nums">{pageIndex + 1} / {pages.length}</div>
             </motion.div>
           </AnimatePresence>
         </div>
 
         {/* Nav */}
-        <div className="flex items-center justify-between mt-4">
+        <div className="flex items-center justify-between gap-2 mt-4">
           <button
             type="button"
             onClick={() => goTo(pageIndex - 1)}
             disabled={pageIndex === 0}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-bold transition-all',
+              'shrink-0 inline-flex min-h-10 items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-bold transition-colors',
               pageIndex === 0
-                ? 'opacity-30 cursor-not-allowed bg-secondary text-muted-foreground'
+                ? 'opacity-40 cursor-not-allowed bg-secondary text-muted-foreground'
                 : 'bg-secondary hover:bg-secondary/80 text-foreground'
             )}
           >
-            <ChevronLeft className="h-4 w-4" /> Prev
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" /> Prev
           </button>
-          <span className="text-xs font-semibold text-muted-foreground">
+          <span className="min-w-0 truncate px-2 text-center text-xs font-semibold text-muted-foreground">
             {page?.kind === 'chapter'
               ? page.entry.title
               : page?.kind === 'toc'
@@ -455,13 +458,13 @@ export default function NotebookPage() {
             onClick={() => goTo(pageIndex + 1)}
             disabled={pageIndex === pages.length - 1}
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-bold transition-all',
+              'shrink-0 inline-flex min-h-10 items-center gap-1.5 rounded-xl px-4 py-2 text-sm font-bold transition-colors',
               pageIndex === pages.length - 1
-                ? 'opacity-30 cursor-not-allowed bg-secondary text-muted-foreground'
-                : 'bg-orange-500 hover:bg-orange-600 text-white'
+                ? 'opacity-40 cursor-not-allowed bg-secondary text-muted-foreground'
+                : 'bg-reward hover:bg-reward/90 text-reward-foreground'
             )}
           >
-            Next <ChevronRight className="h-4 w-4" />
+            Next <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>
         </div>
       </div>

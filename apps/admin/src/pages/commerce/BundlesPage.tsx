@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { ArrowDown, ArrowUp, Loader2, Package, Pencil, Plus, Trash2, X } from 'lucide-react';
 import api from '../../services/api';
 import { coursesService, type Course } from '../../services/courses.service';
+import { useConfirm } from '@/components/ConfirmDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -28,6 +29,7 @@ const errorOf = (e: any) => e?.response?.data?.error || e?.message || 'Something
 /** Several Forge courses sold together for one price. Buyers get lifetime access to each course. */
 export default function BundlesPage() {
   const qc = useQueryClient();
+  const { confirm, dialog: confirmDialog } = useConfirm();
   const [form, setForm] = useState<Form | null>(null);
   const bundles = useQuery({ queryKey: ['admin-bundles'], queryFn: async () => (await api.get<Bundle[]>('/admin/bundles')).data });
   const courses = useQuery({ queryKey: ['admin-courses'], queryFn: coursesService.list });
@@ -148,7 +150,14 @@ export default function BundlesPage() {
                 <div className="flex gap-2 pt-2">
                   <Button size="sm" variant="outline" onClick={() => setForm({ id: b.id, slug: b.slug, title: b.title, description: b.description ?? '', coverImage: b.coverImage ?? '',
                     rupees: String(b.price / 100), isPublished: b.isPublished, courseIds: b.courses.map((c) => c.id) })}><Pencil className="mr-1.5 h-3.5 w-3.5" />Edit</Button>
-                  <Button size="sm" variant="ghost" className="text-destructive" onClick={() => { if (window.confirm(`Remove "${b.title}"? Past buyers keep their courses.`)) remove.mutate(b.id); }}>
+                  <Button size="sm" variant="ghost" className="text-destructive" onClick={async () => {
+                    if (await confirm({
+                      title: `Remove "${b.title}"?`,
+                      description: 'Past buyers keep their courses.',
+                      confirmLabel: 'Remove bundle',
+                      variant: 'destructive',
+                    })) remove.mutate(b.id);
+                  }}>
                     <Trash2 className="mr-1.5 h-3.5 w-3.5" />Remove</Button>
                 </div>
               </CardContent>
@@ -156,6 +165,7 @@ export default function BundlesPage() {
           ))}
         </div>
       )}
+      {confirmDialog}
     </div>
   );
 }

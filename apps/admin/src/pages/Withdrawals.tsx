@@ -78,20 +78,20 @@ const Withdrawals = () => {
                                                 {expandedId === w.id ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
                                             </TableCell>
                                             <TableCell className="font-medium">{w.user?.email ?? w.user_id?.slice(0, 8)}</TableCell>
-                                            <TableCell className="font-semibold">₹{Math.round((w.amount || 0) / 100).toLocaleString('en-IN')}</TableCell>
+                                            <TableCell className="font-semibold tabular-nums">₹{Math.round((w.amount || 0) / 100).toLocaleString('en-IN')}</TableCell>
                                             <TableCell><Badge variant="outline">{w.method || 'UPI'}</Badge></TableCell>
                                             <TableCell>
                                                 <Badge variant="outline" className={
-                                                    w.status === 'approved' ? 'bg-green-100 text-green-800' :
-                                                        w.status === 'rejected' ? 'bg-red-100 text-red-800' :
-                                                            'bg-yellow-100 text-yellow-800'
+                                                    w.status === 'approved' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' :
+                                                        w.status === 'rejected' ? 'bg-destructive/15 text-red-300 border-destructive/30' :
+                                                            'bg-amber-500/15 text-amber-300 border-amber-500/30'
                                                 }>{w.status}</Badge>
                                             </TableCell>
                                             <TableCell className="text-sm text-muted-foreground">{new Date(w.created_at).toLocaleDateString()}</TableCell>
                                             <TableCell onClick={(e) => e.stopPropagation()}>
                                                 {w.status === 'pending' && (
                                                     <div className="flex gap-1">
-                                                        <Button variant="ghost" size="sm" className="h-7 text-xs text-green-600 hover:text-green-700"
+                                                        <Button variant="ghost" size="sm" className="h-7 text-xs text-emerald-300 hover:text-emerald-200"
                                                             onClick={() => setProcessDialog({ id: w.id, action: 'approve' })}
                                                         >
                                                             <CheckCircle className="mr-1 h-3 w-3" /> Approve

@@ -11,13 +11,14 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel,
 import { Badge } from '@/components/ui/badge';
 import { MoreHorizontal, Search, Loader2, ShieldAlert, Download, Ban, RotateCcw, UserCog, X } from 'lucide-react';
 import { useDebounce } from '@/hooks/useDebounce';
+import { useConfirm } from '@/components/ConfirmDialog';
 import { toast } from 'sonner';
 
 const PLAN_COLORS: Record<string, string> = {
-    free:  'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300',
-    basic: 'bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300',
-    pro:   'bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300',
-    ultra: 'bg-amber-100 text-amber-700 dark:bg-amber-900/30 dark:text-amber-300',
+    free:  'bg-muted text-muted-foreground border-border',
+    basic: 'bg-blue-500/15 text-blue-300 border-blue-500/30',
+    pro:   'bg-amber-500/15 text-amber-300 border-amber-500/30',
+    ultra: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
 };
 
 function relativeTime(ts?: string | null): string {
@@ -42,8 +43,9 @@ const Users = () => {
     const debouncedSearch = useDebounce(search, 500);
     const queryClient = useQueryClient();
     const navigate = useNavigate();
+    const { confirm, dialog: confirmDialog } = useConfirm();
 
-    const { data, isLoading } = useQuery({
+    const { data, isLoading, isError, isFetching, refetch } = useQuery({
         queryKey: ['users', page, debouncedSearch, planFilter, statusFilter],
         queryFn: () => usersService.listUsers(page, 10, debouncedSearch, planFilter === 'all' ? undefined : planFilter, statusFilter),
     });
@@ -89,10 +91,40 @@ const Users = () => {
     const allOnPage = pageIds.length > 0 && pageIds.every((id) => selected.has(id));
     const toggle = (id: string) => setSelected((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
     const togglePage = () => setSelected((prev) => { const next = new Set(prev); pageIds.forEach((id) => (allOnPage ? next.delete(id) : next.add(id))); return next; });
-    const confirmBulk = (action: 'ban' | 'unban' | 'set_role', role?: 'user' | 'admin' | 'super_admin') => {
+    const confirmBulk = async (action: 'ban' | 'unban' | 'set_role', role?: 'user' | 'admin' | 'super_admin') => {
         const n = selected.size;
-        const what = action === 'ban' ? 'Suspend' : action === 'unban' ? 'Restore' : `Make ${role}`;
-        if (window.confirm(`${what} ${n} account${n === 1 ? '' : 's'}?`)) bulkMutation.mutate({ action, role });
+        const what = action === 'ban' ? 'Suspend' : action === 'unban' ? 'Restore' : `Set role to ${role} for`;
+        const ok = await confirm({
+            title: `${what} ${n} account${n === 1 ? '' : 's'}?`,
+            description: action === 'ban' ? 'Selected accounts will lose sign-in access until restored.' : undefined,
+            confirmLabel: action === 'ban' ? 'Suspend' : action === 'unban' ? 'Restore' : 'Update roles',
+            variant: action === 'ban' ? 'destructive' : 'default',
+        });
+        if (ok) bulkMutation.mutate({ action, role });
+    };
+
+    const confirmRoleChange = async (user: any, role: 'user' | 'admin' | 'super_admin') => {
+        if (user.role === role) return;
+        const ok = await confirm({
+            title: `Change role to ${role}?`,
+            description: `Update ${user.email} from ${user.role} to ${role}.`,
+            confirmLabel: `Set Role → ${role}`,
+            variant: role === 'admin' || role === 'super_admin' ? 'destructive' : 'default',
+        });
+        if (ok) roleMutation.mutate({ id: user.id, role });
+    };
+
+    const confirmBanChange = async (user: any) => {
+        const nextBanned = !user.is_banned;
+        const ok = await confirm({
+            title: nextBanned ? 'Suspend account?' : 'Restore account?',
+            description: nextBanned
+                ? `Suspend ${user.email}? They will lose access until restored.`
+                : `Restore access for ${user.email}?`,
+            confirmLabel: nextBanned ? 'Suspend account' : 'Restore account',
+            variant: nextBanned ? 'destructive' : 'default',
+        });
+        if (ok) banMutation.mutate({ id: user.id, banned: nextBanned });
     };
 
     const handleSearch = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -148,6 +180,15 @@ const Users = () => {
                 </div>
             </div>
 
+            {isError && data && (
+                <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-red-200">
+                    <span>Could not refresh users. Showing previously loaded results.</span>
+                    <Button size="sm" variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+                        {isFetching ? 'Retrying…' : 'Retry'}
+                    </Button>
+                </div>
+            )}
+
             {selected.size > 0 && (
                 <div role="toolbar" aria-label="Bulk actions" className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/50 px-3 py-2 text-sm">
                     <span className="font-medium">{selected.size} selected</span>
@@ -191,9 +232,21 @@ const Users = () => {
                                     </div>
                                 </TableCell>
                             </TableRow>
+                        ) : isError && !data ? (
+                            <TableRow>
+                                <TableCell colSpan={7} className="h-24 space-y-2 text-center">
+                                    <p role="alert">We couldn’t load users.</p>
+                                    <Button size="sm" variant="outline" disabled={isFetching} onClick={() => void refetch()}>
+                                        {isFetching ? 'Loading users…' : 'Try again'}
+                                    </Button>
+                                </TableCell>
+                            </TableRow>
                         ) : data?.users.length === 0 ? (
                             <TableRow>
-                                <TableCell colSpan={7} className="h-24 text-center">No users found.</TableCell>
+                                <TableCell colSpan={7} className="h-24 text-center">
+                                    {debouncedSearch || planFilter !== 'all' || statusFilter !== 'all'
+                                        ? 'No users match your search or filters.' : 'No users yet.'}
+                                </TableCell>
                             </TableRow>
                         ) : (
                             data?.users.map((user: any) => (
@@ -243,16 +296,18 @@ const Users = () => {
                                                     Copy ID
                                                 </DropdownMenuItem>
                                                 <DropdownMenuSeparator />
-                                                <DropdownMenuItem onClick={() => roleMutation.mutate({ id: user.id, role: 'user' })}>
+                                                <DropdownMenuItem onClick={() => void confirmRoleChange(user, 'user')}>
                                                     Set Role → User
                                                 </DropdownMenuItem>
-                                                <DropdownMenuItem onClick={() => roleMutation.mutate({ id: user.id, role: 'admin' })}>
-                                                    Set Role → Admin
-                                                </DropdownMenuItem>
+                                                {isSuper && (
+                                                    <DropdownMenuItem onClick={() => void confirmRoleChange(user, 'admin')}>
+                                                        Set Role → Admin
+                                                    </DropdownMenuItem>
+                                                )}
                                                 <DropdownMenuSeparator />
                                                 <DropdownMenuItem
                                                     className="text-destructive focus:text-destructive"
-                                                    onClick={() => banMutation.mutate({ id: user.id, banned: !user.is_banned })}
+                                                    onClick={() => void confirmBanChange(user)}
                                                 >
                                                     {user.is_banned ? 'Restore account' : 'Suspend account'}
                                                 </DropdownMenuItem>
@@ -267,7 +322,7 @@ const Users = () => {
             </div>
 
             <div className="flex items-center justify-end space-x-2">
-                <div className="text-sm text-muted-foreground mr-auto">
+                <div className="text-sm text-muted-foreground mr-auto tabular-nums">
                     {data?.total ? `${data.total.toLocaleString()} total users` : ''}
                 </div>
                 <Button
@@ -277,15 +332,16 @@ const Users = () => {
                 >
                     Previous
                 </Button>
-                <div className="text-sm font-medium">Page {page}</div>
+                <div className="text-sm font-medium tabular-nums">Page {page}</div>
                 <Button
                     variant="outline" size="sm"
                     onClick={() => setPage((p) => p + 1)}
-                    disabled={!data || data.users.length < 10 || isLoading}
+                    disabled={!data || (typeof data.total === 'number' ? page * 10 >= data.total : data.users.length < 10) || isLoading}
                 >
                     Next
                 </Button>
             </div>
+            {confirmDialog}
         </div>
     );
 };

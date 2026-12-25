@@ -43,7 +43,7 @@ const router = Router();
 
 // Payment confirmations and webhooks keep working while new purchases are switched off,
 // so nobody who already paid is left without what they bought.
-const paymentsGate = moduleGate('module.payments', [/^\/(verify|webhook|history|subscription|cancel-subscription|billing-profile|plans)$/, /^\/invoices\//]);
+const paymentsGate = moduleGate('module.payments', [/^\/(verify|webhook|history|subscription|cancel-subscription|billing-profile|plans)$/, /^\/invoices\//, /^\/orders\/[^/]+\/status$/]);
 
 router.use('/system', systemRoutes);
 
