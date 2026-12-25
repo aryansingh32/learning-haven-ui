@@ -13,6 +13,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import { buildHavenService } from '@/features/build-haven/api/build-haven.service';
+import { gsap, PUBLIC_EASE, PUBLIC_SOFT_EASE, useGSAP } from '@/lib/gsap';
 import { MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
 
 interface ShowcaseChallenge {
@@ -118,6 +119,8 @@ function normalizeChallenge(raw: Record<string, unknown>, fallbackIdx: number): 
 
 export function BuildShowcaseSection() {
   const shouldReduceMotion = Boolean(useReducedMotion());
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const terminalRef = useRef<HTMLDivElement | null>(null);
   const [challenges, setChallenges] = useState<ShowcaseChallenge[]>(VERIFIED_FALLBACK_CHALLENGES);
   const [activeSlug, setActiveSlug] = useState<string>(VERIFIED_FALLBACK_CHALLENGES[0].slug);
   const [visibleLogs, setVisibleLogs] = useState<number>(2);
@@ -188,8 +191,136 @@ export function BuildShowcaseSection() {
 
   const allPassed = visibleLogs >= active.logLines.length;
 
+  const { contextSafe } = useGSAP(
+    () => {
+      const mm = gsap.matchMedia();
+
+      mm.add('(prefers-reduced-motion: no-preference)', () => {
+        // Build section header + cards + terminal reveal
+        const buildTl = gsap.timeline({
+          defaults: { ease: PUBLIC_EASE },
+          scrollTrigger: {
+            trigger: '#build-challenges',
+            start: 'top 80%',
+            once: true,
+          },
+        });
+
+        buildTl
+          .from('.fl-build-header > *', {
+            y: 16,
+            autoAlpha: 0.72,
+            duration: 0.42,
+            stagger: 0.06,
+            clearProps: 'transform,opacity,visibility',
+          })
+          .from(
+            '.fl-challenge-card',
+            {
+              x: -14,
+              autoAlpha: 0.72,
+              duration: 0.36,
+              stagger: 0.07,
+              clearProps: 'transform,opacity,visibility',
+            },
+            '-=0.22',
+          )
+          .from(
+            '.fl-terminal-shell',
+            {
+              y: 18,
+              scale: 0.97,
+              autoAlpha: 0.72,
+              duration: 0.46,
+              ease: PUBLIC_SOFT_EASE,
+              clearProps: 'transform,opacity,visibility',
+            },
+            '-=0.3',
+          );
+
+        // Workflow progress rail scrubbed with scroll
+        const wfTrack = rootRef.current?.querySelector('.fl-workflow-track');
+        if (wfTrack) {
+          gsap.fromTo(
+            wfTrack,
+            { scaleX: 0 },
+            {
+              scaleX: 1,
+              ease: 'none',
+              scrollTrigger: {
+                trigger: '#workflow',
+                start: 'top 86%',
+                end: 'bottom 70%',
+                scrub: 0.45,
+              },
+            },
+          );
+        }
+
+        gsap.from('.fl-workflow-item', {
+          y: 14,
+          autoAlpha: 0.72,
+          duration: 0.36,
+          stagger: 0.08,
+          ease: PUBLIC_EASE,
+          clearProps: 'transform,opacity,visibility',
+          scrollTrigger: {
+            trigger: '#workflow',
+            start: 'top 84%',
+            once: true,
+          },
+        });
+
+        // Modes cards reveal + vertical accent bar draw-down tied to scroll
+        const accentBar = rootRef.current?.querySelector('.fl-accent-bar');
+        if (accentBar) {
+          gsap.fromTo(
+            accentBar,
+            { scaleY: 0 },
+            {
+              scaleY: 1,
+              ease: 'none',
+              scrollTrigger: {
+                trigger: '.fl-modes-section',
+                start: 'top 80%',
+                end: 'bottom 68%',
+                scrub: 0.5,
+              },
+            },
+          );
+        }
+
+        gsap.from('.fl-mode-card', {
+          y: 16,
+          autoAlpha: 0.72,
+          duration: 0.4,
+          stagger: 0.08,
+          ease: PUBLIC_EASE,
+          clearProps: 'transform,opacity,visibility',
+          scrollTrigger: {
+            trigger: '.fl-modes-cards',
+            start: 'top 86%',
+            once: true,
+          },
+        });
+      });
+
+      return () => mm.revert();
+    },
+    { scope: rootRef },
+  );
+
+  const pulseTerminal = contextSafe(() => {
+    if (!terminalRef.current || shouldReduceMotion) return;
+    gsap.fromTo(
+      terminalRef.current,
+      { scale: 0.992 },
+      { scale: 1, duration: 0.28, ease: 'power2.out', clearProps: 'transform' },
+    );
+  });
+
   return (
-    <>
+    <div ref={rootRef}>
       {/* Band 3: CodeCrafters-inspired dark terminal & catalog showcase */}
       <section
         id="build-challenges"
@@ -197,13 +328,7 @@ export function BuildShowcaseSection() {
         className="fl-build-dark"
       >
         <div className="fl-container">
-          <motion.div
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 14 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.15 }}
-            transition={{ duration: MOTION_DURATION.marketing, ease: MOTION_EASE.out }}
-            className="fl-build-header"
-          >
+          <div className="fl-build-header">
             <p className="fl-eyebrow-dark">
               <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
               Build Challenges · Inspired by real engineering workflows
@@ -217,7 +342,7 @@ export function BuildShowcaseSection() {
               Move past passive video tutorials. Write real code in your own editor, push to GitHub,
               and pass automated stage checks with clear test logs.
             </p>
-          </motion.div>
+          </div>
 
           <div className="fl-build-grid">
             {/* Left column: Real live challenge catalog */}
@@ -230,7 +355,10 @@ export function BuildShowcaseSection() {
                     type="button"
                     role="radio"
                     aria-checked={selected}
-                    onClick={() => handleSelectChallenge(c.slug)}
+                    onClick={() => {
+                      handleSelectChallenge(c.slug);
+                      pulseTerminal();
+                    }}
                     className={`fl-challenge-card${selected ? ' is-selected' : ''}`}
                   >
                     <div className="fl-challenge-top">
@@ -259,7 +387,7 @@ export function BuildShowcaseSection() {
             </div>
 
             {/* Right column: CodeCrafters-style interactive terminal test log */}
-            <div className="fl-terminal-shell">
+            <div ref={terminalRef} className="fl-terminal-shell">
               <div className="fl-terminal-bar">
                 <div className="fl-terminal-dots" aria-hidden="true">
                   <span />
@@ -269,7 +397,10 @@ export function BuildShowcaseSection() {
                 <span className="fl-terminal-path">~/forge/{active.slug}</span>
                 <button
                   type="button"
-                  onClick={handleRunPush}
+                  onClick={() => {
+                    handleRunPush();
+                    pulseTerminal();
+                  }}
                   disabled={running}
                   className="fl-terminal-run"
                 >
@@ -333,6 +464,7 @@ export function BuildShowcaseSection() {
 
           {/* 3-step CodeCrafters-style workflow blueprint */}
           <div id="workflow" className="fl-workflow-strip">
+            <div aria-hidden="true" className="fl-workflow-track" />
             {WORKFLOW_STEPS.map(({ step, icon: Icon, title, body }) => (
               <div key={step} className="fl-workflow-item">
                 <div className="fl-workflow-head">
@@ -391,6 +523,7 @@ export function BuildShowcaseSection() {
           {/* Vertical-accent editorial callout echoing Sign In / Sign Up right panel */}
           <div className="fl-modes-right">
             <div className="fl-accent-callout">
+              <div aria-hidden="true" className="fl-accent-bar" />
               <p className="fl-accent-quote">
                 &ldquo;Don&rsquo;t just watch someone build a project. Break it into testable
                 stages, fix the failing checks yourself, and finish with code you can defend in an
@@ -421,6 +554,6 @@ export function BuildShowcaseSection() {
           </div>
         </div>
       </section>
-    </>
+    </div>
   );
 }

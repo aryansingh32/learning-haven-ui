@@ -62,9 +62,14 @@ export default function LandingPage() {
   const { isAuthenticated } = useAuth();
   const pageRef = useRef<HTMLDivElement | null>(null);
   const glowRef = useRef<HTMLDivElement | null>(null);
+  const scrollRailRef = useRef<HTMLDivElement | null>(null);
   const heroTitleRef = useRef<HTMLHeadingElement | null>(null);
+  const heatRailRef = useRef<HTMLDivElement | null>(null);
   const piecesGridRef = useRef<HTMLDivElement | null>(null);
+  const journeyRef = useRef<HTMLElement | null>(null);
   const mentorSectionRef = useRef<HTMLDivElement | null>(null);
+  const closeSectionRef = useRef<HTMLElement | null>(null);
+  const closeTitleRef = useRef<HTMLHeadingElement | null>(null);
   const sparkTimersRef = useRef<number[]>([]);
   const heroCtaRef = useMagnetic<HTMLButtonElement>(0.24, 7);
   const closeCtaRef = useMagnetic<HTMLButtonElement>(0.24, 7);
@@ -84,37 +89,139 @@ export default function LandingPage() {
       const mm = gsap.matchMedia();
 
       mm.add('(prefers-reduced-motion: no-preference)', () => {
+        // 1. Cross-browser scrubbed scroll progress hairline
+        if (scrollRailRef.current && pageRef.current) {
+          gsap.fromTo(
+            scrollRailRef.current,
+            { scaleX: 0 },
+            {
+              scaleX: 1,
+              ease: 'none',
+              scrollTrigger: {
+                trigger: pageRef.current,
+                start: 'top top',
+                end: 'bottom bottom',
+                scrub: 0.25,
+              },
+            },
+          );
+        }
+
+        // 2. Coordinated hero timeline (monogram -> SplitText heading -> heat bar -> CTAs -> ecosystem strip)
         const heading = heroTitleRef.current;
         let split: SplitText | null = null;
+        const heroTl = gsap.timeline({ defaults: { ease: PUBLIC_EASE } });
+
+        heroTl.from('.fl-brand .fl-monogram', {
+          scale: 0.86,
+          rotation: -8,
+          autoAlpha: 0.72,
+          duration: 0.34,
+          clearProps: 'transform,opacity,visibility',
+        }, 0);
+
         if (heading) {
           split = SplitText.create(heading, { type: 'words' });
-          gsap.from(split.words, {
-            yPercent: 22,
+          heroTl.from(split.words, {
+            yPercent: 28,
             autoAlpha: 0.72,
-            duration: 0.46,
-            stagger: 0.04,
-            ease: PUBLIC_EASE,
+            duration: 0.48,
+            stagger: 0.036,
             clearProps: 'transform,opacity,visibility',
+          }, 0.04);
+        }
+
+        heroTl.from('[data-fl-hero-sub]', {
+          y: 12,
+          autoAlpha: 0.76,
+          duration: MOTION_DURATION.marketing,
+          stagger: 0.05,
+          ease: PUBLIC_SOFT_EASE,
+          clearProps: 'transform,opacity,visibility',
+        }, 0.14);
+
+        heroTl.from('.fl-ecosystem-item', {
+          y: 8,
+          autoAlpha: 0.72,
+          duration: 0.3,
+          stagger: 0.025,
+          ease: PUBLIC_SOFT_EASE,
+          clearProps: 'transform,opacity,visibility',
+        }, 0.24);
+
+        if (heatRailRef.current) {
+          heroTl.from(heatRailRef.current, {
+            scaleX: 0,
+            transformOrigin: 'left center',
+            duration: 0.56,
+            ease: 'power2.out',
+            clearProps: 'transform,transformOrigin',
+          }, 0.16);
+        }
+
+        // 3. Hanging pieces entrance — center-out damped pendulum drop
+        const grid = piecesGridRef.current;
+        if (grid) {
+          const drops = grid.querySelectorAll<HTMLElement>('.fl-drop');
+          gsap.from(drops, {
+            y: 26,
+            autoAlpha: 0.72,
+            duration: 0.56,
+            stagger: { amount: 0.22, from: 'center' },
+            ease: 'back.out(1.2)',
+            clearProps: 'opacity,visibility',
+            scrollTrigger: {
+              trigger: grid,
+              start: 'top 86%',
+              once: true,
+            },
           });
         }
 
-        gsap.from('[data-fl-hero-sub]', {
-          y: 10,
-          autoAlpha: 0.78,
-          duration: MOTION_DURATION.marketing,
-          stagger: 0.05,
-          delay: 0.06,
-          ease: PUBLIC_SOFT_EASE,
-          clearProps: 'transform,opacity,visibility',
-        });
+        // 4. Journey spine line draw-in + step cascade
+        const journeyEl = journeyRef.current;
+        if (journeyEl) {
+          const trackFill = journeyEl.querySelector('.fl-journey-track-fill');
+          if (trackFill) {
+            gsap.fromTo(
+              trackFill,
+              { scaleX: 0 },
+              {
+                scaleX: 1,
+                ease: 'none',
+                scrollTrigger: {
+                  trigger: journeyEl,
+                  start: 'top 78%',
+                  end: 'bottom 68%',
+                  scrub: 0.45,
+                },
+              },
+            );
+          }
 
+          gsap.from(journeyEl.querySelectorAll('.fl-journey-step'), {
+            y: 16,
+            autoAlpha: 0.65,
+            duration: 0.38,
+            stagger: 0.06,
+            ease: PUBLIC_EASE,
+            clearProps: 'transform,opacity,visibility',
+            scrollTrigger: {
+              trigger: journeyEl.querySelector('.fl-journey-grid'),
+              start: 'top 85%',
+              once: true,
+            },
+          });
+        }
+
+        // 5. Mentor section reveal + gentle scroll parallax drift on chat stack
         const mentorEl = mentorSectionRef.current;
         if (mentorEl) {
           gsap.from(mentorEl.querySelectorAll('[data-fl-reveal]'), {
-            y: 16,
-            autoAlpha: 0.72,
-            duration: 0.4,
-            stagger: 0.06,
+            y: 18,
+            autoAlpha: 0.7,
+            duration: 0.44,
+            stagger: 0.08,
             ease: PUBLIC_EASE,
             clearProps: 'transform,opacity,visibility',
             scrollTrigger: {
@@ -123,75 +230,144 @@ export default function LandingPage() {
               once: true,
             },
           });
+
+          const chatStack = mentorEl.querySelector('[data-fl-chat-stack]');
+          if (chatStack) {
+            gsap.fromTo(
+              chatStack,
+              { y: 18 },
+              {
+                y: -14,
+                ease: 'none',
+                scrollTrigger: {
+                  trigger: mentorEl,
+                  start: 'top bottom',
+                  end: 'bottom top',
+                  scrub: 0.7,
+                },
+              },
+            );
+          }
         }
 
-        gsap.from('[data-fl-close]', {
-          y: 16,
-          autoAlpha: 0.78,
-          duration: MOTION_DURATION.marketing,
-          ease: PUBLIC_EASE,
-          clearProps: 'transform,opacity,visibility',
-          scrollTrigger: {
-            trigger: '[data-fl-close]',
-            start: 'top 88%',
-            once: true,
-          },
-        });
+        // 6. Closing frosted band SplitText headline + CTA pop
+        let closeSplit: SplitText | null = null;
+        const closeEl = closeSectionRef.current;
+        if (closeEl) {
+          const closeTl = gsap.timeline({
+            defaults: { ease: PUBLIC_EASE },
+            scrollTrigger: {
+              trigger: closeEl,
+              start: 'top 86%',
+              once: true,
+            },
+          });
+          if (closeTitleRef.current) {
+            closeSplit = SplitText.create(closeTitleRef.current, { type: 'words' });
+            closeTl.from(closeSplit.words, {
+              yPercent: 24,
+              autoAlpha: 0.74,
+              duration: 0.44,
+              stagger: 0.035,
+              clearProps: 'transform,opacity,visibility',
+            });
+          }
+          closeTl.from(closeEl.querySelectorAll('[data-fl-close-item]'), {
+            y: 10,
+            scale: 0.96,
+            autoAlpha: 0.76,
+            duration: 0.34,
+            stagger: 0.05,
+            clearProps: 'transform,opacity,visibility',
+          }, '-=0.22');
+        }
 
         return () => {
           split?.revert();
+          closeSplit?.revert();
         };
       });
 
-      mm.add(`${MOTION_QUERIES.desktop} and (hover: hover) and (pointer: fine)`, () => {
+      // Desktop-only scroll-scrubbed depth parallax on hanging cords + pointer pendulum physics
+      mm.add(`${MOTION_QUERIES.desktop} and (prefers-reduced-motion: no-preference)`, () => {
         const grid = piecesGridRef.current;
         if (!grid) return;
 
-        const pieces = Array.from(grid.querySelectorAll<HTMLElement>('.fl-piece'));
         const drops = Array.from(grid.querySelectorAll<HTMLElement>('.fl-drop'));
-        const rotQuick = pieces.map((el) => gsap.quickTo(el, 'rotation', { duration: 0.36, ease: PUBLIC_SOFT_EASE }));
-        const yQuick = pieces.map((el) => gsap.quickTo(el, 'y', { duration: 0.28, ease: PUBLIC_SOFT_EASE }));
+        const pieces = Array.from(grid.querySelectorAll<HTMLElement>('.fl-piece'));
 
-        let resetTimer: number | null = null;
-        const st = ScrollTrigger.create({
-          trigger: grid,
-          start: 'top bottom',
-          end: 'bottom top',
-          onUpdate: (self) => {
-            const v = self.getVelocity();
-            const tilt = Math.max(-3.2, Math.min(3.2, v * 0.0012));
-            rotQuick.forEach((fn, i) => fn(tilt * (i % 2 === 0 ? 1 : -0.85)));
-            if (resetTimer) window.clearTimeout(resetTimer);
-            resetTimer = window.setTimeout(() => {
-              rotQuick.forEach((fn) => fn(0));
-            }, 90);
-          },
-        });
+        // Parallax depth using yPercent (independent from px y entrance tween so both compose cleanly)
+        const depthPercents = [-3.5, 2, 6, 2, -3.5];
+        const depthTweens = drops.map((drop, i) =>
+          gsap.fromTo(
+            drop,
+            { yPercent: 0 },
+            {
+              yPercent: depthPercents[i] ?? 0,
+              ease: 'none',
+              scrollTrigger: {
+                trigger: grid,
+                start: 'top bottom',
+                end: 'bottom top',
+                scrub: 0.65,
+              },
+            },
+          ),
+        );
 
+        const canHover = window.matchMedia('(hover: hover) and (pointer: fine)').matches;
         const cleanups: Array<() => void> = [];
-        drops.forEach((drop, idx) => {
-          const onMove = (e: PointerEvent) => {
-            const rect = drop.getBoundingClientRect();
-            const relX = (e.clientX - (rect.left + rect.width / 2)) / Math.max(1, rect.width / 2);
-            const angle = Math.max(-3.6, Math.min(3.6, relX * -3.2));
-            rotQuick[idx](angle);
-            yQuick[idx](6);
-          };
-          const onLeave = () => {
-            rotQuick[idx](0);
-            yQuick[idx](0);
-          };
-          drop.addEventListener('pointermove', onMove, { passive: true });
-          drop.addEventListener('pointerleave', onLeave, { passive: true });
-          cleanups.push(() => {
-            drop.removeEventListener('pointermove', onMove);
-            drop.removeEventListener('pointerleave', onLeave);
+        let resetTimer: number | null = null;
+        let velocitySt: ScrollTrigger | null = null;
+
+        if (canHover) {
+          const rotQuick = pieces.map((el) =>
+            gsap.quickTo(el, 'rotation', { duration: 0.42, ease: PUBLIC_SOFT_EASE }),
+          );
+          const yQuick = pieces.map((el) =>
+            gsap.quickTo(el, 'y', { duration: 0.3, ease: PUBLIC_SOFT_EASE }),
+          );
+
+          velocitySt = ScrollTrigger.create({
+            trigger: grid,
+            start: 'top bottom',
+            end: 'bottom top',
+            onUpdate: (self) => {
+              const v = self.getVelocity();
+              const tilt = Math.max(-3.6, Math.min(3.6, v * 0.0014));
+              rotQuick.forEach((fn, i) => fn(tilt * (i % 2 === 0 ? 1 : -0.82)));
+              if (resetTimer) window.clearTimeout(resetTimer);
+              resetTimer = window.setTimeout(() => {
+                rotQuick.forEach((fn) => fn(0));
+              }, 110);
+            },
           });
-        });
+
+          drops.forEach((drop, idx) => {
+            const onMove = (e: PointerEvent) => {
+              const rect = drop.getBoundingClientRect();
+              const relX = (e.clientX - (rect.left + rect.width / 2)) / Math.max(1, rect.width / 2);
+              const angle = Math.max(-4.2, Math.min(4.2, relX * -3.6));
+              rotQuick[idx](angle);
+              yQuick[idx](7);
+            };
+            const onLeave = () => {
+              rotQuick[idx](0);
+              yQuick[idx](0);
+            };
+            drop.addEventListener('pointermove', onMove, { passive: true });
+            drop.addEventListener('pointerleave', onLeave, { passive: true });
+            cleanups.push(() => {
+              drop.removeEventListener('pointermove', onMove);
+              drop.removeEventListener('pointerleave', onLeave);
+            });
+          });
+        }
 
         return () => {
           if (resetTimer) window.clearTimeout(resetTimer);
-          st.kill();
+          velocitySt?.kill();
+          depthTweens.forEach((t) => t.kill());
           cleanups.forEach((fn) => fn());
         };
       });
@@ -254,7 +430,7 @@ export default function LandingPage() {
 
   return (
     <div ref={pageRef} id="page" className="fl-spec-root" onClick={handlePageClick}>
-      <div aria-hidden="true" className="fl-scroll-rail" />
+      <div ref={scrollRailRef} aria-hidden="true" className="fl-scroll-rail" />
       <div ref={glowRef} id="glow" className="fl-glow" aria-hidden="true" />
 
       {/* Band 1: Unified Frosted Hero (shares monogram, frosted wash & ink buttons with Sign In / Sign Up) */}
@@ -394,7 +570,7 @@ export default function LandingPage() {
       </div>
 
       {/* Band 2: Signature Spectrum Rail & Interactive Five Hanging Pieces */}
-      <div className="fl-heat" style={{ height: 14 }} />
+      <div ref={heatRailRef} className="fl-heat" style={{ height: 14 }} />
 
       <section id="features" aria-label="Forge features">
         <p style={{ textAlign: 'center', padding: '16px 24px 12px', fontSize: 15, color: '#5A5F7A' }}>
@@ -403,13 +579,7 @@ export default function LandingPage() {
 
         <div ref={piecesGridRef} className="fl-pieces-grid">
           {/* Learn */}
-          <motion.div
-            className="fl-drop fl-drop-1"
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.12 }}
-            transition={{ duration: MOTION_DURATION.overlay, ease: MOTION_EASE.out }}
-          >
+          <div className="fl-drop fl-drop-1">
             <div className="fl-cord" style={{ background: '#F2C14E', color: '#C89212' }} />
             <div className="fl-piece" style={{ background: '#F2C14E', color: '#171A35' }}>
               <div className="fl-piece-head">
@@ -435,16 +605,10 @@ export default function LandingPage() {
                 })}
               </div>
             </div>
-          </motion.div>
+          </div>
 
           {/* Practise */}
-          <motion.div
-            className="fl-drop fl-drop-2"
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.12 }}
-            transition={{ duration: MOTION_DURATION.overlay, delay: shouldReduceMotion ? 0 : 0.04, ease: MOTION_EASE.out }}
-          >
+          <div className="fl-drop fl-drop-2">
             <div className="fl-cord" style={{ background: '#E8954A', color: '#BD6920' }} />
             <div className="fl-piece" style={{ background: '#E8954A', color: '#171A35' }}>
               <div className="fl-piece-head">
@@ -495,16 +659,10 @@ export default function LandingPage() {
                 </div>
               </div>
             </div>
-          </motion.div>
+          </div>
 
           {/* Build */}
-          <motion.div
-            className="fl-drop fl-drop-3"
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.12 }}
-            transition={{ duration: MOTION_DURATION.overlay, delay: shouldReduceMotion ? 0 : 0.08, ease: MOTION_EASE.out }}
-          >
+          <div className="fl-drop fl-drop-3">
             <div className="fl-cord" style={{ background: '#6B3FA0', color: '#4B2A73' }} />
             <div className="fl-piece" style={{ background: '#6B3FA0', color: '#fff' }}>
               <div className="fl-piece-head">
@@ -537,16 +695,10 @@ export default function LandingPage() {
                 </button>
               </div>
             </div>
-          </motion.div>
+          </div>
 
           {/* Test */}
-          <motion.div
-            className="fl-drop fl-drop-4"
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.12 }}
-            transition={{ duration: MOTION_DURATION.overlay, delay: shouldReduceMotion ? 0 : 0.12, ease: MOTION_EASE.out }}
-          >
+          <div className="fl-drop fl-drop-4">
             <div className="fl-cord" style={{ background: '#2A63BC', color: '#1E4686' }} />
             <div className="fl-piece" style={{ background: '#2A63BC', color: '#fff' }}>
               <div className="fl-piece-head">
@@ -591,16 +743,10 @@ export default function LandingPage() {
                 </span>
               </div>
             </div>
-          </motion.div>
+          </div>
 
           {/* Get hired */}
-          <motion.div
-            className="fl-drop fl-drop-5"
-            initial={shouldReduceMotion ? false : { opacity: 0, y: 18 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, amount: 0.12 }}
-            transition={{ duration: MOTION_DURATION.overlay, delay: shouldReduceMotion ? 0 : 0.16, ease: MOTION_EASE.out }}
-          >
+          <div className="fl-drop fl-drop-5">
             <div className="fl-cord" style={{ background: '#A9D3EF', color: '#4E8FB8' }} />
             <div className="fl-piece" style={{ background: '#A9D3EF', color: '#171A35' }}>
               <div className="fl-piece-head">
@@ -618,7 +764,7 @@ export default function LandingPage() {
                 <br />✓ ATS resume builder
               </div>
             </div>
-          </motion.div>
+          </div>
         </div>
       </section>
 
@@ -626,7 +772,7 @@ export default function LandingPage() {
       <BuildShowcaseSection />
 
       {/* Band 5: Complete Platform Journey Spine */}
-      <section className="fl-journey-section" aria-labelledby="journey-heading">
+      <section ref={journeyRef} className="fl-journey-section" aria-labelledby="journey-heading">
         <div className="fl-container">
           <h2 id="journey-heading" className="fl-journey-title">
             One path from first line to job application.
@@ -634,22 +780,23 @@ export default function LandingPage() {
           <p className="fl-journey-sub">
             No scattered tabs. Progress carries across chapters, practice, projects, mocks, and your resume.
           </p>
-          <div className="fl-journey-grid">
-            {JOURNEY_STEPS.map((s, i) => (
-              <motion.div
-                key={s.num}
-                initial={shouldReduceMotion ? false : { opacity: 0, y: 12 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, amount: 0.15 }}
-                transition={{ duration: MOTION_DURATION.ui, delay: shouldReduceMotion ? 0 : i * 0.04, ease: MOTION_EASE.out }}
-                className="fl-journey-step"
-                style={{ '--j-color': s.color } as React.CSSProperties}
-              >
-                <span className="fl-journey-num">{s.num}</span>
-                <h3>{s.title}</h3>
-                <p>{s.body}</p>
-              </motion.div>
-            ))}
+          <div className="fl-journey-wrap">
+            <div aria-hidden="true" className="fl-journey-track">
+              <div className="fl-journey-track-fill" />
+            </div>
+            <div className="fl-journey-grid">
+              {JOURNEY_STEPS.map((s) => (
+                <div
+                  key={s.num}
+                  className="fl-journey-step"
+                  style={{ '--j-color': s.color } as React.CSSProperties}
+                >
+                  <span className="fl-journey-num">{s.num}</span>
+                  <h3>{s.title}</h3>
+                  <p>{s.body}</p>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       </section>
@@ -676,6 +823,7 @@ export default function LandingPage() {
           </div>
           <div
             data-fl-reveal
+            data-fl-chat-stack
             style={{
               flex: '1 1 420px',
               display: 'flex',
@@ -753,15 +901,15 @@ export default function LandingPage() {
       </div>
 
       {/* Band 7: Closing CTA inside Auth-Matched Frosted Wash */}
-      <section data-fl-close className="fl-close-band">
+      <section ref={closeSectionRef} className="fl-close-band">
         <div style={{ maxWidth: 680, margin: '0 auto' }}>
-          <h2 style={{ fontSize: 'clamp(36px, 5.5vw, 58px)', lineHeight: 1.02, fontWeight: 800 }}>
+          <h2 ref={closeTitleRef} style={{ fontSize: 'clamp(36px, 5.5vw, 58px)', lineHeight: 1.02, fontWeight: 800 }}>
             Your first chapter is waiting.
           </h2>
-          <p style={{ marginTop: 14, fontSize: 16, lineHeight: 1.6, color: '#5A5F7A' }}>
+          <p data-fl-close-item style={{ marginTop: 14, fontSize: 16, lineHeight: 1.6, color: '#5A5F7A' }}>
             Start with Chapter 1 free preview, explore the workspace, and build at your own pace.
           </p>
-          <div style={{ marginTop: 28, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 12 }}>
+          <div data-fl-close-item style={{ marginTop: 28, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 12 }}>
             <button
               ref={closeCtaRef}
               type="button"
