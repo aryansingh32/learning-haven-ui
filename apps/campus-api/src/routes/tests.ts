@@ -4,8 +4,8 @@ import { z } from 'zod';
 import { userOf } from '../auth';
 import { asSystem, asUser, Db } from '../db';
 import { badRequest, conflict, notFound } from '../errors';
-import { requirePermission } from '../permissions';
-import { parseQuestionSheet, SheetQuestion } from '@repo/assessment-core';
+import { requireAnyPermission, requirePermission } from '../permissions';
+import { parseCsv, parseQuestionSheet, SheetQuestion } from '@repo/assessment-core';
 
 export const testsRouter = Router({ mergeParams: true });
 const uuid = z.string().uuid();
@@ -16,7 +16,7 @@ const orgIdOf = (req: { params: Record<string, string> }) => uuid.parse(req.para
 testsRouter.get('/', async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
-  await requirePermission(userId, orgId, 'assessments.create');
+  await requireAnyPermission(userId, orgId, ['assessments.create', 'content.create']);
   const tests = await asUser(userId, async (db) => (await db.query<{
     id: string; title: string; duration_seconds: number; is_published: boolean; owner_org_id: string; created_at: string;
     shared_to_me: boolean; shared_with: number;
@@ -467,6 +467,45 @@ const summarize = (questions: SheetQuestion[]) => ({
   sections: [...new Set(questions.map((q) => q.section).filter(Boolean))] as string[],
 });
 
+/** Parse optional caseSensitive / maxWords CSV columns aligned with parseQuestionSheet line numbers. */
+function parseExtraSheetColumns(csv: string) {
+  const rows = parseCsv(csv).filter((r) => r.some((c) => c.trim() !== ''));
+  const byLine = new Map<number, { caseSensitive: boolean; maxWords: number | null }>();
+  const errors: Array<{ line: number; message: string }> = [];
+  if (rows.length === 0) return { byLine, errors };
+  const norm = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, '');
+  const headers = rows[0].map(norm);
+  const caseCol = headers.findIndex((h) => ['casesensitive', 'case', 'casesensitivity'].includes(h));
+  const maxWordsCol = headers.findIndex((h) => ['maxwords', 'wordlimit', 'maxwordcount'].includes(h));
+  if (caseCol < 0 && maxWordsCol < 0) return { byLine, errors };
+
+  rows.slice(1).forEach((row, idx) => {
+    const line = idx + 2;
+    let caseSensitive = false;
+    let maxWords: number | null = null;
+    if (caseCol >= 0) {
+      const raw = (row[caseCol] ?? '').trim().toLowerCase();
+      if (['true', 'yes', 'y', '1'].includes(raw)) caseSensitive = true;
+      else if (raw !== '' && !['false', 'no', 'n', '0'].includes(raw)) {
+        errors.push({ line, message: 'Case sensitive must be true/false or yes/no.' });
+      }
+    }
+    if (maxWordsCol >= 0) {
+      const raw = (row[maxWordsCol] ?? '').trim();
+      if (raw !== '') {
+        const n = Number(raw);
+        if (!Number.isInteger(n) || n < 1 || n > 5000) {
+          errors.push({ line, message: 'Max words must be a whole number between 1 and 5000.' });
+        } else {
+          maxWords = n;
+        }
+      }
+    }
+    byLine.set(line, { caseSensitive, maxWords });
+  });
+  return { byLine, errors };
+}
+
 /** Check a sheet without writing anything. */
 testsRouter.post('/:testId/questions/import/preview', async (req, res) => {
   const userId = userOf(req);
@@ -477,13 +516,20 @@ testsRouter.post('/:testId/questions/import/preview', async (req, res) => {
   const owns = await asUser(userId, async (db) => (await db.query(`select 1 from public.tests where id = $1 and owner_org_id = $2`, [testId, orgId])).rowCount);
   if (!owns) throw notFound('Test not found in this college.');
   const { questions, errors } = parseQuestionSheet(csv);
+  const extra = parseExtraSheetColumns(csv);
+  const allErrors = [...errors, ...extra.errors].sort((a, b) => a.line - b.line);
   res.json({
-    summary: { ...summarize(questions), invalid: errors.length },
-    errors,
-    sample: questions.slice(0, 5).map((q) => ({
-      line: q.line, type: q.type, body: q.body, options: q.options, correct: q.correct, natAnswer: q.natAnswer, marks: q.marks,
-      section: q.section, acceptedAnswers: q.textAnswers, tags: q.tags,
-    })),
+    summary: { ...summarize(questions), invalid: allErrors.length },
+    errors: allErrors,
+    sample: questions.slice(0, 5).map((q) => {
+      const ex = extra.byLine.get(q.line);
+      return {
+        line: q.line, type: q.type, body: q.body, options: q.options, correct: q.correct, natAnswer: q.natAnswer, marks: q.marks,
+        section: q.section, acceptedAnswers: q.textAnswers, tags: q.tags,
+        ...(q.type === 'fib' ? { caseSensitive: ex?.caseSensitive ?? false } : {}),
+        ...(q.type === 'descriptive' ? { maxWords: ex?.maxWords ?? null } : {}),
+      };
+    }),
   });
 });
 
@@ -498,7 +544,9 @@ testsRouter.post('/:testId/questions/import', async (req, res) => {
   const { csv } = importBody.parse(req.body);
   await requirePermission(userId, orgId, 'content.create');
   const { questions, errors } = parseQuestionSheet(csv);
-  if (errors.length) throw badRequest(`Fix ${errors.length} ${errors.length === 1 ? 'line' : 'lines'} first — nothing was imported.`, errors);
+  const extra = parseExtraSheetColumns(csv);
+  const allErrors = [...errors, ...extra.errors].sort((a, b) => a.line - b.line);
+  if (allErrors.length) throw badRequest(`Fix ${allErrors.length} ${allErrors.length === 1 ? 'line' : 'lines'} first — nothing was imported.`, allErrors);
   if (questions.length === 0) throw badRequest('The sheet has no questions.');
 
   if (questions.some((q) => !['mcq', 'msq', 'nat', 'tf'].includes(q.type))) {
@@ -525,17 +573,20 @@ testsRouter.post('/:testId/questions/import', async (req, res) => {
     }
     let order = (await db.query<{ n: number }>(`select coalesce(max(sort_order) + 1, 0)::int as n from public.test_questions where test_id = $1`, [testId])).rows[0].n;
     for (const q of questions) {
+      const ex = extra.byLine.get(q.line);
       const choice = q.options.length > 0;
       const options = choice ? q.options.map((text, i) => ({ id: optionIds[i], text })) : null;
       const correct = choice ? q.correct.map((i) => optionIds[i]) : null;
+      const judgeConfig = q.type === 'fib' && ex?.caseSensitive ? { caseSensitive: true } : {};
+      const maxWords = q.type === 'descriptive' ? ex?.maxWords ?? null : null;
       const inserted = (await db.query<{ id: string }>(
         `insert into public.testseries_questions
            (question_type, body, options, correct_options, nat_answer, nat_tolerance, marks, negative_marks,
-            topic, difficulty, explanation, owner_org_id, visibility, tags, text_answers, rubric)
-         values ($1, $2, $3::jsonb, $4::jsonb, $5, $6, $7, $8, $9, $10, $11, $12, 'private', $13, $14::jsonb, $15) returning id`,
+            topic, difficulty, explanation, owner_org_id, visibility, tags, text_answers, rubric, judge_config, max_words)
+         values ($1, $2, $3::jsonb, $4::jsonb, $5, $6, $7, $8, $9, $10, $11, $12, 'private', $13, $14::jsonb, $15, $16::jsonb, $17) returning id`,
         [q.type, q.body, options ? JSON.stringify(options) : null, correct ? JSON.stringify(correct) : null,
          q.natAnswer, q.natTolerance, q.marks, q.negativeMarks, q.topic, q.difficulty, q.explanation, orgId,
-         q.tags, q.type === 'fib' ? JSON.stringify(q.textAnswers) : null, q.rubric])).rows[0];
+         q.tags, q.type === 'fib' ? JSON.stringify(q.textAnswers) : null, q.rubric, JSON.stringify(judgeConfig), maxWords])).rows[0];
       await db.query(
         `insert into public.test_questions (test_id, question_id, sort_order, section_id) values ($1, $2, $3, $4)`,
         [testId, inserted.id, order++, q.section ? sections.get(q.section.toLowerCase()) ?? null : null]);
@@ -605,7 +656,10 @@ testsRouter.post('/:testId/copy', async (req, res) => {
     `select 1 from campus.test_shares where test_id = $1 and org_id = $2`, [testId, orgId])).rowCount);
   if (!shared) throw notFound('Only tests another college shared with you can be copied.');
   const copy = await asSystem(async (db) => {
-    const t = (await db.query(`select * from public.tests where id = $1 and deleted_at is null`, [testId])).rows[0];
+    const t = (await db.query(
+      `select * from public.tests where id = $1 and deleted_at is null and is_published = true and campus.org_is_active(owner_org_id)`,
+      [testId]
+    )).rows[0];
     if (!t) throw notFound('Test not found.');
     const slug = `${String(t.slug).slice(0, 60)}-${randomBytes(4).toString('hex')}`;
     const nt = (await db.query<{ id: string; title: string }>(

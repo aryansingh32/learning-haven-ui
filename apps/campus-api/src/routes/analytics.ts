@@ -5,7 +5,7 @@ import { userOf } from '../auth';
 import { asSystem, asUser, Db } from '../db';
 import { notFound } from '../errors';
 import { hasPermission, requirePermission } from '../permissions';
-import { analysisQuestions } from '../services/attempts';
+import { analysisQuestionsForAttempts } from '../services/attempts';
 import { logExport } from '../services/audit';
 import { courseProgress } from './courses';
 
@@ -69,8 +69,8 @@ analyticsRouter.get('/assignments/:assignmentId', async (req, res) => {
   });
   if (!data) throw notFound('Assignment not found in this college.');
 
-  const questions = await analysisQuestions(data.a.test_id);
   const best = [...bestAttempts(data.attempts).values()];
+  const questions = await analysisQuestionsForAttempts(data.a.test_id, best.map((t) => t.id));
   const analysis = analyseAssignment(questions, best.map((t) => ({ userId: t.user_id, answers: t.answers ?? [], questionIds: t.question_order?.questionIds })));
 
   if (req.query.format === 'csv') {
@@ -266,7 +266,7 @@ analyticsRouter.get('/students/:studentId', async (req, res) => {
     const scores = [...best.values()].map(pct).sort((x, y) => y - x);
     const percent = mine ? pct(mine) : null;
     if (mine) {
-      const qs = await analysisQuestions(t.test_id);
+      const qs = await analysisQuestionsForAttempts(t.test_id, [mine.id]);
       const a = analyseAssignment(qs, [{ userId: studentId, answers: mine.answers ?? [], questionIds: mine.question_order?.questionIds }]);
       for (const tag of a.tags) {
         const agg = topicTotals.get(tag.tag) ?? { e: 0, p: 0 };

@@ -1,18 +1,28 @@
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'crypto';
 import { Router } from 'express';
 import { z } from 'zod';
 import { codeFingerprint, fastAndHighScoring, normalizePolicy, similarPairs, textAnswerMatches, textFingerprint, toCsv } from '@repo/assessment-core';
 import { userOf } from '../auth';
+import { requireOrgModule } from '../controls';
 import { asSystem, asUser, Db } from '../db';
+import { env } from '../env';
 import { badRequest, HttpError, notFound } from '../errors';
 import { requireAnyPermission, requirePermission } from '../permissions';
-import { attemptProgress, AttemptRow, extendAttempt, forceSubmitAttempt, gradeCodingAnswers, markAnswer, markingQuestions, setAttemptFeedback } from '../services/attempts';
+import { attemptProgress, AttemptRow, extendAttempt, forceSubmitAttempt, gradeCodingAnswers, markAnswer, markingQuestionsForAttempts, setAttemptFeedback } from '../services/attempts';
 import { judgeAvailable } from '../services/judge';
 import { logExport } from '../services/audit';
 import { notifyAssignmentPublished, notifyFeedback, notifyResultsReleased } from '../services/notify';
 
+const BLIND_SECRET = createHash('sha256')
+  .update(env.SUPABASE_JWT_SECRET || env.CRON_SECRET || randomBytes(32).toString('hex'))
+  .digest();
+const BLIND_TOKEN_RE = /^blind_[0-9a-f]{24}$/;
+const blindTokenOf = (assignmentId: string, attemptId: string) =>
+  `blind_${createHmac('sha256', BLIND_SECRET).update(`blind-mark:${assignmentId}:${attemptId}`).digest('hex').slice(0, 24)}`;
+
 export const assignmentsRouter = Router({ mergeParams: true });
 const uuid = z.string().uuid();
-const orgIdOf = (req: { params: Record<string, string> }) => uuid.parse(req.params.orgId);
+const orgIdOf = (req: { params: Record<string, string | string[]> }) => uuid.parse(req.params.orgId);
 
 assignmentsRouter.get('/', async (req, res) => {
   const userId = userOf(req);
@@ -48,7 +58,7 @@ const proctoringBody = z.object({
 }).partial();
 
 /** A rule naming a school or department also covers the units inside it. */
-async function withSubUnits(db: Db, orgId: string, e: z.infer<typeof eligibilityBody>) {
+export async function withSubUnits(db: Db, orgId: string, e: z.infer<typeof eligibilityBody>) {
   if (!e.departmentIds?.length) return e;
   const { rows } = await db.query<{ id: string }>(
     `with recursive u as (
@@ -85,7 +95,7 @@ const assignmentBody = z.object({
   publish: z.boolean().default(false),
 }).refine((a) => a.closesAt > a.opensAt, { path: ['closesAt'], message: 'The test must close after it opens.' });
 
-assignmentsRouter.post('/', async (req, res) => {
+assignmentsRouter.post('/', requireOrgModule('exam-builder'), async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   const a = assignmentBody.parse(req.body);
@@ -113,7 +123,7 @@ const assignmentPatch = z.object({
   eligibility: eligibilityBody.optional(),
 });
 
-assignmentsRouter.patch('/:assignmentId', async (req, res) => {
+assignmentsRouter.patch('/:assignmentId', requireOrgModule('exam-builder'), async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   const body = assignmentPatch.parse(req.body);
@@ -259,20 +269,20 @@ const regradeBody = z.object({ rejudge: z.boolean().default(false) });
  * still pending (judge was down at submit); `rejudge` re-runs every coding
  * answer, e.g. after fixing a question's test cases.
  */
-assignmentsRouter.post('/:assignmentId/regrade', async (req, res) => {
+assignmentsRouter.post('/:assignmentId/regrade', requireOrgModule('evaluation'), async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   const assignmentId = uuid.parse(req.params.assignmentId);
   const { rejudge } = regradeBody.parse(req.body ?? {});
-  await requirePermission(userId, orgId, 'assessments.grade');
-  await requirePermission(userId, orgId, 'reports.view'); // to read the attempts
+  await requireAnyPermission(userId, orgId, ['assessments.grade', 'reports.view']);
+  await visibleToStaff(userId, orgId, assignmentId);
   if (!judgeAvailable()) throw new HttpError(503, 'The code judge is not configured yet, so coding answers cannot be graded.');
 
   // RLS proves this college's staff may see these attempts.
   const attemptIds = await asUser(userId, async (db) => (await db.query<{ id: string }>(
     `select t.id from public.test_attempts t join campus.assignments a on a.id = t.assignment_id
       where t.assignment_id = $1 and a.org_id = $2 and t.status = 'completed'
-        and ($3 or exists (select 1 from jsonb_array_elements(t.answers) x where x->>'grading' = 'pending'))`,
+        and ($3 or exists (select 1 from jsonb_array_elements(t.answers) x where x->>'grading' = 'pending' and coalesce(x->>'code', '') <> ''))`,
     [assignmentId, orgId, rejudge]
   )).rows.map((r) => r.id));
 
@@ -283,10 +293,16 @@ assignmentsRouter.post('/:assignmentId/regrade', async (req, res) => {
     judged += r.judged;
     pending += r.pending;
   }
+  await asSystem((db) => db.query(
+    `insert into campus.audit_log (org_id, actor_id, action, entity, entity_id, summary, changes)
+     values ($1, $2, 'update', 'assignments', $3, $4, $5::jsonb)`,
+    [orgId, userId, assignmentId, `Regraded coding answers (${judged} judged, ${pending} pending)`,
+     JSON.stringify({ rejudge, attempts: attemptIds.length, judged, pending })]
+  ));
   res.json({ attempts: attemptIds.length, judged, pending });
 });
 
-assignmentsRouter.get('/:assignmentId/attempts/:attemptId/events', async (req, res) => {
+assignmentsRouter.get('/:assignmentId/attempts/:attemptId/events', requireOrgModule('proctoring'), async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   await requirePermission(userId, orgId, 'reports.view');
@@ -327,7 +343,7 @@ async function visibleAttempt(userId: string, orgId: string, assignmentId: strin
 }
 
 /** Everyone in the batch with their attempt's live state. Poll every few seconds. */
-assignmentsRouter.get('/:assignmentId/live', async (req, res) => {
+assignmentsRouter.get('/:assignmentId/live', requireOrgModule('proctoring'), async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   const assignmentId = uuid.parse(req.params.assignmentId);
@@ -411,7 +427,7 @@ assignmentsRouter.get('/:assignmentId/live', async (req, res) => {
  * impersonation; a shared IP is often just the college lab, so it is shown
  * apart).
  */
-assignmentsRouter.get('/:assignmentId/integrity', async (req, res) => {
+assignmentsRouter.get('/:assignmentId/integrity', requireOrgModule('proctoring'), async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   const assignmentId = uuid.parse(req.params.assignmentId);
@@ -455,17 +471,53 @@ assignmentsRouter.get('/:assignmentId/integrity', async (req, res) => {
   // (starter code removed first). Only the latest attempt of each student counts.
   const latest = new Map<string, (typeof rows)[number]>();
   for (const r of rows) if (!latest.has(r.user_id) || new Date(r.started_at) > new Date(latest.get(r.user_id)!.started_at)) latest.set(r.user_id, r);
-  const questionIds = [...new Set([...latest.values()].flatMap((r) => (r.answers ?? []).filter((x) => x.code || x.text_value).map((x) => x.question_id)))];
-  const questions = questionIds.length === 0 ? [] : await asSystem(async (db) => (await db.query<{ id: string; body: string; question_type: string; starter_code: Record<string, string> | null }>(
-    `select id, body, question_type, starter_code from public.testseries_questions where id = any($1::uuid[])`, [questionIds])).rows);
+  const latestAttempts = [...latest.values()];
+  const latestAttemptIds = latestAttempts.map((r) => r.attempt_id);
+  const questionIds = [...new Set(latestAttempts.flatMap((r) => (r.answers ?? []).filter((x) => x.code || x.text_value).map((x) => x.question_id)))];
+  type IntegrityQuestion = { id: string; body: string; question_type: string; starter_code: Record<string, string> | null };
+  const { questions, snapByAttemptQ } = questionIds.length === 0
+    ? { questions: [] as IntegrityQuestion[], snapByAttemptQ: new Map<string, IntegrityQuestion>() }
+    : await asSystem(async (db) => {
+        const snapRows = (await db.query<IntegrityQuestion & { attempt_id: string }>(
+          `select attempt_id, question_id as id, body, question_type, starter_code
+             from public.test_attempt_questions
+            where attempt_id = any($1::uuid[]) and question_id = any($2::uuid[])`,
+          [latestAttemptIds, questionIds]
+        )).rows;
+        const attemptsWithAnySnap = new Set((await db.query<{ attempt_id: string }>(
+          `select distinct attempt_id from public.test_attempt_questions where attempt_id = any($1::uuid[])`,
+          [latestAttemptIds]
+        )).rows.map((r) => r.attempt_id));
+        const perAttempt = new Map<string, IntegrityQuestion>();
+        const byId = new Map<string, IntegrityQuestion>();
+        for (const r of snapRows) {
+          perAttempt.set(`${r.attempt_id}:${r.id}`, r);
+          if (!byId.has(r.id)) byId.set(r.id, r);
+        }
+        // Fall back to live testseries_questions ONLY for legacy pre-S1 attempts with zero snapshot rows.
+        const legacyQuestionIds = [...new Set(
+          latestAttempts
+            .filter((r) => !attemptsWithAnySnap.has(r.attempt_id))
+            .flatMap((r) => (r.answers ?? []).filter((x) => x.code || x.text_value).map((x) => x.question_id))
+        )].filter((id) => !byId.has(id));
+        if (legacyQuestionIds.length > 0) {
+          const liveRows = (await db.query<IntegrityQuestion>(
+            `select id, body, question_type, starter_code from public.testseries_questions where id = any($1::uuid[])`,
+            [legacyQuestionIds]
+          )).rows;
+          for (const q of liveRows) byId.set(q.id, q);
+        }
+        return { questions: [...byId.values()], snapByAttemptQ: perAttempt };
+      });
   const similarAnswers: Array<{ question: string; kind: 'code' | 'text'; score: number; students: ReturnType<typeof label>[] }> = [];
   const similarCount = new Map<string, number>();
   for (const q of questions) {
     const kind = q.question_type === 'coding' ? 'code' : q.question_type === 'descriptive' ? 'text' : null;
     if (!kind) continue;
-    const items = [...latest.values()].flatMap((r) => {
+    const items = latestAttempts.flatMap((r) => {
       const ans = (r.answers ?? []).find((x) => x.question_id === q.id);
-      if (kind === 'code' && ans?.code) return [{ id: r.user_id, fingerprint: codeFingerprint(ans.code, Object.values(q.starter_code ?? {}).join('\n')) }];
+      const qSnap = snapByAttemptQ.get(`${r.attempt_id}:${q.id}`) ?? q;
+      if (kind === 'code' && ans?.code) return [{ id: r.user_id, fingerprint: codeFingerprint(ans.code, Object.values(qSnap.starter_code ?? {}).join('\n')) }];
       if (kind === 'text' && ans?.text_value) return [{ id: r.user_id, fingerprint: textFingerprint(ans.text_value) }];
       return [];
     });
@@ -505,7 +557,7 @@ assignmentsRouter.get('/:assignmentId/integrity', async (req, res) => {
 });
 
 /** Webcam photos of one attempt, oldest first, as data URLs (RLS: invigilators and report viewers). */
-assignmentsRouter.get('/:assignmentId/attempts/:attemptId/snapshots', async (req, res) => {
+assignmentsRouter.get('/:assignmentId/attempts/:attemptId/snapshots', requireOrgModule('proctoring'), async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   await requireAnyPermission(userId, orgId, [...WATCHERS]);
@@ -519,20 +571,17 @@ assignmentsRouter.get('/:assignmentId/attempts/:attemptId/snapshots', async (req
 
 const adjustBody = z.object({ minutes: z.number().int().min(1).max(240), reason: z.string().trim().min(3).max(500) });
 
-assignmentsRouter.post('/:assignmentId/attempts/:attemptId/extend', async (req, res) => {
+assignmentsRouter.post('/:assignmentId/attempts/:attemptId/extend', requireOrgModule('exam-ops'), async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   const body = adjustBody.parse(req.body);
   await requirePermission(userId, orgId, 'assessments.invigilate');
   const attempt = await visibleAttempt(userId, orgId, uuid.parse(req.params.assignmentId), uuid.parse(req.params.attemptId));
-  const updated = await extendAttempt(attempt.id, body.minutes);
-  await asSystem((db) => db.query(
-    `insert into campus.attempt_adjustments (org_id, attempt_id, kind, minutes, reason, actor_id) values ($1, $2, 'extend', $3, $4, $5)`,
-    [orgId, attempt.id, body.minutes, body.reason, userId]));
+  const updated = await extendAttempt(attempt.id, body.minutes, { orgId, actorId: userId, reason: body.reason });
   res.json({ expiresAt: updated.expires_at });
 });
 
-assignmentsRouter.post('/:assignmentId/attempts/:attemptId/force-submit', async (req, res) => {
+assignmentsRouter.post('/:assignmentId/attempts/:attemptId/force-submit', requireOrgModule('proctoring'), async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   const { reason } = adjustBody.pick({ reason: true }).parse(req.body);
@@ -547,7 +596,7 @@ const reviewBody = z.object({
   note: z.string().trim().max(2000).nullable().optional(),
 });
 
-assignmentsRouter.post('/:assignmentId/attempts/:attemptId/reviews', async (req, res) => {
+assignmentsRouter.post('/:assignmentId/attempts/:attemptId/reviews', requireOrgModule('proctoring'), async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   const body = reviewBody.parse(req.body);
@@ -562,7 +611,7 @@ assignmentsRouter.post('/:assignmentId/attempts/:attemptId/reviews', async (req,
 });
 
 /** Everything that happened in one attempt, in order: start, proctoring events, staff actions, submit. */
-assignmentsRouter.get('/:assignmentId/attempts/:attemptId/timeline', async (req, res) => {
+assignmentsRouter.get('/:assignmentId/attempts/:attemptId/timeline', requireOrgModule('proctoring'), async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   await requireAnyPermission(userId, orgId, [...WATCHERS]);
@@ -591,7 +640,7 @@ assignmentsRouter.get('/:assignmentId/attempts/:attemptId/timeline', async (req,
 });
 
 // ── Accommodations (extra time for named students) ─────────────────────────
-assignmentsRouter.get('/:assignmentId/accommodations', async (req, res) => {
+assignmentsRouter.get('/:assignmentId/accommodations', requireOrgModule('exam-ops'), async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   const assignmentId = uuid.parse(req.params.assignmentId);
@@ -613,7 +662,7 @@ assignmentsRouter.get('/:assignmentId/accommodations', async (req, res) => {
 const accommodationBody = z.object({ extraPercent: z.number().int().min(1).max(100), note: z.string().trim().max(500).nullable().optional() });
 
 /** Set a student's extra time. Applies to attempts started after this. */
-assignmentsRouter.put('/:assignmentId/accommodations/:studentId', async (req, res) => {
+assignmentsRouter.put('/:assignmentId/accommodations/:studentId', requireOrgModule('exam-ops'), async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   const assignmentId = uuid.parse(req.params.assignmentId);
@@ -632,7 +681,7 @@ assignmentsRouter.put('/:assignmentId/accommodations/:studentId', async (req, re
   res.json({ ok: true });
 });
 
-assignmentsRouter.delete('/:assignmentId/accommodations/:studentId', async (req, res) => {
+assignmentsRouter.delete('/:assignmentId/accommodations/:studentId', requireOrgModule('exam-ops'), async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   await requirePermission(userId, orgId, 'assessments.create');
@@ -642,12 +691,32 @@ assignmentsRouter.delete('/:assignmentId/accommodations/:studentId', async (req,
   res.status(204).end();
 });
 
+/** Resolve either a real attempt UUID or an opaque blind token (blind_<24hex>) for marking writes. */
+async function resolveMarkingAttempt(userId: string, orgId: string, assignmentId: string, rawAttemptId: string) {
+  if (BLIND_TOKEN_RE.test(rawAttemptId)) {
+    await visibleToStaff(userId, orgId, assignmentId);
+    const candidates = await asUser(userId, async (db) => (await db.query<{ id: string; org_id: string; user_id: string }>(
+      `select id, org_id, user_id from public.test_attempts where assignment_id = $1 and org_id = $2 and status = 'completed'`,
+      [assignmentId, orgId]
+    )).rows);
+    const wanted = Buffer.from(rawAttemptId, 'utf8');
+    const match = candidates.find((c) => {
+      const candidateToken = Buffer.from(blindTokenOf(assignmentId, c.id), 'utf8');
+      return candidateToken.length === wanted.length && timingSafeEqual(candidateToken, wanted);
+    });
+    if (!match) throw notFound('That attempt is not part of this assignment.');
+    return match;
+  }
+  return visibleAttempt(userId, orgId, assignmentId, uuid.parse(rawAttemptId));
+}
+
 // ── Marking written answers (evaluators) ────────────────────────────────────
 /**
  * Every typed answer (written and fill-in-the-blank) of submitted attempts,
- * grouped by question. With ?blind=1 names are left out (anonymous marking).
+ * grouped by question. With ?blind=1 real attempt UUIDs, identities, and
+ * chronological submission order are withheld behind opaque HMAC blind tokens.
  */
-assignmentsRouter.get('/:assignmentId/marking', async (req, res) => {
+assignmentsRouter.get('/:assignmentId/marking', requireOrgModule('evaluation'), async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   const assignmentId = uuid.parse(req.params.assignmentId);
@@ -662,33 +731,46 @@ assignmentsRouter.get('/:assignmentId/marking', async (req, res) => {
     return { a, attempts };
   });
   if (!data) throw notFound('Assignment not found in this college.');
-  const questions = await markingQuestions(data.a.test_id);
+
+  const decorated = data.attempts.map((t) => ({ attempt: t, token: blindTokenOf(assignmentId, t.id) }));
+  const ordered = blind
+    ? [...decorated].sort((x, y) => x.token.localeCompare(y.token))
+    : decorated;
+
+  const { questions, perAttempt } = await markingQuestionsForAttempts(data.a.test_id, ordered.map((d) => d.attempt.id));
   const people = blind ? new Map() : await asSystem(async (db) => new Map((await db.query<{ user_id: string; full_name: string | null; roll_number: string | null }>(
     `select u.id as user_id, u.full_name, m.roll_number from public.users u
        left join campus.org_memberships m on m.user_id = u.id and m.org_id = $2
-      where u.id = any($1::uuid[])`, [data.attempts.map((t) => t.user_id), orgId])).rows.map((r) => [r.user_id, r])));
+      where u.id = any($1::uuid[])`, [ordered.map((d) => d.attempt.user_id), orgId])).rows.map((r) => [r.user_id, r])));
   const label = (t: AttemptRow, i: number) => (blind ? `Script ${i + 1}` : (people.get(t.user_id)?.full_name ?? 'Student'));
   res.json({
     assignment: { id: data.a.id, title: data.a.title },
     blind,
-    scripts: data.attempts.map((t, i) => ({
-      attemptId: t.id, student: label(t, i), rollNumber: blind ? null : people.get(t.user_id)?.roll_number ?? null,
-      score: Number(t.score), totalMarks: Number(t.total_marks), feedback: t.feedback,
+    scripts: ordered.map(({ attempt: t, token }, i) => ({
+      attemptId: blind ? token : t.id,
+      ...(blind ? { blindToken: token } : {}),
+      student: label(t, i),
+      rollNumber: blind ? null : people.get(t.user_id)?.roll_number ?? null,
+      score: Number(t.score),
+      totalMarks: Number(t.total_marks),
+      feedback: t.feedback,
     })),
     questions: questions.map((q) => {
-      const answers = data.attempts.flatMap((t, ti) => {
+      const answers = ordered.flatMap(({ attempt: t, token }, ti) => {
         const ans = (t.answers ?? []).find((x) => x.question_id === q.id);
         if (!ans || !ans.text_value?.trim()) return [];
+        const qSnap = perAttempt.get(`${t.id}:${q.id}`) ?? q;
         const who = people.get(t.user_id);
         return [{
-          attemptId: t.id,
+          attemptId: blind ? token : t.id,
+          ...(blind ? { blindToken: token } : {}),
           student: label(t, ti),
           rollNumber: blind ? null : who?.roll_number ?? null,
           text: ans.text_value,
           marks: ans.manual_marks ?? null,
           feedback: ans.feedback ?? null,
           // Fill-in-the-blank: what automatic checking decided (an evaluator may override it).
-          ...(q.type === 'fib' ? { autoCorrect: textAnswerMatches(ans.text_value, q.text_answers ?? [], q.judge_config?.caseSensitive === true) } : {}),
+          ...(q.type === 'fib' ? { autoCorrect: textAnswerMatches(ans.text_value, qSnap.text_answers ?? [], qSnap.judge_config?.caseSensitive === true) } : {}),
         }];
       });
       return {
@@ -707,30 +789,28 @@ const markBody = z.object({
   feedback: z.string().max(2000).nullable().optional(),
 }).refine((b) => b.marks !== undefined || b.feedback !== undefined, { message: 'Send marks or feedback.' });
 
-assignmentsRouter.put('/:assignmentId/attempts/:attemptId/marks', async (req, res) => {
+assignmentsRouter.put('/:assignmentId/attempts/:attemptId/marks', requireOrgModule('evaluation'), async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   const assignmentId = uuid.parse(req.params.assignmentId);
-  const attemptId = uuid.parse(req.params.attemptId);
   const body = markBody.parse(req.body);
   await requirePermission(userId, orgId, 'assessments.grade');
-  await visibleAttempt(userId, orgId, assignmentId, attemptId);
-  const { attempt } = await markAnswer(attemptId, body.questionId, { marks: body.marks, feedback: body.feedback }, { orgId, actorId: userId });
-  await notifyFeedback(attemptId, `${body.questionId}:${attempt.score ?? ''}`);
-  res.json({ score: Number(attempt.score), totalMarks: Number(attempt.total_marks) });
+  const attempt = await resolveMarkingAttempt(userId, orgId, assignmentId, String(req.params.attemptId));
+  const { attempt: updated } = await markAnswer(attempt.id, body.questionId, { marks: body.marks, feedback: body.feedback }, { orgId, actorId: userId });
+  await notifyFeedback(attempt.id, `${body.questionId}:${updated.score ?? ''}`);
+  res.json({ score: Number(updated.score), totalMarks: Number(updated.total_marks) });
 });
 
 const feedbackBody = z.object({ feedback: z.string().max(5000).nullable() });
 
-assignmentsRouter.put('/:assignmentId/attempts/:attemptId/feedback', async (req, res) => {
+assignmentsRouter.put('/:assignmentId/attempts/:attemptId/feedback', requireOrgModule('evaluation'), async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   const assignmentId = uuid.parse(req.params.assignmentId);
-  const attemptId = uuid.parse(req.params.attemptId);
   const { feedback } = feedbackBody.parse(req.body);
   await requirePermission(userId, orgId, 'assessments.grade');
-  await visibleAttempt(userId, orgId, assignmentId, attemptId);
-  await setAttemptFeedback(attemptId, feedback, { orgId, actorId: userId });
-  if (feedback?.trim()) await notifyFeedback(attemptId, `overall:${feedback.trim().slice(0, 32)}`);
+  const attempt = await resolveMarkingAttempt(userId, orgId, assignmentId, String(req.params.attemptId));
+  await setAttemptFeedback(attempt.id, feedback, { orgId, actorId: userId });
+  if (feedback?.trim()) await notifyFeedback(attempt.id, `overall:${feedback.trim().slice(0, 32)}`);
   res.json({ ok: true });
 });

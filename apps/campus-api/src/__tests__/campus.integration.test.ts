@@ -41,6 +41,9 @@ const BATCH_A = 'aaaaaaaa-1111-0000-0000-0000000000b1';
 const BATCH_B = 'bbbbbbbb-1111-0000-0000-0000000000b1';
 
 const as = async (who: string) => ({ Authorization: `Bearer ${await token(who)}` });
+const TEST_DEVICE = 'd'.repeat(64);
+// Proctored exams enforce X-Device-Id (W0-B guardDevice fail-closed fix).
+const asDevice = async (who: string, device = TEST_DEVICE) => ({ ...(await as(who)), 'X-Device-Id': device });
 
 beforeAll(async () => {
   const users = Object.entries(U).map(([name, id]) => ({ id, email: `${name.toLowerCase()}@${name.endsWith('B') ? 'b' : 'a'}.edu` }));
@@ -181,7 +184,7 @@ describe('a student sits the test', () => {
   });
 
   it('starts without revealing answers', async () => {
-    const res = await request(app).post(`/campus/v1/my/assignments/${assignmentId}/start`).set(await as(U.s1));
+    const res = await request(app).post(`/campus/v1/my/assignments/${assignmentId}/start`).set(await asDevice(U.s1));
     expect(res.status).toBe(201);
     attemptId = res.body.attemptId;
     dealtOrder = res.body.questions.map((q: { id: string }) => q.id);
@@ -189,7 +192,7 @@ describe('a student sits the test', () => {
     expect(JSON.stringify(res.body)).not.toMatch(/correct|natAnswer|nat_answer|explanation/i);
     expect(new Date(res.body.expiresAt).getTime() - Date.now()).toBeLessThanOrEqual(20 * 60_000 + 5_000);
     // Starting again resumes the same attempt rather than creating another.
-    const again = await request(app).post(`/campus/v1/my/assignments/${assignmentId}/start`).set(await as(U.s1));
+    const again = await request(app).post(`/campus/v1/my/assignments/${assignmentId}/start`).set(await asDevice(U.s1));
     expect(again.body.attemptId).toBe(attemptId);
   });
 
@@ -199,30 +202,30 @@ describe('a student sits the test', () => {
   });
 
   it('saves answers and rejects options that do not exist', async () => {
-    const view = await request(app).get(`/campus/v1/my/attempts/${attemptId}`).set(await as(U.s1));
+    const view = await request(app).get(`/campus/v1/my/attempts/${attemptId}`).set(await asDevice(U.s1));
     const byBody = (b: string) => view.body.questions.find((q: { body: string }) => q.body === b);
     const mcq = byBody('Index of first element?');
     const msq = byBody('Which are O(1)?');
     const nat = byBody('Length of [1,2,3]?');
     const optionId = (q: { options: Array<{ id: string; text: string }> }, text: string) => q.options.find((o) => o.text === text)!.id;
 
-    expect((await request(app).put(`/campus/v1/my/attempts/${attemptId}/answers/${mcq.id}`).set(await as(U.s1))
+    expect((await request(app).put(`/campus/v1/my/attempts/${attemptId}/answers/${mcq.id}`).set(await asDevice(U.s1))
       .send({ selectedOptions: ['zzz'] })).status).toBe(400);
     for (const [q, body] of [
       [mcq, { selectedOptions: [optionId(mcq, '0')] }],
       [msq, { selectedOptions: [optionId(msq, 'Index access'), optionId(msq, 'Push to end')] }],
       [nat, { natValue: 3 }],
     ] as const) {
-      expect((await request(app).put(`/campus/v1/my/attempts/${attemptId}/answers/${q.id}`).set(await as(U.s1)).send(body)).status).toBe(200);
+      expect((await request(app).put(`/campus/v1/my/attempts/${attemptId}/answers/${q.id}`).set(await asDevice(U.s1)).send(body)).status).toBe(200);
     }
   });
 
   it('warns first, then counts violations', async () => {
-    const first = await request(app).post(`/campus/v1/my/attempts/${attemptId}/events`).set(await as(U.s1)).send({ type: 'tab_switch' });
+    const first = await request(app).post(`/campus/v1/my/attempts/${attemptId}/events`).set(await asDevice(U.s1)).send({ type: 'tab_switch' });
     expect(first.body).toMatchObject({ severity: 'warning', violationCount: 0, autoSubmitted: false });
-    const second = await request(app).post(`/campus/v1/my/attempts/${attemptId}/events`).set(await as(U.s1)).send({ type: 'tab_switch' });
+    const second = await request(app).post(`/campus/v1/my/attempts/${attemptId}/events`).set(await asDevice(U.s1)).send({ type: 'tab_switch' });
     expect(second.body).toMatchObject({ severity: 'violation', violationCount: 1, autoSubmitted: false });
-    const copy = await request(app).post(`/campus/v1/my/attempts/${attemptId}/events`).set(await as(U.s1)).send({ type: 'copy' });
+    const copy = await request(app).post(`/campus/v1/my/attempts/${attemptId}/events`).set(await asDevice(U.s1)).send({ type: 'copy' });
     expect(copy.body).toMatchObject({ severity: 'warning', violationCount: 1 });
   });
 
@@ -231,15 +234,15 @@ describe('a student sits the test', () => {
     const added = await request(app).post(`/campus/v1/orgs/${ORG_A}/tests/${testId}/questions`).set(await as(U.facultyA))
       .send({ type: 'nat', body: 'Added mid-test', natAnswer: 1, marks: 10 });
     expect(added.status).toBe(201);
-    const res = await request(app).post(`/campus/v1/my/attempts/${attemptId}/submit`).set(await as(U.s1));
+    const res = await request(app).post(`/campus/v1/my/attempts/${attemptId}/submit`).set(await asDevice(U.s1));
     expect(res.body.status).toBe('completed');
     expect(res.body.submitReason).toBe('manual');
     expect(res.body.result).toMatchObject({ released: true, score: 5, totalMarks: 5, correctCount: 3 });
     // The breakdown follows the order this student saw, so "Question 2" means the same thing on both screens.
     expect(res.body.result.perQuestion.map((q: { questionId: string }) => q.questionId)).toEqual(dealtOrder);
-    const again = await request(app).post(`/campus/v1/my/assignments/${assignmentId}/start`).set(await as(U.s1));
+    const again = await request(app).post(`/campus/v1/my/assignments/${assignmentId}/start`).set(await asDevice(U.s1));
     expect(again.status).toBe(409);
-    const late = await request(app).post(`/campus/v1/my/attempts/${attemptId}/events`).set(await as(U.s1)).send({ type: 'tab_switch' });
+    const late = await request(app).post(`/campus/v1/my/attempts/${attemptId}/events`).set(await asDevice(U.s1)).send({ type: 'tab_switch' });
     expect(late.body.violationCount).toBe(1);
   });
 
@@ -284,11 +287,11 @@ describe('auto-submit on violations', () => {
       opensAt: new Date(Date.now() - 60_000), closesAt: new Date(Date.now() + 3_600_000),
       proctoring: { maxViolations: 1, warnFirst: false },
     });
-    const start = await request(app).post(`/campus/v1/my/assignments/${created.body.id}/start`).set(await as(U.s1));
+    const start = await request(app).post(`/campus/v1/my/assignments/${created.body.id}/start`).set(await asDevice(U.s1));
     expect(start.status).toBe(201);
-    const event = await request(app).post(`/campus/v1/my/attempts/${start.body.attemptId}/events`).set(await as(U.s1)).send({ type: 'fullscreen_exit' });
+    const event = await request(app).post(`/campus/v1/my/attempts/${start.body.attemptId}/events`).set(await asDevice(U.s1)).send({ type: 'fullscreen_exit' });
     expect(event.body).toMatchObject({ severity: 'violation', violationCount: 1, autoSubmitted: true });
-    const view = await request(app).get(`/campus/v1/my/attempts/${start.body.attemptId}`).set(await as(U.s1));
+    const view = await request(app).get(`/campus/v1/my/attempts/${start.body.attemptId}`).set(await asDevice(U.s1));
     expect(view.body).toMatchObject({ status: 'completed', submitReason: 'violations' });
     // Results release after close by default, so no score is shown yet.
     expect(view.body.result).toEqual({ released: false });
@@ -416,7 +419,7 @@ describe('coding questions', () => {
   });
 
   it('gives the student starter code and samples, never hidden tests', async () => {
-    const res = await request(app).post(`/campus/v1/my/assignments/${codingAssignmentId}/start`).set(await as(U.s1));
+    const res = await request(app).post(`/campus/v1/my/assignments/${codingAssignmentId}/start`).set(await asDevice(U.s1));
     expect(res.status).toBe(201);
     attemptId = res.body.attemptId;
     expect(res.body.questions[0]).toMatchObject({
@@ -428,31 +431,31 @@ describe('coding questions', () => {
   });
 
   it('runs code on the samples only, with a short cooldown', async () => {
-    const run = await request(app).post(`/campus/v1/my/attempts/${attemptId}/questions/${questionId}/run`).set(await as(U.s1))
+    const run = await request(app).post(`/campus/v1/my/attempts/${attemptId}/questions/${questionId}/run`).set(await asDevice(U.s1))
       .send({ code: PY_PARTIAL, language: 'python' });
     expect(run.status).toBe(200);
     expect(run.body).toMatchObject({ verdict: 'Accepted', passed: 1, total: 1 });
-    const again = await request(app).post(`/campus/v1/my/attempts/${attemptId}/questions/${questionId}/run`).set(await as(U.s1))
+    const again = await request(app).post(`/campus/v1/my/attempts/${attemptId}/questions/${questionId}/run`).set(await asDevice(U.s1))
       .send({ code: PY_PARTIAL, language: 'python' });
     expect(again.status).toBe(429);
-    const stranger = await request(app).post(`/campus/v1/my/attempts/${attemptId}/questions/${questionId}/run`).set(await as(U.s2))
+    const stranger = await request(app).post(`/campus/v1/my/attempts/${attemptId}/questions/${questionId}/run`).set(await asDevice(U.s2))
       .send({ code: PY_PARTIAL, language: 'python' });
     expect(stranger.status).toBe(404);
   });
 
   it('saves code only in an allowed language', async () => {
     const url = `/campus/v1/my/attempts/${attemptId}/answers/${questionId}`;
-    expect((await request(app).put(url).set(await as(U.s1)).send({ code: 'class Solution {}', language: 'java' })).status).toBe(400);
-    expect((await request(app).put(url).set(await as(U.s1)).send({ selectedOptions: ['a'] })).status).toBe(400);
-    const saved = await request(app).put(url).set(await as(U.s1)).send({ code: PY_PARTIAL, language: 'python' });
+    expect((await request(app).put(url).set(await asDevice(U.s1)).send({ code: 'class Solution {}', language: 'java' })).status).toBe(400);
+    expect((await request(app).put(url).set(await asDevice(U.s1)).send({ selectedOptions: ['a'] })).status).toBe(400);
+    const saved = await request(app).put(url).set(await asDevice(U.s1)).send({ code: PY_PARTIAL, language: 'python' });
     expect(saved.body).toEqual({ questionId, status: 'answered' });
     // Marking for review keeps the saved code.
-    const marked = await request(app).put(url).set(await as(U.s1)).send({ markedForReview: true });
+    const marked = await request(app).put(url).set(await asDevice(U.s1)).send({ markedForReview: true });
     expect(marked.body.status).toBe('answered_marked');
   });
 
   it('judges every test on submit and gives partial marks', async () => {
-    const res = await request(app).post(`/campus/v1/my/attempts/${attemptId}/submit`).set(await as(U.s1));
+    const res = await request(app).post(`/campus/v1/my/attempts/${attemptId}/submit`).set(await asDevice(U.s1));
     expect(res.body.status).toBe('completed');
     expect(res.body.result).toMatchObject({ released: true, score: 4, totalMarks: 6, correctCount: 0 });
     expect(res.body.result.perQuestion[0]).toMatchObject({ testsPassed: 2, testsTotal: 3, isCorrect: false, marksAwarded: 4 });
@@ -494,12 +497,12 @@ describe('coding questions', () => {
       batchId: BATCH_A, testId: created.body.id, title: 'C++ round', publish: true,
       opensAt: new Date(Date.now() - 60_000), closesAt: new Date(Date.now() + 3_600_000), resultRelease: 'immediately',
     });
-    const start = await request(app).post(`/campus/v1/my/assignments/${a.body.id}/start`).set(await as(U.s1));
+    const start = await request(app).post(`/campus/v1/my/assignments/${a.body.id}/start`).set(await asDevice(U.s1));
     expect(start.body.questions[0].languages).toEqual(['cpp']);
     // int overflows on the hidden test; long long would not.
     const code = 'class Solution {\npublic:\n    long long total(vector<int>& nums) {\n        int s = 0; for (int x : nums) s += x; return s;\n    }\n};\n';
-    await request(app).put(`/campus/v1/my/attempts/${start.body.attemptId}/answers/${q.body.id}`).set(await as(U.s1)).send({ code, language: 'cpp' });
-    const res = await request(app).post(`/campus/v1/my/attempts/${start.body.attemptId}/submit`).set(await as(U.s1));
+    await request(app).put(`/campus/v1/my/attempts/${start.body.attemptId}/answers/${q.body.id}`).set(await asDevice(U.s1)).send({ code, language: 'cpp' });
+    const res = await request(app).post(`/campus/v1/my/attempts/${start.body.attemptId}/submit`).set(await asDevice(U.s1));
     expect(res.body.result).toMatchObject({ score: 2, totalMarks: 4 });
     expect(res.body.result.perQuestion[0]).toMatchObject({ testsPassed: 1, testsTotal: 2 });
   });
@@ -566,29 +569,29 @@ describe('timed sections', () => {
   });
 
   it('shows only the current section and refuses answers elsewhere', async () => {
-    const start = await request(app).post(`/campus/v1/my/assignments/${aid}/start`).set(await as(U.s1));
+    const start = await request(app).post(`/campus/v1/my/assignments/${aid}/start`).set(await asDevice(U.s1));
     attemptId = start.body.attemptId;
     expect(start.body.sections.map((s: { name: string }) => s.name)).toEqual(['Aptitude', 'Technical']);
     expect(start.body.currentSection.index).toBe(0);
     expect(start.body.questions.map((q: { id: string }) => q.id)).toEqual([qid.apt]);
     expect(new Date(start.body.expiresAt).getTime() - Date.now()).toBeLessThanOrEqual(120_000 + 5_000);
 
-    expect((await request(app).put(`/campus/v1/my/attempts/${attemptId}/answers/${qid.tech}`).set(await as(U.s1)).send({ natValue: 1 })).status).toBe(423);
-    expect((await request(app).put(`/campus/v1/my/attempts/${attemptId}/answers/${qid.apt}`).set(await as(U.s1)).send({ natValue: 1 })).status).toBe(200);
+    expect((await request(app).put(`/campus/v1/my/attempts/${attemptId}/answers/${qid.tech}`).set(await asDevice(U.s1)).send({ natValue: 1 })).status).toBe(423);
+    expect((await request(app).put(`/campus/v1/my/attempts/${attemptId}/answers/${qid.apt}`).set(await asDevice(U.s1)).send({ natValue: 1 })).status).toBe(200);
   });
 
   it('moves on by itself when the section time is up, and never goes back', async () => {
     await pool.query(`update public.test_attempts set section_started_at = now() - interval '61 seconds' where id = $1`, [attemptId]);
-    const view = await request(app).get(`/campus/v1/my/attempts/${attemptId}`).set(await as(U.s1));
+    const view = await request(app).get(`/campus/v1/my/attempts/${attemptId}`).set(await asDevice(U.s1));
     expect(view.body.status).toBe('in_progress');
     expect(view.body.currentSection.index).toBe(1);
     expect(view.body.questions.map((q: { id: string }) => q.id).sort()).toEqual([qid.tech, qid.loose].sort());
-    expect((await request(app).put(`/campus/v1/my/attempts/${attemptId}/answers/${qid.apt}`).set(await as(U.s1)).send({ natValue: 5 })).status).toBe(423);
-    expect((await request(app).put(`/campus/v1/my/attempts/${attemptId}/answers/${qid.tech}`).set(await as(U.s1)).send({ natValue: 1 })).status).toBe(200);
+    expect((await request(app).put(`/campus/v1/my/attempts/${attemptId}/answers/${qid.apt}`).set(await asDevice(U.s1)).send({ natValue: 5 })).status).toBe(423);
+    expect((await request(app).put(`/campus/v1/my/attempts/${attemptId}/answers/${qid.tech}`).set(await asDevice(U.s1)).send({ natValue: 1 })).status).toBe(200);
   });
 
   it('finishing the last section submits the test, scored on every section', async () => {
-    const done = await request(app).post(`/campus/v1/my/attempts/${attemptId}/sections/finish`).set(await as(U.s1));
+    const done = await request(app).post(`/campus/v1/my/attempts/${attemptId}/sections/finish`).set(await asDevice(U.s1));
     expect(done.body).toMatchObject({ status: 'completed', submitReason: 'manual' });
     expect(done.body.result).toMatchObject({ score: 2, totalMarks: 3 });
   });
@@ -611,8 +614,8 @@ describe('live invigilation', () => {
     })).body.id;
 
     expect((await live()).body.summary).toMatchObject({ assigned: 1, notStarted: 1, active: 0 });
-    attemptId = (await request(app).post(`/campus/v1/my/assignments/${aid}/start`).set(await as(U.s1))).body.attemptId;
-    expect((await request(app).post(`/campus/v1/my/attempts/${attemptId}/heartbeat`).set(await as(U.s1))).status).toBe(200);
+    attemptId = (await request(app).post(`/campus/v1/my/assignments/${aid}/start`).set(await asDevice(U.s1))).body.attemptId;
+    expect((await request(app).post(`/campus/v1/my/attempts/${attemptId}/heartbeat`).set(await asDevice(U.s1))).status).toBe(200);
 
     const board = await live();
     expect(board.status).toBe(200);
@@ -623,13 +626,13 @@ describe('live invigilation', () => {
   it('flags a student who has dropped off', async () => {
     await pool.query(`update public.test_attempts set last_seen_at = now() - interval '3 minutes' where id = $1`, [attemptId]);
     expect((await live()).body.rows[0].status).toBe('offline');
-    await request(app).put(`/campus/v1/my/attempts/${attemptId}/answers/${(await request(app).get(`/campus/v1/my/attempts/${attemptId}`).set(await as(U.s1))).body.questions[0].id}`)
-      .set(await as(U.s1)).send({ natValue: 4 });
+    await request(app).put(`/campus/v1/my/attempts/${attemptId}/answers/${(await request(app).get(`/campus/v1/my/attempts/${attemptId}`).set(await asDevice(U.s1))).body.questions[0].id}`)
+      .set(await asDevice(U.s1)).send({ natValue: 4 });
     expect((await live()).body.rows[0]).toMatchObject({ status: 'active', answered: 1 });
   });
 
   it('counts violations until someone reviews them', async () => {
-    for (let i = 0; i < 2; i++) await request(app).post(`/campus/v1/my/attempts/${attemptId}/events`).set(await as(U.s1)).send({ type: 'tab_switch' });
+    for (let i = 0; i < 2; i++) await request(app).post(`/campus/v1/my/attempts/${attemptId}/events`).set(await asDevice(U.s1)).send({ type: 'tab_switch' });
     let board = (await live()).body;
     expect(board.rows[0]).toMatchObject({ violations: 1, lastEvent: { type: 'tab_switch', severity: 'violation' } });
     expect(board.summary.needsReview).toBe(1);
@@ -641,11 +644,11 @@ describe('live invigilation', () => {
   });
 
   it('gives a student extra time, on the record', async () => {
-    const before = new Date((await request(app).get(`/campus/v1/my/attempts/${attemptId}`).set(await as(U.s1))).body.expiresAt).getTime();
+    const before = new Date((await request(app).get(`/campus/v1/my/attempts/${attemptId}`).set(await asDevice(U.s1))).body.expiresAt).getTime();
     expect((await act('extend', { minutes: 10, reason: 'x' })).status).toBe(400);
     const r = await act('extend', { minutes: 10, reason: 'Power cut in lab 3' });
     expect(r.status).toBe(200);
-    const after = new Date((await request(app).get(`/campus/v1/my/attempts/${attemptId}`).set(await as(U.s1))).body.expiresAt).getTime();
+    const after = new Date((await request(app).get(`/campus/v1/my/attempts/${attemptId}`).set(await asDevice(U.s1))).body.expiresAt).getTime();
     expect(after - before).toBe(10 * 60_000);
     expect((await live()).body.rows[0].extraMinutes).toBe(10);
   });
@@ -720,11 +723,11 @@ describe('question pools and accommodations', () => {
   });
 
   it('starts the attempt with the drawn questions and the longer clock', async () => {
-    const start = await request(app).post(`/campus/v1/my/assignments/${aid}/start`).set(await as(U.s1));
+    const start = await request(app).post(`/campus/v1/my/assignments/${aid}/start`).set(await asDevice(U.s1));
     expect(start.body.questions).toHaveLength(2);
     const minutes = (new Date(start.body.expiresAt).getTime() - new Date(start.body.startedAt).getTime()) / 60_000;
     expect(minutes).toBeCloseTo(25, 0);
-    const done = await request(app).post(`/campus/v1/my/attempts/${start.body.attemptId}/submit`).set(await as(U.s1));
+    const done = await request(app).post(`/campus/v1/my/attempts/${start.body.attemptId}/submit`).set(await asDevice(U.s1));
     expect(done.body.result).toMatchObject({ totalMarks: 4, totalQuestions: 2 });
   });
 });
@@ -1219,7 +1222,7 @@ describe('custom roles, activity log, consent and bulk actions (C2c)', () => {
     const a = (await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.facultyA)).send({
       batchId: BATCH_A, testId, title: 'Consent check', opensAt: new Date(Date.now() - 60_000), closesAt: new Date(Date.now() + 3_600_000), publish: true,
     })).body.id;
-    const v = (await request(app).post(`/campus/v1/my/assignments/${a}/start`).set(await as(U.s1))
+    const v = (await request(app).post(`/campus/v1/my/assignments/${a}/start`).set(await asDevice(U.s1))
       .send({ consent: { rules: ['Full screen', 'No copy or paste'] } })).body;
     const { rows } = await pool.query(`select consent from public.test_attempts where id = $1`, [v.attemptId]);
     expect(rows[0].consent).toMatchObject({ rules: ['Full screen', 'No copy or paste'] });
@@ -1687,10 +1690,10 @@ describe('webcam snapshots', () => {
       batchId: BATCH_A, testId, title: 'No camera', publish: true,
       opensAt: new Date(Date.now() - 60_000), closesAt: new Date(Date.now() + 3_600_000), proctoring: { maxViolations: 3 },
     })).body.id;
-    const started = (await request(app).post(`/campus/v1/my/assignments/${plain}/start`).set(await as(U.s1))).body.attemptId;
-    const res = await request(app).post(`/campus/v1/my/attempts/${started}/snapshots`).set(await as(U.s1)).send({ image: jpeg(2000) });
+    const started = (await request(app).post(`/campus/v1/my/assignments/${plain}/start`).set(await asDevice(U.s1))).body.attemptId;
+    const res = await request(app).post(`/campus/v1/my/attempts/${started}/snapshots`).set(await asDevice(U.s1)).send({ image: jpeg(2000) });
     expect(res.status).toBe(400);
-    await request(app).post(`/campus/v1/my/attempts/${started}/submit`).set(await as(U.s1));
+    await request(app).post(`/campus/v1/my/attempts/${started}/submit`).set(await asDevice(U.s1));
   });
 
   it('are stored for a test that asks for them, shown to invigilators only', async () => {
@@ -1701,19 +1704,19 @@ describe('webcam snapshots', () => {
     });
     expect(created.status).toBe(201);
     assignment = created.body.id;
-    const start = await request(app).post(`/campus/v1/my/assignments/${assignment}/start`).set(await as(U.s1));
+    const start = await request(app).post(`/campus/v1/my/assignments/${assignment}/start`).set(await asDevice(U.s1));
     attempt = start.body.attemptId;
-    expect((await request(app).get(`/campus/v1/my/attempts/${attempt}`).set(await as(U.s1))).body.proctoring.webcamSnapshots).toBe(true);
+    expect((await request(app).get(`/campus/v1/my/attempts/${attempt}`).set(await asDevice(U.s1))).body.proctoring.webcamSnapshots).toBe(true);
 
-    const first = await request(app).post(`/campus/v1/my/attempts/${attempt}/snapshots`).set(await as(U.s1)).send({ image: `data:image/jpeg;base64,${jpeg(3000)}` });
+    const first = await request(app).post(`/campus/v1/my/attempts/${attempt}/snapshots`).set(await asDevice(U.s1)).send({ image: `data:image/jpeg;base64,${jpeg(3000)}` });
     expect(first.status).toBe(201);
     expect(first.body).toEqual({ saved: true, remaining: 39 });
     // Not a JPEG; too large; too soon after the last one; someone else's attempt.
-    expect((await request(app).post(`/campus/v1/my/attempts/${attempt}/snapshots`).set(await as(U.s1))
+    expect((await request(app).post(`/campus/v1/my/attempts/${attempt}/snapshots`).set(await asDevice(U.s1))
       .send({ image: Buffer.alloc(2000, 1).toString('base64') })).status).toBe(400);
-    expect((await request(app).post(`/campus/v1/my/attempts/${attempt}/snapshots`).set(await as(U.s1)).send({ image: jpeg(46_000) })).status).toBe(413);
-    expect((await request(app).post(`/campus/v1/my/attempts/${attempt}/snapshots`).set(await as(U.s1)).send({ image: jpeg(2000) })).status).toBe(429);
-    expect((await request(app).post(`/campus/v1/my/attempts/${attempt}/snapshots`).set(await as(U.s2)).send({ image: jpeg(2000) })).status).toBe(404);
+    expect((await request(app).post(`/campus/v1/my/attempts/${attempt}/snapshots`).set(await asDevice(U.s1)).send({ image: jpeg(46_000) })).status).toBe(413);
+    expect((await request(app).post(`/campus/v1/my/attempts/${attempt}/snapshots`).set(await asDevice(U.s1)).send({ image: jpeg(2000) })).status).toBe(429);
+    expect((await request(app).post(`/campus/v1/my/attempts/${attempt}/snapshots`).set(await asDevice(U.s2)).send({ image: jpeg(2000) })).status).toBe(404);
 
     const list = await request(app).get(`/campus/v1/orgs/${ORG_A}/assignments/${assignment}/attempts/${attempt}/snapshots`).set(await as(U.invigA));
     expect(list.status).toBe(200);
@@ -1727,11 +1730,11 @@ describe('webcam snapshots', () => {
   });
 
   it('notes a refused camera without counting it as a violation', async () => {
-    const res = await request(app).post(`/campus/v1/my/attempts/${attempt}/events`).set(await as(U.s1)).send({ type: 'camera_off' });
+    const res = await request(app).post(`/campus/v1/my/attempts/${attempt}/events`).set(await asDevice(U.s1)).send({ type: 'camera_off' });
     expect(res.status).toBe(200);
     expect(res.body.severity).toBe('warning');
     expect(res.body.violationCount).toBe(0);
-    await request(app).post(`/campus/v1/my/attempts/${attempt}/submit`).set(await as(U.s1));
-    expect((await request(app).post(`/campus/v1/my/attempts/${attempt}/snapshots`).set(await as(U.s1)).send({ image: jpeg(2000) })).status).toBe(400);
+    await request(app).post(`/campus/v1/my/attempts/${attempt}/submit`).set(await asDevice(U.s1));
+    expect((await request(app).post(`/campus/v1/my/attempts/${attempt}/snapshots`).set(await asDevice(U.s1)).send({ image: jpeg(2000) })).status).toBe(400);
   });
 });

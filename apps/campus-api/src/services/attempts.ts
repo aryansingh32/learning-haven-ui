@@ -248,7 +248,15 @@ export interface ClientContext { deviceId: string | null; ip: string | null; inf
  * Attempts started before devices were tracked adopt the first device seen.
  */
 async function guardDevice(attempt: AttemptRow, client?: ClientContext): Promise<AttemptRow> {
-  if (!client?.deviceId || attempt.status !== 'in_progress') return attempt;
+  if (attempt.status !== 'in_progress') return attempt;
+  if (!client?.deviceId) {
+    const assignment = await assignmentFor(attempt);
+    const policy = normalizePolicy(assignment?.proctoring);
+    if (attempt.device_id || policy.enabled) {
+      throw new HttpError(400, 'Device identification (X-Device-Id) is required for this proctored exam.');
+    }
+    return attempt;
+  }
   if (!attempt.device_id) {
     await asSystem((db) => db.query(
       `update public.test_attempts set device_id = $2, start_ip = coalesce(start_ip, $3::inet), device_info = coalesce(device_info, $4::jsonb)
@@ -348,8 +356,13 @@ async function finalize(attempt: AttemptRow, reason: 'manual' | 'timeout' | 'vio
  * Callers must already have proven access to the attempt.
  */
 export async function gradeCodingAnswers(attemptId: string, rejudge = false): Promise<{ judged: number; pending: number }> {
+  // Phase 1: briefly lock the completed attempt to read its snapshot inputs safely,
+  // then release the row lock before calling the external Judge0 HTTP service.
   const loaded = await asSystem(async (db) => {
-    const attempt = (await db.query<AttemptRow>(`select * from public.test_attempts where id = $1 and status = 'completed'`, [attemptId])).rows[0];
+    const attempt = (await db.query<AttemptRow>(
+      `select * from public.test_attempts where id = $1 and status = 'completed' for update`,
+      [attemptId]
+    )).rows[0];
     if (!attempt) return null;
     const questions = await loadAttemptQuestions(db, attempt);
     const fromSnapshot = questions.some((q) => q.snapshot_test_cases !== undefined);
@@ -365,43 +378,66 @@ export async function gradeCodingAnswers(attemptId: string, rejudge = false): Pr
   let judged = 0;
   let pending = 0;
   let judgeDown = false;
-  const answers: AnswerState[] = [];
+  const verdicts = new Map<string, { grading: 'judged' | 'pending'; tests_passed?: number | null; tests_total?: number | null }>();
+
+  // Phase 2: run Judge0 outside any DB lock.
   for (const a of attempt.answers ?? []) {
     const q = byId.get(a.question_id);
     if (!q || q.question_type !== 'coding' || !a.code?.trim() || (a.grading === 'judged' && !rejudge)) {
-      answers.push(a);
       continue;
     }
     const cases = toJudgeTests(tests.get(q.id) ?? []);
     const language = a.language as JudgedLanguage;
     if (!languagesOf(q.starter_code).includes(language)) {
-      answers.push({ ...a, grading: 'judged', tests_passed: 0, tests_total: cases.length });
+      verdicts.set(a.question_id, { grading: 'judged', tests_passed: 0, tests_total: cases.length });
       judged++;
       continue;
     }
     if (judgeDown) {
-      answers.push({ ...a, grading: 'pending' });
+      verdicts.set(a.question_id, { grading: 'pending' });
       pending++;
       continue;
     }
     try {
       const r = await judgeCode({ starterCode: q.starter_code, judgeConfig: q.judge_config }, a.code, language, cases);
-      answers.push({ ...a, grading: 'judged', tests_passed: r.passed, tests_total: r.total });
+      verdicts.set(a.question_id, { grading: 'judged', tests_passed: r.passed, tests_total: r.total });
       judged++;
     } catch (err) {
       if (!(err instanceof JudgeUnavailableError)) throw err;
       judgeDown = true;
-      answers.push({ ...a, grading: 'pending' });
+      verdicts.set(a.question_id, { grading: 'pending' });
       pending++;
     }
   }
 
-  const { totalScore, correctCount, totalMarks } = rescore(questions, answers);
-  await asSystem((db) => db.query(
-    `update public.test_attempts set answers = $2::jsonb, score = $3, correct_count = $4, total_marks = $5
-      where id = $1 and status = 'completed'`,
-    [attemptId, JSON.stringify(answers), totalScore, correctCount, totalMarks]
-  ));
+  if (verdicts.size === 0) return { judged, pending };
+
+  // Phase 3: re-lock FOR UPDATE and merge ONLY coding verdict fields per question_id
+  // so concurrent markAnswer edits to feedback, manual_marks, or other questions survive.
+  await asSystem(async (db) => {
+    const fresh = (await db.query<AttemptRow>(
+      `select * from public.test_attempts where id = $1 and status = 'completed' for update`,
+      [attemptId]
+    )).rows[0];
+    if (!fresh) return;
+    const freshQuestions = await loadAttemptQuestions(db, fresh);
+    const codingSet = codingIds(freshQuestions);
+    const mergedAnswers: AnswerState[] = (fresh.answers ?? []).map((a) => {
+      const v = verdicts.get(a.question_id);
+      if (!v || !codingSet.has(a.question_id)) return a;
+      if (!rejudge && a.grading === 'judged' && v.grading === 'pending') return a;
+      const next: AnswerState = { ...a, grading: v.grading };
+      if (v.tests_passed !== undefined) next.tests_passed = v.tests_passed;
+      if (v.tests_total !== undefined) next.tests_total = v.tests_total;
+      return next;
+    });
+    const { totalScore, correctCount, totalMarks } = rescore(freshQuestions, mergedAnswers);
+    await db.query(
+      `update public.test_attempts set answers = $2::jsonb, score = $3, correct_count = $4, total_marks = $5
+        where id = $1 and status = 'completed'`,
+      [attemptId, JSON.stringify(mergedAnswers), totalScore, correctCount, totalMarks]
+    );
+  });
   return { judged, pending };
 }
 
@@ -465,7 +501,12 @@ function assertInCurrentSection(attempt: AttemptRow, questionId: string) {
   if (!current.questionIds.includes(questionId)) throw new HttpError(423, 'That section has closed — its answers can no longer be changed.');
 }
 
-export async function startAttempt(userId: string, assignmentId: string, consent?: { rules: string[] }, client?: ClientContext) {
+export async function startAttempt(
+  userId: string,
+  assignmentId: string,
+  consent?: { rules: string[]; webcam?: boolean },
+  client?: ClientContext
+) {
   const assignment = await visibleAssignment(userId, assignmentId);
   if (!assignment) throw notFound('Assignment not found.');
 
@@ -484,7 +525,12 @@ export async function startAttempt(userId: string, assignmentId: string, consent
   const open = mine.find((a) => a.status === 'in_progress');
   if (open) {
     const current = await guardDevice(await closeIfExpired(open), client);
-    if (current.status === 'in_progress') return getAttemptView(userId, current.id);
+    if (current.status === 'in_progress') return getAttemptView(userId, current.id, client);
+  }
+
+  const policy = normalizePolicy(assignment.proctoring);
+  if (policy.enabled && !client?.deviceId) {
+    throw new HttpError(400, 'Device identification (X-Device-Id) is required for this proctored exam.');
   }
 
   const used = mine.length;
@@ -494,14 +540,38 @@ export async function startAttempt(userId: string, assignmentId: string, consent
 
   const attemptId = randomUUID();
   await asSystem(async (db) => {
-    // Paper versions: students are dealt A, B, C… in roll-number order, and
-    // everyone on one version gets the same questions in the same order.
+    // Paper versions: persisted per attempt at start and never recomputed from
+    // the mutable roster order. Retakes reuse the student's previously assigned
+    // version; first starts pick the least-assigned version under an advisory lock
+    // so concurrent starts stay balanced without shifting if roster rows change.
     let version: number | null = null;
     if (assignment.paper_versions > 1) {
-      const { rows } = await db.query<{ user_id: string }>(
-        `select user_id from campus.assignment_students($1) order by roll_number nulls last, user_id`, [assignment.id]);
-      const i = rows.findIndex((r) => r.user_id === userId);
-      version = (i < 0 ? 0 : i) % assignment.paper_versions;
+      await db.query(`select pg_advisory_xact_lock(hashtextextended($1, 0))`, [assignment.id]);
+      const prev = mine.find((a) => a.question_order?.version);
+      if (prev?.question_order?.version) {
+        const parsed = prev.question_order.version.charCodeAt(0) - 65;
+        if (parsed >= 0 && parsed < assignment.paper_versions) version = parsed;
+      }
+      if (version === null) {
+        const { rows: counts } = await db.query<{ version: string; n: number }>(
+          `select question_order->>'version' as version, count(distinct user_id)::int as n
+             from public.test_attempts
+            where assignment_id = $1 and question_order ? 'version'
+            group by 1`,
+          [assignment.id]
+        );
+        const byVer = new Map(counts.map((r) => [r.version, r.n]));
+        let best = 0;
+        let bestCount = Infinity;
+        for (let v = 0; v < assignment.paper_versions; v++) {
+          const cnt = byVer.get(String.fromCharCode(65 + v)) ?? 0;
+          if (cnt < bestCount) {
+            bestCount = cnt;
+            best = v;
+          }
+        }
+        version = best;
+      }
     }
     const seed = version === null ? attemptId : `${assignment.id}:paper:${version}`;
     const test = await db.query<{ duration_seconds: number; section_time_locked: boolean; draw_count: number | null }>(
@@ -555,7 +625,11 @@ export async function startAttempt(userId: string, assignmentId: string, consent
                  $14, $15::inet, $16::jsonb)`,
         [attemptId, userId, assignment.test_id, assignment.id, assignment.org_id, used + 1,
          duration, closesBy.toISOString(), JSON.stringify(initialAnswers), questions.length, totalMarks, JSON.stringify(order),
-         consent ? JSON.stringify({ at: new Date().toISOString(), rules: consent.rules }) : null,
+         consent ? JSON.stringify({
+           at: new Date().toISOString(),
+           rules: consent.rules,
+           ...(consent.webcam !== undefined ? { webcam: consent.webcam } : {}),
+         }) : null,
          client?.deviceId ?? null, client?.ip ?? null, client?.info ? JSON.stringify(client.info) : null]
       );
     } catch (err) {
@@ -611,7 +685,7 @@ export async function startAttempt(userId: string, assignmentId: string, consent
     }
   }
 
-  return getAttemptView(userId, attemptId);
+  return getAttemptView(userId, attemptId, client);
 }
 
 /** Progress of an attempt for staff views (answered count, current timed section). */
@@ -644,7 +718,11 @@ export async function heartbeat(userId: string, attemptId: string, client?: Clie
  * current timed section, so the minutes land where the student is.
  * Callers must already have proven the invigilator may act on this attempt.
  */
-export async function extendAttempt(attemptId: string, minutes: number) {
+export async function extendAttempt(
+  attemptId: string,
+  minutes: number,
+  audit?: { orgId: string; actorId: string; reason: string }
+) {
   return asSystem(async (db) => {
     const { rows } = await db.query<AttemptRow>(
       `update public.test_attempts
@@ -655,6 +733,18 @@ export async function extendAttempt(attemptId: string, minutes: number) {
       [attemptId, minutes]
     );
     if (!rows[0]) throw new HttpError(409, 'This attempt has already ended.');
+    if (audit) {
+      await db.query(
+        `insert into campus.attempt_adjustments (org_id, attempt_id, kind, minutes, reason, actor_id) values ($1, $2, 'extend', $3, $4, $5)`,
+        [audit.orgId, attemptId, minutes, audit.reason, audit.actorId]
+      );
+      await db.query(
+        `insert into campus.audit_log (org_id, actor_id, action, entity, entity_id, summary, changes)
+         values ($1, $2, 'update', 'assignments', $3, $4, $5::jsonb)`,
+        [audit.orgId, audit.actorId, rows[0].assignment_id ?? attemptId, `Extended attempt by ${minutes} min`,
+         JSON.stringify({ attemptId, minutes, reason: audit.reason, expiresAt: rows[0].expires_at })]
+      );
+    }
     return rows[0];
   });
 }
@@ -753,6 +843,7 @@ export async function getAttemptView(userId: string, attemptId: string, client?:
     expiresAt: attempt.expires_at,
     serverNow: new Date().toISOString(),
     proctoring: policy,
+    consent: attempt.consent ?? null,
     violationCount: attempt.violation_count,
     questions: publicQuestions,
     answers: attempt.status === 'in_progress' ? (attempt.answers ?? []).filter((a) => !visible || visible.has(a.question_id)) : undefined,
@@ -1158,4 +1249,134 @@ export async function analysisQuestions(testId: string) {
     options: q.options, tags: q.tags ?? [], topic: q.topic,
     number: i + 1, body: q.body, section: q.section_name,
   })));
+}
+
+/**
+ * Snapshot-first question loader for analytics: uses S1 immutable
+ * public.test_attempt_questions rows for the given attempts, falling back to
+ * live testseries_questions ONLY when there are no attempts or an attempt
+ * predates S1 snapshots (zero snapshot rows).
+ */
+export async function analysisQuestionsForAttempts(testId: string, attemptIds: string[]) {
+  return asSystem(async (db) => {
+    const snapRows = attemptIds.length === 0 ? [] : (await db.query<QuestionRow & { attempt_id: string; sort_order: number }>(
+      `select attempt_id, sort_order, question_id as id, question_group_id, question_type, body, options, correct_options,
+              nat_answer, nat_tolerance, marks, negative_marks, section_id, section_name, stimulus,
+              starter_code, judge_config, text_answers, rubric, max_words, tags, topic
+         from public.test_attempt_questions
+        where attempt_id = any($1::uuid[])
+        order by created_at desc, sort_order asc, question_id asc`,
+      [attemptIds]
+    )).rows;
+
+    const attemptsWithSnap = new Set(snapRows.map((r) => r.attempt_id));
+    const needsLiveFallback = attemptIds.length === 0 || attemptIds.some((id) => !attemptsWithSnap.has(id));
+    const liveRows = needsLiveFallback ? await loadQuestions(db, testId) : [];
+
+    // Order hint only (when authored test order exists) — metadata always prefers immutable snapshots.
+    const authoredOrder = liveRows.length > 0
+      ? new Map(liveRows.map((q, i) => [q.id, i]))
+      : new Map((await db.query<{ question_id: string; idx: number }>(
+          `select tq.question_id, row_number() over (order by s.sort_order nulls first, tq.sort_order, q.id)::int - 1 as idx
+             from public.test_questions tq
+             join public.testseries_questions q on q.id = tq.question_id
+             left join public.test_sections s on s.id = tq.section_id
+            where tq.test_id = $1`,
+          [testId]
+        )).rows.map((r) => [r.question_id, r.idx]));
+
+    const byId = new Map<string, QuestionRow>();
+    // Seed with live fallback rows ONLY for attempts missing snapshots.
+    for (const q of liveRows) byId.set(q.id, q);
+    // Override with immutable snapshots (first row per question_id wins due to created_at desc).
+    const seenSnap = new Set<string>();
+    for (const r of snapRows) {
+      if (seenSnap.has(r.id)) continue;
+      seenSnap.add(r.id);
+      byId.set(r.id, r);
+    }
+
+    const ordered = [...byId.values()].sort((a, b) => {
+      const oa = authoredOrder.get(a.id) ?? Number.MAX_SAFE_INTEGER;
+      const ob = authoredOrder.get(b.id) ?? Number.MAX_SAFE_INTEGER;
+      if (oa !== ob) return oa - ob;
+      return a.id.localeCompare(b.id);
+    });
+    return ordered.map((q, i) => ({
+      ...toScoring(q),
+      options: q.options,
+      tags: q.tags ?? [],
+      topic: q.topic,
+      number: i + 1,
+      body: q.body,
+      section: q.section_name,
+    }));
+  });
+}
+
+export interface MarkingQuestion {
+  id: string;
+  type: string;
+  body: string;
+  marks: string;
+  rubric: string | null;
+  text_answers: string[] | null;
+  max_words: number | null;
+  judge_config: { caseSensitive?: boolean };
+  number: number;
+}
+
+/**
+ * Snapshot-first marking question loader: reads descriptive/fib metadata from
+ * public.test_attempt_questions for the supplied attempts (plus a per-attempt
+ * snapshot lookup so fib auto-checking matches what each student answered),
+ * falling back to live testseries_questions only for legacy pre-S1 attempts.
+ */
+export async function markingQuestionsForAttempts(testId: string, attemptIds: string[]) {
+  return asSystem(async (db) => {
+    const snapRows = attemptIds.length === 0 ? [] : (await db.query<MarkingQuestion & { attempt_id: string; sort_order: number }>(
+      `select attempt_id, sort_order, question_id as id, question_type as type, body, marks, rubric,
+              text_answers, max_words, judge_config, 0 as number
+         from public.test_attempt_questions
+        where attempt_id = any($1::uuid[]) and question_type in ('descriptive', 'fib')
+        order by created_at desc, sort_order asc, question_id asc`,
+      [attemptIds]
+    )).rows;
+
+    const attemptsWithAnySnap = attemptIds.length === 0
+      ? new Set<string>()
+      : new Set((await db.query<{ attempt_id: string }>(
+          `select distinct attempt_id from public.test_attempt_questions where attempt_id = any($1::uuid[])`,
+          [attemptIds]
+        )).rows.map((r) => r.attempt_id));
+
+    const needsLiveFallback = attemptIds.length === 0 || attemptIds.some((id) => !attemptsWithAnySnap.has(id));
+    const live = needsLiveFallback ? await markingQuestions(testId) : [];
+
+    const orderRows = (await db.query<{ question_id: string; number: number }>(
+      `select q.id as question_id,
+              row_number() over (order by s.sort_order nulls first, tq.sort_order, q.id)::int as number
+         from public.test_questions tq
+         join public.testseries_questions q on q.id = tq.question_id
+         left join public.test_sections s on s.id = tq.section_id
+        where tq.test_id = $1`,
+      [testId]
+    )).rows;
+    const orderByQ = new Map(orderRows.map((r) => [r.question_id, r.number]));
+
+    const perAttempt = new Map<string, MarkingQuestion>();
+    const byId = new Map<string, MarkingQuestion>();
+    for (const q of live) byId.set(q.id, q);
+    const seenSnap = new Set<string>();
+    for (const r of snapRows) {
+      perAttempt.set(`${r.attempt_id}:${r.id}`, { ...r, number: orderByQ.get(r.id) ?? r.sort_order + 1 });
+      if (!seenSnap.has(r.id)) {
+        seenSnap.add(r.id);
+        byId.set(r.id, { ...r, number: orderByQ.get(r.id) ?? r.sort_order + 1 });
+      }
+    }
+
+    const questions = [...byId.values()].sort((a, b) => a.number - b.number || a.id.localeCompare(b.id));
+    return { questions, perAttempt };
+  });
 }
