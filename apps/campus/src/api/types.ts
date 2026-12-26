@@ -1,9 +1,10 @@
-export type Role = 'owner' | 'admin' | 'placement_officer' | 'faculty' | 'evaluator' | 'invigilator' | 'student';
+export type Role = 'owner' | 'admin' | 'principal' | 'exam_controller' | 'hod' | 'auditor' | 'placement_officer' | 'faculty' | 'evaluator' | 'invigilator' | 'student';
 
 export type Permission =
   | 'org.manage' | 'org.billing' | 'members.manage' | 'members.view' | 'batches.manage'
   | 'content.create' | 'assessments.create' | 'assessments.grade' | 'assessments.invigilate'
-  | 'reports.view' | 'reports.export' | 'records.view' | 'placements.manage' | 'community.moderate';
+  | 'reports.view' | 'reports.export' | 'records.view' | 'placements.manage' | 'community.moderate'
+  | 'audit.view';
 
 export interface Membership {
   orgId: string;
@@ -207,6 +208,10 @@ export interface Results {
 export const ROLE_LABEL: Record<Role, string> = {
   owner: 'Owner',
   admin: 'Admin',
+  principal: 'Principal / Director',
+  exam_controller: 'Exam Controller',
+  hod: 'Head of Department',
+  auditor: 'Auditor',
   placement_officer: 'Placement officer',
   faculty: 'Faculty',
   evaluator: 'Evaluator',

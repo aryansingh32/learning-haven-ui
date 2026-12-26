@@ -9,6 +9,8 @@ const schema = z.object({
   DATABASE_SSL_REJECT_UNAUTHORIZED: z.enum(['true', 'false']).optional(),
   SUPABASE_URL: z.string().url('SUPABASE_URL must be a URL'),
   SUPABASE_JWT_SECRET: z.string().min(1).optional(),
+  SUPABASE_ANON_KEY: z.string().min(1).optional(),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
   CORS_ORIGINS: z.string().default('http://localhost:5173,http://localhost:5175'),
   // Each college's portal lives at <slug>.<CAMPUS_BASE_DOMAIN> (e.g. vit.forge.com).
   // Those origins are allowed on top of CORS_ORIGINS. In development, <slug>.localhost.

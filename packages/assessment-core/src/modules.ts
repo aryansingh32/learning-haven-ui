@@ -18,6 +18,7 @@ export const CAMPUS_PERMISSIONS = [
   'records.view',
   'placements.manage',
   'community.moderate',
+  'audit.view',
 ] as const;
 
 export type CampusPermission = (typeof CAMPUS_PERMISSIONS)[number];

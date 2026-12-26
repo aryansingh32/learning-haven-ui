@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, BookOpenCheck, Briefcase, ClipboardList, GraduationCap, History, LayoutDashboard, LogOut, Menu, Settings, Users, UsersRound, X, Library, MessagesSquare } from 'lucide-react';
+import { BarChart3, BookOpenCheck, Briefcase, Building2, ClipboardList, GraduationCap, History, LayoutDashboard, LogOut, Menu, Settings, Shield, Users, UsersRound, X, Library, MessagesSquare } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { api } from '@/api/client';
 import type { Permission } from '@/api/types';
@@ -20,6 +20,8 @@ const NAV: Array<{ to: string; label: string; icon: LucideIcon; needs?: Permissi
   { to: 'tests', label: 'Tests', icon: BookOpenCheck, needs: ['content.create', 'assessments.create'], moduleId: 'question-bank' },
   { to: 'community', label: 'Community', icon: MessagesSquare, needs: 'community.moderate' },
   { to: 'batches', label: 'Batches', icon: UsersRound, needs: 'members.view' },
+  { to: 'academic', label: 'Academic', icon: Building2, needs: ['members.view', 'batches.manage', 'members.manage', 'org.manage'] },
+  { to: 'roles', label: 'Roles & access', icon: Shield, needs: ['org.manage', 'members.manage', 'members.view', 'audit.view'] },
   { to: 'people', label: 'People', icon: Users, needs: 'members.view' },
   { to: 'activity', label: 'Activity', icon: History, needs: ['org.manage', 'members.manage'] },
   { to: 'settings', label: 'Settings', icon: Settings, needs: ['org.manage', 'members.manage'] },

@@ -301,7 +301,7 @@ orgRouter.get('/members', async (req, res) => {
 });
 
 const memberPatch = z.object({
-  role: z.enum(['admin', 'placement_officer', 'faculty', 'evaluator', 'invigilator', 'student']).optional(),
+  role: z.enum(['admin', 'principal', 'exam_controller', 'hod', 'auditor', 'placement_officer', 'faculty', 'evaluator', 'invigilator', 'student']).optional(),
   status: z.enum(['active', 'suspended']).optional(),
   rollNumber: z.string().trim().max(40).nullable().optional(),
   departmentId: uuid.nullable().optional(),
@@ -732,7 +732,7 @@ orgRouter.delete('/roles/:roleId', async (req, res) => {
 const bulkBody = z.discriminatedUnion('action', [
   z.object({ action: z.literal('suspend'), userIds: z.array(uuid).min(1).max(1000) }),
   z.object({ action: z.literal('activate'), userIds: z.array(uuid).min(1).max(1000) }),
-  z.object({ action: z.literal('role'), userIds: z.array(uuid).min(1).max(1000), role: z.enum(['admin', 'placement_officer', 'faculty', 'evaluator', 'invigilator', 'student']) }),
+  z.object({ action: z.literal('role'), userIds: z.array(uuid).min(1).max(1000), role: z.enum(['admin', 'principal', 'exam_controller', 'hod', 'auditor', 'placement_officer', 'faculty', 'evaluator', 'invigilator', 'student']) }),
   z.object({ action: z.literal('customRole'), userIds: z.array(uuid).min(1).max(1000), customRoleId: uuid.nullable() }),
   z.object({ action: z.literal('addToBatch'), userIds: z.array(uuid).min(1).max(1000), batchId: uuid }),
   z.object({ action: z.literal('removeFromBatch'), userIds: z.array(uuid).min(1).max(1000), batchId: uuid }),
@@ -791,7 +791,10 @@ orgRouter.post('/members/bulk', async (req, res) => {
 
 // ── Activity log ────────────────────────────────────────────────────────────
 const ENTITY_LABEL: Record<string, string> = {
-  organizations: 'College',
+  organizations: 'College', campuses: 'Campus', academic_years: 'Academic year', semesters: 'Semester',
+  programs: 'Program', subjects: 'Subject', subject_semesters: 'Subject mapping',
+  class_groups: 'Class group', class_group_members: 'Class group member',
+  batch_faculty: 'Faculty assignment', roster_entries: 'Roster entry', role_scopes: 'Role scope',
   tests: 'Test', testseries_questions: 'Question', test_questions: 'Question in test', test_sections: 'Test section',
   question_test_cases: 'Coding test case', assignments: 'Assignment', course_assignments: 'Course assignment', test_shares: 'Test sharing',
   org_memberships: 'Member', batches: 'Batch', batch_members: 'Batch member', sections: 'Section', departments: 'Unit',

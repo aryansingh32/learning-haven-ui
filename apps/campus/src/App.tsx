@@ -9,6 +9,8 @@ import { useCampus, useOrg } from '@/context/CampusContext';
 import Login from '@/pages/Login';
 
 const Overview = lazy(() => import('@/pages/Overview'));
+const Academic = lazy(() => import('@/pages/Academic'));
+const Roles = lazy(() => import('@/pages/Roles'));
 const People = lazy(() => import('@/pages/People'));
 const Batches = lazy(() => import('@/pages/Batches'));
 const Tests = lazy(() => import('@/pages/Tests'));
@@ -137,6 +139,8 @@ export default function App() {
           <Route path="/o/:orgId" element={<OrgGate />}>
             <Route index element={<Navigate to="overview" replace />} />
             <Route path="overview" element={<Overview />} />
+            <Route path="academic" element={<Academic />} />
+            <Route path="roles" element={<Roles />} />
             <Route path="people" element={<People />} />
             <Route path="batches" element={<Batches />} />
             <Route path="tests" element={<Tests />} />
