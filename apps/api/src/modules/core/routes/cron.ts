@@ -160,6 +160,7 @@ router.post('/purge-personal-data', async (req, res) => {
     };
 
     const client = await pool.connect();
+    let txBroken = false;
     try {
         await client.query('BEGIN');
         // Set before savepoints so ROLLBACK TO SAVEPOINT keeps the transaction-local flag active.
@@ -171,11 +172,11 @@ router.post('/purge-personal-data', async (req, res) => {
         logger.info('Personal data purge', { devices, signIns, snapshots });
         return res.json({ success: true, devices, signIns, snapshots });
     } catch (error: any) {
-        await client.query('ROLLBACK').catch(() => {});
+        await client.query('ROLLBACK').catch(() => { txBroken = true; });
         logger.error('Personal data purge cron error:', { error });
         return res.status(500).json({ error: 'Failed to purge personal data' });
     } finally {
-        client.release();
+        client.release(txBroken);
     }
 });
 

@@ -126,6 +126,11 @@ class Main {
     }
 
     public static void main(String[] args) throws Exception {
+        // Capture real stdout/stdin before loading or running Solution so a malicious
+        // static initializer calling System.setOut/setIn cannot spoof harness output.
+        final java.io.PrintStream __forgeOut = System.out;
+        final java.io.InputStream __forgeIn = System.in;
+
         Solution sol = new Solution();
 
         // Find the first public method (not main, not constructor)
@@ -139,11 +144,11 @@ class Main {
         }
 
         if (targetMethod == null) {
-            System.out.println("__ERROR__:No public method found in Solution class");
+            __forgeOut.println("__ERROR__:No public method found in Solution class");
             return;
         }
 
-        Scanner scanner = new Scanner(System.in);
+        Scanner scanner = new Scanner(__forgeIn);
         if (!scanner.hasNextLine()) return;
         int count = Integer.parseInt(scanner.nextLine().trim());
         Base64.Decoder decoder = Base64.getDecoder();
@@ -157,9 +162,9 @@ class Main {
             try {
                 Object result = invokeMethod(sol, targetMethod, input);
                 String actual = formatResult(result);
-                System.out.println(marker + "O" + i + ":" + safe(actual));
+                __forgeOut.println(marker + "O" + i + ":" + safe(actual));
             } catch (Throwable ex) {
-                System.out.println(marker + "E" + i + ":Runtime Error: " + safe(ex.getMessage()));
+                __forgeOut.println(marker + "E" + i + ":Runtime Error: " + safe(ex.getMessage()));
             }
         }
     }

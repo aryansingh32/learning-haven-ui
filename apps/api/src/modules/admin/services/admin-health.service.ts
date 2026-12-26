@@ -5,6 +5,22 @@ import redis from '../../../config/redis';
 import { env } from '../../../config/env';
 import logger from '../../../config/logger';
 
+const REDIS_PING_TIMEOUT_MS = 1000;
+
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+    promise.catch(() => {});
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+        if (typeof timer.unref === 'function') timer.unref();
+    });
+    try {
+        return await Promise.race([promise, timeout]);
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
+}
+
 function formatUptime(seconds: number): string {
     const s = Math.max(0, Math.floor(seconds));
     const days = Math.floor(s / 86400);
@@ -37,7 +53,8 @@ export class AdminHealthService {
         if (env.REDIS_URL) {
             const cacheStart = Date.now();
             try {
-                await redis.ping();
+                // config/redis.ts sets maxRetriesPerRequest: null for BullMQ, so bound ping wait here.
+                await withTimeout(Promise.resolve(redis.ping()), REDIS_PING_TIMEOUT_MS, 'Redis health ping');
                 cachePing = Date.now() - cacheStart;
                 cacheStatus = 'operational';
             } catch {

@@ -9,13 +9,28 @@ const MAX_REDACT_DEPTH = 20;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const SENSITIVE_NORMALIZED_RE =
-    /(apikey|secret|password|passwd|authorization|privatekey|clientsecret|webhooksecret|credential|smtppass|accesskey|encryptionkey|servicerolekey|signingkey|masterkey|passphrase|cookie|^ai.*key$)/;
+    /(apikey|secret|password|passwd|authorization|privatekey|clientsecret|webhooksecret|credential|smtppass|accesskey|encryptionkey|servicerolekey|signingkey|masterkey|passphrase|cookie|databaseurl|dburl|postgresurl|redisurl|connectionstring|sentrydsn|openrouterkey|grokkey|xaikey|openaikey|anthropickey|resendkey|stripekey|razorpaykey|^ai.*key$)/;
 
 const SENSITIVE_SEGMENT_RE =
     /(?:^|[_-])(token|auth|pass|pwd|salt|otp|cvv|signature|dsn|jwt)(?:$|[_-])/i;
 
 const SENSITIVE_CAMEL_RE =
-    /(?:^|[a-z])(?:Token|Pass|Pwd|Auth|Secret|Salt|Otp|Jwt)(?:[A-Z]|$)/;
+    /(?:^|[a-z])(?:Token|Pass|Pwd|Auth|Secret|Salt|Otp|Jwt|Dsn)(?:[A-Z0-9]|$)/;
+
+const URL_USERINFO_RE =
+    /\b(postgres(?:ql)?|rediss?|mongodb(?:\+srv)?|https?):\/\/[^\s:@/]+:[^\s@/]+@/gi;
+
+const SECRET_STRING_PATTERNS: Array<[RegExp, string]> = [
+    [/\bBearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer [REDACTED]'],
+    [/\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g, REDACTED],
+    [/\bsk-(?:proj-|ant-|or-v1-)?[A-Za-z0-9_-]{8,}\b/g, REDACTED],
+    [/\bxai-[A-Za-z0-9_-]{8,}\b/g, REDACTED],
+    [/\bAIza[A-Za-z0-9_-]{20,}\b/g, REDACTED],
+    [/\bgh[pousr]_[A-Za-z0-9_]{8,}\b/g, REDACTED],
+    [/\bwhsec_[A-Za-z0-9_-]{8,}\b/g, REDACTED],
+    [/\brzp_(?:live|test)_[A-Za-z0-9_-]{8,}\b/g, REDACTED],
+    [/\bre_[A-Za-z0-9_-]{12,}\b/g, REDACTED],
+];
 
 export function isSensitiveKey(key: string): boolean {
     if (!key) return false;
@@ -26,6 +41,14 @@ export function isSensitiveKey(key: string): boolean {
     return false;
 }
 
+function redactSecretString(input: string): string {
+    let out = input.replace(URL_USERINFO_RE, '$1://[REDACTED]@');
+    for (const [pattern, replacement] of SECRET_STRING_PATTERNS) {
+        out = out.replace(pattern, replacement);
+    }
+    return out;
+}
+
 function isPlainObject(value: unknown): value is Record<string, unknown> {
     if (value === null || typeof value !== 'object') return false;
     const proto = Object.getPrototypeOf(value);
@@ -34,6 +57,20 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 
 export function redactSensitive(value: unknown, depth = 0, seen = new WeakSet<object>()): unknown {
     if (value === null || value === undefined) return value;
+    if (typeof value === 'string') {
+        const trimmed = value.trim();
+        if (depth < MAX_REDACT_DEPTH && (trimmed.startsWith('{') || trimmed.startsWith('['))) {
+            try {
+                const parsed = JSON.parse(trimmed);
+                if (parsed !== null && typeof parsed === 'object') {
+                    return JSON.stringify(redactSensitive(parsed, depth + 1, seen));
+                }
+            } catch {
+                // Not valid JSON — fall through to inline secret scrubbing.
+            }
+        }
+        return redactSecretString(value);
+    }
     if (typeof value !== 'object') return value;
     if (value instanceof Date) return value.toISOString();
     if (Buffer.isBuffer(value)) return REDACTED;

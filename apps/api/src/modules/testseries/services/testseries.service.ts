@@ -1,5 +1,5 @@
 import { pool } from '../../../config/database';
-import { scoreAttempt, AnswerState, ScoringQuestion } from '@repo/assessment-core';
+import { OPTION_TYPES, scoreAttempt, AnswerState, ScoringQuestion } from '@repo/assessment-core';
 
 interface QuestionRow {
   id: string;
@@ -419,7 +419,9 @@ export class TestSeriesService {
         throw new Error('Question not found in attempt');
       }
 
-      if (Array.isArray(payload.selectedOptions) && payload.selectedOptions.length > 0) {
+      const hasSelectedOptions = Array.isArray(payload.selectedOptions) && payload.selectedOptions.length > 0;
+      const hasNatValue = payload.natValue !== undefined && payload.natValue !== null;
+      if (hasSelectedOptions || hasNatValue) {
         const snapRes = await client.query(
           `SELECT question_type, options FROM public.test_attempt_questions WHERE attempt_id = $1 AND question_id = $2`,
           [attemptId, questionId]
@@ -439,18 +441,27 @@ export class TestSeriesService {
         if (!qMeta) {
           throw new Error('Question not found in attempt');
         }
-        if (qMeta.question_type === 'nat') {
-          throw new Error('Selected options are not allowed for this question type');
+        if (hasNatValue && qMeta.question_type !== 'nat') {
+          throw new Error('Numeric answers are not allowed for this question type');
         }
-        if ((qMeta.question_type === 'mcq' || qMeta.question_type === 'tf') && payload.selectedOptions.length > 1) {
-          throw new Error('Only one option may be selected for this question');
-        }
-        const validOptionIds = new Set(
-          Array.isArray(qMeta.options) ? qMeta.options.map((opt: any) => String(opt?.id)) : []
-        );
-        for (const optionId of payload.selectedOptions) {
-          if (typeof optionId !== 'string' || !validOptionIds.has(optionId)) {
-            throw new Error('Invalid option selected');
+        if (hasSelectedOptions) {
+          if (!OPTION_TYPES.includes(qMeta.question_type)) {
+            throw new Error('Selected options are not allowed for this question type');
+          }
+          if ((qMeta.question_type === 'mcq' || qMeta.question_type === 'tf') && payload.selectedOptions!.length > 1) {
+            throw new Error('Only one option may be selected for this question');
+          }
+          const validOptionIds = new Set(
+            Array.isArray(qMeta.options)
+              ? qMeta.options
+                  .filter((opt: any) => opt?.id !== undefined && opt?.id !== null)
+                  .map((opt: any) => String(opt.id))
+              : []
+          );
+          for (const optionId of payload.selectedOptions!) {
+            if (typeof optionId !== 'string' || !validOptionIds.has(optionId)) {
+              throw new Error('Invalid option selected');
+            }
           }
         }
       }

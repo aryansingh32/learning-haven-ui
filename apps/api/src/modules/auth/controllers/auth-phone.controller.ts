@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { createAuthClient, supabase } from '../../../config/database';
 import logger from '../../../config/logger';
+import { isBanned } from '../services/banGuard';
 import crypto from 'crypto';
 import axios from 'axios';
 import { v4 as uuidv4 } from 'uuid';
@@ -13,6 +14,10 @@ import { v4 as uuidv4 } from 'uuid';
  * JWTs in production. For native SMS OTP without magiclink exchange, configure
  * Supabase Phone Auth provider (e.g. Twilio/MSG91 Send SMS hook) in Supabase.
  */
+
+const PHONE_RE = /^[6-9]\d{9}$/;
+const OTP_RE = /^\d{6}$/;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const MSG91_API_KEY = process.env.MSG91_API_KEY;
 const MSG91_TEMPLATE_ID = process.env.MSG91_TEMPLATE_ID;
@@ -67,9 +72,9 @@ async function mintSupabaseSession(email: string): Promise<{ access_token: strin
 }
 
 export const phoneSendOtp = async (req: Request, res: Response) => {
-    const { phone } = req.body;
+    const { phone } = req.body ?? {};
 
-    if (!phone || !/^[6-9]\d{9}$/.test(phone)) {
+    if (typeof phone !== 'string' || !PHONE_RE.test(phone)) {
         return res.status(400).json({ error: 'Invalid 10-digit Indian phone number' });
     }
 
@@ -137,12 +142,9 @@ export const phoneSendOtp = async (req: Request, res: Response) => {
 };
 
 export const phoneVerifyOtp = async (req: Request, res: Response) => {
-    const { phone, otp } = req.body;
+    const { phone, otp } = req.body ?? {};
 
-    if (!phone || !otp) {
-        return res.status(400).json({ error: 'Phone and OTP are required' });
-    }
-    if (!/^[6-9]\d{9}$/.test(String(phone)) || !/^\d{6}$/.test(String(otp))) {
+    if (typeof phone !== 'string' || typeof otp !== 'string' || !PHONE_RE.test(phone) || !OTP_RE.test(otp)) {
         return res.status(400).json({ error: 'Invalid phone number or OTP format' });
     }
 
@@ -185,21 +187,75 @@ export const phoneVerifyOtp = async (req: Request, res: Response) => {
             return res.status(400).json({ error: 'Incorrect OTP', attempts_left: Math.max(0, 3 - bump.attempts) });
         }
 
-        // 3. Correct OTP -> mark verified
-        await supabase
-            .from('otp_verifications')
-            .update({ verified: true })
-            .eq('id', record.id);
-
-        // Check if user exists
-        const { data: user } = await supabase
+        // 3. Look up existing user BEFORE claiming the OTP so errors/ineligible accounts don't burn it
+        const { data: user, error: userError } = await supabase
             .from('users')
             .select('*')
             .eq('phone', phone)
-            .single();
+            .maybeSingle();
+
+        if (userError) {
+            logger.error('phoneVerifyOtp user lookup error:', userError);
+            return res.status(500).json({ error: 'Failed to look up account' });
+        }
+
+        if (user) {
+            if (!user.email) {
+                return res.status(503).json({
+                    error: 'Supabase session requires an email or configured Supabase Phone Auth provider',
+                });
+            }
+            if (user.is_banned === true || (await isBanned(user.id))) {
+                return res.status(403).json({
+                    error: 'This account is suspended. Contact support if you think this is a mistake.',
+                });
+            }
+
+            // Defense-in-depth against pre-existing unverified public.users.phone values:
+            // require Supabase Auth to confirm ownership of the matching phone number.
+            const { data: authLookup, error: authLookupErr } = await supabase.auth.admin.getUserById(user.id);
+            if (authLookupErr || !authLookup?.user) {
+                logger.error('phoneVerifyOtp failed to check Supabase Auth phone confirmation', {
+                    userId: user.id,
+                    error: authLookupErr?.message,
+                });
+                return res.status(503).json({ error: 'Unable to verify phone ownership right now' });
+            }
+            const authPhoneDigits = String(authLookup.user.phone ?? '').replace(/\D/g, '');
+            const matchesAuthPhone = authPhoneDigits === phone || authPhoneDigits === `91${phone}`;
+            if (!authLookup.user.phone_confirmed_at || !matchesAuthPhone) {
+                return res.status(403).json({
+                    error: 'This phone number is not verified for sign-in. Sign in with email instead.',
+                });
+            }
+        }
+
+        // 4. Atomically claim the OTP so concurrent requests cannot replay it
+        const { data: claimed, error: claimError } = await supabase
+            .from('otp_verifications')
+            .update({ verified: true })
+            .eq('id', record.id)
+            .eq('verified', false)
+            .select('id')
+            .maybeSingle();
+
+        if (claimError || !claimed) {
+            return res.status(400).json({ error: 'Invalid or expired OTP' });
+        }
 
         if (user) {
             const session = await mintSupabaseSession(user.email);
+            try {
+                const { error: delErr } = await supabase
+                    .from('otp_verifications')
+                    .delete()
+                    .eq('id', record.id);
+                if (delErr) {
+                    logger.warn('Failed to delete consumed OTP row after session creation', { error: delErr.message });
+                }
+            } catch (delErr) {
+                logger.warn('Failed to delete consumed OTP row after session creation', { error: delErr });
+            }
 
             return res.json({
                 isNewUser: false,
@@ -225,13 +281,17 @@ export const phoneVerifyOtp = async (req: Request, res: Response) => {
 };
 
 export const phoneCompleteProfile = async (req: Request, res: Response) => {
-    const { phone, verification_id, name, college_name, year, onboarding_answers } = req.body;
+    const { phone, verification_id, name, college_name, year, onboarding_answers } = req.body ?? {};
 
-    if (!phone || !verification_id || !name) {
-        return res.status(400).json({ error: 'Missing required fields' });
-    }
-    if (!/^[6-9]\d{9}$/.test(String(phone))) {
+    if (typeof phone !== 'string' || !PHONE_RE.test(phone)) {
         return res.status(400).json({ error: 'Invalid Indian mobile number' });
+    }
+    if (typeof verification_id !== 'string' || !UUID_RE.test(verification_id)) {
+        return res.status(400).json({ error: 'Invalid verification_id' });
+    }
+    const trimmedName = typeof name === 'string' ? name.trim() : '';
+    if (!trimmedName || trimmedName.length > 120) {
+        return res.status(400).json({ error: 'Name is required and must be 120 characters or fewer' });
     }
 
     try {
@@ -260,7 +320,7 @@ export const phoneCompleteProfile = async (req: Request, res: Response) => {
             password: autoPassword,
             email_confirm: true,
             phone_confirm: true,
-            user_metadata: { full_name: name }
+            user_metadata: { full_name: trimmedName }
         });
 
         if (authError) {
@@ -277,9 +337,9 @@ export const phoneCompleteProfile = async (req: Request, res: Response) => {
                 id: userId,
                 phone,
                 email: pseudoEmail,
-                full_name: name,
-                college_name: college_name || null,
-                year_of_study: year || null,
+                full_name: trimmedName,
+                college_name: typeof college_name === 'string' ? college_name : null,
+                year_of_study: typeof year === 'string' || typeof year === 'number' ? year : null,
                 onboarding_answers: onboarding_answers || null
             }]);
 
@@ -291,8 +351,23 @@ export const phoneCompleteProfile = async (req: Request, res: Response) => {
             return res.status(500).json({ error: 'Failed to create user profile' });
         }
 
-        // 3. Mint genuine Supabase session (never sign locally with JWT_SECRET)
-        const session = await mintSupabaseSession(pseudoEmail);
+        // 3. Mint genuine Supabase session (never sign locally with JWT_SECRET); roll back both rows if it fails
+        let session: { access_token: string; refresh_token: string };
+        try {
+            session = await mintSupabaseSession(pseudoEmail);
+        } catch (sessionErr) {
+            try {
+                await supabase.from('users').delete().eq('id', userId);
+            } catch (cleanupErr) {
+                logger.error('Failed to roll back public.users row after session creation failure:', cleanupErr);
+            }
+            try {
+                await supabase.auth.admin.deleteUser(userId);
+            } catch (cleanupErr) {
+                logger.error('Failed to roll back auth user after session creation failure:', cleanupErr);
+            }
+            throw sessionErr;
+        }
 
         return res.status(201).json({
             token: session.access_token,
@@ -300,7 +375,7 @@ export const phoneCompleteProfile = async (req: Request, res: Response) => {
             user: {
                 id: userId,
                 email: pseudoEmail,
-                full_name: name,
+                full_name: trimmedName,
                 phone
             }
         });

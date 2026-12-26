@@ -10,6 +10,7 @@ type RateLimitConfig = Partial<Options> & {
 };
 
 const STORE_WARN_INTERVAL_MS = 30_000;
+const REDIS_COMMAND_TIMEOUT_MS = 500;
 let lastStoreWarnAt = 0;
 
 function warnStoreError(prefix: string, err: unknown) {
@@ -21,12 +22,29 @@ function warnStoreError(prefix: string, err: unknown) {
   }
 }
 
+async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  // Attach a no-op catch so a late rejection after timeout does not trigger unhandledRejection.
+  promise.catch(() => {});
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    if (typeof timer.unref === 'function') timer.unref();
+  });
+  try {
+    return await Promise.race([promise, timeout]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
 const store = (prefix: string) =>
   new RedisStore({
     prefix: `${env.RATE_LIMIT_REDIS_PREFIX}${prefix}:`,
     sendCommand: async (...args: string[]) => {
       try {
-        return await (redis as any).call(...args);
+        // config/redis.ts sets maxRetriesPerRequest: null for BullMQ, so bound wait here.
+        const command = Promise.resolve((redis as any).call(...args));
+        return await withTimeout(command, REDIS_COMMAND_TIMEOUT_MS, 'Redis rate-limit command');
       } catch (err) {
         warnStoreError(prefix, err);
         throw err;

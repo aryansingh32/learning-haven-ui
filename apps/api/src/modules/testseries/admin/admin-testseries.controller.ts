@@ -10,19 +10,27 @@ import {
 
 const uuidSchema = z.string().uuid();
 const dateStringSchema = z.string().refine((v) => !Number.isNaN(Date.parse(v)), 'Invalid date string');
+const httpUrlSchema = z.string().url().refine((v) => {
+  try {
+    const protocol = new URL(v).protocol;
+    return protocol === 'http:' || protocol === 'https:';
+  } catch {
+    return false;
+  }
+}, 'URL must use http or https');
 
 const createExamCategorySchema = z.object({
   slug: z.string().trim().min(1).max(120).optional(),
   name: z.string().trim().min(1).max(200),
   description: z.string().max(2000).nullable().optional(),
-  iconUrl: z.string().url().nullable().optional(),
+  iconUrl: httpUrlSchema.nullable().optional(),
   sortOrder: z.number().int().min(0).max(10000).optional(),
 }).strict();
 
 const updateExamCategorySchema = z.object({
   name: z.string().trim().min(1).max(200).optional(),
   description: z.string().max(2000).nullable().optional(),
-  iconUrl: z.string().url().nullable().optional(),
+  iconUrl: httpUrlSchema.nullable().optional(),
   isActive: z.boolean().optional(),
   sortOrder: z.number().int().min(0).max(10000).optional(),
 }).strict();
