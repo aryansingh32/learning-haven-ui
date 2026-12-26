@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, BookOpenCheck, Briefcase, Building2, ClipboardList, GraduationCap, History, LayoutDashboard, LogOut, Menu, Settings, Shield, Users, UsersRound, X, Library, MessagesSquare } from 'lucide-react';
+import { BarChart3, BookOpenCheck, Briefcase, Building2, ClipboardList, Database, GraduationCap, History, LayoutDashboard, LogOut, Menu, Settings, Shield, Users, UsersRound, X, Library, MessagesSquare } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { api } from '@/api/client';
 import type { Permission } from '@/api/types';
@@ -17,6 +17,7 @@ const NAV: Array<{ to: string; label: string; icon: LucideIcon; needs?: Permissi
   { to: 'placements', label: 'Placements', icon: Briefcase, needs: ['placements.manage', 'reports.view'], moduleId: 'placement' },
   { to: 'courses', label: 'Courses', icon: GraduationCap, needs: ['assessments.create', 'reports.view'] },
   { to: 'content', label: 'Content', icon: Library, needs: 'content.create' },
+  { to: 'question-bank', label: 'Question Bank', icon: Database, needs: ['content.create', 'assessments.create', 'reports.view'], moduleId: 'question-bank' },
   { to: 'tests', label: 'Tests', icon: BookOpenCheck, needs: ['content.create', 'assessments.create'], moduleId: 'question-bank' },
   { to: 'community', label: 'Community', icon: MessagesSquare, needs: 'community.moderate' },
   { to: 'batches', label: 'Batches', icon: UsersRound, needs: 'members.view' },

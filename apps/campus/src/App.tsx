@@ -14,6 +14,7 @@ const Roles = lazy(() => import('@/pages/Roles'));
 const People = lazy(() => import('@/pages/People'));
 const Batches = lazy(() => import('@/pages/Batches'));
 const Tests = lazy(() => import('@/pages/Tests'));
+const QuestionBank = lazy(() => import('@/pages/QuestionBank'));
 const TestEditor = lazy(() => import('@/pages/TestEditor'));
 const Assignments = lazy(() => import('@/pages/Assignments'));
 const AssignmentResults = lazy(() => import('@/pages/AssignmentResults'));
@@ -144,6 +145,7 @@ export default function App() {
             <Route path="people" element={<People />} />
             <Route path="batches" element={<Batches />} />
             <Route path="tests" element={<Tests />} />
+            <Route path="question-bank" element={<QuestionBank />} />
             <Route path="tests/:testId" element={<TestEditor />} />
             <Route path="assignments" element={<Assignments />} />
             <Route path="assignments/:assignmentId" element={<AssignmentResults />} />
