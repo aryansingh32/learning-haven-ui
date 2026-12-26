@@ -152,12 +152,14 @@ function Members({ orgId, canManage }: { orgId: string; canManage: boolean }) {
               )}
               <TableHead>Name</TableHead><TableHead>Roll no.</TableHead><TableHead>Department</TableHead>
               <TableHead>Batches</TableHead>{showRecord && <TableHead>Academic record</TableHead>}<TableHead>Role</TableHead><TableHead>Status</TableHead>
+              {canManage && <TableHead className="w-20"><span className="sr-only">Actions</span></TableHead>}
             </TableRow>
           </TableHeader>
           <TableBody>
             {filtered.map((m) => {
               const isMe = m.email === session?.email;
               const editable = canManage && !isMe && m.role !== 'owner';
+              const profileEditable = canManage && m.role !== 'owner';
               return (
                 <TableRow key={m.userId}>
                   {canManage && (
@@ -202,6 +204,15 @@ function Members({ orgId, canManage }: { orgId: string; canManage: boolean }) {
                       </Button>
                     ) : <Badge variant={m.status === 'active' ? 'secondary' : 'destructive'}>{m.status === 'active' ? 'Active' : 'Suspended'}</Badge>}
                   </TableCell>
+                  {canManage && (
+                    <TableCell className="text-right">
+                      {profileEditable && (
+                        <Button size="sm" variant="outline" onClick={() => setEditing(m)} aria-label={`Edit ${m.fullName ?? m.email}`}>
+                          Edit
+                        </Button>
+                      )}
+                    </TableCell>
+                  )}
                 </TableRow>
               );
             })}
@@ -210,7 +221,7 @@ function Members({ orgId, canManage }: { orgId: string; canManage: boolean }) {
       </div>
       {canManage && <p className="text-xs text-muted-foreground">Click a status to suspend or restore someone. Suspended people lose access immediately.</p>}
       {editing && (
-        <RecordDialog member={editing} departments={departments.data ?? []} onClose={() => setEditing(null)}
+        <EditMemberDialog member={editing} departments={departments.data ?? []} onClose={() => setEditing(null)}
           onSave={(body) => update.mutate({ userId: editing.userId, body }, { onSuccess: () => setEditing(null) })} saving={update.isPending} />
       )}
     </div>
@@ -345,40 +356,61 @@ function Pending({ orgId }: { orgId: string }) {
   );
 }
 
-/** CGPA, backlogs and school marks — used by eligibility rules on placement tests. */
-function RecordDialog({ member, departments, onClose, onSave, saving }: {
+/** Edit member profile: department for all members, roll number for students, and academic record when permitted. */
+function EditMemberDialog({ member, departments, onClose, onSave, saving }: {
   member: Member; departments: Department[]; onClose: () => void; saving: boolean;
-  onSave: (body: { departmentId: string | null; record: AcademicRecord }) => void;
+  onSave: (body: { rollNumber?: string | null; departmentId: string | null; record?: AcademicRecord }) => void;
 }) {
-  const r = member.record!;
-  const [cgpa, setCgpa] = useState(r.cgpa?.toString() ?? '');
-  const [backlogs, setBacklogs] = useState(r.backlogs?.toString() ?? '');
-  const [tenth, setTenth] = useState(r.tenthPercent?.toString() ?? '');
-  const [twelfth, setTwelfth] = useState(r.twelfthPercent?.toString() ?? '');
+  const isStudent = member.role === 'student';
+  const r = member.record;
+  const [rollNumber, setRollNumber] = useState(member.rollNumber ?? '');
+  const [cgpa, setCgpa] = useState(r?.cgpa?.toString() ?? '');
+  const [backlogs, setBacklogs] = useState(r?.backlogs?.toString() ?? '');
+  const [tenth, setTenth] = useState(r?.tenthPercent?.toString() ?? '');
+  const [twelfth, setTwelfth] = useState(r?.twelfthPercent?.toString() ?? '');
   const [departmentId, setDepartmentId] = useState(member.departmentId ?? '');
   const n = (v: string) => (v.trim() === '' ? null : Number(v));
+
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <DialogHeader><DialogTitle>Academic record · {member.fullName ?? member.email}</DialogTitle></DialogHeader>
+    <Dialog open onOpenChange={(o) => { if (!o && !saving) onClose(); }}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Edit {isStudent ? 'student' : 'member'} · {member.fullName ?? member.email}</DialogTitle>
+        </DialogHeader>
         <form className="space-y-4" onSubmit={(e) => {
           e.preventDefault();
-          onSave({ departmentId: departmentId || null, record: { cgpa: n(cgpa), backlogs: n(backlogs), tenthPercent: n(tenth), twelfthPercent: n(twelfth) } });
+          const body: { rollNumber?: string | null; departmentId: string | null; record?: AcademicRecord } = {
+            departmentId: departmentId || null,
+          };
+          if (isStudent) {
+            body.rollNumber = rollNumber.trim() || null;
+          }
+          if (isStudent && r) {
+            body.record = { cgpa: n(cgpa), backlogs: n(backlogs), tenthPercent: n(tenth), twelfthPercent: n(twelfth) };
+          }
+          onSave(body);
         }}>
+          {isStudent && (
+            <Field label="Roll number" htmlFor="r-roll" hint="Up to 40 characters, e.g. 21CS001.">
+              <Input id="r-roll" maxLength={40} value={rollNumber} onChange={(e) => setRollNumber(e.target.value)} placeholder="21CS001" />
+            </Field>
+          )}
           <Field label="Department or branch" htmlFor="r-dept">
             <select id="r-dept" value={departmentId} onChange={(e) => setDepartmentId(e.target.value)} className="w-full rounded-md border bg-card px-3 py-2 text-sm">
               <option value="">None</option>
               {departments.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.code})</option>)}
             </select>
           </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="CGPA (out of 10)" htmlFor="r-cgpa"><Input id="r-cgpa" type="number" step="0.01" min={0} max={10} value={cgpa} onChange={(e) => setCgpa(e.target.value)} /></Field>
-            <Field label="Active backlogs" htmlFor="r-back"><Input id="r-back" type="number" min={0} max={100} value={backlogs} onChange={(e) => setBacklogs(e.target.value)} /></Field>
-            <Field label="10th %" htmlFor="r-10"><Input id="r-10" type="number" step="0.01" min={0} max={100} value={tenth} onChange={(e) => setTenth(e.target.value)} /></Field>
-            <Field label="12th / diploma %" htmlFor="r-12"><Input id="r-12" type="number" step="0.01" min={0} max={100} value={twelfth} onChange={(e) => setTwelfth(e.target.value)} /></Field>
-          </div>
+          {isStudent && r && (
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="CGPA (out of 10)" htmlFor="r-cgpa"><Input id="r-cgpa" type="number" step="0.01" min={0} max={10} value={cgpa} onChange={(e) => setCgpa(e.target.value)} /></Field>
+              <Field label="Active backlogs" htmlFor="r-back"><Input id="r-back" type="number" min={0} max={100} value={backlogs} onChange={(e) => setBacklogs(e.target.value)} /></Field>
+              <Field label="10th %" htmlFor="r-10"><Input id="r-10" type="number" step="0.01" min={0} max={100} value={tenth} onChange={(e) => setTenth(e.target.value)} /></Field>
+              <Field label="12th / diploma %" htmlFor="r-12"><Input id="r-12" type="number" step="0.01" min={0} max={100} value={twelfth} onChange={(e) => setTwelfth(e.target.value)} /></Field>
+            </div>
+          )}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+            <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
             <Button type="submit" disabled={saving}>Save</Button>
           </DialogFooter>
         </form>

@@ -47,11 +47,14 @@ import { cn } from '@/lib/utils';
 
 // ─── Types ────────────────────────────────────────────────────
 
-// Non-chapter content types rendered via the generic loop
-const NON_CHAPTER_CONTENT_TYPES: { key: ContentType; label: string }[] = [
+const NON_CHAPTER_CONTENT_TYPES: { key: ContentType; label: string; note?: string }[] = [
     { key: 'problems', label: 'Problems' },
     { key: 'build_stages', label: 'Build Stages' },
-    { key: 'testseries_questions', label: 'Test Series Questions' },
+    {
+        key: 'testseries_questions',
+        label: 'Test Series Questions',
+        note: 'Imports insert into the platform-wide CBT bank (public.testseries_questions) and match test_slug across all Forge tests without college scoping. Re-importing the same CSV creates duplicate rows.',
+    },
 ];
 
 // ─── Row status badge helper ──────────────────────────────────
@@ -238,10 +241,12 @@ interface ImportPanelProps {
 }
 
 const ImportPanel: React.FC<ImportPanelProps> = ({ contentType }) => {
+    const queryClient = useQueryClient();
     const [sheetUrl, setSheetUrl] = useState('');
     const [staged, setStaged] = useState<ParseResponse | null>(null);
     const [localRows, setLocalRows] = useState<ImportRow[]>([]);
     const [forcePublish, setForcePublish] = useState(false);
+    const [templateError, setTemplateError] = useState<string | null>(null);
     const fileInputRef = useRef<HTMLInputElement>(null);
 
     const parseMutation = useMutation({
@@ -250,6 +255,7 @@ const ImportPanel: React.FC<ImportPanelProps> = ({ contentType }) => {
         onSuccess: (data) => {
             setStaged(data);
             setLocalRows(data.rows);
+            void queryClient.invalidateQueries({ queryKey: ['content-import-history'] });
             toast.success(`Parsed ${data.total_rows} rows: ${data.valid_rows} valid, ${data.error_rows} errors`);
         },
         onError: (err: any) => {
@@ -261,6 +267,7 @@ const ImportPanel: React.FC<ImportPanelProps> = ({ contentType }) => {
         mutationFn: () =>
             contentImportService.publishBatch(staged!.batch_id, forcePublish),
         onSuccess: (result) => {
+            void queryClient.invalidateQueries({ queryKey: ['content-import-history'] });
             toast.success(`Published ${result.published} rows`);
             if (result.errors.length > 0) {
                 toast.warning(`${result.skipped} rows skipped with errors`);
@@ -270,6 +277,17 @@ const ImportPanel: React.FC<ImportPanelProps> = ({ contentType }) => {
             toast.error(err.response?.data?.error || 'Publish failed');
         },
     });
+
+    const handleDownloadTemplate = async () => {
+        setTemplateError(null);
+        try {
+            await contentImportService.downloadTemplate(contentType);
+        } catch (err: any) {
+            const msg = err?.response?.data?.error || err?.message || 'Failed to download template';
+            setTemplateError(msg);
+            toast.error(msg);
+        }
+    };
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
@@ -289,6 +307,7 @@ const ImportPanel: React.FC<ImportPanelProps> = ({ contentType }) => {
 
     const validCount = localRows.filter((r) => r.status === 'valid').length;
     const warningCount = localRows.filter((r) => r.status === 'warning').length;
+    const errorCount = localRows.filter((r) => r.status === 'error').length;
     const canPublish = staged && (validCount > 0 || (forcePublish && warningCount > 0));
     const isPublished = publishMutation.isSuccess;
 
@@ -299,7 +318,7 @@ const ImportPanel: React.FC<ImportPanelProps> = ({ contentType }) => {
                 <Button
                     variant="outline"
                     size="sm"
-                    onClick={() => contentImportService.downloadTemplate(contentType)}
+                    onClick={() => void handleDownloadTemplate()}
                 >
                     <Download className="w-4 h-4 mr-2" />
                     Download Template
@@ -322,8 +341,8 @@ const ImportPanel: React.FC<ImportPanelProps> = ({ contentType }) => {
                     onChange={handleFileChange}
                 />
 
-                <div className="flex-1 flex items-center gap-2 min-w-[280px]">
-                    <div className="relative flex-1">
+                <div className="flex-1 flex items-center gap-2 min-w-0 sm:min-w-[280px]">
+                    <div className="relative flex-1 min-w-0">
                         <Link2 className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                         <Input
                             placeholder="Paste Google Sheet URL…"
@@ -346,6 +365,44 @@ const ImportPanel: React.FC<ImportPanelProps> = ({ contentType }) => {
                 </div>
             </div>
 
+            {templateError && (
+                <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-sm text-red-200">
+                    Could not download template: {templateError}
+                </div>
+            )}
+
+            {parseMutation.isError && (
+                <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-sm text-red-200">
+                    Could not parse import file: {(parseMutation.error as any)?.response?.data?.error || (parseMutation.error as Error)?.message || 'Unknown error'}
+                </div>
+            )}
+
+            {publishMutation.isError && (
+                <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 px-4 py-2.5 text-sm text-red-200">
+                    Publish failed: {(publishMutation.error as any)?.response?.data?.error || (publishMutation.error as Error)?.message || 'Unknown error'}
+                </div>
+            )}
+
+            {publishMutation.isSuccess && publishMutation.data.errors.length > 0 && (
+                <div role="alert" className="rounded-md border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-200 space-y-1">
+                    <p className="font-medium">
+                        Published {publishMutation.data.published} row(s), skipped {publishMutation.data.skipped}:
+                    </p>
+                    <ul className="list-disc list-inside text-xs space-y-0.5">
+                        {publishMutation.data.errors.slice(0, 10).map((e, i) => <li key={i}>{e}</li>)}
+                    </ul>
+                    {publishMutation.data.errors.length > 10 && (
+                        <p className="text-xs opacity-80">…and {publishMutation.data.errors.length - 10} more error(s).</p>
+                    )}
+                </div>
+            )}
+
+            {!staged && !parseMutation.isPending && (
+                <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
+                    Download the CSV template, fill it in, then upload the CSV or paste a Google Sheet URL to stage and review rows before publishing.
+                </div>
+            )}
+
             {/* ── Staged results ── */}
             {staged && (
                 <>
@@ -353,23 +410,21 @@ const ImportPanel: React.FC<ImportPanelProps> = ({ contentType }) => {
                     <div className="flex flex-wrap items-center gap-4 p-4 border rounded-lg bg-card/60">
                         <div className="flex items-center gap-1.5 text-sm">
                             <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                            <span className="font-medium">{validCount}</span>
+                            <span className="font-medium tabular-nums">{validCount}</span>
                             <span className="text-muted-foreground">valid</span>
                         </div>
                         <div className="flex items-center gap-1.5 text-sm">
                             <AlertTriangle className="w-4 h-4 text-amber-500" />
-                            <span className="font-medium">{warningCount}</span>
+                            <span className="font-medium tabular-nums">{warningCount}</span>
                             <span className="text-muted-foreground">warnings</span>
                         </div>
                         <div className="flex items-center gap-1.5 text-sm">
                             <XCircle className="w-4 h-4 text-red-500" />
-                            <span className="font-medium">
-                                {localRows.filter((r) => r.status === 'error').length}
-                            </span>
+                            <span className="font-medium tabular-nums">{errorCount}</span>
                             <span className="text-muted-foreground">errors</span>
                         </div>
 
-                        <div className="ml-auto flex items-center gap-3">
+                        <div className="sm:ml-auto flex flex-wrap items-center gap-3">
                             <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
                                 <input
                                     type="checkbox"
@@ -377,7 +432,7 @@ const ImportPanel: React.FC<ImportPanelProps> = ({ contentType }) => {
                                     onChange={(e) => setForcePublish(e.target.checked)}
                                     className="accent-primary"
                                 />
-                                Publish valid rows, skip errors
+                                Include warnings (skip error rows)
                             </label>
 
                             <Button
@@ -399,10 +454,13 @@ const ImportPanel: React.FC<ImportPanelProps> = ({ contentType }) => {
                                 variant="ghost"
                                 size="icon"
                                 title="Reset"
+                                aria-label="Reset staged import"
                                 onClick={() => {
                                     setStaged(null);
                                     setLocalRows([]);
                                     setSheetUrl('');
+                                    publishMutation.reset();
+                                    parseMutation.reset();
                                     if (fileInputRef.current) fileInputRef.current.value = '';
                                 }}
                             >
@@ -459,10 +517,11 @@ const HistoryTab: React.FC = () => {
                 >
                     <option value="">All types</option>
                     {([
-                        { key: 'chapters_meta',  label: 'Chapter Metadata' },
-                        { key: 'chapter_steps',  label: 'Chapter Steps' },
-                        { key: 'problems',       label: 'Problems' },
-                        { key: 'build_stages',   label: 'Build Stages' },
+                        { key: 'chapters_meta',        label: 'Chapter Metadata' },
+                        { key: 'chapter_steps',        label: 'Chapter Steps' },
+                        { key: 'problems',             label: 'Problems' },
+                        { key: 'build_stages',         label: 'Build Stages' },
+                        { key: 'testseries_questions', label: 'Test Series Questions' },
                     ] as { key: ContentType; label: string }[]).map((ct) => (
                         <option key={ct.key} value={ct.key}>
                             {ct.label}
@@ -475,6 +534,15 @@ const HistoryTab: React.FC = () => {
             {historyQuery.isLoading ? (
                 <div className="flex justify-center py-10">
                     <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+                </div>
+            ) : historyQuery.isError ? (
+                <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-6 text-center space-y-2">
+                    <p className="text-sm text-red-200">
+                        Could not load import history{(historyQuery.error as any)?.response?.data?.error ? `: ${(historyQuery.error as any).response.data.error}` : '.'}
+                    </p>
+                    <Button size="sm" variant="outline" disabled={historyQuery.isFetching} onClick={() => void historyQuery.refetch()}>
+                        {historyQuery.isFetching ? 'Retrying…' : 'Retry'}
+                    </Button>
                 </div>
             ) : (
                 <div className="border rounded-lg overflow-auto">
@@ -538,6 +606,13 @@ const HistoryTab: React.FC = () => {
                                                     {batchDetailQuery.isLoading ? (
                                                         <div className="flex justify-center py-4">
                                                             <Loader2 className="w-5 h-5 animate-spin" />
+                                                        </div>
+                                                    ) : batchDetailQuery.isError ? (
+                                                        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-sm text-red-200">
+                                                            <span>Could not load batch rows.</span>
+                                                            <Button size="sm" variant="outline" disabled={batchDetailQuery.isFetching} onClick={() => void batchDetailQuery.refetch()}>
+                                                                {batchDetailQuery.isFetching ? 'Retrying…' : 'Retry'}
+                                                            </Button>
                                                         </div>
                                                     ) : batchDetailQuery.data ? (
                                                         <StagedRowsTable
@@ -605,16 +680,20 @@ const ContentImport: React.FC = () => {
         <div className="space-y-6">
             {/* Header */}
             <div>
-                <h2 className="text-3xl font-bold tracking-tight">Content Import</h2>
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">Content Import</h2>
                 <p className="text-muted-foreground mt-1">
                     Upload CSV files or import from Google Sheets. Rows are staged for review
                     before being published to live tables.
                 </p>
             </div>
 
+            <div className="rounded-md border border-blue-500/30 bg-blue-500/10 px-4 py-3 text-sm text-blue-200">
+                <strong>Scope:</strong> imports here write to the global Forge platform catalog (not scoped to a single college). To import questions into a college test, use the test editor in Forge Campus.
+            </div>
+
             {/* Main Tabs */}
             <Tabs defaultValue="chapters">
-                <TabsList className="grid grid-cols-5 w-full max-w-3xl">
+                <TabsList className="flex flex-wrap h-auto w-full max-w-3xl justify-start gap-1 sm:grid sm:grid-cols-5">
                     <TabsTrigger value="chapters">Chapters</TabsTrigger>
                     <TabsTrigger value="problems">Problems</TabsTrigger>
                     <TabsTrigger value="build_stages">Build Stages</TabsTrigger>
@@ -660,8 +739,13 @@ const ContentImport: React.FC = () => {
                 </TabsContent>
 
                 {/* ── Other content types ── */}
-                {NON_CHAPTER_CONTENT_TYPES.map(({ key, label }) => (
-                    <TabsContent key={key} value={key} className="mt-6">
+                {NON_CHAPTER_CONTENT_TYPES.map(({ key, note }) => (
+                    <TabsContent key={key} value={key} className="mt-6 space-y-4">
+                        {note && (
+                            <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+                                {note}
+                            </div>
+                        )}
                         <ImportPanel contentType={key} />
                     </TabsContent>
                 ))}

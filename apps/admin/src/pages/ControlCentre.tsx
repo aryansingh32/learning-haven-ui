@@ -22,9 +22,49 @@ interface Control { maintenance: boolean; maintenanceMessage: string; signupsOpe
 
 const errorOf = (e: any) => e?.response?.data?.error || e?.message || 'Something went wrong';
 const MODULE_LABEL: Record<string, string> = {
-  'module.ai': 'AI coach', 'module.code_execution': 'Running code', 'module.payments': 'New purchases',
-  'module.test_series': 'Test series', 'module.discussions': 'Course discussions', 'module.community': 'College community',
+  // Original 6 Forge platform switches
+  'module.ai': 'AI coach',
+  'module.code_execution': 'Running code',
+  'module.payments': 'New purchases',
+  'module.test_series': 'Test series',
+  'module.discussions': 'Course discussions',
+  'module.community': 'College community',
+  // 11 S2 Campus assessment module switches
+  'module.question_bank': 'Question bank',
+  'module.exams': 'Exam builder & assignments',
+  'module.exam_ops': 'Exam operations',
+  'module.proctoring': 'Proctoring & live board',
+  'module.integrity': 'Integrity & similarity',
+  'module.evaluation': 'Evaluation & marking',
+  'module.results': 'Results & objections',
+  'module.analytics': 'Analytics & insights',
+  'module.placement': 'Placement drives',
+  'module.notifications': 'Notifications & announcements',
+  'module.integrations': 'Integrations & webhooks',
 };
+
+const CORE_SWITCH_KEYS = new Set([
+  'module.ai',
+  'module.code_execution',
+  'module.payments',
+  'module.test_series',
+  'module.discussions',
+  'module.community',
+]);
+
+const ASSESSMENT_SWITCH_KEYS = new Set([
+  'module.question_bank',
+  'module.exams',
+  'module.exam_ops',
+  'module.proctoring',
+  'module.integrity',
+  'module.evaluation',
+  'module.results',
+  'module.analytics',
+  'module.placement',
+  'module.notifications',
+  'module.integrations',
+]);
 const AUDIENCE_LABEL = { everyone: 'Everyone', signed_in: 'Signed-in learners', colleges: 'College students' };
 const LEVEL_CLASS = {
   info: 'bg-blue-500/15 text-blue-300 border border-blue-500/30',
@@ -130,30 +170,71 @@ function KillSwitches({ flags, onSaved, confirm }: { flags: Flag[]; onSaved: () 
     onSuccess: (_r, v) => { toast.success(`${MODULE_LABEL[v.key] ?? v.key} ${v.enabled ? 'back on' : 'switched off'}`); onSaved(); },
     onError: (e) => toast.error(errorOf(e)),
   });
+
+  const sorted = [...flags].sort((a, b) => (MODULE_LABEL[a.key] ?? a.key).localeCompare(MODULE_LABEL[b.key] ?? b.key));
+  const coreFlags = sorted.filter((f) => CORE_SWITCH_KEYS.has(f.key));
+  const assessmentFlags = sorted.filter((f) => ASSESSMENT_SWITCH_KEYS.has(f.key));
+  const otherFlags = sorted.filter((f) => !CORE_SWITCH_KEYS.has(f.key) && !ASSESSMENT_SWITCH_KEYS.has(f.key));
+  const offCount = flags.filter((f) => !f.enabled).length;
+
+  const renderGroup = (title: string, items: Flag[]) => {
+    if (items.length === 0) return null;
+    return (
+      <div className="space-y-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+          {title} ({items.length})
+        </h3>
+        <div className="grid gap-2 grid-cols-1 sm:grid-cols-2">
+          {items.map((f) => {
+            const label = MODULE_LABEL[f.key] ?? f.key;
+            const isAssessment = ASSESSMENT_SWITCH_KEYS.has(f.key);
+            return (
+              <label key={f.key} className={`flex items-start gap-3 rounded-md border px-3 py-2.5 ${f.enabled ? '' : 'border-destructive bg-destructive/5'}`}>
+                <Switch className="mt-0.5 shrink-0" checked={f.enabled} aria-label={label} disabled={toggle.isPending}
+                  onCheckedChange={async (enabled) => {
+                    if (enabled || await confirm({
+                      title: `Switch off ${label}?`,
+                      description: isAssessment
+                        ? 'This switches the module off for every college immediately. Existing data is preserved and running exams finish.'
+                        : 'This switches the module off for everyone immediately. Existing data is preserved.',
+                      confirmLabel: 'Switch off',
+                      variant: 'destructive',
+                    })) toggle.mutate({ key: f.key, enabled });
+                  }} />
+                <span className="min-w-0 text-sm">
+                  <span className="flex flex-wrap items-center gap-1.5 font-medium">
+                    <span>{label}</span>
+                    {!f.enabled && <Badge variant="destructive">Off</Badge>}
+                  </span>
+                  <code className="block text-[11px] font-mono text-muted-foreground break-all">{f.key}</code>
+                  {f.description && <span className="mt-0.5 block text-xs text-muted-foreground">{f.description}</span>}
+                </span>
+              </label>
+            );
+          })}
+        </div>
+      </div>
+    );
+  };
+
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="text-base">Emergency switches</CardTitle>
-        <CardDescription>Turn a part of Forge off at once, for example if a provider is down or something is being abused. Learners see "switched off for a short while"; nothing is deleted.</CardDescription>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <CardTitle className="text-base">Emergency switches</CardTitle>
+            <CardDescription>Turn a part of Forge off at once, for example if a provider is down or something is being abused. Nothing is deleted, and running exams finish.</CardDescription>
+          </div>
+          <div className="flex flex-wrap gap-2 text-xs">
+            <Badge variant="secondary">{flags.length} switches</Badge>
+            {offCount > 0 && <Badge variant="destructive">{offCount} off</Badge>}
+          </div>
+        </div>
       </CardHeader>
-      <CardContent className="grid gap-2 sm:grid-cols-2">
-        {flags.map((f) => (
-          <label key={f.key} className={`flex items-start gap-3 rounded-md border px-3 py-2 ${f.enabled ? '' : 'border-destructive bg-destructive/5'}`}>
-            <Switch className="mt-0.5" checked={f.enabled} aria-label={MODULE_LABEL[f.key] ?? f.key} disabled={toggle.isPending}
-              onCheckedChange={async (enabled) => {
-                if (enabled || await confirm({
-                  title: `Switch off ${MODULE_LABEL[f.key] ?? f.key}?`,
-                  description: 'This switches the module off for everyone immediately.',
-                  confirmLabel: 'Switch off',
-                  variant: 'destructive',
-                })) toggle.mutate({ key: f.key, enabled });
-              }} />
-            <span className="text-sm">
-              <span className="font-medium">{MODULE_LABEL[f.key] ?? f.key}</span> {!f.enabled && <Badge variant="destructive" className="ml-1">Off</Badge>}
-              {f.description && <span className="block text-xs text-muted-foreground">{f.description}</span>}
-            </span>
-          </label>
-        ))}
+      <CardContent className="space-y-5">
+        {renderGroup('Forge platform', coreFlags)}
+        {renderGroup('Campus assessment modules', assessmentFlags)}
+        {renderGroup('Other switches', otherFlags)}
         {flags.length === 0 && <p className="text-sm text-muted-foreground">No switches yet (the control-centre migration hasn't been applied).</p>}
       </CardContent>
     </Card>

@@ -193,12 +193,24 @@ function NewBatch({ open, onClose, orgId, departments, onCreated }: {
 }) {
   const [name, setName] = useState('');
   const [departmentId, setDepartmentId] = useState('');
+  const [academicYear, setAcademicYear] = useState('');
   const [graduationYear, setGraduationYear] = useState('');
   const create = useMutation({
     mutationFn: () => post(`/orgs/${orgId}/batches`, {
-      name, departmentId: departmentId || null, graduationYear: graduationYear ? Number(graduationYear) : null,
+      name,
+      departmentId: departmentId || null,
+      academicYear: academicYear.trim() || null,
+      graduationYear: graduationYear ? Number(graduationYear) : null,
     }),
-    onSuccess: () => { toast.success('Batch created'); onCreated(); onClose(); setName(''); setDepartmentId(''); setGraduationYear(''); },
+    onSuccess: () => {
+      toast.success('Batch created');
+      onCreated();
+      onClose();
+      setName('');
+      setDepartmentId('');
+      setAcademicYear('');
+      setGraduationYear('');
+    },
     onError: (e) => toast.error(e.message),
   });
   const submit = (e: FormEvent) => { e.preventDefault(); create.mutate(); };
@@ -217,9 +229,14 @@ function NewBatch({ open, onClose, orgId, departments, onCreated }: {
               {departments.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.code})</option>)}
             </select>
           </Field>
-          <Field label="Graduation year" htmlFor="batch-year">
-            <Input id="batch-year" type="number" min={2000} max={2100} value={graduationYear} onChange={(e) => setGraduationYear(e.target.value)} />
-          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Academic year (optional)" htmlFor="batch-academic-year" hint="Up to 20 chars, e.g. 2026-27.">
+              <Input id="batch-academic-year" maxLength={20} placeholder="2026-27" value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} />
+            </Field>
+            <Field label="Graduation year" htmlFor="batch-year">
+              <Input id="batch-year" type="number" min={2000} max={2100} value={graduationYear} onChange={(e) => setGraduationYear(e.target.value)} />
+            </Field>
+          </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
             <Button type="submit" disabled={create.isPending}>Create batch</Button>
