@@ -94,5 +94,7 @@ export function pickInkForHex(hex: string | null | undefined): '#171A35' | '#FFF
   const g = parseInt(expanded.slice(2, 4), 16);
   const b = parseInt(expanded.slice(4, 6), 16);
   const lum = 0.2126 * toLinear(r) + 0.7152 * toLinear(g) + 0.0722 * toLinear(b);
-  return lum > 0.38 ? '#171A35' : '#FFFFFF';
+  const contrastDark = (lum + 0.05) / (0.0115 + 0.05);
+  const contrastWhite = 1.05 / (lum + 0.05);
+  return contrastDark >= contrastWhite ? '#171A35' : '#FFFFFF';
 }

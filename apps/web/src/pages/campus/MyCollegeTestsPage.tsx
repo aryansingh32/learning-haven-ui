@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { AlertTriangle, CalendarClock, CheckCircle2, ClipboardCheck } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -34,14 +34,19 @@ const EMPTY_COPY: Record<AssignmentBucket, { title: string; description: string;
 export default function MyCollegeTestsPage() {
   const { assignments, grouped } = useCollegeContext();
   const [tab, setTab] = useState<AssignmentBucket>('todo');
+  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
 
   const onTabKeyDown = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
     if (e.key === 'ArrowRight') {
       e.preventDefault();
-      setTab(TABS[(index + 1) % TABS.length].key);
+      const nextIndex = (index + 1) % TABS.length;
+      setTab(TABS[nextIndex].key);
+      tabRefs.current[nextIndex]?.focus();
     } else if (e.key === 'ArrowLeft') {
       e.preventDefault();
-      setTab(TABS[(index - 1 + TABS.length) % TABS.length].key);
+      const nextIndex = (index - 1 + TABS.length) % TABS.length;
+      setTab(TABS[nextIndex].key);
+      tabRefs.current[nextIndex]?.focus();
     }
   };
 
@@ -66,6 +71,7 @@ export default function MyCollegeTestsPage() {
           return (
             <button
               key={t.key}
+              ref={(el) => { tabRefs.current[index] = el; }}
               id={`college-tests-tab-${t.key}`}
               role="tab"
               type="button"

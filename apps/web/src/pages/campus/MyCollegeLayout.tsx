@@ -63,7 +63,7 @@ function CollegeLogo({ college }: { college: CampusMembership }) {
       <img
         src={college.logoUrl}
         alt=""
-        className="h-10 w-10 shrink-0 rounded-xl border border-border bg-card object-contain p-1"
+        className="h-8 w-8 shrink-0 rounded-lg border border-border bg-card object-contain p-0.5"
       />
     );
   }
@@ -73,12 +73,12 @@ function CollegeLogo({ college }: { college: CampusMembership }) {
     <span
       aria-hidden="true"
       className={cn(
-        'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl font-sans text-sm font-bold',
+        'flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-sans text-[13px] font-bold leading-none',
         !college.brandColor && 'bg-ink text-ink-foreground',
       )}
       style={college.brandColor ? { backgroundColor: college.brandColor, color: ink } : undefined}
     >
-      {initials || <GraduationCap className="h-5 w-5" />}
+      {initials || <GraduationCap className="h-4 w-4" />}
     </span>
   );
 }
@@ -88,7 +88,7 @@ function CollegeLoadingSkeleton() {
     <div className="mx-auto max-w-5xl space-y-6 pb-16" aria-busy="true" aria-label="Loading college hub">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div className="flex items-center gap-3">
-          <Skeleton className="h-10 w-10 shrink-0 rounded-xl" />
+          <Skeleton className="h-8 w-8 shrink-0 rounded-lg" />
           <div className="space-y-2">
             <Skeleton className="h-8 w-64 max-w-[70vw] rounded-lg" />
             <Skeleton className="h-4 w-40 max-w-[50vw] rounded" />
@@ -294,7 +294,6 @@ export default function MyCollegeLayout() {
             </Link>
             <Link
               to="/settings/notifications"
-              aria-label="Notification settings"
               className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <Bell className="h-4 w-4 shrink-0 text-primary" aria-hidden="true" />

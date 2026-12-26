@@ -163,6 +163,7 @@ describe('campusHelpers', () => {
 
   it('picks readable foreground ink for custom college colors', () => {
     expect(pickInkForHex('#F2C14E')).toBe('#171A35');
+    expect(pickInkForHex('#E8954A')).toBe('#171A35');
     expect(pickInkForHex('#FFFFFF')).toBe('#171A35');
     expect(pickInkForHex('#171A35')).toBe('#FFFFFF');
     expect(pickInkForHex('#2A63BC')).toBe('#FFFFFF');

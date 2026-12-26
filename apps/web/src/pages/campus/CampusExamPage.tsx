@@ -516,6 +516,10 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
   const [remaining, setRemaining] = useState(secondsLeft);
 
   const pending = useRef(new Map<string, SavePayload>());
+  const lastSavedRef = useRef<Record<string, AttemptAnswer>>(
+    Object.fromEntries((initial.answers ?? []).map((a) => [a.question_id, a])),
+  );
+  const rejectedPayloadsRef = useRef(new Map<string, { payload: SavePayload; message: string }>());
   const inFlight = useRef(false);
   const flushPromiseRef = useRef<Promise<void> | null>(null);
   const retryTimer = useRef<ReturnType<typeof setTimeout>>();
@@ -542,12 +546,49 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     } catch { /* storage blocked or full */ }
   }, [pendingKey]);
 
-  const persistUnsyncedToLocal = useCallback(() => {
-    if (pending.current.size === 0) return;
+  const applySavedPayload = (prevSaved: AttemptAnswer | undefined, qid: string, payload: SavePayload, status: AnswerStatus): AttemptAnswer => ({
+    question_id: qid,
+    status,
+    selected_options: payload.selectedOptions !== undefined
+      ? (payload.selectedOptions?.length ? payload.selectedOptions : null)
+      : prevSaved?.selected_options ?? null,
+    nat_value: payload.natValue !== undefined ? payload.natValue : prevSaved?.nat_value ?? null,
+    code: payload.code !== undefined ? payload.code : prevSaved?.code ?? null,
+    language: payload.language !== undefined ? payload.language : prevSaved?.language ?? null,
+    text_value: payload.textValue !== undefined ? payload.textValue : prevSaved?.text_value ?? null,
+  });
+
+  const revertToLastSaved = useCallback((qid: string) => {
+    const fallback: AttemptAnswer = lastSavedRef.current[qid] ?? {
+      question_id: qid,
+      status: 'visited',
+      selected_options: null,
+      nat_value: null,
+    };
+    setAnswers((prev) => {
+      const nextAnswers = { ...prev, [qid]: fallback };
+      answersRef.current = nextAnswers;
+      return nextAnswers;
+    });
+  }, []);
+
+  const allRejectedEntries = useCallback((): Array<[string, SavePayload, string]> => (
+    Array.from(rejectedPayloadsRef.current.entries()).map(([qid, entry]) => [qid, entry.payload, entry.message])
+  ), []);
+
+  const persistUnsyncedToLocal = useCallback((extraRejected: Array<[string, SavePayload, string]> = []) => {
+    const entries: Record<string, SavePayload> = Object.fromEntries(pending.current.entries());
+    const rejected: Record<string, { payload: SavePayload; message: string }> = {};
+    for (const [qid, payload, message] of extraRejected) {
+      entries[qid] = payload;
+      rejected[qid] = { payload, message };
+    }
+    if (Object.keys(entries).length === 0) return;
     try {
       localStorage.setItem(unsyncedKey, JSON.stringify({
         savedAt: new Date().toISOString(),
-        entries: Object.fromEntries(pending.current.entries()),
+        entries,
+        ...(Object.keys(rejected).length > 0 ? { rejected } : {}),
       }));
     } catch { /* storage blocked or full */ }
   }, [unsyncedKey]);
@@ -590,7 +631,11 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
   }, [persistPending]);
 
   /** Last chance to get unsaved answers in before the server scores or closes a section. */
-  const drainSaves = useCallback(async (): Promise<{ failedCount: number; rejectedCount: number }> => {
+  const drainSaves = useCallback(async (): Promise<{
+    failedCount: number;
+    rejectedCount: number;
+    rejectedEntries: Array<[string, SavePayload, string]>;
+  }> => {
     flushDraftTimers();
     if (flushPromiseRef.current) {
       try { await flushPromiseRef.current; } catch { /* handled below */ }
@@ -600,20 +645,29 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     for (const [qid, payload] of snapshot) {
       try {
         const res = await saveCampusAnswer(attemptId, qid, payload, { retries: 2 });
+        const savedEntry = applySavedPayload(lastSavedRef.current[qid], qid, payload, res.status);
+        lastSavedRef.current[qid] = savedEntry;
         if (pending.current.get(qid) === payload) {
           pending.current.delete(qid);
-          setAnswers((prev) => ({
-            ...prev,
-            [qid]: { ...(prev[qid] ?? { question_id: qid, selected_options: null, nat_value: null }), status: res.status },
-          }));
+          rejectedPayloadsRef.current.delete(qid);
+          setAnswers((prev) => {
+            const nextAnswers = { ...prev, [qid]: savedEntry };
+            answersRef.current = nextAnswers;
+            return nextAnswers;
+          });
         }
       } catch (e) {
         if (e instanceof CampusApiError && (e.status === 409 || e.status === 423)) {
           if (pending.current.get(qid) === payload) pending.current.delete(qid);
         } else if (e instanceof CampusApiError && (e.status === 400 || e.status === 422)) {
-          // Server permanently rejected this payload; drop it from the retry queue so submit can recover.
-          if (pending.current.get(qid) === payload) pending.current.delete(qid);
-          rejectedNow[qid] = e.message || 'That answer could not be accepted by the server.';
+          // Server permanently rejected this payload; drop it from the retry queue while keeping it for recovery/local backup.
+          if (pending.current.get(qid) === payload) {
+            const msg = e.message || 'That answer could not be accepted by the server.';
+            pending.current.delete(qid);
+            rejectedPayloadsRef.current.set(qid, { payload, message: msg });
+            rejectedNow[qid] = msg;
+            revertToLastSaved(qid);
+          }
         }
         // Keep transient/network failures in pending.current so nothing is silently lost.
       }
@@ -623,15 +677,16 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     }
     persistPending();
     const failedCount = pending.current.size;
-    const rejectedCount = Object.keys(rejectedNow).length;
+    const rejectedEntries = allRejectedEntries();
+    const rejectedCount = rejectedEntries.length;
     if (failedCount === 0) {
       setSaveState(rejectedCount > 0 ? 'idle' : 'saved');
       setSyncError(null);
     } else {
       setSaveState('error');
     }
-    return { failedCount, rejectedCount };
-  }, [attemptId, flushDraftTimers, persistPending]);
+    return { failedCount, rejectedCount, rejectedEntries };
+  }, [allRejectedEntries, attemptId, flushDraftTimers, persistPending, revertToLastSaved]);
 
   const toResult = useCallback((reason: string, unsyncedCount = 0, receipt?: SubmissionReceipt | null) => {
     exitFullscreen();
@@ -653,7 +708,8 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     finished.current = true;
     setFinishing(true);
     setSubmitError(null);
-    const { failedCount, rejectedCount } = await drainSaves();
+    const { failedCount, rejectedCount, rejectedEntries } = await drainSaves();
+    const totalUnsynced = new Set([...pending.current.keys(), ...rejectedEntries.map(([qid]) => qid)]).size;
     if (failedCount > 0) {
       if (mode === 'early') {
         finished.current = false;
@@ -663,8 +719,10 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
         toast.error(msg);
         return;
       }
-      persistUnsyncedToLocal();
-      toast.warning(`${failedCount} ${failedCount === 1 ? 'answer' : 'answers'} could not sync before time ran out and were kept locally on this device.`);
+    }
+    if (mode === 'timeout' && totalUnsynced > 0) {
+      persistUnsyncedToLocal(rejectedEntries);
+      toast.warning(`${totalUnsynced} ${totalUnsynced === 1 ? 'answer' : 'answers'} could not sync before time ran out and were kept locally on this device.`);
     }
     if (mode === 'early' && rejectedCount > 0 && !options?.ignoreRejected) {
       finished.current = false;
@@ -676,7 +734,7 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     }
     try {
       const view = mode === 'early' ? await finishCampusSection(attemptId) : await fetchAttemptView(attemptId);
-      if (view.status === 'completed') return toResult(mode === 'early' ? 'manual' : 'timeout', mode === 'timeout' ? failedCount : 0, view.receipt ?? null);
+      if (view.status === 'completed') return toResult(mode === 'early' ? 'manual' : 'timeout', mode === 'timeout' ? totalUnsynced : 0, view.receipt ?? null);
       if (view.currentSection?.index === sectionIndex) {
         // The server's clock hasn't closed the section yet: keep going; the timer asks again.
         finished.current = false;
@@ -699,18 +757,19 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     finished.current = true;
     setFinishing(true);
     setSubmitError(null);
-    const { failedCount, rejectedCount } = await drainSaves();
-    if (failedCount > 0) {
-      if (reason === 'manual') {
-        finished.current = false;
-        setFinishing(false);
-        const msg = `${failedCount} ${failedCount === 1 ? 'answer hasn’t' : 'answers haven’t'} saved yet. Retry syncing before submitting.`;
-        setSyncError(msg);
-        toast.error(msg);
-        return;
-      }
-      persistUnsyncedToLocal();
-      toast.warning(`${failedCount} ${failedCount === 1 ? 'answer' : 'answers'} could not sync before leaving and were kept locally on this device.`);
+    const { failedCount, rejectedCount, rejectedEntries } = await drainSaves();
+    const totalUnsynced = new Set([...pending.current.keys(), ...rejectedEntries.map(([qid]) => qid)]).size;
+    if (failedCount > 0 && reason === 'manual') {
+      finished.current = false;
+      setFinishing(false);
+      const msg = `${failedCount} ${failedCount === 1 ? 'answer hasn’t' : 'answers haven’t'} saved yet. Retry syncing before submitting.`;
+      setSyncError(msg);
+      toast.error(msg);
+      return;
+    }
+    if (reason !== 'manual' && totalUnsynced > 0) {
+      persistUnsyncedToLocal(rejectedEntries);
+      toast.warning(`${totalUnsynced} ${totalUnsynced === 1 ? 'answer' : 'answers'} could not sync before leaving and were kept locally on this device.`);
     }
     if (reason === 'manual' && rejectedCount > 0 && !options?.ignoreRejected) {
       finished.current = false;
@@ -742,10 +801,10 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
         return;
       }
     }
-    if (failedCount === 0) {
+    if (totalUnsynced === 0) {
       try { sessionStorage.removeItem(pendingKey); } catch { /* ignore */ }
     }
-    toResult(reason, failedCount, receipt);
+    toResult(reason, reason === 'manual' ? failedCount : totalUnsynced, receipt);
   }, [attemptId, drainSaves, pendingKey, persistUnsyncedToLocal, toResult]);
 
   // ── Autosave queue ──
@@ -763,8 +822,11 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     const run = (async () => {
       try {
         const res = await saveCampusAnswer(attemptId, qid, payload, { retries: 1 });
+        const savedEntry = applySavedPayload(lastSavedRef.current[qid], qid, payload, res.status);
+        lastSavedRef.current[qid] = savedEntry;
         if (pending.current.get(qid) === payload) {
           pending.current.delete(qid);
+          rejectedPayloadsRef.current.delete(qid);
           persistPending();
           setRejectedAnswers((prev) => {
             if (!(qid in prev)) return prev;
@@ -773,10 +835,11 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
             return nextMap;
           });
           // Only trust the server's status if nothing newer was queued meanwhile.
-          setAnswers((prev) => ({
-            ...prev,
-            [qid]: { ...(prev[qid] ?? { question_id: qid, selected_options: null, nat_value: null }), status: res.status },
-          }));
+          setAnswers((prev) => {
+            const nextAnswers = { ...prev, [qid]: savedEntry };
+            answersRef.current = nextAnswers;
+            return nextAnswers;
+          });
         }
         inFlight.current = false;
         if (pending.current.size === 0) {
@@ -804,14 +867,16 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
         }
         if (e instanceof CampusApiError && (e.status === 400 || e.status === 422)) {
           if (pending.current.get(qid) === payload) {
+            const msg = e.message || 'That answer could not be saved. Review it and try again.';
             pending.current.delete(qid);
+            rejectedPayloadsRef.current.set(qid, { payload, message: msg });
             persistPending();
+            revertToLastSaved(qid);
+            setRejectedAnswers((prev) => ({ ...prev, [qid]: msg }));
+            // Never leave saveState stuck at 'error' when the retry queue is empty (prevents submit deadlock).
+            setSaveState(pending.current.size === 0 ? 'idle' : 'error');
+            setSyncError(pending.current.size === 0 ? null : msg);
           }
-          const msg = e.message || 'That answer could not be saved. Review it and try again.';
-          setRejectedAnswers((prev) => ({ ...prev, [qid]: msg }));
-          // Never leave saveState stuck at 'error' when the retry queue is empty (prevents submit deadlock).
-          setSaveState(pending.current.size === 0 ? 'idle' : 'error');
-          setSyncError(pending.current.size === 0 ? null : msg);
           if (pending.current.size > 0) void flush();
           return;
         }
@@ -825,7 +890,7 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     try { await run; } finally {
       if (flushPromiseRef.current === run) flushPromiseRef.current = null;
     }
-  }, [attemptId, finish, leaveSection, persistPending]);
+  }, [attemptId, finish, leaveSection, persistPending, revertToLastSaved]);
 
   const retrySaves = useCallback(async () => {
     clearTimeout(retryTimer.current);
@@ -837,8 +902,23 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     try {
       const view = await fetchAttemptView(attemptId);
       if (view.status === 'completed') {
-        toResult(view.submitReason ?? 'closed', 0, view.receipt ?? null);
+        const rejectedEntries = allRejectedEntries();
+        const totalUnsynced = new Set([...pending.current.keys(), ...rejectedEntries.map(([qid]) => qid)]).size;
+        if (totalUnsynced > 0) persistUnsyncedToLocal(rejectedEntries);
+        toResult(view.submitReason ?? 'closed', totalUnsynced, view.receipt ?? null);
         return;
+      }
+      if (view.answers) {
+        const serverMap = Object.fromEntries(view.answers.map((ans) => [ans.question_id, ans]));
+        lastSavedRef.current = { ...lastSavedRef.current, ...serverMap };
+        setAnswers((prev) => {
+          const nextAnswers = { ...prev };
+          for (const [qid, serverAnswer] of Object.entries(serverMap)) {
+            if (!pending.current.has(qid)) nextAnswers[qid] = serverAnswer;
+          }
+          answersRef.current = nextAnswers;
+          return nextAnswers;
+        });
       }
       setSubmitError(null);
       if (view.currentSection && sectionIndex !== view.currentSection.index) {
@@ -849,10 +929,11 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     } catch (e) {
       toast.error((e as Error).message || 'Could not check exam status right now.');
     }
-  }, [attemptId, onSectionChange, sectionIndex, toResult]);
+  }, [allRejectedEntries, attemptId, onSectionChange, persistUnsyncedToLocal, sectionIndex, toResult]);
 
   const queueSave = useCallback((qid: string, payload: SavePayload) => {
     pending.current.set(qid, payload);
+    rejectedPayloadsRef.current.delete(qid);
     persistPending();
     setSubmitError(null);
     setRejectedAnswers((prev) => {
@@ -1262,10 +1343,10 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
                 </button>
                 <button
                   type="button"
-                  onClick={() => void (sections ? leaveSection('early', { ignoreRejected: true }) : finish('manual', { ignoreRejected: true }))}
+                  onClick={() => { commitDrafts(); setConfirmOpen(true); }}
                   className="min-h-11 rounded-full bg-ink px-4 text-[13px] font-semibold text-ink-foreground hover:bg-ink/90"
                 >
-                  {midSections ? 'Finish section' : 'Submit saved answers'}
+                  {rejectedEntries.length > 0 ? 'Review & submit' : 'Retry submit'}
                 </button>
               </>
             )}
@@ -1378,7 +1459,7 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
                           <button
                             type="button"
                             onClick={() => { setConfirmOpen(false); go(entry.number - 1); }}
-                            className="shrink-0 underline font-semibold text-primary"
+                            className="inline-flex min-h-11 items-center px-2 shrink-0 underline font-semibold text-primary"
                           >
                             Edit
                           </button>

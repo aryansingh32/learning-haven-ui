@@ -250,31 +250,35 @@ export default function CampusResultPage() {
           </SectionCard>
 
           <SectionCard title="Question by question" variant="open">
-            <div className="grid grid-cols-5 gap-2 sm:grid-cols-10">
-              {released.perQuestion.map((q, i) => (
-                <div
-                  key={q.questionId}
-                  title={`Q${i + 1}: ${q.pending ? 'grading pending' : q.testsTotal ? `${q.testsPassed}/${q.testsTotal} tests passed` : q.attempted ? (q.isCorrect ? 'correct' : 'wrong') : 'skipped'} (${q.marksAwarded >= 0 ? '+' : ''}${q.marksAwarded})`}
-                  className={cn(
-                    'flex min-h-11 flex-col items-center justify-center rounded-lg border text-[13px] font-semibold tabular-nums',
-                    q.isCorrect === true && 'border-success/40 bg-success/15 text-success-text',
-                    q.attempted && q.isCorrect === false && (q.pending || q.marksAwarded > 0)
-                      ? 'border-learn/40 bg-learn/20 text-reward-text'
-                      : q.attempted && q.isCorrect === false && 'border-error/35 bg-error/10 text-error',
-                    !q.attempted && 'border-border bg-secondary text-muted-foreground',
-                  )}
-                >
-                  {q.isCorrect === true ? (
-                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  ) : q.attempted ? (
-                    <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                  ) : (
-                    <MinusCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                  )}
-                  <span>{i + 1}</span>
-                </div>
-              ))}
-            </div>
+            <ul className="grid grid-cols-5 gap-2 sm:grid-cols-10" aria-label="Question results">
+              {released.perQuestion.map((q, i) => {
+                const tileLabel = `Q${i + 1}: ${q.pending ? 'grading pending' : q.testsTotal ? `${q.testsPassed}/${q.testsTotal} tests passed` : q.attempted ? (q.isCorrect ? 'correct' : 'wrong') : 'skipped'} (${q.marksAwarded >= 0 ? '+' : ''}${q.marksAwarded})`;
+                return (
+                  <li
+                    key={q.questionId}
+                    title={tileLabel}
+                    aria-label={tileLabel}
+                    className={cn(
+                      'flex min-h-11 flex-col items-center justify-center rounded-lg border text-[13px] font-semibold tabular-nums',
+                      q.isCorrect === true && 'border-success/40 bg-success/15 text-success-text',
+                      q.attempted && q.isCorrect === false && (q.pending || q.marksAwarded > 0)
+                        ? 'border-learn/40 bg-learn/20 text-reward-text'
+                        : q.attempted && q.isCorrect === false && 'border-error/35 bg-error/10 text-error',
+                      !q.attempted && 'border-border bg-secondary text-muted-foreground',
+                    )}
+                  >
+                    {q.isCorrect === true ? (
+                      <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : q.attempted ? (
+                      <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                    ) : (
+                      <MinusCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                    )}
+                    <span aria-hidden="true">{i + 1}</span>
+                  </li>
+                );
+              })}
+            </ul>
 
             {coding.length > 0 && (
               <ul className="divide-y divide-border border-t border-border pt-1 text-sm">
