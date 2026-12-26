@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -135,9 +135,10 @@ function AssignCourse({ course, orgId, onClose, onCreated }: { course: CollegeCo
   const [whole, setWhole] = useState(true);
   const [picked, setPicked] = useState<Set<string>>(new Set());
 
+  const formRef = useRef<HTMLFormElement>(null);
   const dueDays = settings.data?.defaults.courseDueDays ?? 14; // the college's default
   useEffect(() => {
-    setDueAt(toLocalInput(new Date(Date.now() + dueDays * 86_400_000)));
+    setDueAt((cur) => cur || toLocalInput(new Date(Date.now() + dueDays * 86_400_000)));
   }, [dueDays]);
   const sections = (batches.data ?? []).find((b) => b.id === batchId)?.sections ?? [];
   const chapters = useMemo(() => detail.data?.chapterList ?? [], [detail.data]);
@@ -155,6 +156,7 @@ function AssignCourse({ course, orgId, onClose, onCreated }: { course: CollegeCo
 
   const submit = (e: FormEvent, publish: boolean) => {
     e.preventDefault();
+    if (!formRef.current?.reportValidity()) return;
     if (!whole && picked.size === 0) { toast.error('Choose at least one chapter.'); return; }
     if (dueAt && new Date(dueAt) < new Date()) { toast.error('The due date is in the past.'); return; }
     create.mutate(publish);
@@ -174,7 +176,7 @@ function AssignCourse({ course, orgId, onClose, onCreated }: { course: CollegeCo
             }}
           />
         ) : (detail.isLoading || batches.isLoading) ? <Loading /> : (
-          <form onSubmit={(e) => submit(e, true)} className="space-y-4">
+          <form ref={formRef} onSubmit={(e) => submit(e, true)} className="space-y-4">
             {settings.error && <ErrorNote error={settings.error} onRetry={() => void settings.refetch()} retrying={settings.isFetching} />}
             <Field label="Batch" htmlFor="ca-batch">
               <select id="ca-batch" required value={batchId} onChange={(e) => { setBatchId(e.target.value); setSectionId(''); }} className="w-full rounded-md border bg-card px-3 py-2 text-sm">

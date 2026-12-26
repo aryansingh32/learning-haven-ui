@@ -105,7 +105,7 @@ export function ImportQuestions({ orgId, testId, onImported }: { orgId: string; 
                               {q.type === 'nat' ? q.natAnswer
                                 : q.type === 'fib' ? (q.acceptedAnswers ?? []).join(' | ')
                                 : q.type === 'descriptive' ? 'marked by an evaluator'
-                                : q.type === 'tf' ? q.options[q.correct[0]]
+                                : q.type === 'tf' ? (q.correct[0] !== undefined ? q.options[q.correct[0]] : '')
                                 : q.correct.map((i) => `${LETTERS[i]} (${q.options[i]})`).join(', ')}
                             </span>
                             {q.tags?.length ? ` · tags: ${q.tags.join(', ')}` : ''}

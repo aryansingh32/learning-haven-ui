@@ -9,3 +9,6 @@ export * from './questionSheet';
 export * from './analytics';
 export * from './device';
 export * from './similarity';
+export * from './registry';
+export * from './csv';
+export * from './modules';

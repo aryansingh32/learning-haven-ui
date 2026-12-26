@@ -18,7 +18,8 @@ begin
 end $$;
 grant execute on all functions in schema pg_temp to authenticated, anon;
 
-select pg_temp.check_eq((select count(*) from public.feature_flags where kind = 'kill_switch' and enabled), 6, 'six module switches, all on');
+select pg_temp.check_eq((select count(*) from public.feature_flags where kind = 'kill_switch' and key in ('module.ai','module.code_execution','module.payments','module.test_series','module.discussions','module.community') and enabled), 6, 'six original module switches, all on');
+select pg_temp.check_eq((select count(*) from public.feature_flags where kind = 'kill_switch' and enabled), 17, 'all 17 module switches (6 original + 11 S2), all on');
 insert into public.feature_flags (key) values ('w3.test_flag');
 select pg_temp.check_eq((select count(*) from public.feature_flags where key = 'w3.test_flag' and kind = 'release'), 1, 'flags default to release flags');
 select pg_temp.check_eq((select count(*) from public.system_settings where key = 'maintenance_message'), 1, 'maintenance message seeded');

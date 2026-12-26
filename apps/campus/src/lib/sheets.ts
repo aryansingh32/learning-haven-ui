@@ -67,10 +67,13 @@ export const SPREADSHEET_ACCEPT = '.csv,.xlsx,text/csv,application/vnd.openxmlfo
 
 /** Same as QUESTION_SHEET_TEMPLATE in @repo/assessment-core (the API's parser). */
 export const QUESTION_TEMPLATE = [
-  'Type,Question,Option A,Option B,Option C,Option D,Answer,Marks,Negative marks,Section,Topic,Difficulty,Explanation',
-  'mcq,"A train covers 120 km in 2 hours. What is its speed?",40 km/h,60 km/h,80 km/h,100 km/h,B,1,0.25,Aptitude,Speed and distance,easy,Speed = distance / time = 60 km/h',
-  'msq,Which of these are O(1) on an array?,Index access,Linear search,Append (amortised),Binary search,"A,C",2,0,Technical,Arrays,medium,',
-  'nat,What is 15% of 240?,,,,,36,1,0,Aptitude,Percentages,easy,0.15 × 240 = 36',
+  'Type,Question,Option A,Option B,Option C,Option D,Answer,Marks,Negative marks,Section,Topic,Difficulty,Explanation,Tags',
+  'mcq,"A train covers 120 km in 2 hours. What is its speed?",40 km/h,60 km/h,80 km/h,100 km/h,B,1,0.25,Aptitude,Speed and distance,easy,Speed = distance / time = 60 km/h,"quant, speed"',
+  'msq,Which of these are O(1) on an array?,Index access,Linear search,Append (amortised),Binary search,"A,C",2,0,Technical,Arrays,medium,,arrays',
+  'nat,What is 15% of 240?,,,,,36,1,0,Aptitude,Percentages,easy,0.15 × 240 = 36,quant',
+  'tf,A stack is first-in first-out.,,,,,False,1,0,Technical,Stacks,easy,A stack is last-in first-out,data structures',
+  'fib,The process plants use to make food from sunlight is ___.,,,,,photosynthesis|photo synthesis,1,0,General,Biology,easy,,science',
+  'descriptive,"Explain the difference between a process and a thread, with an example.",,,,,"2 marks: definitions; 2 marks: memory sharing; 1 mark: example",5,0,Technical,Operating systems,medium,,os',
 ].join('\r\n');
 
 export function downloadText(name: string, text: string, type = 'text/csv') {

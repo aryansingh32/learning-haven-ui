@@ -1,21 +1,23 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { BarChart3, BookOpenCheck, Briefcase, ClipboardList, GraduationCap, History, LayoutDashboard, LogOut, Menu, Settings, Users, UsersRound, X, Library, MessagesSquare } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
+import { api } from '@/api/client';
 import type { Permission } from '@/api/types';
 import { ROLE_LABEL } from '@/api/types';
 import { useBrandColor, useCampus, useOrg } from '@/context/CampusContext';
 import { cn } from '@/lib/utils';
 
-const NAV: Array<{ to: string; label: string; icon: LucideIcon; needs?: Permission | Permission[] }> = [
+const NAV: Array<{ to: string; label: string; icon: LucideIcon; needs?: Permission | Permission[]; moduleId?: string }> = [
   { to: 'overview', label: 'Overview', icon: LayoutDashboard },
   // Authors, invigilators and report viewers all work from the assignment list.
-  { to: 'assignments', label: 'Assignments', icon: ClipboardList, needs: ['assessments.create', 'assessments.invigilate', 'reports.view', 'assessments.grade'] },
-  { to: 'insights', label: 'Insights', icon: BarChart3, needs: 'reports.view' },
-  { to: 'placements', label: 'Placements', icon: Briefcase, needs: ['placements.manage', 'reports.view'] },
+  { to: 'assignments', label: 'Assignments', icon: ClipboardList, needs: ['assessments.create', 'assessments.invigilate', 'reports.view', 'assessments.grade'], moduleId: 'exam-builder' },
+  { to: 'insights', label: 'Insights', icon: BarChart3, needs: 'reports.view', moduleId: 'analytics' },
+  { to: 'placements', label: 'Placements', icon: Briefcase, needs: ['placements.manage', 'reports.view'], moduleId: 'placement' },
   { to: 'courses', label: 'Courses', icon: GraduationCap, needs: ['assessments.create', 'reports.view'] },
   { to: 'content', label: 'Content', icon: Library, needs: 'content.create' },
-  { to: 'tests', label: 'Tests', icon: BookOpenCheck, needs: 'content.create' },
+  { to: 'tests', label: 'Tests', icon: BookOpenCheck, needs: ['content.create', 'assessments.create'], moduleId: 'question-bank' },
   { to: 'community', label: 'Community', icon: MessagesSquare, needs: 'community.moderate' },
   { to: 'batches', label: 'Batches', icon: UsersRound, needs: 'members.view' },
   { to: 'people', label: 'People', icon: Users, needs: 'members.view' },
@@ -29,6 +31,17 @@ export default function Layout() {
   const { membership, can } = useOrg(orgId);
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  const orgModules = useQuery({
+    queryKey: ['org-modules', orgId],
+    queryFn: () => api<{ modules: Array<{ id: string; enabled: boolean }> }>(`/orgs/${orgId}/modules`),
+    enabled: Boolean(orgId),
+    staleTime: 60_000,
+  });
+  const moduleEnabled = (id?: string) => {
+    if (!id || !orgModules.data) return true;
+    const hit = orgModules.data.modules.find((m) => m.id === id);
+    return hit ? hit.enabled : true;
+  };
   useBrandColor(membership?.brandColor);
   useEffect(() => {
     document.title = membership ? `${membership.orgName} · Forge Campus` : 'Forge Campus';
@@ -46,7 +59,7 @@ export default function Layout() {
 
   const nav = (
     <nav className="flex flex-1 flex-col gap-1 p-3" aria-label="Main">
-      {NAV.filter((n) => !n.needs || (Array.isArray(n.needs) ? n.needs.some((p) => can(p)) : can(n.needs))).map(({ to, label, icon: Icon }) => (
+      {NAV.filter((n) => moduleEnabled(n.moduleId) && (!n.needs || (Array.isArray(n.needs) ? n.needs.some((p) => can(p)) : can(n.needs)))).map(({ to, label, icon: Icon }) => (
         <NavLink
           key={to}
           to={`/o/${orgId}/${to}`}

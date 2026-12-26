@@ -60,7 +60,9 @@ export default function Assignments() {
                 return (
                   <tr key={a.id} className="hover:bg-accent/40">
                     <td className="px-4 py-3">
-                      <Link to={can('reports.view') ? a.id : can('assessments.invigilate') ? `${a.id}/live` : `${a.id}/marking`} className="font-medium hover:underline">{a.title}</Link>
+                      {can('reports.view') || can('assessments.invigilate') || can('assessments.grade')
+                        ? <Link to={can('reports.view') ? a.id : can('assessments.invigilate') ? `${a.id}/live` : `${a.id}/marking`} className="font-medium hover:underline">{a.title}</Link>
+                        : <span className="font-medium">{a.title}</span>}
                       <p className="text-xs text-muted-foreground">
                         {a.batchName}{a.sectionName ? ` · Section ${a.sectionName}` : ''} · {a.testTitle ?? 'Test'}
                         {Object.keys(a.eligibility ?? {}).length > 0 && <> · <span className="font-medium text-foreground">{eligibilityText(a.eligibility)}</span></>}

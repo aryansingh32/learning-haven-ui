@@ -115,7 +115,7 @@ function Members({ orgId, canManage }: { orgId: string; canManage: boolean }) {
             <option value="">Set role…</option>
             {ASSIGNABLE.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
           </select>
-          {(roles.data ?? []).length > 0 && (
+          {(roles.data ?? []).length > 0 && [...picked].some((id) => members.data?.find((m) => m.userId === id)?.role !== 'student') && (
             <select aria-label="Set custom role" value="" disabled={bulk.isPending} className="rounded-md border bg-card px-2 py-1"
               onChange={(e) => e.target.value && bulk.mutate({ action: 'customRole', customRoleId: e.target.value === 'none' ? null : e.target.value })}>
               <option value="">Custom role…</option>

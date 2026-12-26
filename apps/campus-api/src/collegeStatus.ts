@@ -15,8 +15,10 @@ export async function requireActiveCollege(req: Request, _res: Response, next: N
   const status = await asSystem(async (db) => (await db.query<{ status: string }>(
     `select status from campus.organizations where id = $1`, [parsed.data])).rows[0]?.status);
   if (!status || status === 'active') return next();
-  const isForge = await asUser(userOf(req), async (db) => (await db.query<{ ok: boolean }>(`select campus.is_platform_admin() as ok`)).rows[0].ok);
-  if (isForge) return next();
+  const access = await asUser(userOf(req), async (db) => (await db.query<{ is_forge: boolean; is_member: boolean }>(
+    `select campus.is_platform_admin() as is_forge, campus.is_org_member($1) as is_member`, [parsed.data])).rows[0]);
+  if (access?.is_forge) return next();
+  if (!access?.is_member) return next(forbidden('You do not have access to this college.'));
   return next(forbidden(status === 'suspended'
     ? 'This college is suspended. Contact Forge to restore access.'
     : 'This college is archived.'));

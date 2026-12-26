@@ -2,18 +2,18 @@ import { NextFunction, Request, Response } from 'express';
 import { pool } from './db';
 import { userOf } from './auth';
 import { HttpError } from './errors';
-import { deviceIdOf, deviceInfoOf } from '@repo/assessment-core';
+import { deviceIdOf, deviceInfoOf, getModuleDescriptor, ModuleId } from '@repo/assessment-core';
 import type { ClientContext } from './services/attempts';
 
 /**
- * Forge admin controls that also apply here: suspended accounts (users.is_banned)
- * and module kill switches (feature_flags, kind 'kill_switch'). Read through a
- * short cache; if the database can't answer, the request goes through.
+ * Forge admin controls that also apply here: suspended accounts (users.is_banned),
+ * global maintenance mode, and global + per-college module switches.
  */
 
 const CACHE_MS = 15_000;
 const bans = new Map<string, { banned: boolean; at: number }>();
 let switches: { at: number; off: Set<string> } | null = null;
+const orgModuleCache = new Map<string, { at: number; enabled: boolean; globalEnabled: boolean; orgOverride: boolean | null; limits: Record<string, unknown>; defaults: Record<string, unknown> }>();
 
 export async function rejectSuspended(req: Request, _res: Response, next: NextFunction) {
   const id = userOf(req);
@@ -79,8 +79,80 @@ export function moduleSwitch(key: string) {
   };
 }
 
-/** Drop the cached answers (tests). */
+/** Checks global kill switch AND per-college override. Core always-on modules always return true. */
+export async function getOrgModuleState(orgId: string, moduleId: ModuleId): Promise<{
+  enabled: boolean;
+  globalEnabled: boolean;
+  orgOverride: boolean | null;
+  limits: Record<string, unknown>;
+  defaults: Record<string, unknown>;
+}> {
+  const manifest = getModuleDescriptor(moduleId);
+  if (!manifest) return { enabled: false, globalEnabled: false, orgOverride: null, limits: {}, defaults: {} };
+  if (manifest.alwaysOn) {
+    return { enabled: true, globalEnabled: true, orgOverride: true, limits: { ...manifest.defaultLimits }, defaults: { ...manifest.defaultConfig } };
+  }
+  const cacheKey = `${orgId}:${moduleId}`;
+  const hit = orgModuleCache.get(cacheKey);
+  if (hit && Date.now() - hit.at <= CACHE_MS) {
+    return { enabled: hit.enabled, globalEnabled: hit.globalEnabled, orgOverride: hit.orgOverride, limits: hit.limits, defaults: hit.defaults };
+  }
+  const globalOff = await isFlagOff(manifest.featureFlag);
+  let orgOverride: boolean | null = null;
+  let limits: Record<string, unknown> = { ...manifest.defaultLimits };
+  let defaults: Record<string, unknown> = { ...manifest.defaultConfig };
+  try {
+    const { rows } = await pool.query<{ enabled: boolean; limits: Record<string, unknown>; defaults: Record<string, unknown> }>(
+      `select enabled, limits, defaults from campus.org_module_settings where org_id = $1 and module_id = $2`,
+      [orgId, moduleId]
+    );
+    if (rows[0]) {
+      orgOverride = rows[0].enabled;
+      limits = { ...manifest.defaultLimits, ...(rows[0].limits ?? {}) };
+      defaults = { ...manifest.defaultConfig, ...(rows[0].defaults ?? {}) };
+    }
+  } catch (err) {
+    // Missing table on unmigrated DB only; real DB failure fails closed for non-core modules.
+    if ((err as { code?: string })?.code !== '42P01') throw err;
+  }
+  const enabled = !globalOff && (orgOverride ?? true);
+  if (orgModuleCache.size > 20_000) orgModuleCache.clear();
+  orgModuleCache.set(cacheKey, { at: Date.now(), enabled, globalEnabled: !globalOff, orgOverride, limits, defaults });
+  return { enabled, globalEnabled: !globalOff, orgOverride, limits, defaults };
+}
+
+async function isFlagOff(key: string | null): Promise<boolean> {
+  if (!key) return false;
+  if (!switches || Date.now() - switches.at > CACHE_MS) {
+    const { rows } = await pool.query<{ key: string }>(
+      `select key from public.feature_flags where kind = 'kill_switch' and not enabled`
+    );
+    switches = { at: Date.now(), off: new Set(rows.map((r) => r.key)) };
+  }
+  return switches.off.has(key);
+}
+
+/** Express middleware enforcing global + per-college module attachment. */
+export function requireOrgModule(moduleId: ModuleId) {
+  return async (req: Request, _res: Response, next: NextFunction) => {
+    const rawOrgId = req.params.orgId;
+    const orgId = typeof rawOrgId === 'string' ? rawOrgId : undefined;
+    if (!orgId) return next();
+    try {
+      const state = await getOrgModuleState(orgId, moduleId);
+      if (!state.enabled) {
+        return next(new HttpError(503, `The ${getModuleDescriptor(moduleId)?.name ?? moduleId} module is currently disabled for this college.`));
+      }
+      next();
+    } catch {
+      return next(new HttpError(503, 'Module availability check failed. Please try again shortly.'));
+    }
+  };
+}
+
+/** Drop the cached answers (tests or after platform updates). */
 export function forgetControls() {
   bans.clear();
   switches = null;
+  orgModuleCache.clear();
 }

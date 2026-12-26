@@ -173,7 +173,7 @@ function DriveDetail({ orgId, driveId }: { orgId: string; driveId: string }) {
   const decide = useMutation({ mutationFn: (status: DriveDecision) => post<{ changed: number }>(`/orgs/${orgId}/drives/${driveId}/decisions`, { userIds: [...picked], status }),
     onSuccess: (r) => { toast.success(`${r.changed} updated. They've been notified.`); setPicked(new Set()); refresh(); }, onError: fail });
   const addRound = useMutation({ mutationFn: () => post(`/orgs/${orgId}/drives/${driveId}/rounds`, {
-    name: round.name, kind: round.kind, assignmentId: round.assignmentId || null, scheduledAt: round.scheduledAt ? new Date(round.scheduledAt).toISOString() : null }),
+    name: round.name, kind: round.kind, assignmentId: round.kind === 'test' ? (round.assignmentId || null) : null, scheduledAt: round.scheduledAt ? new Date(round.scheduledAt).toISOString() : null }),
     onSuccess: () => { setRound({ name: '', kind: 'test', assignmentId: '', scheduledAt: '' }); refresh(); }, onError: fail });
   const removeRound = useMutation({ mutationFn: (id: string) => del(`/orgs/${orgId}/drives/${driveId}/rounds/${id}`), onSuccess: refresh, onError: fail });
 

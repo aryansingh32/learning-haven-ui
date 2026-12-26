@@ -168,6 +168,7 @@ function OverallFeedback({ orgId, assignmentId, scripts, onSaved }: { orgId: str
 
 function ScriptFeedback({ orgId, assignmentId, s, onSaved }: { orgId: string; assignmentId: string; s: MarkingScript; onSaved: () => void }) {
   const [text, setText] = useState(s.feedback ?? '');
+  useEffect(() => { setText(s.feedback ?? ''); }, [s.attemptId, s.feedback]);
   const save = useMutation({
     mutationFn: () => put(`/orgs/${orgId}/assignments/${assignmentId}/attempts/${s.attemptId}/feedback`, { feedback: text.trim() || null }),
     onSuccess: () => { toast.success('Feedback saved'); onSaved(); },

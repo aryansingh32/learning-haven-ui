@@ -135,7 +135,7 @@ export default function Settings() {
       <p className="mt-2 max-w-xl text-sm text-muted-foreground">
         Your staff sign in at <a className="font-medium text-foreground underline underline-offset-2" href={collegePortalUrl(org.data.slug)}>{collegePortalUrl(org.data.slug).replace(/^https?:\/\//, '')}</a>. Students use the Forge app.
       </p>
-      <DefaultsForm orgId={orgId!} />
+      {can('org.manage') && <DefaultsForm orgId={orgId!} />}
     </>
   );
 }

@@ -10,6 +10,7 @@ export class HttpError extends Error {
 export const notFound = (what = 'Not found') => new HttpError(404, what);
 export const forbidden = (why = 'You do not have access to this.') => new HttpError(403, why);
 export const badRequest = (why: string, details?: unknown) => new HttpError(400, why, details);
+export const conflict = (why: string, details?: unknown) => new HttpError(409, why, details);
 
 const STATUS_CODES: Record<number, string> = {
   400: 'BAD_REQUEST',

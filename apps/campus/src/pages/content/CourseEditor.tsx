@@ -191,7 +191,7 @@ function StepFields({ step, onChange }: { step: Step; onChange: (s: Step) => voi
           <Input aria-label={`Question ${i + 1}`} placeholder={`Question ${i + 1}`} value={q.question} onChange={(e) => setQ(i, { ...q, question: e.target.value })} />
           {q.options.map((o, k) => (
             <label key={k} className="flex items-center gap-2 text-sm">
-              <input type="radio" name={`correct-${i}-${q.question}`} checked={q.correctAnswer !== '' && q.correctAnswer === o} onChange={() => setQ(i, { ...q, correctAnswer: o })} aria-label={`Option ${k + 1} is correct`} />
+              <input type="radio" name={`correct-${step.id}-${i}`} checked={q.correctAnswer !== '' && q.correctAnswer === o} onChange={() => setQ(i, { ...q, correctAnswer: o })} aria-label={`Option ${k + 1} is correct`} />
               <Input aria-label={`Option ${k + 1}`} placeholder={`Option ${k + 1}`} value={o} onChange={(e) => {
                 const options = q.options.map((x, j) => (j === k ? e.target.value : x));
                 setQ(i, { ...q, options, correctAnswer: q.correctAnswer === o ? e.target.value : q.correctAnswer });

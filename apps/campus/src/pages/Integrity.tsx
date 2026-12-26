@@ -164,8 +164,9 @@ export default function Integrity() {
           <h2 className="mb-1 flex items-center gap-2 font-semibold"><Network className="h-4 w-4" />Same network address</h2>
           <p className="mb-2 text-sm text-muted-foreground">Usually a college lab or hostel Wi-Fi. Worth a look for a take-home test.</p>
           <ul className="space-y-1 text-sm">
-            {sharedIps.slice(0, 20).map((g) => <li key={g.ip}><span className="font-mono text-xs">{g.ip}</span> · {g.students.length} students: {g.students.slice(0, 8).map(who).join(', ')}{g.students.length > 8 ? '…' : ''}</li>)}
+            {sharedIps.slice(0, 20).map((g) => <li key={g.ip}><span className="font-mono text-xs">{g.ip}</span> · {g.students.length} students: {g.students.slice(0, 8).map(who).join(', ')}{g.students.length > 8 ? ` (+${g.students.length - 8} more)` : ''}</li>)}
           </ul>
+          {sharedIps.length > 20 && <p className="mt-2 text-xs text-muted-foreground">Showing 20 of {sharedIps.length} shared addresses.</p>}
         </section>
       )}
 

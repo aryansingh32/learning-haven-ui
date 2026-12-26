@@ -68,7 +68,13 @@ export default function TestEditor() {
   const totalMarks = [
     ...t.sections.map((x) => ({ qs: t.questions.filter((q) => q.sectionId === x.id), draw: x.drawCount })),
     { qs: t.questions.filter((q) => !q.sectionId || !t.sections.some((x) => x.id === q.sectionId)), draw: t.sections.length ? null : t.drawCount },
-  ].reduce((sum, g) => sum + (g.draw && g.draw < g.qs.length ? g.draw * (g.qs[0]?.marks ?? 0) : g.qs.reduce((s, q) => s + q.marks, 0)), 0);
+  ].reduce((sum, g) => {
+    if (g.draw && g.draw < g.qs.length) {
+      const avg = g.qs.length ? g.qs.reduce((s, q) => s + q.marks, 0) / g.qs.length : 0;
+      return sum + Math.round(g.draw * avg * 100) / 100;
+    }
+    return sum + g.qs.reduce((s, q) => s + q.marks, 0);
+  }, 0);
   const dealt = [
     ...t.sections.map((x) => Math.min(x.drawCount ?? Infinity, x.questionCount)),
     Math.min(t.sections.length ? Infinity : t.drawCount ?? Infinity, t.questions.filter((q) => !q.sectionId || !t.sections.some((x) => x.id === q.sectionId)).length),
@@ -511,7 +517,10 @@ function AddQuestion({ orgId, testId, onAdded, number, sections }: { orgId: stri
                 onChange={(e) => setOptions(options.map((x, j) => (j === i ? e.target.value : x)))} />
               {options.length > 2 && (
                 <Button type="button" size="icon" variant="ghost" aria-label={`Remove option ${i + 1}`}
-                  onClick={() => { setOptions(options.filter((_, j) => j !== i)); setCorrect([]); }}><X className="h-4 w-4" /></Button>
+                  onClick={() => {
+                    setOptions(options.filter((_, j) => j !== i));
+                    setCorrect((prev) => prev.filter((idx) => idx !== i).map((idx) => (idx > i ? idx - 1 : idx)));
+                  }}><X className="h-4 w-4" /></Button>
               )}
             </div>
           ))}
