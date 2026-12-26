@@ -49,6 +49,11 @@ async function as(userId: string) {
   return { Authorization: `Bearer ${token}` };
 }
 
+const W6_DEVICE_ID = crypto.randomBytes(16).toString('hex');
+async function asDevice(userId: string, deviceId = W6_DEVICE_ID) {
+  return { ...(await as(userId)), 'X-Device-Id': deviceId };
+}
+
 const tag = crypto.randomBytes(4).toString('hex');
 const ORG_A = crypto.randomUUID();
 const ORG_B = crypto.randomUUID();
@@ -93,11 +98,11 @@ beforeAll(async () => {
   );
   await pool.query(
     `insert into public.testseries_questions
-       (id, owner_org_id, question_type, body, options, correct_options, marks, language, translation_group_id, difficulty, expected_time_seconds)
+       (id, owner_org_id, question_type, body, options, correct_options, marks, language, translation_group_id, difficulty, expected_time_seconds, review_status)
      values
-       ($1, $4, 'mcq', 'What is 2+2?', '[{"id":"a","text":"3"},{"id":"b","text":"4"}]'::jsonb, '["b"]'::jsonb, 2, 'en', $5, 'easy', 60),
-       ($2, $4, 'mcq', '2+2 क्या है?', '[{"id":"x","text":"तीन"},{"id":"y","text":"चार"}]'::jsonb, '["y"]'::jsonb, 2, 'hi', $5, 'easy', 60),
-       ($3, $4, 'mcq', 'Hard follow-up', '[{"id":"a","text":"10"},{"id":"b","text":"20"}]'::jsonb, '["a"]'::jsonb, 4, 'en', null, 'hard', 120)`,
+       ($1, $4, 'mcq', 'What is 2+2?', '[{"id":"a","text":"3"},{"id":"b","text":"4"}]'::jsonb, '["b"]'::jsonb, 2, 'en', $5, 'easy', 60, 'approved'),
+       ($2, $4, 'mcq', '2+2 क्या है?', '[{"id":"a","text":"तीन"},{"id":"b","text":"चार"}]'::jsonb, '["b"]'::jsonb, 2, 'hi', $5, 'easy', 60, 'approved'),
+       ($3, $4, 'mcq', 'Hard follow-up', '[{"id":"a","text":"10"},{"id":"b","text":"20"}]'::jsonb, '["a"]'::jsonb, 4, 'en', null, 'hard', 120, 'approved')`,
     [Q1, Q1_HI, Q2, ORG_A, TR_GROUP]
   );
   await pool.query(
@@ -187,14 +192,14 @@ describe('W6 delivery student endpoints & security', () => {
   it('saves and restores student-only scratchpad and blocks other users', async () => {
     const putRes = await request(app)
       .put(`/campus/v1/my/attempts/${ATT_OPEN}/scratchpad`)
-      .set(await as(U.student1))
+      .set(await asDevice(U.student1))
       .send({ content: 'step 1: factorize' });
     expect(putRes.status).toBe(200);
     expect(putRes.body.content).toBe('step 1: factorize');
 
     const getRes = await request(app)
       .get(`/campus/v1/my/attempts/${ATT_OPEN}/scratchpad`)
-      .set(await as(U.student1));
+      .set(await asDevice(U.student1));
     expect(getRes.status).toBe(200);
     expect(getRes.body.content).toBe('step 1: factorize');
 
@@ -205,7 +210,7 @@ describe('W6 delivery student endpoints & security', () => {
   it('enforces idempotent sync-batch replay and deduplicates by clientUpdatedAt', async () => {
     const res = await request(app)
       .post(`/campus/v1/my/attempts/${ATT_OPEN}/sync-batch`)
-      .set(await as(U.student1))
+      .set(await asDevice(U.student1))
       .send({
         items: [
           { questionId: Q1, selectedOptions: ['a'], clientUpdatedAt: '2026-12-26T10:00:00.000Z' },
@@ -220,14 +225,14 @@ describe('W6 delivery student endpoints & security', () => {
   it('starts a server-authoritative per-question timer without allowing resets', async () => {
     const first = await request(app)
       .post(`/campus/v1/my/attempts/${ATT_OPEN}/question-timer/${Q1}`)
-      .set(await as(U.student1))
+      .set(await asDevice(U.student1))
       .send({ secondsLimit: 9999 });
     expect(first.status).toBe(200);
     expect(first.body.secondsLimit).toBe(60); // capped by question expected_time_seconds
 
     const second = await request(app)
       .post(`/campus/v1/my/attempts/${ATT_OPEN}/question-timer/${Q1}`)
-      .set(await as(U.student1))
+      .set(await asDevice(U.student1))
       .send({ secondsLimit: 600 });
     expect(second.status).toBe(200);
     expect(second.body.startedAt).toBe(first.body.startedAt);
@@ -237,7 +242,7 @@ describe('W6 delivery student endpoints & security', () => {
   it('switches language variants preserving snapshot option IDs with zero answer leak', async () => {
     const res = await request(app)
       .post(`/campus/v1/my/attempts/${ATT_OPEN}/language`)
-      .set(await as(U.student1))
+      .set(await asDevice(U.student1))
       .send({ language: 'hi' });
     expect(res.status).toBe(200);
     expect(res.body.availableLanguages).toEqual(expect.arrayContaining(['en', 'hi']));
@@ -251,7 +256,7 @@ describe('W6 delivery student endpoints & security', () => {
   it('serves compact low-bandwidth payload without answer keys', async () => {
     const res = await request(app)
       .get(`/campus/v1/my/attempts/${ATT_OPEN}/payload?lowBandwidth=1`)
-      .set(await as(U.student1));
+      .set(await asDevice(U.student1));
     expect(res.status).toBe(200);
     expect(res.body.lowBandwidth).toBe(true);
     expect(res.body.questions).toHaveLength(2);
@@ -261,7 +266,7 @@ describe('W6 delivery student endpoints & security', () => {
   it('evaluates adaptive-next server-side without leaking correctness', async () => {
     const res = await request(app)
       .post(`/campus/v1/my/attempts/${ATT_OPEN}/adaptive-next`)
-      .set(await as(U.student1))
+      .set(await asDevice(U.student1))
       .send({ currentQuestionId: Q1 });
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ nextQuestionId: Q2, completed: false });

@@ -73,12 +73,6 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await pool.query(`delete from campus.extended_question_specs where org_id in ($1, $2)`, [ORG_A, ORG_B]);
-  await pool.query(`delete from public.question_test_cases where question_id in (select id from public.testseries_questions where owner_org_id in ($1, $2))`, [ORG_A, ORG_B]);
-  await pool.query(`delete from public.testseries_questions where owner_org_id in ($1, $2)`, [ORG_A, ORG_B]);
-  await pool.query(`delete from campus.organizations where id in ($1, $2)`, [ORG_A, ORG_B]);
-  await pool.query(`delete from public.users where id = any($1::uuid[])`, [Object.values(U)]);
-  await pool.query(`delete from auth.users where id = any($1::uuid[])`, [Object.values(U)]);
   await pool.end();
 });
 

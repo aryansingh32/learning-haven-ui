@@ -138,10 +138,10 @@ select pg_temp.check_denied(
   'parametric_instances DELETE blocked'
 );
 
--- Test 7: Grader & Reports-only staff CAN read specs/instances
+-- Test 7: Grader CAN read specs; reports.view-only staff CANNOT read answer keys / parametric instances
 select pg_temp.act_as('44000000-0000-0000-0000-000000000004');
-select pg_temp.check_eq((select count(*) from campus.extended_question_specs), 1, 'reports.view can read extended specs');
-select pg_temp.check_eq((select count(*) from campus.parametric_instances), 1, 'reports.view can read parametric instances');
+select pg_temp.check_eq((select count(*) from campus.extended_question_specs), 0, 'reports.view cannot read extended specs');
+select pg_temp.check_eq((select count(*) from campus.parametric_instances), 0, 'reports.view cannot read parametric instances');
 select pg_temp.check_denied(
   $$insert into campus.extended_question_specs (org_id, question_id, extended_type, definition, answer_key)
     values ('44000000-aaaa-0000-0000-00000000000a', '44000000-aaaa-0000-0000-00000000a001'::uuid, 'yes_no', '{}'::jsonb, '{}'::jsonb)$$,

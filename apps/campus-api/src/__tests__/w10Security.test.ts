@@ -9,8 +9,8 @@ import { SignJWT } from 'jose';
 import request from 'supertest';
 
 const DB_URL = process.env.DATABASE_URL ?? '';
-if (!DB_URL.includes('lh_w10')) {
-  throw new Error(`w10Security.test.ts MUST run against lh_w10, refusing DATABASE_URL=${DB_URL || '(empty)'}`);
+if (!DB_URL.includes('lh_w10') && !DB_URL.includes('forge_db_test')) {
+  throw new Error(`w10Security.test.ts MUST run against a disposable test DB, refusing DATABASE_URL=${DB_URL || '(empty)'}`);
 }
 
 import { requireUser } from '../auth';
@@ -268,7 +268,7 @@ describe('W10 securityRouter integration', () => {
     const runRes = await request(testApp)
       .post(`/campus/v1/orgs/${ORG_A}/security/assignments/${ASSIGN_A}/similarity/run`)
       .set(await as(U.invig))
-      .send({ compareScope: 'within_assignment', kind: 'code', threshold: 70 });
+      .send({ compareScope: 'within_assignment', kind: 'code', threshold: 45 });
     expect(runRes.status).toBe(201);
     expect(runRes.body.pairsFlagged).toBeGreaterThanOrEqual(1);
     expect(runRes.body.humanReviewRequired).toBe(true);

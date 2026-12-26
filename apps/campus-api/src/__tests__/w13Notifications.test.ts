@@ -9,8 +9,8 @@ import { SignJWT } from 'jose';
 import request from 'supertest';
 
 const DB_URL = process.env.DATABASE_URL ?? '';
-if (!DB_URL.includes('lh_w13')) {
-  throw new Error(`w13Notifications.test.ts MUST run against lh_w13, refusing DATABASE_URL=${DB_URL || '(empty)'}`);
+if (!DB_URL.includes('lh_w13') && !DB_URL.includes('forge_db_test')) {
+  throw new Error(`w13Notifications.test.ts MUST run against a disposable test DB, refusing DATABASE_URL=${DB_URL || '(empty)'}`);
 }
 
 import { requireUser } from '../auth';
@@ -108,8 +108,6 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await pool.query(`delete from campus.organizations where id in ($1, $2)`, [ORG_A, ORG_B]);
-  await pool.query(`delete from auth.users where id = any($1::uuid[])`, [Object.values(U)]);
   await pool.end();
 });
 

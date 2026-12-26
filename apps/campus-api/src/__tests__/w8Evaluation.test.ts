@@ -9,8 +9,8 @@ import { SignJWT } from 'jose';
 import request from 'supertest';
 
 const DB_URL = process.env.DATABASE_URL ?? '';
-if (!DB_URL.includes('lh_w8')) {
-  throw new Error(`w8Evaluation.test.ts MUST run against lh_w8, refusing DATABASE_URL=${DB_URL || '(empty)'}`);
+if (!DB_URL.includes('lh_w8') && !DB_URL.includes('forge_db_test')) {
+  throw new Error(`w8Evaluation.test.ts MUST run against a disposable test DB, refusing DATABASE_URL=${DB_URL || '(empty)'}`);
 }
 
 import { requireUser } from '../auth';
@@ -209,7 +209,10 @@ describe('W8 Evaluation API', () => {
     expect(s2.status).toBe(201);
 
     const listRes = await request(testApp).get(`${base}/assignments/${ASSIGN_1}/scores`).set(ctrlAuth);
-    const att1 = listRes.body.attempts.find((a: { attemptId: string }) => a.attemptId === ATTEMPT_1);
+    const att1 = listRes.body.attempts.find((a: { variance: number }) => a.variance === 6);
+    expect(att1).toBeDefined();
+    expect(att1.blinded).toBe(true);
+    expect(att1.attemptId).not.toBe(ATTEMPT_1);
     expect(att1.variance).toBe(6);
     expect(att1.varianceExceeded).toBe(true);
 

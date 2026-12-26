@@ -62,6 +62,7 @@ const GROUP_ID = crypto.randomUUID();
 const COURSE_ID = crypto.randomUUID();
 
 const U = {
+  owner: crypto.randomUUID(),
   controller: crypto.randomUUID(),
   faculty1: crypto.randomUUID(),
   faculty2: crypto.randomUUID(),
@@ -116,6 +117,7 @@ beforeAll(async () => {
   );
   await pool.query(
     `insert into campus.org_memberships (org_id, user_id, role, department_id, roll_number, registration_number, cgpa, active_backlogs, tenth_percent, twelfth_percent) values
+       ($1, $18, 'owner', null, null, null, null, null, null, null),
        ($1, $2, 'exam_controller', $8, null, null, null, null, null, null),
        ($1, $3, 'faculty', $8, null, null, null, null, null, null),
        ($1, $4, 'faculty', $9, null, null, null, null, null, null),
@@ -127,7 +129,7 @@ beforeAll(async () => {
       ORG_A, U.controller, U.faculty1, U.faculty2, U.stuEligible, U.stuLowCgpa, U.stuExcluded,
       DEPT_CSE, DEPT_ECE,
       `R1-${tag}`, `REG1-${tag}`, `R2-${tag}`, `REG2-${tag}`, `R3-${tag}`, `REG3-${tag}`,
-      ORG_B, U.adminB,
+      ORG_B, U.adminB, U.owner,
     ]
   );
   await pool.query(
@@ -355,10 +357,17 @@ describe('W5 Exam Builder API', () => {
     const listB = await request(app).get(`/campus/v1/orgs/${ORG_A}/exam-builder/templates`).set(orgB);
     expect(listB.status).toBe(403);
 
-    // Update template -> creates v2 immutable snapshot
-    const upd = await request(app)
+    // Faculty cannot widen private template to org visibility without org.manage
+    const deniedWiden = await request(app)
       .patch(`/campus/v1/orgs/${ORG_A}/exam-builder/templates/${templateId}`)
       .set(fac1)
+      .send({ visibility: 'org', changeNote: 'Unauthorized widen' });
+    expect(deniedWiden.status).toBe(403);
+
+    // Owner (org.manage) widens template -> creates v2 immutable snapshot
+    const upd = await request(app)
+      .patch(`/campus/v1/orgs/${ORG_A}/exam-builder/templates/${templateId}`)
+      .set(await as(U.owner))
       .send({ visibility: 'org', changeNote: 'Share across college' });
     expect(upd.status).toBe(200);
     expect(upd.body.version).toBe(2);

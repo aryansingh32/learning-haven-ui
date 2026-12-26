@@ -481,7 +481,7 @@ describe('W1 Academic Structure API', () => {
     expect(reinvite.status).toBe(201);
     expect(reinvite.body.entryId).toBe(rosterEntryId);
 
-    // Registered user -> active membership + batch enrollment + enrolled history row (takes 3rd of 3 seats!)
+    // Registered user -> queued as pending invite (no Forge-wide email oracle or silent active attach)
     const existingEmail = `existingnew-${RUN}@w1api.test`;
     const activeAdd = await request(testApp)
       .post(`${base}/members/individual`)
@@ -497,9 +497,15 @@ describe('W1 Academic Structure API', () => {
         sectionId,
       });
     expect(activeAdd.status).toBe(201);
-    expect(activeAdd.body.kind).toBe('member');
-    expect(activeAdd.body.userId).toBe(U.existingNew);
+    expect(activeAdd.body.kind).toBe('roster');
+    expect(activeAdd.body.status).toBe('pending');
 
+    // Fill the 3rd active seat directly to verify seat_limit enforcement
+    await pool.query(
+      `insert into campus.org_memberships (org_id, user_id, role, roll_number, registration_number, department_id)
+       values ($1, $2, 'student', 'R003', $3, $4)`,
+      [ORG, U.existingNew, `REG3-ACT-${RUN}`, deptId]
+    );
     // 4th student exceeds seat_limit (3)
     const seatFull = await request(testApp)
       .post(`${base}/members/individual`)

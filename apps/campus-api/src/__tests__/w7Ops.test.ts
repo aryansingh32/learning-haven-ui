@@ -9,8 +9,8 @@ import { SignJWT } from 'jose';
 import request from 'supertest';
 
 const DB_URL = process.env.DATABASE_URL ?? '';
-if (!DB_URL.includes('lh_w7')) {
-  throw new Error(`w7Ops.test.ts MUST run against lh_w7, refusing DATABASE_URL=${DB_URL || '(empty)'}`);
+if (!DB_URL.includes('lh_w7') && !DB_URL.includes('forge_db_test')) {
+  throw new Error(`w7Ops.test.ts MUST run against a disposable test DB, refusing DATABASE_URL=${DB_URL || '(empty)'}`);
 }
 
 import { requireUser } from '../auth';

@@ -412,12 +412,12 @@ describe('W0-B proctoring, device binding, consent, paper versions, and atomic e
       .send({ type: 'nat', body: '2+2?', natAnswer: 4, marks: 2 });
     await request(app).patch(`/campus/v1/orgs/${ORG}/tests/${tid}`).set(await as(U.faculty)).send({ published: true });
 
-    proctoredAid = (await request(app).post(`/campus/v1/orgs/${ORG}/assignments`).set(await as(U.faculty)).send({
+    proctoredAid = (await request(app).post(`/campus/v1/orgs/${ORG}/assignments`).set(await as(U.admin)).send({
       batchId: BATCH, testId: tid, title: 'Proctored W0B', publish: true,
       opensAt: new Date(Date.now() - 60_000), closesAt: new Date(Date.now() + 3_600_000),
       proctoring: { enabled: true, webcamSnapshots: true, maxViolations: 5 },
     })).body.id;
-    openAid = (await request(app).post(`/campus/v1/orgs/${ORG}/assignments`).set(await as(U.faculty)).send({
+    openAid = (await request(app).post(`/campus/v1/orgs/${ORG}/assignments`).set(await as(U.admin)).send({
       batchId: BATCH, testId: tid, title: 'Open W0B', publish: true,
       opensAt: new Date(Date.now() - 60_000), closesAt: new Date(Date.now() + 3_600_000),
       proctoring: { enabled: false },
@@ -492,7 +492,7 @@ describe('W0-B proctoring, device binding, consent, paper versions, and atomic e
   });
 
   it('keeps paper_versions stable if roster changes mid-exam', async () => {
-    const pvAid = (await request(app).post(`/campus/v1/orgs/${ORG}/assignments`).set(await as(U.faculty)).send({
+    const pvAid = (await request(app).post(`/campus/v1/orgs/${ORG}/assignments`).set(await as(U.admin)).send({
       batchId: BATCH, testId: tid, title: 'Stable Paper Versions', publish: true, paperVersions: 2, maxAttempts: 2,
       opensAt: new Date(Date.now() - 60_000), closesAt: new Date(Date.now() + 3_600_000),
       proctoring: { enabled: false },
@@ -540,7 +540,7 @@ describe('W0-B blind marking, notifyFeedback gating, snapshots, regrade, and con
     })).body.id;
     await request(app).patch(`/campus/v1/orgs/${ORG}/tests/${mixedTestId}`).set(await as(U.faculty)).send({ published: true });
 
-    aid = (await request(app).post(`/campus/v1/orgs/${ORG}/assignments`).set(await as(U.faculty)).send({
+    aid = (await request(app).post(`/campus/v1/orgs/${ORG}/assignments`).set(await as(U.admin)).send({
       batchId: BATCH, testId: mixedTestId, title: 'Evaluation W0B', publish: true, resultRelease: 'manual',
       opensAt: new Date(Date.now() - 60_000), closesAt: new Date(Date.now() + 3_600_000),
       proctoring: { enabled: false },

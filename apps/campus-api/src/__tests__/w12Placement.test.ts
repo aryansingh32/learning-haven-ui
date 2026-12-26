@@ -9,8 +9,8 @@ import { SignJWT } from 'jose';
 import request from 'supertest';
 
 const DB_URL = process.env.DATABASE_URL ?? '';
-if (!DB_URL.includes('lh_w12')) {
-  throw new Error(`w12Placement.test.ts MUST run against lh_w12, refusing DATABASE_URL=${DB_URL || '(empty)'}`);
+if (!DB_URL.includes('lh_w12') && !DB_URL.includes('forge_db_test')) {
+  throw new Error(`w12Placement.test.ts MUST run against a disposable test DB, refusing DATABASE_URL=${DB_URL || '(empty)'}`);
 }
 
 import { requireUser } from '../auth';
@@ -97,10 +97,18 @@ beforeAll(async () => {
      values ($1, $2, $3, 'Aptitude Readiness Drill', 1800, true)`,
     [TEST_APT, ORG_A, `w12-apt-${RUN}`]
   );
+  const batchApt = crypto.randomUUID();
+  const assignApt = crypto.randomUUID();
+  await pool.query(`insert into campus.batches (id, org_id, name) values ($1, $2, 'W12 Aptitude Batch')`, [batchApt, ORG_A]);
   await pool.query(
-    `insert into public.test_attempts (user_id, test_id, org_id, status, started_at, expires_at, submitted_at, score, total_questions, total_marks)
-     values ($1, $2, $3, 'completed', now() - interval '1 hour', now(), now() - interval '30 minutes', 82, 20, 100)`,
-    [U.student1, TEST_APT, ORG_A]
+    `insert into campus.assignments (id, org_id, batch_id, test_id, title, opens_at, closes_at, status, results_released_at)
+     values ($1, $2, $3, $4, 'Aptitude Readiness Drill', now() - interval '2 hours', now() - interval '15 minutes', 'published', now())`,
+    [assignApt, ORG_A, batchApt, TEST_APT]
+  );
+  await pool.query(
+    `insert into public.test_attempts (user_id, test_id, org_id, assignment_id, status, started_at, expires_at, submitted_at, score, total_questions, total_marks)
+     values ($1, $2, $3, $4, 'completed', now() - interval '1 hour', now(), now() - interval '30 minutes', 82, 20, 100)`,
+    [U.student1, TEST_APT, ORG_A, assignApt]
   );
 });
 
@@ -241,7 +249,9 @@ describe('W12 Placement Platform API', () => {
       .set(await as(U.officer));
     expect(csv.status).toBe(200);
     expect(csv.headers['content-type']).toContain('text/csv');
-    expect(csv.text).toContain('Helios Labs');
+    expect(String(csv.headers['content-disposition'] ?? '')).toMatch(/Helios/i);
+    expect(csv.text).toContain('W12-001');
+    expect(csv.text).toContain('85.5');
   });
 
   it('blocks cross-org admin and prevents students from accessing staff routes', async () => {

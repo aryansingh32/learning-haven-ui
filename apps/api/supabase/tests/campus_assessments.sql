@@ -190,10 +190,22 @@ set local role authenticated;
 select pg_temp.check_eq(pg_temp.rows_changed(
   $$insert into campus.assignments (id, org_id, batch_id, test_id, title, opens_at, closes_at, status) values
     ('aaaaaaaa-0000-0000-0000-0000000000a1', 'aaaaaaaa-0000-0000-0000-00000000000a', 'aaaaaaaa-0000-0000-0000-0000000000b1',
-     'aaaaaaaa-0000-0000-0000-0000000000e1', 'Weekly test 1', now() - interval '1 hour', now() + interval '1 day', 'published'),
+     'aaaaaaaa-0000-0000-0000-0000000000e1', 'Weekly test 1', now() - interval '1 hour', now() + interval '1 day', 'draft'),
     ('aaaaaaaa-0000-0000-0000-0000000000a2', 'aaaaaaaa-0000-0000-0000-00000000000a', 'aaaaaaaa-0000-0000-0000-0000000000b1',
      'f0000000-0000-0000-0000-0000000000f1', 'Forge mock (draft)', now(), now() + interval '1 day', 'draft')$$),
-  2, 'A faculty can assign their own test and a public Forge test');
+  2, 'A faculty can assign their own test and a public Forge test as draft');
+select pg_temp.check_denied(
+  $$update campus.assignments set status = 'published' where id = 'aaaaaaaa-0000-0000-0000-0000000000a1'$$,
+  'faculty cannot publish assignment directly without approver role');
+reset role;
+select pg_temp.act_as('a1000000-0000-0000-0000-000000000001');
+set local role authenticated;
+select pg_temp.check_eq(pg_temp.rows_changed(
+  $$update campus.assignments set status = 'published' where id = 'aaaaaaaa-0000-0000-0000-0000000000a1'$$),
+  1, 'admin can publish assignment');
+reset role;
+select pg_temp.act_as('a1000000-0000-0000-0000-000000000002');
+set local role authenticated;
 select pg_temp.check_denied(
   $$insert into campus.assignments (org_id, batch_id, test_id, title, opens_at, closes_at) values
     ('aaaaaaaa-0000-0000-0000-00000000000a', 'aaaaaaaa-0000-0000-0000-0000000000b1', 'f0000000-0000-0000-0000-0000000000f2', 'x', now(), now() + interval '1 day')$$,

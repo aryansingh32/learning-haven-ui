@@ -9,8 +9,8 @@ import { SignJWT } from 'jose';
 import request from 'supertest';
 
 const DB_URL = process.env.DATABASE_URL ?? '';
-if (!DB_URL.includes('lh_w14')) {
-  throw new Error(`w14IntegrationsCompliance.test.ts MUST run against lh_w14, refusing DATABASE_URL=${DB_URL || '(empty)'}`);
+if (!DB_URL.includes('lh_w14') && !DB_URL.includes('forge_db_test')) {
+  throw new Error(`w14IntegrationsCompliance.test.ts MUST run against a disposable test DB, refusing DATABASE_URL=${DB_URL || '(empty)'}`);
 }
 
 process.env.WEBHOOK_SECRET_KEY = process.env.WEBHOOK_SECRET_KEY || 'w14-test-webhook-encryption-key-32bytes!!';
@@ -126,9 +126,6 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  await pool.query(`delete from campus.organizations where id = any($1::uuid[])`, [[ORG_A, ORG_B]]);
-  await pool.query(`delete from public.users where id = any($1::uuid[])`, [Object.values(U)]);
-  await pool.query(`delete from auth.users where id = any($1::uuid[])`, [Object.values(U)]);
   await pool.end();
 });
 
@@ -187,7 +184,7 @@ describe('W14 Integrations — pure helpers & security guards', () => {
       });
       return allowed;
     };
-    expect(check('http://localhost:5173')).toBe(true);
+    expect(check('http://localhost:5175')).toBe(true);
     expect(check('https://evil.attacker.example')).toBe(false);
   });
 });

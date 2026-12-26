@@ -81,7 +81,7 @@ describe('roster upload', () => {
     expect(res.status).toBe(200);
     expect(res.body.summary).toMatchObject({ valid: 1, invalid: 2 });
     expect(res.body.errors.map((e: { line: number }) => e.line)).toEqual([2, 3]);
-    const { rows } = await pool.query(`select count(*)::int as n from campus.roster_entries`);
+    const { rows } = await pool.query(`select count(*)::int as n from campus.roster_entries where org_id = $1`, [ORG_A]);
     expect(rows[0].n).toBe(0);
   });
 
@@ -161,7 +161,13 @@ describe('faculty authoring', () => {
   });
 
   it('assigns the test to a batch', async () => {
-    const res = await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.facultyA)).send({
+    const denied = await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.facultyA)).send({
+      batchId: BATCH_A, testId, title: 'Week 1 — Arrays', publish: true,
+      opensAt: new Date(Date.now() - 60_000), closesAt: new Date(Date.now() + 3_600_000),
+      resultRelease: 'immediately', proctoring: { maxViolations: 2, warnFirst: true },
+    });
+    expect(denied.status).toBe(403);
+    const res = await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.adminA)).send({
       batchId: BATCH_A, testId, title: 'Week 1 — Arrays', publish: true,
       opensAt: new Date(Date.now() - 60_000), closesAt: new Date(Date.now() + 3_600_000),
       resultRelease: 'immediately', proctoring: { maxViolations: 2, warnFirst: true },
@@ -282,7 +288,7 @@ describe('results', () => {
 
 describe('auto-submit on violations', () => {
   it('submits the attempt when the limit is reached', async () => {
-    const created = await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.facultyA)).send({
+    const created = await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.adminA)).send({
       batchId: BATCH_A, testId, title: 'Strict quiz', publish: true,
       opensAt: new Date(Date.now() - 60_000), closesAt: new Date(Date.now() + 3_600_000),
       proctoring: { maxViolations: 1, warnFirst: false },
@@ -410,7 +416,7 @@ describe('coding questions', () => {
     expect(Object.keys(detail.body.questions[0].starterCode).sort()).toEqual(['javascript', 'python']);
 
     await request(app).patch(`/campus/v1/orgs/${ORG_A}/tests/${codingTestId}`).set(await as(U.facultyA)).send({ published: true });
-    const assigned = await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.facultyA)).send({
+    const assigned = await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.adminA)).send({
       batchId: BATCH_A, testId: codingTestId, title: 'Coding round', publish: true,
       opensAt: new Date(Date.now() - 60_000), closesAt: new Date(Date.now() + 3_600_000), resultRelease: 'immediately',
     });
@@ -493,7 +499,7 @@ describe('coding questions', () => {
     });
     expect(q.status).toBe(201);
     await request(app).patch(`/campus/v1/orgs/${ORG_A}/tests/${created.body.id}`).set(await as(U.facultyA)).send({ published: true });
-    const a = await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.facultyA)).send({
+    const a = await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.adminA)).send({
       batchId: BATCH_A, testId: created.body.id, title: 'C++ round', publish: true,
       opensAt: new Date(Date.now() - 60_000), closesAt: new Date(Date.now() + 3_600_000), resultRelease: 'immediately',
     });
@@ -557,7 +563,7 @@ describe('timed sections', () => {
     expect(detail.body).toMatchObject({ sectionTimeLocked: true });
     expect(detail.body.sections.map((s: { name: string; questionCount: number }) => [s.name, s.questionCount])).toEqual([['Aptitude', 1], ['Technical', 2]]);
 
-    aid = (await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.facultyA)).send({
+    aid = (await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.adminA)).send({
       batchId: BATCH_A, testId: tid, title: 'Sectional mock', publish: true,
       opensAt: new Date(Date.now() - 60_000), closesAt: new Date(Date.now() + 3_600_000), resultRelease: 'immediately',
     })).body.id;
@@ -608,7 +614,7 @@ describe('live invigilation', () => {
     const t = (await request(app).post(`/campus/v1/orgs/${ORG_A}/tests`).set(await as(U.facultyA)).send({ title: 'Invigilated quiz', durationMinutes: 30 })).body.id;
     await request(app).post(`/campus/v1/orgs/${ORG_A}/tests/${t}/questions`).set(await as(U.facultyA)).send({ type: 'nat', body: 'Two plus two?', natAnswer: 4 });
     await request(app).patch(`/campus/v1/orgs/${ORG_A}/tests/${t}`).set(await as(U.facultyA)).send({ published: true });
-    aid = (await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.facultyA)).send({
+    aid = (await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.adminA)).send({
       batchId: BATCH_A, testId: t, title: 'Invigilated quiz', publish: true, resultRelease: 'immediately',
       opensAt: new Date(Date.now() - 60_000), closesAt: new Date(Date.now() + 3_600_000), proctoring: { maxViolations: 5, warnFirst: true },
     })).body.id;
@@ -704,7 +710,7 @@ describe('question pools and accommodations', () => {
     expect((await request(app).patch(url()).set(await as(U.facultyA)).send({ published: true })).status).toBe(200);
     expect((await request(app).get(url()).set(await as(U.facultyA))).body.sections[0]).toMatchObject({ drawCount: 2, questionCount: 5 });
 
-    aid = (await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.facultyA)).send({
+    aid = (await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.adminA)).send({
       batchId: BATCH_A, testId: tid, title: 'Pooled quiz', publish: true, resultRelease: 'immediately',
       opensAt: new Date(Date.now() - 60_000), closesAt: new Date(Date.now() + 3_600_000),
     })).body.id;
@@ -928,7 +934,7 @@ describe('college structure (C1)', () => {
   });
 
   it('gives tests to a section, or to eligible students only', async () => {
-    const make = async (title: string, extra: Record<string, unknown>) => (await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.facultyA))
+    const make = async (title: string, extra: Record<string, unknown>) => (await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.adminA))
       .send({ batchId: BATCH_A, testId, title, opensAt: new Date(Date.now() - 60_000), closesAt: new Date(Date.now() + 86_400_000), publish: true, ...extra })).body.id;
     await make('Section B quiz', { sectionId: sectionB });
     const drive = await make('Placement drive', { eligibility: { minCgpa: 7, maxBacklogs: 0 } });
@@ -1025,7 +1031,7 @@ describe('question types, marking and sharing (C2a)', () => {
   });
 
   it('deals paper versions A and B to the batch', async () => {
-    qAssign = (await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.facultyA)).send({
+    qAssign = (await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.adminA)).send({
       batchId: BATCH_A, testId: qTest, title: 'Mixed paper', opensAt: new Date(Date.now() - 60_000), closesAt: new Date(Date.now() + 86_400_000),
       publish: true, paperVersions: 2, resultRelease: 'immediately', maxAttempts: 1,
       proctoring: { enabled: false },
@@ -1114,7 +1120,7 @@ describe('analytics (C2b)', () => {
 
   beforeAll(async () => {
     // A test both students were given; s1 takes it, s2 misses it; then it closes.
-    closed = (await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.facultyA)).send({
+    closed = (await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.adminA)).send({
       batchId: BATCH_A, testId, title: 'Closed weekly test', opensAt: new Date(Date.now() - 3_600_000), closesAt: new Date(Date.now() + 3_600_000),
       publish: true, resultRelease: 'immediately', proctoring: { enabled: false },
     })).body.id;
@@ -1210,7 +1216,9 @@ describe('custom roles, activity log, consent and bulk actions (C2c)', () => {
     expect(rows.find((r) => r.entity === 'students' && r.action === 'export')).toMatchObject({ actor: 'admina' });
     expect(rows.find((r) => r.entity === 'tests' && r.summary === 'Setter test')).toMatchObject({ action: 'create', actor: 'inviga' });
     expect(rows.find((r) => r.entity === 'custom_roles' && r.action === 'delete')).toBeTruthy();
-    expect(rows.find((r) => r.entity === 'org_memberships' && r.changes && 'cgpa' in r.changes)).toBeTruthy(); // record edits from C1
+    const memberAudit = rows.find((r) => r.entity === 'org_memberships' && r.action === 'update');
+    expect(memberAudit).toBeTruthy();
+    expect(memberAudit?.changes?.cgpa).toBeUndefined(); // sensitive academic marks redacted from audit_log
     expect((await request(app).get(`/campus/v1/orgs/${ORG_A}/activity?entity=tests`).set(await as(U.adminA))).body.rows.every((r: { entity: string }) => r.entity === 'tests')).toBe(true);
     expect((await request(app).get(`/campus/v1/orgs/${ORG_A}/activity`).set(await as(U.facultyA))).status).toBe(403);
     expect((await request(app).get(`/campus/v1/orgs/${ORG_A}/activity`).set(await as(U.adminB))).status).toBe(403);
@@ -1219,7 +1227,7 @@ describe('custom roles, activity log, consent and bulk actions (C2c)', () => {
   });
 
   it('records the exam rules a student agreed to', async () => {
-    const a = (await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.facultyA)).send({
+    const a = (await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.adminA)).send({
       batchId: BATCH_A, testId, title: 'Consent check', opensAt: new Date(Date.now() - 60_000), closesAt: new Date(Date.now() + 3_600_000), publish: true,
     })).body.id;
     const v = (await request(app).post(`/campus/v1/my/assignments/${a}/start`).set(await asDevice(U.s1))
@@ -1258,7 +1266,7 @@ describe('notifications and placement drives (C3)', () => {
   });
   afterAll(() => jest.restoreAllMocks());
   const mine = async (who: string) => (await request(app).get('/campus/v1/me/notifications').set(await as(who))).body;
-  const assign = async (title: string, closesInMs: number) => (await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.facultyA)).send({
+  const assign = async (title: string, closesInMs: number) => (await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.adminA)).send({
     batchId: BATCH_A, testId, title, opensAt: new Date(Date.now() - 60_000), closesAt: new Date(Date.now() + closesInMs), publish: true,
   })).body.id;
 
@@ -1605,7 +1613,7 @@ describe('exam integrity: devices', () => {
   let attempt = '';
 
   it('ties an attempt to the device it started on', async () => {
-    const created = await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.facultyA)).send({
+    const created = await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.adminA)).send({
       batchId: BATCH_A, testId, title: 'Device-bound quiz', publish: true,
       opensAt: new Date(Date.now() - 60_000), closesAt: new Date(Date.now() + 3_600_000),
       proctoring: { maxViolations: 3, warnFirst: true },
@@ -1658,7 +1666,7 @@ describe('exam integrity: similar answers', () => {
     const essay = (await request(app).post(`/campus/v1/orgs/${ORG_A}/tests/${test}/questions`).set(await as(U.facultyA))
       .send({ type: 'descriptive', body: 'Explain processes and threads.', rubric: 'Memory, cost', maxWords: 200, marks: 5 })).body.id;
     await request(app).patch(`/campus/v1/orgs/${ORG_A}/tests/${test}`).set(await as(U.facultyA)).send({ published: true });
-    const assignment = (await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.facultyA)).send({
+    const assignment = (await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.adminA)).send({
       batchId: BATCH_A, testId: test, title: 'Essay paper', publish: true,
       opensAt: new Date(Date.now() - 3_600_000), closesAt: new Date(Date.now() + 3_600_000),
     })).body.id;
@@ -1686,7 +1694,7 @@ describe('webcam snapshots', () => {
 
   it('are refused when the test does not use them', async () => {
     await pool.query(`update public.test_attempts set status = 'completed', submitted_at = now() where user_id = $1 and status = 'in_progress'`, [U.s1]);
-    const plain = (await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.facultyA)).send({
+    const plain = (await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.adminA)).send({
       batchId: BATCH_A, testId, title: 'No camera', publish: true,
       opensAt: new Date(Date.now() - 60_000), closesAt: new Date(Date.now() + 3_600_000), proctoring: { maxViolations: 3 },
     })).body.id;
@@ -1697,7 +1705,7 @@ describe('webcam snapshots', () => {
   });
 
   it('are stored for a test that asks for them, shown to invigilators only', async () => {
-    const created = await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.facultyA)).send({
+    const created = await request(app).post(`/campus/v1/orgs/${ORG_A}/assignments`).set(await as(U.adminA)).send({
       batchId: BATCH_A, testId, title: 'Camera on', publish: true,
       opensAt: new Date(Date.now() - 60_000), closesAt: new Date(Date.now() + 3_600_000),
       proctoring: { maxViolations: 3, webcamSnapshots: true },

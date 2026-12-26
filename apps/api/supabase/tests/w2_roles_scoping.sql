@@ -99,6 +99,11 @@ insert into campus.departments (id, org_id, name, code, kind, parent_id) values
   ('a2200000-0000-0000-0000-000000000004', 'a2100000-0000-0000-0000-00000000000a', 'Mechanical', 'ME', 'department', 'a2200000-0000-0000-0000-000000000001'),
   ('a2200000-0000-0000-0000-0000000000b1', 'a2100000-0000-0000-0000-00000000000b', 'Other Dept', 'OTH', 'department', null);
 
+insert into campus.subjects (id, org_id, department_id, code, name) values
+  ('a2990000-0000-0000-0000-000000000001', 'a2100000-0000-0000-0000-00000000000a', 'a2200000-0000-0000-0000-000000000002', 'CS101', 'Intro to CS'),
+  ('a2990000-0000-0000-0000-000000000002', 'a2100000-0000-0000-0000-00000000000a', 'a2200000-0000-0000-0000-000000000002', 'CS102', 'Data Structures'),
+  ('a2990000-0000-0000-0000-0000000000b1', 'a2100000-0000-0000-0000-00000000000b', 'a2200000-0000-0000-0000-0000000000b1', 'OT101', 'Other Subject');
+
 insert into campus.batches (id, org_id, name, department_id) values
   ('a2300000-0000-0000-0000-000000000001', 'a2100000-0000-0000-0000-00000000000a', 'CSE-2027', 'a2200000-0000-0000-0000-000000000002'),
   ('a2300000-0000-0000-0000-000000000002', 'a2100000-0000-0000-0000-00000000000a', 'ME-2027', 'a2200000-0000-0000-0000-000000000004'),
@@ -298,6 +303,10 @@ select pg_temp.check_denied(
   $$insert into campus.role_scopes (org_id, user_id, scope_type, scope_id)
     values ('a2100000-0000-0000-0000-00000000000a', 'a2000000-0000-0000-0000-000000000008', 'assignment', 'a2500000-0000-0000-0000-0000000000b1')$$,
   'cross-org assignment scope rejected');
+select pg_temp.check_denied(
+  $$insert into campus.role_scopes (org_id, user_id, scope_type, scope_id)
+    values ('a2100000-0000-0000-0000-00000000000a', 'a2000000-0000-0000-0000-000000000007', 'subject', 'a2990000-0000-0000-0000-0000000000b1')$$,
+  'cross-org subject scope rejected');
 
 -- Grant HOD scope to CSE dept, Faculty scope to batch 1 & subject UUID, Evaluator scope to assignment 1
 insert into campus.role_scopes (org_id, user_id, scope_type, scope_id, granted_by) values

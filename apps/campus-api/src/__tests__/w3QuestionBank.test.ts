@@ -113,7 +113,7 @@ beforeAll(async () => {
 
   await pool.query(
     `insert into campus.org_memberships (org_id, user_id, role, custom_role_id, department_id) values
-       ($1, $2, 'admin', null, $10),
+       ($1, $2, 'owner', null, $10),
        ($1, $3, 'faculty', $13, $10),
        ($1, $4, 'faculty', $13, $11),
        ($1, $5, 'faculty', $14, $10),

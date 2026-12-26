@@ -211,9 +211,9 @@ describe('W9 pure helpers', () => {
 });
 
 const DB_URL = process.env.DATABASE_URL ?? '';
-const describeDb = DB_URL.includes('lh_w9') ? describe : describe.skip;
+const describeDb = DB_URL.includes('lh_w9') || DB_URL.includes('forge_db_test') ? describe : describe.skip;
 
-describeDb('W9 resultsRouter integration (lh_w9)', () => {
+describeDb('W9 resultsRouter integration (disposable test DB)', () => {
   const SECRET = new TextEncoder().encode(process.env.SUPABASE_JWT_SECRET || 'dev-secret-change-me-32-chars-min');
   const ISSUER = `${(process.env.SUPABASE_URL ?? 'http://supabase.test').replace(/\/+$/, '')}/auth/v1`;
 

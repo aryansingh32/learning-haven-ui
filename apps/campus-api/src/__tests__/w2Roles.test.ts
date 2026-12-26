@@ -12,8 +12,8 @@ import { SignJWT } from 'jose';
 import request from 'supertest';
 
 const DB_URL = process.env.DATABASE_URL ?? '';
-if (!DB_URL.includes('lh_w2')) {
-  throw new Error(`w2Roles.test.ts MUST run against lh_w2, refusing DATABASE_URL=${DB_URL || '(empty)'}`);
+if (!DB_URL.includes('lh_w2') && !DB_URL.includes('forge_db_test')) {
+  throw new Error(`w2Roles.test.ts MUST run against a disposable test DB, refusing DATABASE_URL=${DB_URL || '(empty)'}`);
 }
 
 import { requireUser } from '../auth';
@@ -113,6 +113,11 @@ beforeAll(async () => {
     `insert into campus.batches (id, org_id, name, department_id) values
        ($1, $2, $3, $4)`,
     [BATCH_A, ORG, `CSE-2027-${RUN}`, DEPT_CSE]
+  );
+  await pool.query(
+    `insert into campus.subjects (id, org_id, department_id, code, name) values
+       ($1, $2, $3, $4, 'Algorithms')`,
+    [SUBJECT_ID, ORG, DEPT_CSE, `CS${RUN.slice(0, 4).toUpperCase()}`]
   );
   const batchB = crypto.randomUUID();
   await pool.query(
