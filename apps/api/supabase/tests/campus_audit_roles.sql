@@ -70,7 +70,7 @@ insert into campus.org_memberships (org_id, user_id, role) values
 insert into public.tests (id, slug, title, duration_seconds, is_published, owner_org_id, visibility) values
   ('77777777-aaaa-0000-0000-0000000000e1', 'g-test', 'G test', 600, false, '77777777-aaaa-0000-0000-00000000000a', 'org'),
   ('77777777-ffff-0000-0000-0000000000e1', 'forge-g', 'Forge test', 600, true, '00000000-0000-0000-0000-00000000f0f0', 'public');
-delete from campus.audit_log;
+-- Note: campus.audit_log is immutable (no DELETE allowed even for fixtures); assertions below scope by org_id/action.
 
 -- ── Custom roles ────────────────────────────────────────────────────────────
 set local role authenticated;
@@ -116,7 +116,7 @@ select pg_temp.check_eq((select count(*) from campus.audit_log where entity = 'o
 update public.tests set title = 'Forge v2' where id = '77777777-ffff-0000-0000-0000000000e1';
 select pg_temp.check_eq((select count(*) from campus.audit_log where summary = 'Forge v2'), 0, 'Forge content is not in college logs');
 update public.tests set updated_at = now() where id = '77777777-aaaa-0000-0000-0000000000e1';
-select pg_temp.check_eq((select count(*) from campus.audit_log where entity = 'tests'), 1, 'a change to timestamps only is not logged');
+select pg_temp.check_eq((select count(*) from campus.audit_log where entity = 'tests' and action = 'update' and org_id = '77777777-aaaa-0000-0000-00000000000a'), 1, 'a change to timestamps only is not logged');
 
 set local role authenticated;
 select pg_temp.act_as('71000000-0000-0000-0000-000000000001');
@@ -127,7 +127,7 @@ select pg_temp.check_denied($$delete from campus.audit_log$$, 'or deletes from i
 select pg_temp.act_as('71000000-0000-0000-0000-000000000002');
 select pg_temp.check_eq((select count(*) from campus.audit_log), 0, 'faculty do not read it');
 select pg_temp.act_as('73000000-0000-0000-0000-000000000001');
-select pg_temp.check_eq((select count(*) from campus.audit_log), 0, 'another college does not read it');
+select pg_temp.check_eq((select count(*) from campus.audit_log where org_id = '77777777-aaaa-0000-0000-00000000000a'), 0, 'another college does not read it');
 reset role;
 
 rollback;

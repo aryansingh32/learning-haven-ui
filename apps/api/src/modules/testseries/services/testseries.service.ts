@@ -209,12 +209,55 @@ export class TestSeriesService {
     return result.rows;
   }
 
+  static async getAttemptQuestions(attemptId: string, testId: string): Promise<QuestionRow[]> {
+    const snap = await pool.query(
+      `SELECT question_id AS id, question_group_id, question_type, body, options, correct_options,
+              nat_answer, nat_tolerance, marks, negative_marks, topic, null::text AS difficulty,
+              section_id, sort_order
+       FROM public.test_attempt_questions
+       WHERE attempt_id = $1
+       ORDER BY sort_order ASC`,
+      [attemptId]
+    );
+    if (snap.rows.length > 0) return snap.rows;
+    // Legacy pre-S1 attempts created before snapshots existed.
+    return this.getTestQuestions(testId);
+  }
+
+  private static async writeAttemptSnapshots(attemptId: string, questions: QuestionRow[]) {
+    for (const q of questions) {
+      await pool.query(
+        `INSERT INTO public.test_attempt_questions
+           (attempt_id, question_id, sort_order, section_id, question_group_id, question_type,
+            body, options, correct_options, nat_answer, nat_tolerance, marks, negative_marks, topic)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9::jsonb, $10, $11, $12, $13, $14)
+         ON CONFLICT (attempt_id, question_id) DO NOTHING`,
+        [
+          attemptId,
+          q.id,
+          q.sort_order ?? 0,
+          q.section_id ?? null,
+          q.question_group_id ?? null,
+          q.question_type,
+          q.body,
+          q.options === undefined ? null : JSON.stringify(q.options),
+          q.correct_options === undefined || q.correct_options === null ? null : JSON.stringify(q.correct_options),
+          q.nat_answer ?? null,
+          Number(q.nat_tolerance ?? 0),
+          Number(q.marks),
+          Number(q.negative_marks ?? 0),
+          q.topic ?? null,
+        ]
+      );
+    }
+  }
+
   static async startAttempt(userId: string, testId: string) {
     await this.assertCanTake(userId, testId);
     const testResult = await pool.query(
       `SELECT t.id, t.title, t.instructions, t.duration_seconds, t.is_sectional, t.section_time_locked,
               t.is_published, t.release_at, t.is_free AS test_is_free,
-              COALESCE(s.is_free, true) AS series_is_free
+              COALESCE(s.is_free, false) AS series_is_free
        FROM public.tests t
        LEFT JOIN public.test_series s ON s.id = t.test_series_id
        WHERE t.id = $1`,
@@ -235,7 +278,7 @@ export class TestSeriesService {
     }
 
     const existing = await pool.query(
-      `SELECT * FROM public.test_attempts WHERE user_id = $1 AND test_id = $2 AND status = 'in_progress'`,
+      `SELECT * FROM public.test_attempts WHERE user_id = $1 AND test_id = $2 AND assignment_id IS NULL AND status = 'in_progress'`,
       [userId, testId]
     );
     let attempt = existing.rows[0];
@@ -243,7 +286,12 @@ export class TestSeriesService {
       attempt = await this.finalizeIfExpired(attempt);
     }
 
-    const questions = await this.getTestQuestions(testId);
+    let questions: QuestionRow[];
+    if (attempt) {
+      questions = await this.getAttemptQuestions(attempt.id, testId);
+    } else {
+      questions = await this.getTestQuestions(testId);
+    }
     if (questions.length === 0) throw new Error('Test has no questions yet');
 
     if (!attempt) {
@@ -262,6 +310,7 @@ export class TestSeriesService {
         [userId, testId, test.duration_seconds, JSON.stringify(initialAnswers), questions.length, totalMarks]
       );
       attempt = insertResult.rows[0];
+      await this.writeAttemptSnapshots(attempt.id, questions);
     }
 
     return {
@@ -294,7 +343,7 @@ export class TestSeriesService {
   // client-supplied payload -- and pins submitted_at to the deadline when
   // called after expiry, so a late/manipulated client clock can't extend it.
   private static async finalize(attempt: any) {
-    const questions = await this.getTestQuestions(attempt.test_id);
+    const questions = await this.getAttemptQuestions(attempt.id, attempt.test_id);
     const scoringQuestions = questions.map(toScoringQuestion);
     const answers: AnswerState[] = attempt.answers || [];
     const { totalScore, correctCount, totalMarks } = scoreAttempt(scoringQuestions, answers);
@@ -302,14 +351,14 @@ export class TestSeriesService {
     const result = await pool.query(
       `UPDATE public.test_attempts
        SET status = 'completed', submitted_at = LEAST(NOW(), expires_at), score = $2, correct_count = $3, total_marks = $4
-       WHERE id = $1 AND status = 'in_progress'
+       WHERE id = $1 AND assignment_id IS NULL AND status = 'in_progress'
        RETURNING *`,
       [attempt.id, totalScore, correctCount, totalMarks]
     );
     if (result.rows.length > 0) return result.rows[0];
 
     // Lost a race against a concurrent finalize -- return the authoritative row.
-    const fresh = await pool.query(`SELECT * FROM public.test_attempts WHERE id = $1`, [attempt.id]);
+    const fresh = await pool.query(`SELECT * FROM public.test_attempts WHERE id = $1 AND assignment_id IS NULL`, [attempt.id]);
     return fresh.rows[0];
   }
 
@@ -319,10 +368,10 @@ export class TestSeriesService {
     questionId: string,
     payload: { selectedOptions?: string[] | null; natValue?: number | null; markedForReview?: boolean }
   ) {
-    const attemptResult = await pool.query(`SELECT * FROM public.test_attempts WHERE id = $1 AND user_id = $2`, [
-      attemptId,
-      userId,
-    ]);
+    const attemptResult = await pool.query(
+      `SELECT * FROM public.test_attempts WHERE id = $1 AND user_id = $2 AND assignment_id IS NULL`,
+      [attemptId, userId]
+    );
     let attempt = attemptResult.rows[0];
     if (!attempt) throw new Error('Attempt not found');
 
@@ -331,9 +380,18 @@ export class TestSeriesService {
       throw new Error('Attempt already finalized');
     }
 
+    const answers: AnswerState[] = Array.isArray(attempt.answers) ? [...attempt.answers] : [];
+    const idx = answers.findIndex((a) => a.question_id === questionId);
+    if (idx < 0) {
+      throw new Error('Question not found in attempt');
+    }
+
+    const prev = answers[idx];
+    const nextSelected = payload.selectedOptions !== undefined ? payload.selectedOptions : prev.selected_options;
+    const nextNat = payload.natValue !== undefined ? payload.natValue : prev.nat_value;
     const hasAnswer =
-      (Array.isArray(payload.selectedOptions) && payload.selectedOptions.length > 0) ||
-      (payload.natValue !== undefined && payload.natValue !== null);
+      (Array.isArray(nextSelected) && nextSelected.length > 0) ||
+      (nextNat !== undefined && nextNat !== null);
 
     const status = hasAnswer
       ? payload.markedForReview
@@ -343,21 +401,17 @@ export class TestSeriesService {
         ? 'marked_for_review'
         : 'visited';
 
-    const answers: AnswerState[] = attempt.answers || [];
-    const idx = answers.findIndex((a) => a.question_id === questionId);
     const entry: AnswerState = {
       question_id: questionId,
       status,
-      selected_options: payload.selectedOptions ?? null,
-      nat_value: payload.natValue ?? null,
+      selected_options: nextSelected ?? null,
+      nat_value: nextNat ?? null,
     };
-    if (idx >= 0) answers[idx] = entry;
-    else answers.push(entry);
+    answers[idx] = entry;
 
-    // Guard against a race with a concurrent expiry-finalize between the
-    // check above and this write.
+    // Guard against concurrent expiry-finalize and Campus assignment attempts.
     const updateResult = await pool.query(
-      `UPDATE public.test_attempts SET answers = $2::jsonb WHERE id = $1 AND status = 'in_progress' RETURNING id`,
+      `UPDATE public.test_attempts SET answers = $2::jsonb WHERE id = $1 AND assignment_id IS NULL AND status = 'in_progress' RETURNING id`,
       [attemptId, JSON.stringify(answers)]
     );
     if (updateResult.rows.length === 0) {
@@ -367,10 +421,10 @@ export class TestSeriesService {
   }
 
   static async submitAttempt(userId: string, attemptId: string) {
-    const attemptResult = await pool.query(`SELECT * FROM public.test_attempts WHERE id = $1 AND user_id = $2`, [
-      attemptId,
-      userId,
-    ]);
+    const attemptResult = await pool.query(
+      `SELECT * FROM public.test_attempts WHERE id = $1 AND user_id = $2 AND assignment_id IS NULL`,
+      [attemptId, userId]
+    );
     const attempt = attemptResult.rows[0];
     if (!attempt) throw new Error('Attempt not found');
 
@@ -381,10 +435,10 @@ export class TestSeriesService {
   }
 
   static async getAttempt(userId: string, attemptId: string) {
-    const attemptResult = await pool.query(`SELECT * FROM public.test_attempts WHERE id = $1 AND user_id = $2`, [
-      attemptId,
-      userId,
-    ]);
+    const attemptResult = await pool.query(
+      `SELECT * FROM public.test_attempts WHERE id = $1 AND user_id = $2 AND assignment_id IS NULL`,
+      [attemptId, userId]
+    );
     let attempt = attemptResult.rows[0];
     if (!attempt) throw new Error('Attempt not found');
     attempt = await this.finalizeIfExpired(attempt);

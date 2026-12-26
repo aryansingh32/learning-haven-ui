@@ -43,7 +43,7 @@ async function people(ids: Array<string | null | undefined>): Promise<Map<string
 const nobody: Person = { id: '', name: 'Former member', avatarUrl: null };
 
 /** Simple flood control: at most `max` rows by this person in `table` in the last hour. */
-async function underLimit(db: Db, table: 'community_threads' | 'community_posts' | 'community_teams', column: string, userId: string, max: number, what: string) {
+async function underLimit(db: Db, table: 'community_threads' | 'community_posts' | 'community_teams' | 'community_reports', column: string, userId: string, max: number, what: string) {
   const { rows } = await db.query<{ n: number }>(
     `select count(*)::int as n from campus.${table} where ${column} = $1 and created_at > now() - interval '1 hour'`, [userId]);
   if (rows[0].n >= max) throw new HttpError(429, `You've posted a lot of ${what} in the last hour. Try again a little later.`);
@@ -265,10 +265,13 @@ communityRouter.post('/reports', async (req, res) => {
   const userId = userOf(req);
   const b = z.object({ threadId: uuid.optional(), postId: uuid.optional(), reason: z.string().trim().min(3).max(500) })
     .refine((x) => Boolean(x.threadId) !== Boolean(x.postId), 'Report a thread or a reply.').parse(req.body);
-  await asUser(userId, async (db) => db.query(
-    `insert into campus.community_reports (org_id, thread_id, post_id, reporter_id, reason) values ($1, $2, $3, $4, $5)
-     on conflict do nothing`,
-    [orgOf(req), b.threadId ?? null, b.postId ?? null, userId, b.reason]));
+  await asUser(userId, async (db) => {
+    await underLimit(db, 'community_reports', 'reporter_id', userId, 20, 'reports');
+    return db.query(
+      `insert into campus.community_reports (org_id, thread_id, post_id, reporter_id, reason) values ($1, $2, $3, $4, $5)
+       on conflict do nothing`,
+      [orgOf(req), b.threadId ?? null, b.postId ?? null, userId, b.reason]);
+  });
   res.status(201).json({ ok: true });
 });
 
@@ -512,7 +515,8 @@ communityRouter.post('/teams/:id/members/:userId/accept', async (req, res) => {
   const member = uuid.parse(req.params.userId);
   const name = await asUser(userId, async (db) => {
     const r = await db.query(
-      `update campus.community_team_members set status = 'active' where team_id = $1 and user_id = $2 and status = 'requested'`, [teamId, member]);
+      `update campus.community_team_members set status = 'active' where team_id = $1 and org_id = $2 and user_id = $3 and status = 'requested'`,
+      [teamId, orgId, member]);
     if (!r.rowCount) throw forbidden('Only the team lead can accept requests.');
     return (await db.query<{ name: string }>(`select name from campus.community_teams where id = $1`, [teamId])).rows[0].name;
   });

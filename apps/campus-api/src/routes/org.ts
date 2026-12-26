@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { parseRoster, RosterRow } from '@repo/assessment-core';
+import { parseRoster, RosterRow, toCsv } from '@repo/assessment-core';
+import { logExport } from '../services/audit';
 import { userOf } from '../auth';
 import { asSystem, asUser, Db } from '../db';
 import { badRequest, notFound } from '../errors';
@@ -40,7 +41,7 @@ orgRouter.get('/', async (req, res) => {
 
 const brandingBody = z.object({
   name: z.string().trim().min(2).max(120).optional(),
-  logoUrl: z.string().url().max(500).nullable().optional(),
+  logoUrl: z.string().trim().url().max(500).refine((u) => /^https?:\/\//i.test(u), 'Use an http:// or https:// URL.').nullable().optional(),
   brandColor: z.string().regex(/^#[0-9a-fA-F]{6}$/, 'Enter a 6-digit hex color like #2563eb.').nullable().optional(),
   emailDomains: z.array(z.string().regex(/^[a-z0-9.-]+\.[a-z]{2,}$/i)).max(10).optional(),
 });
@@ -684,14 +685,14 @@ orgRouter.get('/activity', async (req, res) => {
     actorId: r.actor_id, actor: r.actor_id ? who(r.actor_id) : 'System',
   }));
   if (q.format === 'csv') {
-    const esc = (v: unknown) => {
-      const t = v === null || v === undefined ? '' : typeof v === 'string' ? v : JSON.stringify(v);
-      return `"${(/^[=+\-@\t\r]/.test(t) ? `'${t}` : t).replace(/"/g, '""')}"`;
-    };
+    await requirePermission(userId, orgId, 'reports.export');
+    await logExport(orgId, userId, 'activity', `Activity log (${out.length} rows)`);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', 'attachment; filename="activity.csv"');
-    return res.send('\uFEFF' + [['When', 'Who', 'Action', 'What', 'Item', 'Changes'], ...out.map((r) => [new Date(r.at).toISOString(), r.actor, r.action, r.what, r.summary, r.changes])]
-      .map((cols) => cols.map(esc).join(',')).join('\r\n'));
+    return res.send('\uFEFF' + toCsv(
+      ['When', 'Who', 'Action', 'What', 'Item', 'Changes'],
+      out.map((r) => [new Date(r.at).toISOString(), r.actor, r.action, r.what, r.summary, typeof r.changes === 'string' || r.changes === null || r.changes === undefined ? r.changes : JSON.stringify(r.changes)]),
+    ));
   }
   res.json({ rows: out, next: out.length === q.limit ? out.at(-1)!.id : null });
 });

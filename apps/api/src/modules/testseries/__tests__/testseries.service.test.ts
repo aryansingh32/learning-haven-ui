@@ -42,7 +42,7 @@ describe('TestSeriesService — server-authoritative expiry', () => {
 
     mockQuery
       .mockResolvedValueOnce({ rows: [pastAttempt] }) // SELECT attempt
-      .mockResolvedValueOnce({ rows: [QUESTION_ROW] }) // getTestQuestions (inside finalize)
+      .mockResolvedValueOnce({ rows: [QUESTION_ROW] }) // snapshot lookup (inside finalize)
       .mockResolvedValueOnce({ rows: [{ ...pastAttempt, status: 'completed', score: '0', correct_count: 0, total_marks: '2' }] }); // UPDATE -> completed
 
     await expect(
@@ -66,7 +66,7 @@ describe('TestSeriesService — server-authoritative expiry', () => {
 
     mockQuery
       .mockResolvedValueOnce({ rows: [inProgressAttempt] }) // SELECT attempt
-      .mockResolvedValueOnce({ rows: [QUESTION_ROW] }) // getTestQuestions
+      .mockResolvedValueOnce({ rows: [QUESTION_ROW] }) // snapshot lookup
       .mockResolvedValueOnce({
         rows: [{ ...inProgressAttempt, status: 'completed', score: '2', correct_count: 1, total_marks: '2' }],
       }); // UPDATE
@@ -137,7 +137,7 @@ describe('TestSeriesService — attempt resume', () => {
       .mockResolvedValueOnce({ rows: [{ owner_org_id: '00000000-0000-0000-0000-00000000f0f0', visibility: 'public', test_series_id: null, is_exam: false }] }) // access check (Forge public test)
       .mockResolvedValueOnce({ rows: [test] }) // SELECT test
       .mockResolvedValueOnce({ rows: [existingAttempt] }) // SELECT existing in-progress attempt
-      .mockResolvedValueOnce({ rows: [QUESTION_ROW] }); // getTestQuestions
+      .mockResolvedValueOnce({ rows: [QUESTION_ROW] }); // snapshot lookup
 
     const result = await TestSeriesService.startAttempt('user-1', 'test-1');
 
@@ -208,10 +208,12 @@ describe('TestSeriesService — paywall guard (no purchase/entitlement layer exi
             answers: [],
           },
         ],
-      }); // INSERT new attempt
+      }) // INSERT new attempt
+      .mockResolvedValueOnce({ rows: [] }); // INSERT snapshot into test_attempt_questions
 
     const result = await TestSeriesService.startAttempt('user-1', 'test-free-sample');
     expect(result.status).toBe('in_progress');
+    expect(mockQuery.mock.calls[5][0]).toMatch(/INSERT INTO public\.test_attempt_questions/);
   });
 });
 
@@ -229,5 +231,37 @@ describe('TestSeriesService — who may take a test here', () => {
     await expect(TestSeriesService.getTestMeta('practice-1', 'outsider')).rejects.toThrow('Test not found');
     mockQuery.mockResolvedValueOnce({ rows: [{ ...practice, test_series_id: null }] });
     await expect(TestSeriesService.getTestMeta('practice-1', 'member')).rejects.toThrow('Test not found'); // not in a series
+  });
+
+  it('never reads, modifies, or submits Campus assignment attempts (filters assignment_id IS NULL)', async () => {
+    mockQuery.mockResolvedValueOnce({ rows: [] });
+    await expect(TestSeriesService.getAttempt('student-1', 'campus-attempt-1')).rejects.toThrow('Attempt not found');
+    expect(mockQuery.mock.calls[0][0]).toMatch(/assignment_id IS NULL/i);
+
+    mockQuery.mockResolvedValueOnce({ rows: [] });
+    await expect(
+      TestSeriesService.autosaveAnswer('student-1', 'campus-attempt-1', 'q1', { selectedOptions: ['a'] })
+    ).rejects.toThrow('Attempt not found');
+    expect(mockQuery.mock.calls[1][0]).toMatch(/assignment_id IS NULL/i);
+
+    mockQuery.mockResolvedValueOnce({ rows: [] });
+    await expect(TestSeriesService.submitAttempt('student-1', 'campus-attempt-1')).rejects.toThrow('Attempt not found');
+    expect(mockQuery.mock.calls[2][0]).toMatch(/assignment_id IS NULL/i);
+  });
+
+  it('rejects autosave for a questionId not belonging to the attempt', async () => {
+    const inProgress = {
+      id: 'attempt-5',
+      user_id: 'user-1',
+      test_id: 'test-1',
+      status: 'in_progress',
+      expires_at: new Date(Date.now() + 60_000).toISOString(),
+      answers: [{ question_id: 'q1', status: 'not_visited', selected_options: null, nat_value: null }],
+    };
+    mockQuery.mockResolvedValueOnce({ rows: [inProgress] });
+    await expect(
+      TestSeriesService.autosaveAnswer('user-1', 'attempt-5', 'injected-q', { selectedOptions: ['a'] })
+    ).rejects.toThrow('Question not found in attempt');
+    expect(mockQuery).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { codeFingerprint, fastAndHighScoring, normalizePolicy, similarPairs, textAnswerMatches, textFingerprint } from '@repo/assessment-core';
+import { codeFingerprint, fastAndHighScoring, normalizePolicy, similarPairs, textAnswerMatches, textFingerprint, toCsv } from '@repo/assessment-core';
 import { userOf } from '../auth';
 import { asSystem, asUser, Db } from '../db';
 import { badRequest, HttpError, notFound } from '../errors';
@@ -118,18 +118,29 @@ assignmentsRouter.patch('/:assignmentId', async (req, res) => {
   const orgId = orgIdOf(req);
   const body = assignmentPatch.parse(req.body);
   await requirePermission(userId, orgId, 'assessments.create');
-  const updated = await asUser(userId, async (db) => (await db.query(
-    `update campus.assignments set
-        status = coalesce($3, status),
-        opens_at = coalesce($4, opens_at),
-        closes_at = coalesce($5, closes_at),
-        results_released_at = case when $6::boolean then coalesce(results_released_at, now()) else results_released_at end,
-        eligibility = coalesce($7::jsonb, eligibility)
-      where id = $1 and org_id = $2
-      returning id, status, opens_at as "opensAt", closes_at as "closesAt", results_released_at as "resultsReleasedAt"`,
-    [uuid.parse(req.params.assignmentId), orgId, body.status ?? null, body.opensAt ?? null, body.closesAt ?? null,
-     body.releaseResults === true, body.eligibility ? JSON.stringify(await withSubUnits(db, orgId, body.eligibility)) : null]
-  )).rows[0]);
+  const assignmentId = uuid.parse(req.params.assignmentId);
+  const updated = await asUser(userId, async (db) => {
+    if (body.opensAt || body.closesAt) {
+      const existing = (await db.query<{ opens_at: Date; closes_at: Date }>(
+        `select opens_at, closes_at from campus.assignments where id = $1 and org_id = $2`, [assignmentId, orgId])).rows[0];
+      if (!existing) return null;
+      const nextOpens = body.opensAt ?? new Date(existing.opens_at);
+      const nextCloses = body.closesAt ?? new Date(existing.closes_at);
+      if (nextCloses <= nextOpens) throw badRequest('The test must close after it opens.');
+    }
+    return (await db.query(
+      `update campus.assignments set
+          status = coalesce($3, status),
+          opens_at = coalesce($4, opens_at),
+          closes_at = coalesce($5, closes_at),
+          results_released_at = case when $6::boolean then coalesce(results_released_at, now()) else results_released_at end,
+          eligibility = coalesce($7::jsonb, eligibility)
+        where id = $1 and org_id = $2
+        returning id, status, opens_at as "opensAt", closes_at as "closesAt", results_released_at as "resultsReleasedAt"`,
+      [assignmentId, orgId, body.status ?? null, body.opensAt ?? null, body.closesAt ?? null,
+       body.releaseResults === true, body.eligibility ? JSON.stringify(await withSubUnits(db, orgId, body.eligibility)) : null]
+    )).rows[0];
+  });
   if (!updated) throw notFound('Assignment not found in this college.');
   if (body.status === 'published') await notifyAssignmentPublished(updated.id);
   if (body.releaseResults) await notifyResultsReleased(updated.id);
@@ -226,22 +237,16 @@ assignmentsRouter.get('/:assignmentId/results', async (req, res) => {
     await requirePermission(userId, orgId, 'reports.export');
     await logExport(orgId, userId, 'results', `Results of ${data.assignment.title} (${data.assignment.batch_name})`);
     const header = ['Roll number', 'Name', 'Email', 'Status', 'Score', 'Out of', 'Percent', 'Attempts', 'Violations', 'Review', 'How it ended', 'Submitted at'];
-    const esc = (v: unknown) => {
-      const s = v === null || v === undefined ? '' : String(v);
-      // Neutralise spreadsheet formulas and quote everything.
-      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
-      return `"${safe.replace(/"/g, '""')}"`;
-    };
-    const lines = [header, ...rows.map((r) => [
+    const csvRows = rows.map((r) => [
       r.rollNumber, r.name, r.email,
       r.status === 'submitted' ? 'Submitted' : r.status === 'in_progress' ? 'In progress' : 'Not attempted',
       r.score, r.totalMarks, r.percent, r.attempts, r.violations, r.review ? REVIEW_OUTCOME[r.review] : '',
       r.submitReason ? SUBMIT_REASON[r.submitReason] : '', r.submittedAt ? new Date(r.submittedAt).toISOString() : '',
-    ])].map((cols) => cols.map(esc).join(','));
+    ]);
     const filename = `${data.assignment.title}-${data.assignment.batch_name}`.replace(/[^a-z0-9-]+/gi, '_').slice(0, 80);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}.csv"`);
-    return res.send('﻿' + lines.join('\r\n'));
+    return res.send('\uFEFF' + toCsv(header, csvRows));
   }
 
   res.json({ assignment: { id: data.assignment.id, title: data.assignment.title, batch: data.assignment.batch_name }, summary, rows });
@@ -533,14 +538,7 @@ assignmentsRouter.post('/:assignmentId/attempts/:attemptId/force-submit', async 
   const { reason } = adjustBody.pick({ reason: true }).parse(req.body);
   await requirePermission(userId, orgId, 'assessments.invigilate');
   const attempt = await visibleAttempt(userId, orgId, uuid.parse(req.params.assignmentId), uuid.parse(req.params.attemptId));
-  // Record the decision first, so the timeline reads "ended by invigilator → submitted".
-  const open = await asSystem(async (db) => (await db.query(
-    `select 1 from public.test_attempts where id = $1 and status = 'in_progress'`, [attempt.id])).rowCount);
-  if (!open) throw new HttpError(409, 'This attempt has already ended.');
-  await asSystem((db) => db.query(
-    `insert into campus.attempt_adjustments (org_id, attempt_id, kind, reason, actor_id) values ($1, $2, 'force_submit', $3, $4)`,
-    [orgId, attempt.id, reason, userId]));
-  await forceSubmitAttempt(attempt.id);
+  await forceSubmitAttempt(attempt.id, { orgId, actorId: userId, reason });
   res.json({ ok: true });
 });
 
@@ -717,13 +715,8 @@ assignmentsRouter.put('/:assignmentId/attempts/:attemptId/marks', async (req, re
   const body = markBody.parse(req.body);
   await requirePermission(userId, orgId, 'assessments.grade');
   await visibleAttempt(userId, orgId, assignmentId, attemptId);
-  const { attempt, maxMarks } = await markAnswer(attemptId, body.questionId, { marks: body.marks, feedback: body.feedback });
-  await notifyFeedback(attemptId);
-  await asSystem((db) => db.query(
-    `insert into campus.attempt_adjustments (org_id, attempt_id, kind, reason, actor_id, question_id) values ($1, $2, $3, $4, $5, $6)`,
-    [orgId, attemptId, body.marks !== undefined ? 'grade' : 'feedback',
-     body.marks !== undefined ? `Marked ${body.marks === null ? 'cleared' : `${body.marks}/${maxMarks}`}` : 'Comment added',
-     userId, body.questionId]));
+  const { attempt } = await markAnswer(attemptId, body.questionId, { marks: body.marks, feedback: body.feedback }, { orgId, actorId: userId });
+  await notifyFeedback(attemptId, `${body.questionId}:${attempt.score ?? ''}`);
   res.json({ score: Number(attempt.score), totalMarks: Number(attempt.total_marks) });
 });
 
@@ -737,10 +730,7 @@ assignmentsRouter.put('/:assignmentId/attempts/:attemptId/feedback', async (req,
   const { feedback } = feedbackBody.parse(req.body);
   await requirePermission(userId, orgId, 'assessments.grade');
   await visibleAttempt(userId, orgId, assignmentId, attemptId);
-  await setAttemptFeedback(attemptId, feedback);
-  if (feedback?.trim()) await notifyFeedback(attemptId);
-  await asSystem((db) => db.query(
-    `insert into campus.attempt_adjustments (org_id, attempt_id, kind, reason, actor_id) values ($1, $2, 'feedback', 'Overall feedback updated', $3)`,
-    [orgId, attemptId, userId]));
+  await setAttemptFeedback(attemptId, feedback, { orgId, actorId: userId });
+  if (feedback?.trim()) await notifyFeedback(attemptId, `overall:${feedback.trim().slice(0, 32)}`);
   res.json({ ok: true });
 });

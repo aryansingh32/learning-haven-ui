@@ -53,11 +53,13 @@ contentRouter.get('/courses', async (req, res) => {
        from public.courses c where c.owner_org_id = $1 and c.deleted_at is null order by c.created_at desc`, [orgId])).rows));
 });
 
+const httpUrl = z.string().trim().url().max(2000).refine((u) => /^https?:\/\//i.test(u), 'Use an http:// or https:// URL.');
+
 const courseBody = z.object({
   title: z.string().trim().min(3).max(200),
   description: z.string().trim().max(5000).nullable().optional(),
   difficulty: z.enum(['beginner', 'intermediate', 'advanced']).default('beginner'),
-  coverImage: z.string().trim().url().max(2000).nullable().optional(),
+  coverImage: httpUrl.nullable().optional(),
 });
 
 contentRouter.post('/courses', async (req, res) => {
@@ -430,7 +432,7 @@ const materialBody = z.object({
   title: z.string().trim().min(1).max(200),
   kind: z.enum(['note', 'link', 'file']),
   body: z.string().max(100_000).nullable().optional(),
-  url: z.string().trim().url().max(2000).nullable().optional(),
+  url: httpUrl.nullable().optional(),
   batchId: uuid.nullable().optional(),
   courseId: uuid.nullable().optional(),
   tags: z.array(z.string().trim().toLowerCase().min(1).max(40)).max(20).default([]),

@@ -3,7 +3,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { userOf } from '../auth';
 import { asSystem, asUser, Db } from '../db';
-import { badRequest, notFound } from '../errors';
+import { badRequest, conflict, notFound } from '../errors';
 import { requirePermission } from '../permissions';
 import { parseQuestionSheet, SheetQuestion } from '@repo/assessment-core';
 
@@ -338,6 +338,14 @@ testsRouter.delete('/:testId/questions/:questionId', async (req, res) => {
   const questionId = uuid.parse(req.params.questionId);
   await requirePermission(userId, orgId, 'content.create');
   await asUser(userId, async (db) => {
+    const used = await db.query(
+      `select 1 from public.test_attempts where test_id = $1
+       union all
+       select 1 from campus.assignments where test_id = $1 and status <> 'draft'
+       limit 1`,
+      [testId]
+    );
+    if (used.rowCount) throw conflict('Cannot remove a question from a test that already has attempts or is assigned.');
     const { rowCount } = await db.query(`delete from public.test_questions where test_id = $1 and question_id = $2`, [testId, questionId]);
     if (!rowCount) throw notFound('Question not found in this test.');
     // Remove the question itself once no test uses it.
@@ -402,7 +410,7 @@ testsRouter.patch('/:testId/sections/:sectionId', async (req, res) => {
   res.json({ ok: true });
 });
 
-/** Deleting a section keeps its questions; they become unsectioned. */
+/** Deleting a section keeps its questions; they become unsectioned. Blocked once attempts exist. */
 testsRouter.delete('/:testId/sections/:sectionId', async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
@@ -410,6 +418,14 @@ testsRouter.delete('/:testId/sections/:sectionId', async (req, res) => {
   const sectionId = uuid.parse(req.params.sectionId);
   await requirePermission(userId, orgId, 'content.create');
   await asUser(userId, async (db) => {
+    const used = await db.query(
+      `select 1 from public.test_attempts where test_id = $1
+       union all
+       select 1 from campus.assignments where test_id = $1 and status <> 'draft'
+       limit 1`,
+      [testId]
+    );
+    if (used.rowCount) throw conflict('Cannot delete a section from a test that already has attempts or is assigned.');
     const { rowCount } = await db.query(
       `delete from public.test_sections s using public.tests t
         where s.id = $1 and s.test_id = $2 and t.id = s.test_id and t.owner_org_id = $3`, [sectionId, testId, orgId]);
@@ -418,7 +434,7 @@ testsRouter.delete('/:testId/sections/:sectionId', async (req, res) => {
   res.status(204).end();
 });
 
-/** Move a question into a section (or out of all sections with null). */
+/** Move a question into a section (or out of all sections with null). Blocked once attempts exist. */
 testsRouter.patch('/:testId/questions/:questionId', async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
@@ -427,6 +443,14 @@ testsRouter.patch('/:testId/questions/:questionId', async (req, res) => {
   const { sectionId } = z.object({ sectionId: z.string().uuid().nullable() }).parse(req.body);
   await requirePermission(userId, orgId, 'content.create');
   await asUser(userId, async (db) => {
+    const used = await db.query(
+      `select 1 from public.test_attempts where test_id = $1
+       union all
+       select 1 from campus.assignments where test_id = $1 and status <> 'draft'
+       limit 1`,
+      [testId]
+    );
+    if (used.rowCount) throw conflict('Cannot move questions after attempts exist or the test is assigned.');
     const { rowCount } = await db.query(
       `update public.test_questions set section_id = $3 where test_id = $1 and question_id = $2`, [testId, questionId, sectionId]);
     if (!rowCount) throw notFound('Question not found in this test.');
@@ -435,7 +459,7 @@ testsRouter.patch('/:testId/questions/:questionId', async (req, res) => {
 });
 
 // ── Question import (CSV; the portal converts Excel to CSV first) ────────────
-const importBody = z.object({ csv: z.string().min(1).max(5_000_000) });
+const importBody = z.object({ csv: z.string().min(1).max(2_500_000) });
 
 const summarize = (questions: SheetQuestion[]) => ({
   valid: questions.length,
@@ -476,6 +500,12 @@ testsRouter.post('/:testId/questions/import', async (req, res) => {
   const { questions, errors } = parseQuestionSheet(csv);
   if (errors.length) throw badRequest(`Fix ${errors.length} ${errors.length === 1 ? 'line' : 'lines'} first — nothing was imported.`, errors);
   if (questions.length === 0) throw badRequest('The sheet has no questions.');
+
+  if (questions.some((q) => !['mcq', 'msq', 'nat', 'tf'].includes(q.type))) {
+    const inSeries = await asSystem(async (db) => (await db.query(
+      `select 1 from public.tests where id = $1 and owner_org_id = $2 and deleted_at is null and test_series_id is not null`, [testId, orgId])).rowCount);
+    if (inSeries) throw badRequest('This test is in a practice test series, which supports multiple-choice, true/false and numeric questions only.');
+  }
 
   const optionIds = 'abcdefghij'.split('');
   const result = await asUser(userId, async (db) => {

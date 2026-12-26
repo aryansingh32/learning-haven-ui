@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { toCsv } from '@repo/assessment-core';
 import { userOf } from '../auth';
 import { asSystem, asUser } from '../db';
 import { badRequest, notFound } from '../errors';
@@ -151,13 +152,12 @@ drivesRouter.get('/:driveId/students', async (req, res) => {
   if (req.query.format === 'csv') {
     await requirePermission(userId, orgId, 'reports.export');
     await logExport(orgId, userId, 'drive_students', `${data.d.company} — ${data.d.role_title}`);
-    const esc = (v: unknown) => { const s = v === null || v === undefined ? '' : String(v); return `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`; };
     const header = ['Roll number', 'Name', 'Email', 'Department', ...(data.records ? ['CGPA', 'Backlogs'] : []), 'Status', 'Registered at'];
-    const lines = [header, ...rows.filter((r) => r.status && r.status !== 'withdrawn').map((r) => [r.rollNumber, r.name, r.email, r.department,
-      ...(data.records ? [r.cgpa, r.backlogs] : []), r.status, r.registeredAt ? new Date(r.registeredAt).toISOString() : ''])];
+    const csvRows = rows.filter((r) => r.status && r.status !== 'withdrawn').map((r) => [r.rollNumber, r.name, r.email, r.department,
+      ...(data.records ? [r.cgpa, r.backlogs] : []), r.status, r.registeredAt ? new Date(r.registeredAt).toISOString() : '']);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${`${data.d.company}-applicants`.replace(/[^a-z0-9-]+/gi, '_')}.csv"`);
-    return res.send('﻿' + lines.map((c) => c.map(esc).join(',')).join('\r\n'));
+    return res.send('\uFEFF' + toCsv(header, csvRows));
   }
   res.json({ drive: { company: data.d.company, roleTitle: data.d.role_title }, rows });
 });

@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { toCsv } from '@repo/assessment-core';
 import { userOf } from '../auth';
 import { asSystem, asUser, Db } from '../db';
 import { badRequest, notFound } from '../errors';
@@ -222,6 +223,7 @@ courseAssignmentsRouter.patch('/:assignmentId', async (req, res) => {
   const orgId = orgIdOf(req);
   const body = patchBody.parse(req.body);
   await requirePermission(userId, orgId, 'assessments.create');
+  if (body.dueAt && body.dueAt < new Date()) throw badRequest('The due date is in the past.');
   const updated = await asUser(userId, async (db) => (await db.query(
     `update campus.course_assignments set
         status = coalesce($3, status),
@@ -292,22 +294,17 @@ courseAssignmentsRouter.get('/:assignmentId/progress', async (req, res) => {
   if (req.query.format === 'csv') {
     await requirePermission(userId, orgId, 'reports.export');
     await logExport(orgId, userId, 'course_progress', `Course progress: ${assignment.title} (${assignment.batch_name})`);
-    const esc = (v: unknown) => {
-      const s = v === null || v === undefined ? '' : String(v);
-      const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
-      return `"${safe.replace(/"/g, '""')}"`;
-    };
     const header = ['Roll number', 'Name', 'Email', 'Status', 'Chapters done', 'Out of', 'Percent', 'Last activity', 'Completed at',
       ...chapters.map((c) => `Ch ${c.number}: ${c.title}`)];
-    const lines = [header, ...rows.map((r) => [
+    const csvRows = rows.map((r) => [
       r.rollNumber, r.name, r.email, STATUS_LABEL[r.status], r.completedChapters, r.totalChapters, r.percent,
       r.lastActivity ? new Date(r.lastActivity).toISOString() : '', r.completedAt ? new Date(r.completedAt).toISOString() : '',
       ...r.chapters.map((done) => (done ? 'Done' : '')),
-    ])].map((cols) => cols.map(esc).join(','));
+    ]);
     const filename = `${assignment.title}-${assignment.batch_name}`.replace(/[^a-z0-9-]+/gi, '_').slice(0, 80);
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${filename}.csv"`);
-    return res.send('﻿' + lines.join('\r\n'));
+    return res.send('\uFEFF' + toCsv(header, csvRows));
   }
 
   res.json({

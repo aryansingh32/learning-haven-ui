@@ -66,19 +66,24 @@ platformRouter.patch('/colleges/:orgId', async (req, res) => {
   const orgId = z.string().uuid().parse(req.params.orgId);
   const body = collegePatch.parse(req.body);
   await requirePlatformAdmin(userId);
-  if (body.seatLimit) {
-    const used = await asSystem(async (db) => (await db.query<{ n: number }>(
-      `select count(*)::int as n from campus.org_memberships where org_id = $1 and role = 'student' and status = 'active'`, [orgId])).rows[0].n);
-    if (body.seatLimit < used) throw badRequest(`This college already has ${used} active students. Remove some first, or choose at least ${used} seats.`);
-  }
-  const updated = await asUser(userId, async (db) => (await db.query(
-    `update campus.organizations set
-        name = coalesce($2, name),
-        seat_limit = case when $3::boolean then $4::int else seat_limit end,
-        status = coalesce($5, status),
-        updated_at = now()
-      where id = $1 and type = 'college' returning id`,
-    [orgId, body.name ?? null, body.seatLimit !== undefined, body.seatLimit ?? null, body.status ?? null])).rows[0]);
+  const updated = await asSystem(async (db) => {
+    const org = (await db.query<{ id: string }>(
+      `select id from campus.organizations where id = $1 and type = 'college' for update`, [orgId])).rows[0];
+    if (!org) return null;
+    if (body.seatLimit) {
+      const used = (await db.query<{ n: number }>(
+        `select count(*)::int as n from campus.org_memberships where org_id = $1 and role = 'student' and status = 'active'`, [orgId])).rows[0].n;
+      if (body.seatLimit < used) throw badRequest(`This college already has ${used} active students. Remove some first, or choose at least ${used} seats.`);
+    }
+    return (await db.query(
+      `update campus.organizations set
+          name = coalesce($2, name),
+          seat_limit = case when $3::boolean then $4::int else seat_limit end,
+          status = coalesce($5, status),
+          updated_at = now()
+        where id = $1 and type = 'college' returning id`,
+      [orgId, body.name ?? null, body.seatLimit !== undefined, body.seatLimit ?? null, body.status ?? null])).rows[0];
+  });
   if (!updated) throw notFound('College not found.');
   res.json((await asSystem(async (db) => (await db.query(`${COLLEGE_SUMMARY} where o.id = $1`, [orgId])).rows[0])));
 });

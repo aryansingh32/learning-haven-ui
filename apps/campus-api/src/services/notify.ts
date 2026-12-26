@@ -147,8 +147,11 @@ export async function runScheduler() {
     }
     return n;
   });
+  // S1: auto-submit any abandoned expired Campus attempts.
+  const { sweepExpiredAttempts } = await import('./attempts');
+  const autoSubmitted = await sweepExpiredAttempts();
   const email = await sendPendingEmails();
-  return { created, ...email };
+  return { created, autoSubmitted, ...email };
 }
 
 const when = (iso: string) => new Date(iso).toUTCString().replace(' GMT', ' UTC');
@@ -189,13 +192,14 @@ export async function notifyCourseAssigned(courseAssignmentId: string) {
   });
 }
 
-/** An evaluator marked or commented on a student's attempt (once per attempt). */
-export async function notifyFeedback(attemptId: string) {
+/** An evaluator marked or commented on a student's attempt. Keyed per revision so edits re-notify. */
+export async function notifyFeedback(attemptId: string, revisionKey?: string) {
   return asSystem(async (db) => {
     const t = (await db.query<{ user_id: string; org_id: string; title: string }>(
       `select t.user_id, t.org_id, a.title from public.test_attempts t join campus.assignments a on a.id = t.assignment_id where t.id = $1`, [attemptId])).rows[0];
     if (!t) return 0;
+    const key = revisionKey ? `feedback:${attemptId}:${revisionKey}` : `feedback:${attemptId}`;
     return notify([t.user_id], { orgId: t.org_id, kind: 'feedback', title: `Feedback on ${t.title}`,
-      body: 'Your evaluator marked your answers. Your score may have changed.', link: `/college/attempts/${attemptId}`, dedupeKey: `feedback:${attemptId}` }, db);
+      body: 'Your evaluator marked your answers. Your score may have changed.', link: `/college/attempts/${attemptId}`, dedupeKey: key }, db);
   });
 }

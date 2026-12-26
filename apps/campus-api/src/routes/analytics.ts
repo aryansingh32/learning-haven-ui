@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { analyseAssignment, AnswerState, assessRisk } from '@repo/assessment-core';
+import { analyseAssignment, AnswerState, assessRisk, toCsv } from '@repo/assessment-core';
 import { userOf } from '../auth';
 import { asSystem, asUser, Db } from '../db';
 import { notFound } from '../errors';
@@ -18,15 +18,10 @@ export const analyticsRouter = Router({ mergeParams: true });
 const uuid = z.string().uuid();
 const orgIdOf = (req: { params: Record<string, string> }) => uuid.parse(req.params.orgId);
 
-const csvCell = (v: unknown) => {
-  const s = v === null || v === undefined ? '' : String(v);
-  const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s; // neutralise spreadsheet formulas
-  return `"${safe.replace(/"/g, '""')}"`;
-};
 function sendCsv(res: import('express').Response, name: string, header: string[], rows: unknown[][]) {
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="${name.replace(/[^a-z0-9-]+/gi, '_').slice(0, 80)}.csv"`);
-  res.send('﻿' + [header, ...rows].map((r) => r.map(csvCell).join(',')).join('\r\n'));
+  res.send('\uFEFF' + toCsv(header, rows));
 }
 
 interface AttemptLite {
@@ -249,9 +244,10 @@ analyticsRouter.get('/students/:studentId', async (req, res) => {
       `select a.id, a.title, a.closes_at, a.test_id, a.status from campus.assignments a
         where a.org_id = $1 and a.status = 'published' and exists (select 1 from campus.assignment_students(a.id) s where s.user_id = $2)
         order by a.closes_at desc limit 100`, [orgId, studentId])).rows;
-    const attempts = tests.length === 0 ? [] : (await db.query<AttemptLite>(
-      `select id, user_id, assignment_id, status, score, total_marks, submitted_at, answers, question_order
-         from public.test_attempts where assignment_id = any($1::uuid[]) and status = 'completed'`, [tests.map((t) => t.id)])).rows;
+    const attempts = tests.length === 0 ? [] : (await db.query<AttemptLite & { malpractice: boolean }>(
+      `select t.id, t.user_id, t.assignment_id, t.status, t.score, t.total_marks, t.submitted_at, t.answers, t.question_order,
+              coalesce((select r.outcome = 'malpractice' from campus.incident_reviews r where r.attempt_id = t.id order by r.created_at desc limit 1), false) as malpractice
+         from public.test_attempts t where t.assignment_id = any($1::uuid[]) and t.status = 'completed'`, [tests.map((t) => t.id)])).rows;
     const courses = (await db.query<{ id: string; title: string; batch_id: string; course_id: string; chapter_ids: string[] | null; due_at: string | null }>(
       `select a.id, a.title, a.batch_id, a.course_id, a.chapter_ids, a.due_at from campus.course_assignments a
         where a.org_id = $1 and a.status = 'published' and exists (select 1 from campus.course_assignment_students(a.id) s where s.user_id = $2)`,
@@ -301,7 +297,7 @@ analyticsRouter.get('/students/:studentId', async (req, res) => {
     risk: assessRisk({
       scores: history.filter((h) => h.closed).reverse().map((h) => h.percent),
       overdueCourses: courseRows.filter((c) => c.status === 'overdue').length,
-      malpractice: false,
+      malpractice: data.attempts.some((a) => a.user_id === studentId && a.malpractice),
     }),
     averagePercent: taken.length ? Math.round((10 * taken.reduce((s, h) => s + h.percent!, 0)) / taken.length) / 10 : null,
     tests: history,

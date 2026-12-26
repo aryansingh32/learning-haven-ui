@@ -249,8 +249,7 @@ describe('a student sits the test', () => {
       await client.query('begin');
       await client.query(`select set_config('request.jwt.claims', $1, true)`, [JSON.stringify({ sub: U.s1, role: 'authenticated' })]);
       await client.query('set local role authenticated');
-      const { rowCount } = await client.query(`update public.test_attempts set score = 999 where id = $1`, [attemptId]);
-      expect(rowCount).toBe(0);
+      await expect(client.query(`update public.test_attempts set score = 999 where id = $1`, [attemptId])).rejects.toMatchObject({ code: '42501' });
     } finally {
       await client.query('rollback');
       client.release();

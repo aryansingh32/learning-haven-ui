@@ -240,18 +240,22 @@ select pg_temp.check_denied(
 select pg_temp.act_as('a2000000-0000-0000-0000-000000000001');
 set local role authenticated;
 select pg_temp.check_eq((select count(*) from public.test_attempts), 1, 'a student reads their own attempt');
-select pg_temp.check_eq(pg_temp.rows_changed(
-  $$update public.test_attempts set score = 100 where id = 'aaaaaaaa-0000-0000-0000-0000000000d1'$$),
-  0, 'a student cannot change their own score');
+select pg_temp.check_denied(
+  $$update public.test_attempts set score = 100 where id = 'aaaaaaaa-0000-0000-0000-0000000000d1'$$,
+  'a student cannot change their own score');
 select pg_temp.check_denied(
   $$insert into public.test_attempts (user_id, test_id, expires_at, total_questions, total_marks)
     values ('a2000000-0000-0000-0000-000000000001', 'f0000000-0000-0000-0000-0000000000f1', now() + interval '1 hour', 1, 1)$$,
   'a student cannot create attempts directly');
-select pg_temp.check_eq(pg_temp.rows_changed(
+select pg_temp.check_denied(
   $$insert into campus.proctoring_events (org_id, attempt_id, user_id, event_type, severity)
-    values ('aaaaaaaa-0000-0000-0000-00000000000a', 'aaaaaaaa-0000-0000-0000-0000000000d1', 'a2000000-0000-0000-0000-000000000001', 'tab_switch', 'warning')$$),
-  1, 'a student can log a proctoring event on their own attempt');
+    values ('aaaaaaaa-0000-0000-0000-00000000000a', 'aaaaaaaa-0000-0000-0000-0000000000d1', 'a2000000-0000-0000-0000-000000000001', 'tab_switch', 'warning')$$,
+  'a student cannot insert proctoring events directly (server-only via Campus API)');
 reset role;
+
+-- Server records the event after device validation and severity classification.
+insert into campus.proctoring_events (org_id, attempt_id, user_id, event_type, severity)
+  values ('aaaaaaaa-0000-0000-0000-00000000000a', 'aaaaaaaa-0000-0000-0000-0000000000d1', 'a2000000-0000-0000-0000-000000000001', 'tab_switch', 'warning');
 
 select pg_temp.act_as('a2000000-0000-0000-0000-000000000003');
 set local role authenticated;
@@ -357,9 +361,9 @@ reset role;
 
 select pg_temp.act_as('a2000000-0000-0000-0000-000000000001');
 set local role authenticated;
-select pg_temp.check_eq(pg_temp.rows_changed(
-  $$update public.test_attempts set current_section = 0, section_started_at = now() - interval '1 hour'$$),
-  0, 'a student cannot move their own section clock');
+select pg_temp.check_denied(
+  $$update public.test_attempts set current_section = 0, section_started_at = now() - interval '1 hour'$$,
+  'a student cannot move their own section clock');
 reset role;
 
 -- ── Live invigilation (slice B5) ────────────────────────────────────────────
@@ -382,7 +386,7 @@ select pg_temp.check_denied(
     select org_id, id, 'a1000000-0000-0000-0000-000000000002', 'no_issue' from public.test_attempts
      where org_id = 'aaaaaaaa-0000-0000-0000-00000000000a' limit 1$$,
   'a review cannot be signed with someone else''s name');
-select pg_temp.check_eq(pg_temp.rows_changed($$update public.test_attempts set score = 99$$), 0, 'an invigilator cannot change attempts');
+select pg_temp.check_denied($$update public.test_attempts set score = 99$$, 'an invigilator cannot change attempts');
 select pg_temp.check_denied($$update campus.incident_reviews set outcome = 'no_issue'$$, 'reviews are append-only (no update at all)');
 reset role;
 

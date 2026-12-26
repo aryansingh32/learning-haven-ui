@@ -134,7 +134,7 @@ studentRouter.post('/assignments/:id/start', async (req, res) => {
 
 studentRouter.get('/attempts/:id', async (req, res) => {
   const userId = userOf(req);
-  res.json(await getAttemptView(userId, uuid.parse(req.params.id)));
+  res.json(await getAttemptView(userId, uuid.parse(req.params.id), clientOf(req)));
 });
 
 const answerBody = z.object({
@@ -159,7 +159,7 @@ const runBody = z.object({
 /** Run code on the sample tests of a coding question. Doesn't save or score. */
 studentRouter.post('/attempts/:id/questions/:questionId/run', async (req, res) => {
   const userId = userOf(req);
-  res.json(await runSamples(userId, uuid.parse(req.params.id), uuid.parse(req.params.questionId), runBody.parse(req.body)));
+  res.json(await runSamples(userId, uuid.parse(req.params.id), uuid.parse(req.params.questionId), runBody.parse(req.body), clientOf(req)));
 });
 
 /** "Still here" every 30 s while the exam is open, so invigilators see who dropped off. */
@@ -171,7 +171,7 @@ studentRouter.post('/attempts/:id/heartbeat', async (req, res) => {
 /** Finish the current timed section early and move on (no going back). */
 studentRouter.post('/attempts/:id/sections/finish', async (req, res) => {
   const userId = userOf(req);
-  res.json(await finishCurrentSection(userId, uuid.parse(req.params.id)));
+  res.json(await finishCurrentSection(userId, uuid.parse(req.params.id), clientOf(req)));
 });
 
 const eventBody = z.object({ type: z.enum(PROCTORING_EVENTS) });
@@ -193,5 +193,5 @@ studentRouter.post('/attempts/:id/snapshots', async (req, res) => {
 
 studentRouter.post('/attempts/:id/submit', async (req, res) => {
   const userId = userOf(req);
-  res.json(await submitAttempt(userId, uuid.parse(req.params.id)));
+  res.json(await submitAttempt(userId, uuid.parse(req.params.id), clientOf(req)));
 });

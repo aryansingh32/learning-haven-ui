@@ -6,7 +6,7 @@
 // RLS hides from learners: questions with answers and attempt writes.
 // Scoring always uses server-saved answers, never a client payload.
 
-import { randomUUID } from 'crypto';
+import { createHash, randomBytes, randomUUID } from 'crypto';
 import {
   AnswerState,
   buildAttemptOrder,
@@ -47,9 +47,12 @@ interface QuestionRow {
   starter_code: StarterCode;
   judge_config: { compare?: string; caseSensitive?: boolean };
   text_answers: string[] | null;
+  rubric?: string | null;
   max_words: number | null;
   tags: string[];
   topic: string | null;
+  /** Present when loaded from immutable public.test_attempt_questions snapshot. */
+  snapshot_test_cases?: TestCaseRow[];
 }
 
 const TEXT_TYPES = new Set(['fib', 'descriptive']);
@@ -85,8 +88,11 @@ interface AttemptRow {
   last_seen_at: string | null;
   violation_count: number;
   device_id?: string | null;
+  consent?: { at?: string; rules?: string[]; webcam?: boolean } | null;
   submit_reason: string | null;
   feedback: string | null;
+  receipt_code?: string | null;
+  receipt_hash?: string | null;
 }
 
 /** A timed section as dealt to this attempt (snapshot at start). */
@@ -137,7 +143,7 @@ async function loadQuestions(db: Db, testId: string): Promise<QuestionRow[]> {
   const { rows } = await db.query<QuestionRow>(
     `select q.id, q.question_group_id, q.question_type, q.body, q.options, q.correct_options,
             q.nat_answer, q.nat_tolerance, q.marks, q.negative_marks, q.starter_code, q.judge_config,
-            q.text_answers, q.max_words, q.tags, q.topic, tq.section_id, s.name as section_name, g.stimulus
+            q.text_answers, q.rubric, q.max_words, q.tags, q.topic, tq.section_id, s.name as section_name, g.stimulus
        from public.test_questions tq
        join public.testseries_questions q on q.id = tq.question_id
        left join public.test_sections s on s.id = tq.section_id
@@ -147,6 +153,46 @@ async function loadQuestions(db: Db, testId: string): Promise<QuestionRow[]> {
     [testId]
   );
   return rows;
+}
+
+/**
+ * Loads the immutable question + key + test-case snapshot captured when the
+ * attempt started. Falls back to live test questions ONLY for legacy attempts
+ * created before S1 (which have zero snapshot rows).
+ */
+async function loadAttemptQuestions(db: Db, attempt: AttemptRow): Promise<QuestionRow[]> {
+  const { rows } = await db.query<QuestionRow & { test_cases: Array<{ input: string; expected_output: string; is_sample: boolean }> }>(
+    `select question_id as id, question_group_id, question_type, body, options, correct_options,
+            nat_answer, nat_tolerance, marks, negative_marks, section_id, section_name, stimulus,
+            starter_code, judge_config, text_answers, rubric, max_words, tags, topic, test_cases
+       from public.test_attempt_questions
+      where attempt_id = $1
+      order by sort_order, question_id`,
+    [attempt.id]
+  );
+  if (rows.length > 0) {
+    return rows.map((r) => ({
+      ...r,
+      snapshot_test_cases: (r.test_cases ?? []).map((t) => ({
+        question_id: r.id,
+        input: t.input,
+        expected_output: t.expected_output,
+        is_sample: Boolean(t.is_sample),
+      })),
+    }));
+  }
+  return attemptQuestions(attempt, await loadQuestions(db, attempt.test_id));
+}
+
+function receiptFor(attemptId: string, submittedAt: string, answers: AnswerState[]) {
+  const canonical = JSON.stringify(
+    [...answers]
+      .sort((a, b) => a.question_id.localeCompare(b.question_id))
+      .map((a) => [a.question_id, a.status, a.selected_options ?? null, a.nat_value ?? null, a.text_value ?? null, a.code ?? null, a.language ?? null])
+  );
+  const hash = createHash('sha256').update(`${attemptId}|${submittedAt}|${canonical}`).digest('hex');
+  const code = `FC-${randomBytes(5).toString('hex').toUpperCase()}`;
+  return { code, hash };
 }
 
 /** Test cases for coding questions — samples only unless `all`. Server side only. */
@@ -252,7 +298,7 @@ function rescore(questions: QuestionRow[], answers: AnswerState[]) {
  */
 async function finalize(attempt: AttemptRow, reason: 'manual' | 'timeout' | 'violations' | 'closed' | 'invigilator'): Promise<AttemptRow> {
   const closed = await asSystem(async (db) => {
-    const questions = attemptQuestions(attempt, await loadQuestions(db, attempt.test_id));
+    const questions = await loadAttemptQuestions(db, attempt);
     const { rows } = await db.query<AttemptRow>(
       `update public.test_attempts
           set status = 'completed', submitted_at = least(now(), expires_at), submit_reason = $2
@@ -275,10 +321,13 @@ async function finalize(attempt: AttemptRow, reason: 'manual' | 'timeout' | 'vio
       return { ...a, grading: 'pending' as const, tests_passed: null, tests_total: null };
     });
     const { totalScore, correctCount, totalMarks } = rescore(questions, answers);
+    const receipt = receiptFor(attempt.id, new Date(rows[0].submitted_at!).toISOString(), answers);
     const updated = await db.query<AttemptRow>(
-      `update public.test_attempts set answers = $2::jsonb, score = $3, correct_count = $4, total_marks = $5
+      `update public.test_attempts
+          set answers = $2::jsonb, score = $3, correct_count = $4, total_marks = $5,
+              receipt_code = coalesce(receipt_code, $6), receipt_hash = coalesce(receipt_hash, $7)
         where id = $1 returning *`,
-      [attempt.id, JSON.stringify(answers), totalScore, correctCount, totalMarks]
+      [attempt.id, JSON.stringify(answers), totalScore, correctCount, totalMarks, receipt.code, receipt.hash]
     );
     return { row: updated.rows[0], closedNow: true, needsJudge };
   });
@@ -302,8 +351,11 @@ export async function gradeCodingAnswers(attemptId: string, rejudge = false): Pr
   const loaded = await asSystem(async (db) => {
     const attempt = (await db.query<AttemptRow>(`select * from public.test_attempts where id = $1 and status = 'completed'`, [attemptId])).rows[0];
     if (!attempt) return null;
-    const questions = attemptQuestions(attempt, await loadQuestions(db, attempt.test_id));
-    const tests = await loadTestCases(db, [...codingIds(questions)], true);
+    const questions = await loadAttemptQuestions(db, attempt);
+    const fromSnapshot = questions.some((q) => q.snapshot_test_cases !== undefined);
+    const tests = fromSnapshot
+      ? new Map(questions.filter((q) => q.question_type === 'coding').map((q) => [q.id, q.snapshot_test_cases ?? []]))
+      : await loadTestCases(db, [...codingIds(questions)], true);
     return { attempt, questions, tests };
   });
   if (!loaded) return { judged: 0, pending: 0 };
@@ -513,6 +565,42 @@ export async function startAttempt(userId: string, assignmentId: string, consent
       }
       throw err;
     }
+
+    // Freeze immutable question, answer-key, marks, rubric & test-case snapshots
+    // so live test edits or regrades can never alter this attempt's marks.
+    const allTestCases = await loadTestCases(db, [...codingIds(questions)], true);
+    const byId = new Map(questions.map((q) => [q.id, q]));
+    const sectionIndexByQ = new Map<string, number>();
+    if (order.sections) {
+      order.sections.forEach((sec, si) => sec.questionIds.forEach((qid) => sectionIndexByQ.set(qid, si)));
+    }
+    for (let i = 0; i < order.questionIds.length; i++) {
+      const q = byId.get(order.questionIds[i]);
+      if (!q) continue;
+      const cases = (allTestCases.get(q.id) ?? []).map((t) => ({
+        input: t.input,
+        expected_output: t.expected_output,
+        is_sample: t.is_sample,
+      }));
+      await db.query(
+        `insert into public.test_attempt_questions
+           (attempt_id, question_id, sort_order, section_id, section_name, section_index,
+            question_group_id, stimulus, question_type, body, options, correct_options,
+            nat_answer, nat_tolerance, marks, negative_marks, starter_code, judge_config,
+            text_answers, rubric, max_words, tags, topic, test_cases)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11::jsonb, $12::jsonb,
+                 $13, $14, $15, $16, $17::jsonb, $18::jsonb, $19::jsonb, $20, $21, $22, $23, $24::jsonb)`,
+        [attemptId, q.id, i, q.section_id, q.section_name, sectionIndexByQ.get(q.id) ?? null,
+         q.question_group_id, q.stimulus, q.question_type, q.body,
+         q.options ? JSON.stringify(q.options) : null,
+         q.correct_options ? JSON.stringify(q.correct_options) : null,
+         q.nat_answer, q.nat_tolerance ?? 0, q.marks, q.negative_marks ?? 0,
+         JSON.stringify(q.starter_code ?? {}), JSON.stringify(q.judge_config ?? {}),
+         q.text_answers ? JSON.stringify(q.text_answers) : null,
+         q.rubric ?? null, q.max_words ?? null, q.tags ?? [], q.topic ?? null,
+         JSON.stringify(cases)]
+      );
+    }
   });
 
   if (client?.deviceId) {
@@ -571,28 +659,62 @@ export async function extendAttempt(attemptId: string, minutes: number) {
   });
 }
 
-/** End an attempt now (e.g. malpractice). Scored on what was saved. */
-export async function forceSubmitAttempt(attemptId: string) {
-  const attempt = await asSystem(async (db) => (await db.query<AttemptRow>(`select * from public.test_attempts where id = $1`, [attemptId])).rows[0]);
-  if (!attempt || attempt.status !== 'in_progress') throw new HttpError(409, 'This attempt has already ended.');
-  return finalize(attempt, 'invigilator');
+/** End an attempt now (e.g. malpractice). Scored on what was saved. Atomic adjustment write when audit supplied. */
+export async function forceSubmitAttempt(attemptId: string, audit?: { orgId: string; actorId: string; reason: string }) {
+  const locked = await asSystem(async (db) => {
+    const attempt = (await db.query<AttemptRow>(
+      `select * from public.test_attempts where id = $1 for update`, [attemptId]
+    )).rows[0];
+    if (!attempt || attempt.status !== 'in_progress') throw new HttpError(409, 'This attempt has already ended.');
+    if (audit) {
+      await db.query(
+        `insert into campus.attempt_adjustments (org_id, attempt_id, kind, reason, actor_id) values ($1, $2, 'force_submit', $3, $4)`,
+        [audit.orgId, attemptId, audit.reason, audit.actorId]
+      );
+    }
+    return attempt;
+  });
+  return finalize(locked, 'invigilator');
 }
 
-export async function getAttemptView(userId: string, attemptId: string) {
-  const attempt = await closeIfExpired(await ownAttempt(userId, attemptId));
+/** Background sweeper: auto-submits abandoned expired Campus attempts. */
+export async function sweepExpiredAttempts(limit = 50): Promise<number> {
+  const expired = await asSystem(async (db) => (await db.query<AttemptRow>(
+    `select * from public.test_attempts
+      where status = 'in_progress' and assignment_id is not null and expires_at <= now()
+      order by expires_at asc
+      limit $1`,
+    [limit]
+  )).rows);
+  let closed = 0;
+  for (const a of expired) {
+    try {
+      await finalize(a, 'timeout');
+      closed++;
+    } catch (err) {
+      console.error('sweepExpiredAttempts failed', { attemptId: a.id, error: err instanceof Error ? err.message : String(err) });
+    }
+  }
+  return closed;
+}
+
+export async function getAttemptView(userId: string, attemptId: string, client?: ClientContext) {
+  const attempt = await guardDevice(await closeIfExpired(await ownAttempt(userId, attemptId)), client);
   if (attempt.status === 'in_progress') await touch(attemptId);
   const assignment = await assignmentFor(attempt);
   const policy = normalizePolicy(assignment.proctoring);
   const released = resultsReleased(assignment);
 
   const questions = attempt.status === 'in_progress' || released
-    ? attemptQuestions(attempt, await asSystem((db) => loadQuestions(db, attempt.test_id)))
+    ? await asSystem((db) => loadAttemptQuestions(db, attempt))
     : [];
   const byId = new Map(questions.map((q) => [q.id, q]));
   const order = attempt.question_order ?? { questionIds: questions.map((q) => q.id), optionOrder: {} };
 
   const samples = attempt.status === 'in_progress'
-    ? await asSystem((db) => loadTestCases(db, [...codingIds(questions)], false))
+    ? (questions.some((q) => q.snapshot_test_cases !== undefined)
+        ? new Map(questions.filter((q) => q.question_type === 'coding').map((q) => [q.id, (q.snapshot_test_cases ?? []).filter((t) => t.is_sample)]))
+        : await asSystem((db) => loadTestCases(db, [...codingIds(questions)], false)))
     : new Map<string, TestCaseRow[]>();
 
   // Timed sections: only the current section's questions are sent.
@@ -638,6 +760,15 @@ export async function getAttemptView(userId: string, attemptId: string) {
     currentSection: clock ? { index: clock.index, endsAt: clock.endsAt.toISOString() } : null,
     submitReason: attempt.submit_reason,
     paperVersion: order.version ?? null,
+    receipt: attempt.status === 'completed' && attempt.receipt_code
+      ? {
+          code: attempt.receipt_code,
+          submittedAt: attempt.submitted_at,
+          answeredCount: (attempt.answers ?? []).filter((a) => a.status === 'answered' || a.status === 'answered_marked').length,
+          totalQuestions: attempt.total_questions,
+          sha256: attempt.receipt_hash ?? null,
+        }
+      : null,
     result: attempt.status === 'completed' ? resultView(attempt, released, questions, order.questionIds) : undefined,
   };
 }
@@ -690,7 +821,11 @@ export async function saveAnswer(
     const idx = answers.findIndex((a) => a.question_id === questionId);
     if (idx < 0) throw badRequest('That question is not part of this test.');
 
-    const question = (await db.query<Pick<QuestionRow, 'options' | 'question_type' | 'starter_code' | 'max_words'>>(
+    const snap = (await db.query<Pick<QuestionRow, 'options' | 'question_type' | 'starter_code' | 'max_words'>>(
+      `select options, question_type, starter_code, max_words from public.test_attempt_questions where attempt_id = $1 and question_id = $2`,
+      [attemptId, questionId]
+    )).rows[0];
+    const question = snap ?? (await db.query<Pick<QuestionRow, 'options' | 'question_type' | 'starter_code' | 'max_words'>>(
       `select options, question_type, starter_code, max_words from public.testseries_questions where id = $1`, [questionId]
     )).rows[0];
     if (!question) throw badRequest('That question is not part of this test.');
@@ -736,21 +871,40 @@ export async function saveAnswer(
     } else {
       if (payload.code) throw badRequest('Only coding questions take code.');
       if (payload.textValue) throw badRequest('Pick an option for this question.');
-      if (payload.selectedOptions?.length) {
-        const ids = new Set((question.options ?? []).map((o) => o.id));
-        const single = question.question_type === 'mcq' || question.question_type === 'tf';
-        const valid = payload.selectedOptions.every((o) => ids.has(o)) && (!single || payload.selectedOptions.length === 1);
-        if (!valid) throw badRequest('That answer is not one of the options.');
+      const previous = answers[idx];
+      if (question.question_type === 'nat') {
+        if (payload.selectedOptions?.length) throw badRequest('Enter a number for this question.');
+        const natValue = payload.natValue !== undefined ? payload.natValue : previous.nat_value ?? null;
+        const hasAnswer = natValue !== null && natValue !== undefined;
+        answers[idx] = {
+          question_id: questionId,
+          status: hasAnswer
+            ? (payload.markedForReview ? 'answered_marked' : 'answered')
+            : (payload.markedForReview ? 'marked_for_review' : 'visited'),
+          selected_options: null,
+          nat_value: natValue,
+        };
+      } else {
+        if (payload.natValue !== undefined && payload.natValue !== null) throw badRequest('Pick an option for this question.');
+        const selectedOptions = payload.selectedOptions !== undefined
+          ? (payload.selectedOptions?.length ? [...new Set(payload.selectedOptions)] : null)
+          : previous.selected_options ?? null;
+        if (selectedOptions?.length) {
+          const ids = new Set((question.options ?? []).map((o) => o.id));
+          const single = question.question_type === 'mcq' || question.question_type === 'tf';
+          const valid = selectedOptions.every((o) => ids.has(o)) && (!single || selectedOptions.length === 1);
+          if (!valid) throw badRequest('That answer is not one of the options.');
+        }
+        const hasAnswer = Boolean(selectedOptions?.length);
+        answers[idx] = {
+          question_id: questionId,
+          status: hasAnswer
+            ? (payload.markedForReview ? 'answered_marked' : 'answered')
+            : (payload.markedForReview ? 'marked_for_review' : 'visited'),
+          selected_options: selectedOptions,
+          nat_value: null,
+        };
       }
-      const hasAnswer = Boolean(payload.selectedOptions?.length) || (payload.natValue !== undefined && payload.natValue !== null);
-      answers[idx] = {
-        question_id: questionId,
-        status: hasAnswer
-          ? (payload.markedForReview ? 'answered_marked' : 'answered')
-          : (payload.markedForReview ? 'marked_for_review' : 'visited'),
-        selected_options: payload.selectedOptions?.length ? payload.selectedOptions : null,
-        nat_value: payload.natValue ?? null,
-      };
     }
     const status = answers[idx].status;
 
@@ -768,8 +922,8 @@ const RUN_INTERVAL_MS = 3_000;
 const lastRun = new Map<string, number>();
 
 /** Run code on a coding question's SAMPLE tests while the attempt is open. Never scores. */
-export async function runSamples(userId: string, attemptId: string, questionId: string, payload: { code: string; language: string }) {
-  const attempt = await closeIfExpired(await ownAttempt(userId, attemptId));
+export async function runSamples(userId: string, attemptId: string, questionId: string, payload: { code: string; language: string }, client?: ClientContext) {
+  const attempt = await guardDevice(await closeIfExpired(await ownAttempt(userId, attemptId)), client);
   if (attempt.status !== 'in_progress') throw new HttpError(409, 'Time is up — this attempt has been submitted.');
   if (!(attempt.answers ?? []).some((a) => a.question_id === questionId)) throw badRequest('That question is not part of this test.');
   assertInCurrentSection(attempt, questionId);
@@ -780,6 +934,16 @@ export async function runSamples(userId: string, attemptId: string, questionId: 
   if (lastRun.size > 10_000) for (const [k, t] of lastRun) if (now - t > 60_000) lastRun.delete(k);
 
   const { question, samples } = await asSystem(async (db) => {
+    const snap = (await db.query<Pick<QuestionRow, 'question_type' | 'starter_code' | 'judge_config'> & { test_cases: Array<{ input: string; expected_output: string; is_sample: boolean }> }>(
+      `select question_type, starter_code, judge_config, test_cases from public.test_attempt_questions where attempt_id = $1 and question_id = $2`,
+      [attemptId, questionId]
+    )).rows[0];
+    if (snap) {
+      return {
+        question: snap,
+        samples: (snap.test_cases ?? []).filter((t) => t.is_sample).map((t) => ({ question_id: questionId, ...t })),
+      };
+    }
     const q = (await db.query<Pick<QuestionRow, 'question_type' | 'starter_code' | 'judge_config'>>(
       `select question_type, starter_code, judge_config from public.testseries_questions where id = $1`, [questionId]
     )).rows[0];
@@ -814,7 +978,11 @@ async function recordEventInternal(attempt: AttemptRow, type: ProctoringEventTyp
   if (!policy.enabled) return { severity: null, violationCount: attempt.violation_count, autoSubmitted: false };
   const details = JSON.stringify({ ip: client?.ip ?? null, device_id: client?.deviceId ?? null });
 
-  const severity = await asSystem(async (db) => {
+  const result = await asSystem(async (db) => {
+    const locked = (await db.query<AttemptRow>(`select * from public.test_attempts where id = $1 for update`, [attemptId])).rows[0];
+    if (!locked || locked.status !== 'in_progress') {
+      return { severity: null, violationCount: locked?.violation_count ?? attempt.violation_count, alreadyClosed: true };
+    }
     const { rows } = await db.query<{ n: string }>(
       `select count(*) as n from campus.proctoring_events
         where attempt_id = $1 and event_type in ('tab_switch', 'window_blur', 'fullscreen_exit')`,
@@ -823,22 +991,22 @@ async function recordEventInternal(attempt: AttemptRow, type: ProctoringEventTyp
     const sev = countsAsLeave(type) ? classifyEvent(type, Number(rows[0].n), policy) : classifyEvent(type, 0, policy);
     await db.query(
       `insert into campus.proctoring_events (org_id, attempt_id, user_id, event_type, severity, details) values ($1, $2, $3, $4, $5, $6::jsonb)`,
-      [attempt.org_id, attemptId, userId, type, sev, details]
+      [locked.org_id, attemptId, userId, type, sev, details]
     );
-    return sev;
+    let violationCount = locked.violation_count;
+    if (sev === 'violation') {
+      violationCount = (await db.query<{ violation_count: number }>(
+        `update public.test_attempts set violation_count = violation_count + 1 where id = $1 returning violation_count`,
+        [attemptId]
+      )).rows[0].violation_count;
+    }
+    return { severity: sev, violationCount, alreadyClosed: false };
   });
 
-  let violationCount = attempt.violation_count;
-  if (severity === 'violation') {
-    violationCount = await asSystem(async (db) => {
-      const { rows } = await db.query<{ violation_count: number }>(
-        `update public.test_attempts set violation_count = violation_count + 1
-          where id = $1 and status = 'in_progress' returning violation_count`,
-        [attemptId]
-      );
-      return rows[0]?.violation_count ?? attempt.violation_count;
-    });
+  if (result.alreadyClosed) {
+    return { severity: null, violationCount: result.violationCount, maxViolations: policy.maxViolations, autoSubmitted: false };
   }
+  const { severity, violationCount } = result;
 
   let autoSubmitted = false;
   if (shouldAutoSubmit(violationCount, policy)) {
@@ -850,7 +1018,7 @@ async function recordEventInternal(attempt: AttemptRow, type: ProctoringEventTyp
 
 /**
  * A webcam photo from the exam page (only when the test's policy asks for them
- * and the student agreed at the start). JPEG, at most SNAPSHOT_LIMITS.maxBytes,
+ * and consent wasn't explicitly refused). JPEG, at most SNAPSHOT_LIMITS.maxBytes,
  * at most perAttempt per attempt and no closer than minGapSeconds apart.
  */
 export async function saveSnapshot(userId: string, attemptId: string, image: Buffer, client?: ClientContext) {
@@ -858,9 +1026,12 @@ export async function saveSnapshot(userId: string, attemptId: string, image: Buf
   if (attempt.status !== 'in_progress') throw badRequest('This attempt has finished.');
   const policy = normalizePolicy((await assignmentFor(attempt)).proctoring);
   if (!policy.webcamSnapshots) throw badRequest('This test does not use webcam snapshots.');
+  if (attempt.consent && attempt.consent.webcam === false) throw badRequest('Webcam consent was declined for this attempt.');
   if (image.length > SNAPSHOT_LIMITS.maxBytes) throw new HttpError(413, 'That photo is too large.');
   if (image.length < 500 || image[0] !== 0xff || image[1] !== 0xd8 || image[2] !== 0xff) throw badRequest('Send a JPEG photo.');
   return asSystem(async (db) => {
+    const locked = (await db.query<AttemptRow>(`select * from public.test_attempts where id = $1 for update`, [attempt.id])).rows[0];
+    if (!locked || locked.status !== 'in_progress') throw badRequest('This attempt has finished.');
     const { rows } = await db.query<{ n: number; last: string | null }>(
       `select count(*)::int as n, max(taken_at) as last from campus.proctoring_snapshots where attempt_id = $1`, [attempt.id]);
     if (rows[0].n >= SNAPSHOT_LIMITS.perAttempt) return { saved: false, remaining: 0 };
@@ -875,9 +1046,9 @@ export async function saveSnapshot(userId: string, attemptId: string, image: Buf
 }
 
 /** Finish the current timed section early; the next one starts now (the last one submits the test). */
-export async function finishCurrentSection(userId: string, attemptId: string) {
-  const attempt = await closeIfExpired(await ownAttempt(userId, attemptId));
-  if (attempt.status !== 'in_progress') return getAttemptView(userId, attemptId);
+export async function finishCurrentSection(userId: string, attemptId: string, client?: ClientContext) {
+  const attempt = await guardDevice(await closeIfExpired(await ownAttempt(userId, attemptId)), client);
+  if (attempt.status !== 'in_progress') return getAttemptView(userId, attemptId, client);
   if (!attempt.question_order?.sections?.length) throw badRequest('This test has no timed sections.');
   const now = new Date();
   const next = finishSection(
@@ -888,16 +1059,16 @@ export async function finishCurrentSection(userId: string, attemptId: string) {
   );
   if (next.finished) await finalize(attempt, 'manual');
   else await moveToSection(attempt, next.index, next.startedAt);
-  return getAttemptView(userId, attemptId);
+  return getAttemptView(userId, attemptId, client);
 }
 
-export async function submitAttempt(userId: string, attemptId: string) {
-  const attempt = await ownAttempt(userId, attemptId);
+export async function submitAttempt(userId: string, attemptId: string, client?: ClientContext) {
+  const attempt = await guardDevice(await ownAttempt(userId, attemptId), client);
   if (attempt.status === 'in_progress') {
     const expired = new Date(attempt.expires_at) <= new Date();
     await finalize(attempt, expired ? 'timeout' : 'manual');
   }
-  return getAttemptView(userId, attemptId);
+  return getAttemptView(userId, attemptId, client);
 }
 
 /**
@@ -905,12 +1076,17 @@ export async function submitAttempt(userId: string, attemptId: string) {
  * then a rescore. `marks: null` clears a manual mark (back to automatic, or
  * pending for written answers). Callers must already have proven access.
  */
-export async function markAnswer(attemptId: string, questionId: string, change: { marks?: number | null; feedback?: string | null }) {
+export async function markAnswer(
+  attemptId: string,
+  questionId: string,
+  change: { marks?: number | null; feedback?: string | null },
+  audit?: { orgId: string; actorId: string }
+) {
   return asSystem(async (db) => {
     const attempt = (await db.query<AttemptRow>(`select * from public.test_attempts where id = $1 for update`, [attemptId])).rows[0];
     if (!attempt) throw notFound('Attempt not found.');
     if (attempt.status !== 'completed') throw new HttpError(409, 'Marks can be given once the attempt is submitted.');
-    const questions = attemptQuestions(attempt, await loadQuestions(db, attempt.test_id));
+    const questions = await loadAttemptQuestions(db, attempt);
     const q = questions.find((x) => x.id === questionId);
     if (!q) throw badRequest('That question is not part of this attempt.');
     if (q.question_type === 'coding' && change.marks !== undefined) throw badRequest('Coding answers are marked by the judge. Use regrade instead.');
@@ -932,20 +1108,34 @@ export async function markAnswer(attemptId: string, questionId: string, change: 
     const { rows } = await db.query<AttemptRow>(
       `update public.test_attempts set answers = $2::jsonb, score = $3, correct_count = $4, total_marks = $5 where id = $1 returning *`,
       [attemptId, JSON.stringify(answers), totalScore, correctCount, totalMarks]);
+    if (audit) {
+      await db.query(
+        `insert into campus.attempt_adjustments (org_id, attempt_id, kind, reason, actor_id, question_id) values ($1, $2, $3, $4, $5, $6)`,
+        [audit.orgId, attemptId, change.marks !== undefined ? 'grade' : 'feedback',
+         change.marks !== undefined ? `Marked ${change.marks === null ? 'cleared' : `${change.marks}/${Number(q.marks)}`}` : 'Comment added',
+         audit.actorId, questionId]
+      );
+    }
     return { attempt: rows[0], maxMarks: Number(q.marks) };
   });
 }
 
-export async function setAttemptFeedback(attemptId: string, feedback: string | null) {
+export async function setAttemptFeedback(attemptId: string, feedback: string | null, audit?: { orgId: string; actorId: string }) {
   return asSystem(async (db) => {
     const { rows } = await db.query<AttemptRow>(
       `update public.test_attempts set feedback = $2 where id = $1 and status = 'completed' returning *`, [attemptId, feedback?.trim() || null]);
     if (!rows[0]) throw new HttpError(409, 'Feedback can be given once the attempt is submitted.');
+    if (audit) {
+      await db.query(
+        `insert into campus.attempt_adjustments (org_id, attempt_id, kind, reason, actor_id) values ($1, $2, 'feedback', 'Overall feedback updated', $3)`,
+        [audit.orgId, attemptId, audit.actorId]
+      );
+    }
     return rows[0];
   });
 }
 
-/** Questions of a test with their marking information, for evaluators. */
+/** Questions of a test with their marking information, for evaluators (matches loadQuestions order). */
 export async function markingQuestions(testId: string) {
   return asSystem(async (db) => (await db.query<{
     id: string; type: string; body: string; marks: string; rubric: string | null; text_answers: string[] | null; max_words: number | null;
@@ -953,8 +1143,10 @@ export async function markingQuestions(testId: string) {
   }>(
     `select * from (
        select q.id, q.question_type as type, q.body, q.marks, q.rubric, q.text_answers, q.max_words, q.judge_config,
-              row_number() over (order by tq.sort_order, q.created_at)::int as number
-         from public.test_questions tq join public.testseries_questions q on q.id = tq.question_id
+              row_number() over (order by s.sort_order nulls first, tq.sort_order, q.id)::int as number
+         from public.test_questions tq
+         join public.testseries_questions q on q.id = tq.question_id
+         left join public.test_sections s on s.id = tq.section_id
         where tq.test_id = $1) x
       where x.type in ('descriptive', 'fib') order by x.number`, [testId])).rows);
 }
