@@ -22,6 +22,13 @@ import {
 
 type Phase = 'intro' | 'in_progress' | 'results';
 
+/** Explicit null payload required by TestSeriesService.autosaveAnswer to clear saved answers. */
+export const CLEAR_RESPONSE_PAYLOAD = {
+  selectedOptions: null,
+  natValue: null,
+  markedForReview: false,
+} satisfies { selectedOptions: string[] | null; natValue: number | null; markedForReview: boolean };
+
 function formatClock(totalSeconds: number) {
   const h = Math.floor(totalSeconds / 3600);
   const m = Math.floor((totalSeconds % 3600) / 60);
@@ -256,7 +263,7 @@ export default function CBTTestPage() {
     setSelected([]);
     setNatInput('');
     try {
-      const res = await saveAnswer(attempt.attemptId, currentQuestion.id, {});
+      const res = await saveAnswer(attempt.attemptId, currentQuestion.id, CLEAR_RESPONSE_PAYLOAD);
       setAnswers((prev) => ({ ...prev, [currentQuestion.id]: { question_id: currentQuestion.id, status: res.status, selected_options: null, nat_value: null } }));
     } catch (e: any) {
       toast.error(e?.message || 'Could not clear the response.');

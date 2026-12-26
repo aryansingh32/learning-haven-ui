@@ -1,91 +1,208 @@
-import { useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { ArrowLeft, Briefcase, CalendarClock, CheckCircle2, Loader2, MapPin, Wallet } from 'lucide-react';
+import { AlertTriangle, Briefcase, CalendarClock, CheckCircle2, Loader2, MapPin, Wallet } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
+import { EmptyState, SectionCard } from '@/components/shared';
 import { useCampusMe } from '@/hooks/useCampus';
-import { applyToDrive, fetchMyDrives, withdrawFromDrive, type DriveStatus, type MyDrive } from '@/services/campus.service';
+import {
+  applyToDrive, fetchMyDrives, withdrawFromDrive, type DriveStatus, type MyDrive,
+} from '@/services/campus.service';
 import { formatWhen, timeUntil } from '@/features/campus/assignmentStatus';
+import { isModuleDisabledError } from '@/features/campus/campusHelpers';
 
 const STATUS: Record<DriveStatus, { label: string; tone: string }> = {
-  registered: { label: 'Applied', tone: 'bg-primary/10 text-primary border-primary/20' },
-  shortlisted: { label: 'Shortlisted', tone: 'bg-reward/10 text-reward border-reward/30' },
-  selected: { label: 'Selected', tone: 'bg-success/10 text-success border-success/30' },
-  rejected: { label: 'Not taken forward', tone: 'bg-secondary text-muted-foreground border-border/60' },
-  withdrawn: { label: 'Withdrawn', tone: 'bg-secondary text-muted-foreground border-border/60' },
+  registered: { label: 'Applied', tone: 'bg-primary/10 text-primary border-primary/25' },
+  shortlisted: { label: 'Shortlisted', tone: 'bg-learn/20 text-reward-text border-learn/40' },
+  selected: { label: 'Selected', tone: 'bg-success/15 text-success-text border-success/35' },
+  rejected: { label: 'Not taken forward', tone: 'bg-secondary text-muted-foreground border-border' },
+  withdrawn: { label: 'Withdrawn', tone: 'bg-secondary text-muted-foreground border-border' },
 };
-const JOB: Record<MyDrive['jobType'], string> = { full_time: 'Full time', internship: 'Internship', internship_ppo: 'Internship + PPO' };
 
-function DriveCard({ d }: { d: MyDrive }) {
-  const navigate = useNavigate();
+const JOB: Record<MyDrive['jobType'], string> = {
+  full_time: 'Full time',
+  internship: 'Internship',
+  internship_ppo: 'Internship + PPO',
+};
+
+function DriveRow({ d }: { d: MyDrive }) {
   const qc = useQueryClient();
   const act = useMutation({
     mutationFn: (apply: boolean) => (apply ? applyToDrive(d.id) : withdrawFromDrive(d.id)),
-    onSuccess: (_r, apply) => { toast.success(apply ? `Applied to ${d.company}` : 'Application withdrawn'); qc.invalidateQueries({ queryKey: ['my-drives'] }); },
+    onSuccess: (_r, apply) => {
+      toast.success(apply ? `Applied to ${d.company}` : 'Application withdrawn');
+      void qc.invalidateQueries({ queryKey: ['my-drives'] });
+    },
     onError: (e: Error) => toast.error(e.message),
   });
   const s = d.myStatus ? STATUS[d.myStatus] : null;
+
   return (
-    <article className="card-glass rounded-2xl border border-border/40 p-5 space-y-3">
+    <li className="py-6 space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{JOB[d.jobType]}</p>
-          <h2 className="font-display text-xl font-bold text-foreground">{d.company}</h2>
+        <div className="min-w-0 space-y-1">
+          <h3 className="font-sans text-lg leading-6 font-semibold text-foreground">{d.company}</h3>
           <p className="text-sm text-foreground">{d.roleTitle}</p>
         </div>
-        {s && <span className={cn('rounded-full border px-2.5 py-0.5 text-xs font-semibold', s.tone)}>{s.label}</span>}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="inline-flex items-center rounded-full border border-border bg-secondary px-2.5 py-0.5 text-[13px] leading-4 font-semibold text-muted-foreground">
+            {JOB[d.jobType]}
+          </span>
+          {s && (
+            <span className={cn('inline-flex items-center rounded-full border px-2.5 py-0.5 text-[13px] leading-4 font-semibold', s.tone)}>
+              {s.label}
+            </span>
+          )}
+        </div>
       </div>
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-        {d.ctc && <span className="inline-flex items-center gap-1"><Wallet className="h-3.5 w-3.5" /> {d.ctc}</span>}
-        {d.location && <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" /> {d.location}</span>}
-        {d.applyBy && <span className="inline-flex items-center gap-1"><CalendarClock className="h-3.5 w-3.5" />
-          {d.status === 'open' && new Date(d.applyBy) > new Date() ? `Apply within ${timeUntil(d.applyBy)}` : `Applications closed ${formatWhen(d.applyBy)}`}</span>}
+
+      <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-muted-foreground tabular-nums">
+        {d.ctc && (
+          <span className="inline-flex items-center gap-1.5">
+            <Wallet className="h-4 w-4 shrink-0" aria-hidden="true" /> {d.ctc}
+          </span>
+        )}
+        {d.location && (
+          <span className="inline-flex items-center gap-1.5">
+            <MapPin className="h-4 w-4 shrink-0" aria-hidden="true" /> {d.location}
+          </span>
+        )}
+        {d.applyBy && (
+          <span className="inline-flex items-center gap-1.5">
+            <CalendarClock className="h-4 w-4 shrink-0" aria-hidden="true" />
+            {d.status === 'open' && new Date(d.applyBy) > new Date()
+              ? `Apply within ${timeUntil(d.applyBy)}`
+              : `Applications closed ${formatWhen(d.applyBy)}`}
+          </span>
+        )}
       </div>
-      {d.description && <p className="whitespace-pre-wrap text-sm text-muted-foreground line-clamp-6">{d.description}</p>}
+
+      {d.description && (
+        <p className="max-w-[70ch] whitespace-pre-wrap text-sm leading-6 text-muted-foreground">
+          {d.description}
+        </p>
+      )}
+
       {d.rounds.length > 0 && (
-        <ol className="space-y-1 text-sm">
+        <ol className="divide-y divide-border border-y border-border text-sm">
           {d.rounds.map((r, i) => (
-            <li key={i} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-secondary/40 px-3 py-1.5">
-              <span className="text-foreground">{i + 1}. {r.name}</span>
-              <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                {r.scheduledAt ? formatWhen(r.scheduledAt) : 'Date to be announced'}
+            <li key={`${d.id}-round-${i}`} className="flex flex-wrap items-center justify-between gap-3 py-3">
+              <span className="font-semibold text-foreground tabular-nums">
+                {i + 1}. {r.name}
+              </span>
+              <span className="flex flex-wrap items-center gap-3 text-[13px] text-muted-foreground tabular-nums">
+                <span>{r.scheduledAt ? formatWhen(r.scheduledAt) : 'Date to be announced'}</span>
                 {r.assignmentId && (d.myStatus === 'registered' || d.myStatus === 'shortlisted') && (
-                  <Button size="sm" variant="outline" className="h-7" onClick={() => navigate(`/college/tests/${r.assignmentId}`)}>Open test</Button>
+                  <Link
+                    to={`/college/tests/${r.assignmentId}`}
+                    className="inline-flex min-h-11 items-center rounded-full border border-border bg-card px-4 text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  >
+                    Open test
+                  </Link>
                 )}
               </span>
             </li>
           ))}
         </ol>
       )}
-      <div className="flex gap-2">
+
+      <div className="flex flex-wrap items-center gap-3">
         {d.canApply && (!d.myStatus || d.myStatus === 'withdrawn') && (
-          <Button onClick={() => act.mutate(true)} disabled={act.isPending}>{act.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}Apply</Button>
+          <button
+            type="button"
+            disabled={act.isPending}
+            onClick={() => act.mutate(true)}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-ink px-6 text-sm font-semibold text-ink-foreground transition-colors hover:bg-ink/90 disabled:bg-secondary disabled:text-muted-foreground disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            {act.isPending && <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />}
+            Apply
+          </button>
         )}
         {d.myStatus === 'registered' && d.canApply && (
-          <Button variant="outline" onClick={() => act.mutate(false)} disabled={act.isPending}>Withdraw</Button>
+          <button
+            type="button"
+            disabled={act.isPending}
+            onClick={() => act.mutate(false)}
+            className="inline-flex min-h-11 items-center justify-center gap-2 rounded-full border border-border bg-card px-5 text-sm font-semibold text-foreground transition-colors hover:bg-secondary disabled:bg-secondary disabled:text-muted-foreground disabled:cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Withdraw
+          </button>
         )}
-        {d.myStatus === 'selected' && <p className="flex items-center gap-1.5 text-sm font-semibold text-success"><CheckCircle2 className="h-4 w-4" /> Congratulations! Your placement cell will contact you.</p>}
+        {d.myStatus === 'selected' && (
+          <p className="flex items-center gap-2 text-sm font-semibold text-success-text">
+            <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" />
+            Selected. Your placement cell will contact you with next steps.
+          </p>
+        )}
       </div>
-    </article>
+    </li>
   );
 }
 
-/** Placement drives the student is eligible for. */
+/** Placement drives the student is eligible for (/college/placements and /college/drives). */
 export default function CollegeDrivesPage() {
-  const navigate = useNavigate();
   const { isStudent } = useCampusMe();
-  const drives = useQuery({ queryKey: ['my-drives'], queryFn: fetchMyDrives, enabled: isStudent });
+  const drives = useQuery({
+    queryKey: ['my-drives'],
+    queryFn: fetchMyDrives,
+    enabled: isStudent,
+    retry: false,
+    staleTime: 60_000,
+  });
+
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
-      <Button variant="ghost" size="sm" onClick={() => navigate('/college')}><ArrowLeft className="mr-2 h-4 w-4" /> My College</Button>
-      <div>
-        <h1 className="flex items-center gap-2 font-display text-page-title font-bold text-foreground"><Briefcase className="h-6 w-6 text-primary" /> Placement drives</h1>
-        <p className="text-sm text-muted-foreground">Companies visiting your college that you're eligible for.</p>
-      </div>
-      {drives.isLoading ? <div className="flex justify-center py-12"><Loader2 className="h-5 w-5 animate-spin text-primary" /></div>
-        : (drives.data ?? []).length === 0 ? <p className="py-12 text-center text-sm text-muted-foreground">No drives for you right now. You'll get a notification when one opens.</p>
-        : drives.data!.map((d) => <DriveCard key={d.id} d={d} />)}
-    </div>
+    <SectionCard
+      title="Placement drives"
+      description="Companies visiting your college that you're eligible for."
+      tone="career"
+      variant="open"
+    >
+      {drives.isLoading ? (
+        <div className="divide-y divide-border" aria-busy="true" aria-label="Loading placement drives">
+          {[1, 2].map((i) => (
+            <div key={i} className="space-y-3 py-6">
+              <Skeleton className="h-6 w-48 rounded" />
+              <Skeleton className="h-4 w-64 max-w-full rounded" />
+              <Skeleton className="h-11 w-28 rounded-full" />
+            </div>
+          ))}
+        </div>
+      ) : drives.isError && isModuleDisabledError(drives.error) ? (
+        <EmptyState
+          icon={<Briefcase className="h-5 w-5" aria-hidden="true" />}
+          title="Placement drives aren't enabled"
+          description="Your college doesn't have placement drives turned on right now."
+          actionLabel="Back to Overview"
+          actionTo="/college"
+        />
+      ) : drives.isError ? (
+        <div className="flex flex-col items-start gap-3 border-y border-border py-5 text-sm sm:flex-row sm:items-center sm:justify-between">
+          <p className="flex items-center gap-2 text-foreground">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-reward-text" aria-hidden="true" />
+            {(drives.error as Error)?.message || 'Could not load placement drives right now.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => void drives.refetch()}
+            className="inline-flex min-h-11 items-center rounded-full border border-border bg-card px-5 text-sm font-semibold text-foreground hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Try again
+          </button>
+        </div>
+      ) : (drives.data ?? []).length === 0 ? (
+        <EmptyState
+          icon={<Briefcase className="h-5 w-5" aria-hidden="true" />}
+          title="No placement drives right now"
+          description="You will get a notification when a drive opens for your batch."
+        />
+      ) : (
+        <ul className="divide-y divide-border">
+          {drives.data!.map((d) => (
+            <DriveRow key={d.id} d={d} />
+          ))}
+        </ul>
+      )}
+    </SectionCard>
   );
 }

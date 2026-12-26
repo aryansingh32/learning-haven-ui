@@ -179,6 +179,14 @@ export type AttemptResult =
       feedback?: string | null;
     };
 
+export interface SubmissionReceipt {
+  code: string;
+  submittedAt: string | null;
+  answeredCount: number;
+  totalQuestions: number;
+  sha256?: string | null;
+}
+
 export interface AttemptView {
   attemptId: string;
   assignment: { id: string; title: string; instructions: string | null; closesAt: string };
@@ -192,13 +200,15 @@ export interface AttemptView {
   questions: ExamQuestion[];
   answers?: AttemptAnswer[];
   submitReason: 'manual' | 'timeout' | 'violations' | 'closed' | 'invigilator' | null;
+  paperVersion?: string | null;
+  receipt?: SubmissionReceipt | null;
   result?: AttemptResult;
   /** Timed sections: the plan, and where this attempt is. Questions are the current section's only. */
   sections?: Array<{ id: string; name: string; durationSeconds: number; questionCount: number }> | null;
   currentSection?: { index: number; endsAt: string } | null;
 }
 
-export type ProctoringEvent = 'tab_switch' | 'window_blur' | 'fullscreen_exit' | 'copy' | 'paste' | 'context_menu'
+export type ProctoringEvent = 'tab_switch' | 'window_blur' | 'fullscreen_exit' | 'copy' | 'cut' | 'paste' | 'context_menu'
   | 'multiple_screens' | 'devtools_open' | 'screenshot_key' | 'large_paste' | 'camera_off';
 
 export interface EventResult {
@@ -270,9 +280,16 @@ export const withdrawFromDrive = (id: string): Promise<{ status: DriveStatus }> 
 
 export const fetchMyCourseAssignments = (): Promise<MyCourseAssignment[]> => client.get('/my/course-assignments');
 
-/** Starting records the exam rules the student agreed to on the start screen. */
-export const startAssignment = (assignmentId: string, rules: string[] = []): Promise<AttemptView> =>
-  client.post(`/my/assignments/${assignmentId}/start`, { consent: { rules } });
+/** Starting records the exam rules (and optional webcam consent) agreed to on the start screen. */
+export const startAssignment = (
+  assignmentId: string,
+  rules: string[] = [],
+  options?: { webcam?: boolean },
+): Promise<AttemptView> => {
+  const consent: { rules: string[]; webcam?: boolean } = { rules };
+  if (options?.webcam !== undefined) consent.webcam = options.webcam;
+  return client.post(`/my/assignments/${assignmentId}/start`, { consent });
+};
 
 // Opening an attempt whose time ran out submits (and judges) it, so allow time.
 export const fetchAttemptView = (attemptId: string): Promise<AttemptView> => client.get(`/my/attempts/${attemptId}`, { timeout: 120_000 });
