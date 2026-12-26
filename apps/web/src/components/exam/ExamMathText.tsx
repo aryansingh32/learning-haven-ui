@@ -68,7 +68,12 @@ function readBraced(src: string, start: number): { content: string; nextIndex: n
   return null;
 }
 
-function renderLatexNodes(expr: string, keyPrefix: string): ReactNode[] {
+const MAX_LATEX_DEPTH = 12;
+
+function renderLatexNodes(expr: string, keyPrefix: string, depth = 0): ReactNode[] {
+  if (depth >= MAX_LATEX_DEPTH) {
+    return [<Fragment key={`${keyPrefix}-cap`}>{expr}</Fragment>];
+  }
   const nodes: ReactNode[] = [];
   let i = 0;
   let buf = '';
@@ -99,10 +104,10 @@ function renderLatexNodes(expr: string, keyPrefix: string): ReactNode[] {
               className="inline-flex flex-col items-center align-middle mx-0.5 leading-tight"
             >
               <span className="border-b border-current px-1 text-[0.88em]">
-                {renderLatexNodes(num.content, `${keyPrefix}-fn${k}`)}
+                {renderLatexNodes(num.content, `${keyPrefix}-fn${k}`, depth + 1)}
               </span>
               <span className="px-1 text-[0.88em]">
-                {renderLatexNodes(den.content, `${keyPrefix}-fd${k}`)}
+                {renderLatexNodes(den.content, `${keyPrefix}-fd${k}`, depth + 1)}
               </span>
             </span>,
           );
@@ -118,7 +123,7 @@ function renderLatexNodes(expr: string, keyPrefix: string): ReactNode[] {
             <span key={`${keyPrefix}-sq${k++}`} className="inline-flex items-baseline">
               <span aria-hidden="true">√</span>
               <span className="border-t border-current px-0.5">
-                {renderLatexNodes(inner.content, `${keyPrefix}-sqi${k}`)}
+                {renderLatexNodes(inner.content, `${keyPrefix}-sqi${k}`, depth + 1)}
               </span>
             </span>,
           );
@@ -146,7 +151,7 @@ function renderLatexNodes(expr: string, keyPrefix: string): ReactNode[] {
       const val = braced ? braced.content : expr[i + 1] ?? '';
       if (val) {
         flush();
-        const children = renderLatexNodes(val, `${keyPrefix}-s${k}`);
+        const children = renderLatexNodes(val, `${keyPrefix}-s${k}`, depth + 1);
         nodes.push(
           ch === '^' ? (
             <sup key={`${keyPrefix}-sup${k++}`} className="text-[0.8em] leading-none">
@@ -171,7 +176,7 @@ function renderLatexNodes(expr: string, keyPrefix: string): ReactNode[] {
   return nodes;
 }
 
-const MATH_TOKEN_RE = /(\$\$[^$]+\$\$|\$(?!\s)(?=[^$\n]*[a-zA-Z\\^_=+\-*/(){}])[^$\n]+(?<!\s)\$)/g;
+const MATH_TOKEN_RE = /(\$\$[^$]+\$\$|\$[^$\s\n](?:[^$\n]{0,200}[^$\s\n])?\$)/g;
 
 export function ExamMathText({
   text,

@@ -13,11 +13,11 @@ import { CATEGORY_LABEL } from './PlacementPrimitives';
 import type { PlacementTemplate, SectionCategory, StyleFamily } from './types';
 
 const STYLE_OPTIONS: Array<{ value: StyleFamily; label: string }> = [
-  { value: 'tcs_nqt_style', label: 'TCS NQT-style (Original)' },
-  { value: 'infosys_style', label: 'Infosys-style (Original)' },
-  { value: 'wipro_style', label: 'Wipro-style (Original)' },
-  { value: 'cognizant_style', label: 'Cognizant-style (Original)' },
-  { value: 'accenture_style', label: 'Accenture-style (Original)' },
+  { value: 'tcs_nqt_style', label: 'National Qualifier Style (Original)' },
+  { value: 'infosys_style', label: 'Systems Engineer Track (Original)' },
+  { value: 'wipro_style', label: 'Enterprise Tech Trainee (Original)' },
+  { value: 'cognizant_style', label: 'Early-Career Tech Service (Original)' },
+  { value: 'accenture_style', label: 'Consulting & Cognitive Track (Original)' },
   { value: 'product_company', label: 'Product company (Original)' },
   { value: 'service_company', label: 'Service company (Original)' },
   { value: 'custom_employer', label: 'Custom employer (Original)' },

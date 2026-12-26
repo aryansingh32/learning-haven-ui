@@ -98,9 +98,11 @@ export function MarksheetsExportsTab({
       <Card>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0 pb-3">
           <CardTitle className="text-sm font-semibold">Statement of marks (PDF &amp; preview)</CardTitle>
-          <Button size="sm" onClick={() => void handlePdf()} disabled={!studentId || !semesterId}>
-            <FileText className="mr-1.5 h-4 w-4" /> Download PDF
-          </Button>
+          {canExport && (
+            <Button size="sm" onClick={() => void handlePdf()} disabled={!studentId || !semesterId}>
+              <FileText className="mr-1.5 h-4 w-4" /> Download PDF
+            </Button>
+          )}
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex flex-wrap gap-3">

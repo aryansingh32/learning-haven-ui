@@ -126,7 +126,7 @@ export function AnnouncementsTab({
       };
 
       if (editing) {
-        return patch<{ announcement: AnnouncementItem }>(
+        return patch<{ announcement: AnnouncementItem; fanout?: null }>(
           `${notifBase(orgId)}/announcements/${editing.id}`,
           payload
         );
@@ -142,7 +142,7 @@ export function AnnouncementsTab({
       );
     },
     onSuccess: (res) => {
-      const fanout = 'fanout' in res ? res.fanout : null;
+      const fanout = res.fanout ?? null;
       if (fanout && (fanout.inAppSent > 0 || fanout.inAppScheduled > 0)) {
         toast.success(
           `Announcement saved (${fanout.inAppSent} sent in-app, ${fanout.inAppScheduled} scheduled).`
@@ -524,7 +524,7 @@ export function AnnouncementsTab({
           deleting ? `“${deleting.title}” will be removed permanently for all recipients.` : undefined
         }
         confirmLabel="Delete"
-        destructive
+        variant="destructive"
         loading={deleteMutation.isPending}
         onConfirm={() => deleting && deleteMutation.mutate(deleting.id)}
       />

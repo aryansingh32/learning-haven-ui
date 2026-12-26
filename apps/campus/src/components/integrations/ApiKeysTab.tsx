@@ -111,7 +111,7 @@ export function ApiKeysTab({ orgId, canManage }: { orgId: string; canManage: boo
         <div>
           <h2 className="text-lg font-semibold">Scoped College API Keys</h2>
           <p className="text-sm text-muted-foreground">
-            Only SHA-256 key hashes are stored. Raw tokens are shown once on creation for ERP or SIS integration.
+            Only SHA-256 key hashes are stored. Raw tokens are shown once on creation for ERP or SIS integration. External <code className="font-mono text-xs">X-API-Key</code> request authentication middleware is pending activation.
           </p>
         </div>
         {canManage && (

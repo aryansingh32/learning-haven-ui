@@ -636,6 +636,14 @@ export default function MyCollegeResultsPage() {
                       {isExpanded ? 'Hide response sheet' : 'Compare responses'}
                     </button>
                   </div>
+                  {isExpanded && responseSheet.isLoading && (
+                    <p className="border-t border-border pt-3 text-sm text-muted-foreground">Loading response sheet…</p>
+                  )}
+                  {isExpanded && responseSheet.isError && (
+                    <p className="border-t border-border pt-3 text-sm text-destructive" role="alert">
+                      Could not load response sheet. Please try again.
+                    </p>
+                  )}
                   {isExpanded && responseSheet.data && responseSheet.data.assignmentId === k.assignmentId && (
                     <ul className="divide-y divide-border border-t border-border pt-2">
                       {responseSheet.data.items.map((item) => (

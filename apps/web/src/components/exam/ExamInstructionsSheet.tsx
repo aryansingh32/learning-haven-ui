@@ -96,13 +96,13 @@ export function ExamInstructionsSheet({
           </h3>
           <dl className="divide-y divide-border">
             {SHORTCUTS.map((s) => (
-              <div key={s.key} className="flex items-center justify-between gap-3 py-2.5 text-[14px]">
-                <dd className="text-foreground">{s.action}</dd>
+              <div key={s.key} className="flex flex-row-reverse items-center justify-between gap-3 py-2.5 text-[14px]">
                 <dt className="shrink-0">
                   <kbd className="inline-flex min-h-7 items-center rounded-md border border-border bg-secondary px-2 font-mono text-[13px] font-semibold text-foreground">
                     {s.key}
                   </kbd>
                 </dt>
+                <dd className="text-foreground">{s.action}</dd>
               </div>
             ))}
           </dl>

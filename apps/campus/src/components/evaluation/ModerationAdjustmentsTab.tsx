@@ -94,6 +94,7 @@ export function ModerationAdjustmentsTab({
     return <EmptyState title="Select an assignment">Pick an assignment to moderate scores, make audited adjustments, and review the immutable ledger.</EmptyState>;
   }
   if (scoresQuery.isLoading || adjQuery.isLoading) return <EvaluationSkeleton rows={4} />;
+  if (scoresQuery.error) return <ErrorNote error={scoresQuery.error} onRetry={refresh} />;
   if (adjQuery.error) return <ErrorNote error={adjQuery.error} onRetry={refresh} />;
 
   const locked = Boolean(scoresQuery.data?.gradeLocked);

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Download, FileSpreadsheet, Loader2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
-import { api, loadSession, post } from '@/api/client';
+import { loadSession, post } from '@/api/client';
 import { ErrorNote } from '@/components/common';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -88,9 +88,6 @@ export function SpreadsheetsTab({ orgId }: { orgId: string }) {
       e.target.value = '';
     }
   };
-
-  // Expose typed check helper so lint doesn't complain about unused api import
-  void api;
 
   return (
     <div className="min-w-0 space-y-4">

@@ -61,13 +61,20 @@ export function DataRequestsTab({ orgId, canManage }: { orgId: string; canManage
     onError: (err) => toast.error(err instanceof Error ? err.message : 'Could not process request.'),
   });
 
-  const downloadBundle = (req: DataRequestRow) => {
-    if (!req.exportPayload) return;
-    const blob = new Blob([JSON.stringify(req.exportPayload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = Object.assign(document.createElement('a'), { href: url, download: `dpdp-export-${req.id.slice(0, 8)}.json` });
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  const downloadBundle = async (req: DataRequestRow) => {
+    try {
+      const data = await api<{ exportPayload: Record<string, unknown> }>(
+        `/orgs/${orgId}/compliance/data-requests/${req.id}/export`
+      );
+      if (!data.exportPayload) return;
+      const blob = new Blob([JSON.stringify(data.exportPayload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = Object.assign(document.createElement('a'), { href: url, download: `dpdp-export-${req.id.slice(0, 8)}.json` });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not download export bundle.');
+    }
   };
 
   if (query.isLoading) return <div className="h-44 animate-pulse rounded-lg bg-muted" aria-busy="true" />;
@@ -127,8 +134,8 @@ export function DataRequestsTab({ orgId, canManage }: { orgId: string; canManage
                   <TableCell className="max-w-xs truncate text-xs text-muted-foreground">{r.reason || '—'}</TableCell>
                   <TableCell className="whitespace-nowrap text-right">
                     <div className="inline-flex gap-1.5">
-                      {r.hasExport && r.exportPayload && (
-                        <Button type="button" size="sm" variant="outline" className="min-h-11" onClick={() => downloadBundle(r)}>
+                      {r.hasExport && (
+                        <Button type="button" size="sm" variant="outline" className="min-h-11" onClick={() => void downloadBundle(r)}>
                           <Download className="mr-1 h-3.5 w-3.5" aria-hidden /> JSON
                         </Button>
                       )}

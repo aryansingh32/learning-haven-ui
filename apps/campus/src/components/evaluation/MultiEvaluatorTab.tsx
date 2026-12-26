@@ -102,7 +102,7 @@ export function MultiEvaluatorTab({
 
   const reconcileMutation = useMutation({
     mutationFn: () =>
-      api(`/orgs/${orgId}/evaluation/assignments/${assignmentId}/reconcile`, {
+      api<{ reconciledMarks?: number }>(`/orgs/${orgId}/evaluation/assignments/${assignmentId}/reconcile`, {
         method: 'POST',
         body: JSON.stringify({
           attemptId: recAttemptId,

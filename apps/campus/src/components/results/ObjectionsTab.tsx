@@ -122,7 +122,7 @@ export function ObjectionsTab({
                     <TableCell className="max-w-xs text-xs">{o.questionBody || o.questionId.slice(0, 8)}</TableCell>
                     <TableCell className="max-w-sm text-sm">
                       <p>{o.claimText}</p>
-                      {o.evidenceUrl && (
+                      {o.evidenceUrl && /^https?:\/\//i.test(o.evidenceUrl) && (
                         <a href={o.evidenceUrl} target="_blank" rel="noopener noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-primary hover:underline">
                           Evidence <ExternalLink className="h-3 w-3" />
                         </a>

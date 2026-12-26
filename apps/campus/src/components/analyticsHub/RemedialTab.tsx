@@ -38,7 +38,7 @@ export function WeakStudentsRemedialTab({ orgId, options }: { orgId: string; opt
         studentIds: selectedIds,
         reason: reason.trim() || `Below ${threshold}% threshold`,
         targetAssignmentId: targetAssignmentId || null,
-        subjectId: options.subjects[0]?.id ?? null,
+        subjectId: null,
         status: 'scheduled',
       }),
     onSuccess: () => {
