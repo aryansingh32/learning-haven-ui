@@ -15,6 +15,11 @@ const People = lazy(() => import('@/pages/People'));
 const Batches = lazy(() => import('@/pages/Batches'));
 const Tests = lazy(() => import('@/pages/Tests'));
 const QuestionBank = lazy(() => import('@/pages/QuestionBank'));
+const QuestionTypeStudio = lazy(() => import('@/pages/QuestionTypeStudio'));
+const ExamBuilder = lazy(() => import('@/pages/ExamBuilder'));
+const ExamTemplates = lazy(() => import('@/pages/ExamTemplates'));
+const Operations = lazy(() => import('@/pages/Operations'));
+const ControllerDashboard = lazy(() => import('@/pages/ControllerDashboard'));
 const TestEditor = lazy(() => import('@/pages/TestEditor'));
 const Assignments = lazy(() => import('@/pages/Assignments'));
 const AssignmentResults = lazy(() => import('@/pages/AssignmentResults'));
@@ -146,6 +151,12 @@ export default function App() {
             <Route path="batches" element={<Batches />} />
             <Route path="tests" element={<Tests />} />
             <Route path="question-bank" element={<QuestionBank />} />
+            <Route path="question-types" element={<QuestionTypeStudio />} />
+            <Route path="exam-builder" element={<ExamBuilder />} />
+            <Route path="exam-builder/:examId" element={<ExamBuilder />} />
+            <Route path="exam-templates" element={<ExamTemplates />} />
+            <Route path="operations" element={<Operations />} />
+            <Route path="controller" element={<ControllerDashboard />} />
             <Route path="tests/:testId" element={<TestEditor />} />
             <Route path="assignments" element={<Assignments />} />
             <Route path="assignments/:assignmentId" element={<AssignmentResults />} />

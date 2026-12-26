@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, BookOpenCheck, Briefcase, Building2, ClipboardList, Database, GraduationCap, History, LayoutDashboard, LogOut, Menu, Settings, Shield, Users, UsersRound, X, Library, MessagesSquare } from 'lucide-react';
+import { BarChart3, BookOpenCheck, Briefcase, Building2, CalendarClock, ClipboardList, Database, FileStack, FlaskConical, GraduationCap, History, LayoutDashboard, LogOut, Menu, Radio, Settings, Shield, SlidersHorizontal, Users, UsersRound, X, Library, MessagesSquare } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { api } from '@/api/client';
 import type { Permission } from '@/api/types';
@@ -13,11 +13,16 @@ const NAV: Array<{ to: string; label: string; icon: LucideIcon; needs?: Permissi
   { to: 'overview', label: 'Overview', icon: LayoutDashboard },
   // Authors, invigilators and report viewers all work from the assignment list.
   { to: 'assignments', label: 'Assignments', icon: ClipboardList, needs: ['assessments.create', 'assessments.invigilate', 'reports.view', 'assessments.grade'], moduleId: 'exam-builder' },
+  { to: 'exam-builder', label: 'Exam Builder', icon: SlidersHorizontal, needs: ['assessments.create', 'assessments.invigilate', 'reports.view'], moduleId: 'exam-builder' },
+  { to: 'exam-templates', label: 'Templates', icon: FileStack, needs: ['assessments.create', 'content.create', 'reports.view'], moduleId: 'exam-builder' },
+  { to: 'controller', label: 'Controller', icon: Radio, needs: ['assessments.create', 'assessments.invigilate', 'reports.view', 'audit.view'], moduleId: 'exam-ops' },
+  { to: 'operations', label: 'Operations', icon: CalendarClock, needs: ['assessments.create', 'assessments.invigilate', 'reports.view', 'audit.view'], moduleId: 'exam-ops' },
   { to: 'insights', label: 'Insights', icon: BarChart3, needs: 'reports.view', moduleId: 'analytics' },
   { to: 'placements', label: 'Placements', icon: Briefcase, needs: ['placements.manage', 'reports.view'], moduleId: 'placement' },
   { to: 'courses', label: 'Courses', icon: GraduationCap, needs: ['assessments.create', 'reports.view'] },
   { to: 'content', label: 'Content', icon: Library, needs: 'content.create' },
   { to: 'question-bank', label: 'Question Bank', icon: Database, needs: ['content.create', 'assessments.create', 'reports.view'], moduleId: 'question-bank' },
+  { to: 'question-types', label: 'Type Studio', icon: FlaskConical, needs: ['content.create', 'assessments.create', 'assessments.grade', 'reports.view'], moduleId: 'question-bank' },
   { to: 'tests', label: 'Tests', icon: BookOpenCheck, needs: ['content.create', 'assessments.create'], moduleId: 'question-bank' },
   { to: 'community', label: 'Community', icon: MessagesSquare, needs: 'community.moderate' },
   { to: 'batches', label: 'Batches', icon: UsersRound, needs: 'members.view' },
