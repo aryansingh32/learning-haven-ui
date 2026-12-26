@@ -51,21 +51,48 @@ export async function sendTestEmail(to: string): Promise<{ sent: boolean; messag
   }
 }
 
+export function escapeHtml(value: unknown): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function safeHref(url: string | null | undefined): string | null {
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    return escapeHtml(parsed.toString());
+  } catch {
+    return null;
+  }
+}
+
+function cleanSubject(subject: string): string {
+  return subject.replace(/[\r\n]+/g, ' ').trim();
+}
+
 export async function sendApprenticeshipWelcomeEmail(params: {
   to: string;
   name: string;
   programTitle: string;
   discordInviteLink?: string | null;
 }) {
+  const safeName = escapeHtml(params.name);
+  const safeProgramTitle = escapeHtml(params.programTitle);
+  const discordHref = safeHref(params.discordInviteLink);
   await sendEmail({
     to: params.to,
-    subject: `Welcome to ${params.programTitle}!`,
+    subject: cleanSubject(`Welcome to ${params.programTitle}!`),
     html: `
       <div style="font-family: Arial, sans-serif; line-height: 1.6;">
-        <h2>Welcome, ${params.name}!</h2>
-        <p>You're now enrolled in <strong>${params.programTitle}</strong>.</p>
+        <h2>Welcome, ${safeName}!</h2>
+        <p>You're now enrolled in <strong>${safeProgramTitle}</strong>.</p>
         <p>Start by connecting your GitHub account and cloning your first project.</p>
-        ${params.discordInviteLink ? `<p><a href="${params.discordInviteLink}">Join the community Discord</a></p>` : ''}
+        ${discordHref ? `<p><a href="${discordHref}">Join the community Discord</a></p>` : ''}
         <p>Good luck building.</p>
       </div>
     `,
@@ -79,14 +106,18 @@ export async function sendProjectPassedEmail(params: {
   xpEarned: number;
   nextProjectTitle?: string | null;
 }) {
+  const safeName = escapeHtml(params.name);
+  const safeProjectTitle = escapeHtml(params.projectTitle);
+  const safeXp = escapeHtml(params.xpEarned);
+  const safeNextTitle = params.nextProjectTitle ? escapeHtml(params.nextProjectTitle) : null;
   await sendEmail({
     to: params.to,
-    subject: `Project passed: ${params.projectTitle}`,
+    subject: cleanSubject(`Project passed: ${params.projectTitle}`),
     html: `
       <div style="font-family: Arial, sans-serif; line-height: 1.6;">
-        <h2>${params.name}, your project passed.</h2>
-        <p><strong>${params.projectTitle}</strong> is verified. You earned <strong>${params.xpEarned} XP</strong>.</p>
-        ${params.nextProjectTitle ? `<p>Next up: <strong>${params.nextProjectTitle}</strong>.</p>` : ''}
+        <h2>${safeName}, your project passed.</h2>
+        <p><strong>${safeProjectTitle}</strong> is verified. You earned <strong>${safeXp} XP</strong>.</p>
+        ${safeNextTitle ? `<p>Next up: <strong>${safeNextTitle}</strong>.</p>` : ''}
       </div>
     `,
   });
@@ -101,16 +132,22 @@ export async function sendCertificateEmail(params: {
   certificateUrl: string;
   pdfUrl?: string | null;
 }) {
+  const safeName = escapeHtml(params.name);
+  const safeProgramTitle = escapeHtml(params.programTitle);
+  const safeGrade = escapeHtml(params.grade);
+  const safeCode = escapeHtml(params.verificationCode);
+  const certificateHref = safeHref(params.certificateUrl);
+  const pdfHref = safeHref(params.pdfUrl);
   await sendEmail({
     to: params.to,
-    subject: `Your ${params.programTitle} certificate is ready`,
+    subject: cleanSubject(`Your ${params.programTitle} certificate is ready`),
     html: `
       <div style="font-family: Arial, sans-serif; line-height: 1.6;">
-        <h2>Congratulations, ${params.name}!</h2>
-        <p>You completed <strong>${params.programTitle}</strong> with a grade of <strong>${params.grade}</strong>.</p>
-        <p>Verification code: <strong>${params.verificationCode}</strong></p>
-        <p><a href="${params.certificateUrl}">View certificate</a></p>
-        ${params.pdfUrl ? `<p><a href="${params.pdfUrl}">Download PDF</a></p>` : ''}
+        <h2>Congratulations, ${safeName}!</h2>
+        <p>You completed <strong>${safeProgramTitle}</strong> with a grade of <strong>${safeGrade}</strong>.</p>
+        <p>Verification code: <strong>${safeCode}</strong></p>
+        ${certificateHref ? `<p><a href="${certificateHref}">View certificate</a></p>` : ''}
+        ${pdfHref ? `<p><a href="${pdfHref}">Download PDF</a></p>` : ''}
       </div>
     `,
   });

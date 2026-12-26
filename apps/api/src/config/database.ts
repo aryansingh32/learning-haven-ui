@@ -72,25 +72,33 @@ export function createAuthClient() {
   });
 }
 
-function buildPgSslConfig() {
+export function buildPgSslConfig(
+  url: string | undefined = databaseUrl,
+  options?: { ca?: string; rejectUnauthorizedEnv?: string }
+) {
+  const sslCa = options?.ca ?? env.DATABASE_SSL_CA;
+  const rejectUnauthorizedEnv =
+    options?.rejectUnauthorizedEnv ??
+    env.DATABASE_SSL_REJECT_UNAUTHORIZED ??
+    process.env.PG_SSL_REJECT_UNAUTHORIZED;
+
   const requiresTls = Boolean(
-    databaseUrl?.includes('supabase.co') ||
-    databaseUrl?.includes('supabase.com') ||
-    env.DATABASE_SSL_CA ||
-    env.DATABASE_SSL_REJECT_UNAUTHORIZED
+    url?.includes('supabase.co') ||
+    url?.includes('supabase.com') ||
+    (url && /[?&]sslmode=(require|verify-ca|verify-full)\b/i.test(url)) ||
+    sslCa ||
+    rejectUnauthorizedEnv !== undefined
   );
   if (!requiresTls) return undefined;
 
-  const ca = env.DATABASE_SSL_CA
-    ? env.DATABASE_SSL_CA.includes('BEGIN CERTIFICATE')
-      ? env.DATABASE_SSL_CA.replace(/\\n/g, '\n')
-      : fs.readFileSync(env.DATABASE_SSL_CA, 'utf8')
+  const ca = sslCa
+    ? sslCa.includes('BEGIN CERTIFICATE')
+      ? sslCa.replace(/\\n/g, '\n')
+      : fs.readFileSync(sslCa, 'utf8')
     : undefined;
 
-  const rejectUnauthorized =
-    env.DATABASE_SSL_REJECT_UNAUTHORIZED !== undefined
-      ? env.DATABASE_SSL_REJECT_UNAUTHORIZED === 'true'
-      : Boolean(ca);
+  // Verify server certificates by default; opt out only via explicit 'false'.
+  const rejectUnauthorized = rejectUnauthorizedEnv !== 'false';
 
   return ca ? { ca, rejectUnauthorized } : { rejectUnauthorized };
 }

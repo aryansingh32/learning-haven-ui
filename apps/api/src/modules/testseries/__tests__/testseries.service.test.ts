@@ -1,12 +1,21 @@
 import { pool } from '../../../config/database';
 
+const mockClient = {
+  query: jest.fn(),
+  release: jest.fn(),
+};
+
 jest.mock('../../../config/database', () => ({
-  pool: { query: jest.fn() },
+  pool: {
+    query: jest.fn(),
+    connect: jest.fn(),
+  },
 }));
 
 import { TestSeriesService } from '../services/testseries.service';
 
 const mockQuery = pool.query as jest.Mock;
+const mockConnect = pool.connect as jest.Mock;
 
 const QUESTION_ROW = {
   id: 'q1',
@@ -27,10 +36,11 @@ const QUESTION_ROW = {
 
 beforeEach(() => {
   jest.clearAllMocks();
+  mockConnect.mockResolvedValue(mockClient);
 });
 
 describe('TestSeriesService — server-authoritative expiry', () => {
-  it('rejects an autosave once the attempt has expired, even though the write is attempted', async () => {
+  it('rejects an autosave once the attempt has expired, locking FOR UPDATE and committing finalization', async () => {
     const pastAttempt = {
       id: 'attempt-1',
       user_id: 'user-1',
@@ -40,18 +50,21 @@ describe('TestSeriesService — server-authoritative expiry', () => {
       answers: [{ question_id: 'q1', status: 'not_visited', selected_options: null, nat_value: null }],
     };
 
-    mockQuery
-      .mockResolvedValueOnce({ rows: [pastAttempt] }) // SELECT attempt
+    mockClient.query
+      .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({ rows: [pastAttempt] }) // SELECT ... FOR UPDATE
       .mockResolvedValueOnce({ rows: [QUESTION_ROW] }) // snapshot lookup (inside finalize)
-      .mockResolvedValueOnce({ rows: [{ ...pastAttempt, status: 'completed', score: '0', correct_count: 0, total_marks: '2' }] }); // UPDATE -> completed
+      .mockResolvedValueOnce({ rows: [{ ...pastAttempt, status: 'completed', score: '0', correct_count: 0, total_marks: '2' }] }) // UPDATE -> completed
+      .mockResolvedValueOnce({ rows: [] }); // COMMIT
 
     await expect(
       TestSeriesService.autosaveAnswer('user-1', 'attempt-1', 'q1', { selectedOptions: ['b'] })
     ).rejects.toThrow('Attempt already finalized');
 
-    // The finalize path was exercised (question fetch + completing UPDATE) --
-    // the late answer was never persisted as a live autosave.
-    expect(mockQuery).toHaveBeenCalledTimes(3);
+    expect(mockClient.query.mock.calls[0][0]).toBe('BEGIN');
+    expect(mockClient.query.mock.calls[1][0]).toMatch(/FOR UPDATE/);
+    expect(mockClient.query.mock.calls[4][0]).toBe('COMMIT');
+    expect(mockClient.release).toHaveBeenCalledTimes(1);
   });
 
   it('scores a manual submit using only the server-persisted answers', async () => {
@@ -143,8 +156,8 @@ describe('TestSeriesService — attempt resume', () => {
 
     expect(result.attemptId).toBe('attempt-4');
     expect(result.status).toBe('in_progress');
-    // No INSERT was issued -- the access check and the 3 SELECTs above, nothing more.
     expect(mockQuery).toHaveBeenCalledTimes(4);
+    expect(mockConnect).not.toHaveBeenCalled();
   });
 });
 
@@ -171,13 +184,12 @@ describe('TestSeriesService — paywall guard (no purchase/entitlement layer exi
     await expect(TestSeriesService.startAttempt('user-1', 'test-paid')).rejects.toThrow(
       'This test requires purchase, which is not available yet'
     );
-    // Refused before ever looking up an existing attempt or the question bank (access check + test only).
     expect(mockQuery).toHaveBeenCalledTimes(2);
   });
 
-  it('allows starting when the individual test is marked free even if its series is not', async () => {
+  it('inserts attempt and snapshots atomically inside a single transaction', async () => {
     mockQuery
-      .mockResolvedValueOnce({ rows: [{ owner_org_id: '00000000-0000-0000-0000-00000000f0f0', visibility: 'public', test_series_id: null, is_exam: false }] }) // access check (Forge public test)
+      .mockResolvedValueOnce({ rows: [{ owner_org_id: '00000000-0000-0000-0000-00000000f0f0', visibility: 'public', test_series_id: null, is_exam: false }] }) // access check
       .mockResolvedValueOnce({
         rows: [
           {
@@ -195,7 +207,10 @@ describe('TestSeriesService — paywall guard (no purchase/entitlement layer exi
         ],
       })
       .mockResolvedValueOnce({ rows: [] }) // no existing in-progress attempt
-      .mockResolvedValueOnce({ rows: [QUESTION_ROW] }) // getTestQuestions
+      .mockResolvedValueOnce({ rows: [QUESTION_ROW] }); // getTestQuestions
+
+    mockClient.query
+      .mockResolvedValueOnce({ rows: [] }) // BEGIN
       .mockResolvedValueOnce({
         rows: [
           {
@@ -209,11 +224,51 @@ describe('TestSeriesService — paywall guard (no purchase/entitlement layer exi
           },
         ],
       }) // INSERT new attempt
-      .mockResolvedValueOnce({ rows: [] }); // INSERT snapshot into test_attempt_questions
+      .mockResolvedValueOnce({ rows: [] }) // INSERT snapshot
+      .mockResolvedValueOnce({ rows: [] }); // COMMIT
 
     const result = await TestSeriesService.startAttempt('user-1', 'test-free-sample');
     expect(result.status).toBe('in_progress');
-    expect(mockQuery.mock.calls[5][0]).toMatch(/INSERT INTO public\.test_attempt_questions/);
+    expect(mockClient.query.mock.calls[0][0]).toBe('BEGIN');
+    expect(mockClient.query.mock.calls[1][0]).toMatch(/INSERT INTO public\.test_attempts/);
+    expect(mockClient.query.mock.calls[2][0]).toMatch(/INSERT INTO public\.test_attempt_questions/);
+    expect(mockClient.query.mock.calls[3][0]).toBe('COMMIT');
+    expect(mockClient.release).toHaveBeenCalledTimes(1);
+  });
+
+  it('rolls back attempt creation if snapshot insert fails', async () => {
+    mockQuery
+      .mockResolvedValueOnce({ rows: [{ owner_org_id: '00000000-0000-0000-0000-00000000f0f0', visibility: 'public', test_series_id: null, is_exam: false }] })
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: 'test-free-sample',
+            title: 'Free Sample',
+            instructions: null,
+            duration_seconds: 1800,
+            is_sectional: false,
+            section_time_locked: false,
+            is_published: true,
+            release_at: null,
+            test_is_free: true,
+            series_is_free: false,
+          },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [QUESTION_ROW] });
+
+    mockClient.query
+      .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({
+        rows: [{ id: 'attempt-rollback', status: 'in_progress', answers: [] }],
+      }) // INSERT attempt
+      .mockRejectedValueOnce(new Error('snapshot write failed')) // INSERT snapshot fails
+      .mockResolvedValueOnce({ rows: [] }); // ROLLBACK
+
+    await expect(TestSeriesService.startAttempt('user-1', 'test-free-sample')).rejects.toThrow('snapshot write failed');
+    expect(mockClient.query.mock.calls[3][0]).toBe('ROLLBACK');
+    expect(mockClient.release).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -238,15 +293,20 @@ describe('TestSeriesService — who may take a test here', () => {
     await expect(TestSeriesService.getAttempt('student-1', 'campus-attempt-1')).rejects.toThrow('Attempt not found');
     expect(mockQuery.mock.calls[0][0]).toMatch(/assignment_id IS NULL/i);
 
-    mockQuery.mockResolvedValueOnce({ rows: [] });
+    mockClient.query
+      .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({ rows: [] }) // SELECT ... FOR UPDATE -> empty
+      .mockResolvedValueOnce({ rows: [] }); // ROLLBACK
     await expect(
       TestSeriesService.autosaveAnswer('student-1', 'campus-attempt-1', 'q1', { selectedOptions: ['a'] })
     ).rejects.toThrow('Attempt not found');
-    expect(mockQuery.mock.calls[1][0]).toMatch(/assignment_id IS NULL/i);
+    expect(mockClient.query.mock.calls[1][0]).toMatch(/assignment_id IS NULL/i);
+    expect(mockClient.query.mock.calls[1][0]).toMatch(/FOR UPDATE/i);
+    expect(mockClient.query.mock.calls[2][0]).toBe('ROLLBACK');
 
     mockQuery.mockResolvedValueOnce({ rows: [] });
     await expect(TestSeriesService.submitAttempt('student-1', 'campus-attempt-1')).rejects.toThrow('Attempt not found');
-    expect(mockQuery.mock.calls[2][0]).toMatch(/assignment_id IS NULL/i);
+    expect(mockQuery.mock.calls[1][0]).toMatch(/assignment_id IS NULL/i);
   });
 
   it('rejects autosave for a questionId not belonging to the attempt', async () => {
@@ -258,10 +318,69 @@ describe('TestSeriesService — who may take a test here', () => {
       expires_at: new Date(Date.now() + 60_000).toISOString(),
       answers: [{ question_id: 'q1', status: 'not_visited', selected_options: null, nat_value: null }],
     };
-    mockQuery.mockResolvedValueOnce({ rows: [inProgress] });
+    mockClient.query
+      .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({ rows: [inProgress] }) // SELECT ... FOR UPDATE
+      .mockResolvedValueOnce({ rows: [] }); // ROLLBACK
     await expect(
       TestSeriesService.autosaveAnswer('user-1', 'attempt-5', 'injected-q', { selectedOptions: ['a'] })
     ).rejects.toThrow('Question not found in attempt');
-    expect(mockQuery).toHaveBeenCalledTimes(1);
+    expect(mockClient.query.mock.calls[2][0]).toBe('ROLLBACK');
+    expect(mockClient.release).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects invalid option ids and multiple selections for MCQ against snapshotted options', async () => {
+    const inProgress = {
+      id: 'attempt-6',
+      user_id: 'user-1',
+      test_id: 'test-1',
+      status: 'in_progress',
+      expires_at: new Date(Date.now() + 60_000).toISOString(),
+      answers: [{ question_id: 'q1', status: 'not_visited', selected_options: null, nat_value: null }],
+    };
+
+    mockClient.query
+      .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({ rows: [inProgress] }) // SELECT ... FOR UPDATE
+      .mockResolvedValueOnce({ rows: [{ question_type: 'mcq', options: [{ id: 'a', text: '3' }, { id: 'b', text: '4' }] }] })
+      .mockResolvedValueOnce({ rows: [] }); // ROLLBACK
+
+    await expect(
+      TestSeriesService.autosaveAnswer('user-1', 'attempt-6', 'q1', { selectedOptions: ['injected-opt'] })
+    ).rejects.toThrow('Invalid option selected');
+    expect(mockClient.query.mock.calls[3][0]).toBe('ROLLBACK');
+
+    mockClient.query
+      .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({ rows: [inProgress] }) // SELECT ... FOR UPDATE
+      .mockResolvedValueOnce({ rows: [{ question_type: 'mcq', options: [{ id: 'a', text: '3' }, { id: 'b', text: '4' }] }] })
+      .mockResolvedValueOnce({ rows: [] }); // ROLLBACK
+
+    await expect(
+      TestSeriesService.autosaveAnswer('user-1', 'attempt-6', 'q1', { selectedOptions: ['a', 'b'] })
+    ).rejects.toThrow('Only one option may be selected for this question');
+  });
+
+  it('accepts valid snapshotted options and commits inside the transaction', async () => {
+    const inProgress = {
+      id: 'attempt-7',
+      user_id: 'user-1',
+      test_id: 'test-1',
+      status: 'in_progress',
+      expires_at: new Date(Date.now() + 60_000).toISOString(),
+      answers: [{ question_id: 'q1', status: 'not_visited', selected_options: null, nat_value: null }],
+    };
+
+    mockClient.query
+      .mockResolvedValueOnce({ rows: [] }) // BEGIN
+      .mockResolvedValueOnce({ rows: [inProgress] }) // SELECT ... FOR UPDATE
+      .mockResolvedValueOnce({ rows: [{ question_type: 'mcq', options: [{ id: 'a', text: '3' }, { id: 'b', text: '4' }] }] })
+      .mockResolvedValueOnce({ rows: [{ id: 'attempt-7' }] }) // UPDATE answers
+      .mockResolvedValueOnce({ rows: [] }); // COMMIT
+
+    const out = await TestSeriesService.autosaveAnswer('user-1', 'attempt-7', 'q1', { selectedOptions: ['b'] });
+    expect(out).toEqual({ attemptId: 'attempt-7', questionId: 'q1', status: 'answered' });
+    expect(mockClient.query.mock.calls[4][0]).toBe('COMMIT');
+    expect(mockClient.release).toHaveBeenCalledTimes(1);
   });
 });

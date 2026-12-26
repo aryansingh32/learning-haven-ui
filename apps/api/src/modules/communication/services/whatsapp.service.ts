@@ -4,22 +4,21 @@ import { JobsService } from '../../apprenticeship/services/jobs.service';
 import { AIService } from '../../execution/services/ai.service';
 import logger from '../../../config/logger';
 
-const WA_API_URL = process.env.WHATSAPP_API_URL || '';
-const WA_TOKEN = process.env.WHATSAPP_TOKEN || process.env.WHATSAPP_ACCESS_TOKEN || '';
-const WA_PHONE_ID = process.env.WHATSAPP_PHONE_ID || '';
-
 export class WhatsAppService {
     /**
      * Send a text message via WhatsApp Cloud API
      */
     static async sendMessage(to: string, message: string): Promise<void> {
-        if (!WA_TOKEN || !WA_PHONE_ID) {
-            logger.warn('WhatsApp credentials not configured. Skipping send.', { to, message });
+        const apiUrl = process.env.WHATSAPP_API_URL || '';
+        const token = process.env.WHATSAPP_TOKEN || process.env.WHATSAPP_ACCESS_TOKEN || '';
+        const phoneId = process.env.WHATSAPP_PHONE_ID || '';
+        if (!apiUrl || !token || !phoneId) {
+            logger.warn('WhatsApp credentials not configured. Skipping send.', { to });
             return;
         }
         try {
             await axios.post(
-                `${WA_API_URL}/${WA_PHONE_ID}/messages`,
+                `${apiUrl.replace(/\/+$/, '')}/${phoneId}/messages`,
                 {
                     messaging_product: 'whatsapp',
                     to,
@@ -28,7 +27,7 @@ export class WhatsAppService {
                 },
                 {
                     headers: {
-                        Authorization: `Bearer ${WA_TOKEN}`,
+                        Authorization: `Bearer ${token}`,
                         'Content-Type': 'application/json',
                     },
                 }
@@ -43,10 +42,11 @@ export class WhatsAppService {
      */
     static async getUserByPhone(phone: string) {
         const normalized = phone.replace(/\D/g, '');
+        if (!normalized) return null;
         const { data } = await supabase
             .from('users')
-            .select('id, full_name, current_plan, phone_number')
-            .or(`phone_number.eq.${normalized},phone_number.eq.+${normalized}`)
+            .select('id, full_name, current_plan, phone')
+            .or(`phone.eq.${normalized},phone.eq.+${normalized}`)
             .maybeSingle();
         return data;
     }
@@ -64,30 +64,30 @@ export class WhatsAppService {
 
         // --- Command: /progress ---
         if (text === '/progress' || text === 'progress') {
-            const { data: progress } = await supabase
+            const { count: completedCount } = await supabase
                 .from('user_chapter_progress')
                 .select('id', { count: 'exact', head: true })
                 .eq('user_id', user.id)
-                .eq('completed', true);
+                .eq('status', 'COMPLETED');
 
             const { data: profile } = await supabase
                 .from('users')
-                .select('current_streak')
+                .select('streak')
                 .eq('id', user.id)
                 .single();
 
-            return `📊 *Progress Update for ${user.full_name}*\n\n✅ Chapters completed: ${(progress as any)?.length || 0}\n🔥 Current streak: ${profile?.current_streak || 0} days\n\nKeep going! 💪`;
+            return `📊 *Progress Update for ${user.full_name}*\n\n✅ Chapters completed: ${completedCount ?? 0}\n🔥 Current streak: ${profile?.streak || 0} days\n\nKeep going! 💪`;
         }
 
         // --- Command: /streak ---
         if (text === '/streak' || text === 'streak') {
             const { data: profile } = await supabase
                 .from('users')
-                .select('current_streak, longest_streak')
+                .select('streak, longest_streak')
                 .eq('id', user.id)
                 .single();
 
-            return `🔥 *Streak Report*\nCurrent: ${profile?.current_streak || 0} days\nLongest: ${profile?.longest_streak || 0} days\n\nDon't break the chain! 💪`;
+            return `🔥 *Streak Report*\nCurrent: ${profile?.streak || 0} days\nLongest: ${profile?.longest_streak || 0} days\n\nDon't break the chain! 💪`;
         }
 
         // --- Command: /jobs ---
@@ -128,9 +128,9 @@ export class WhatsAppService {
         try {
             const { data: users } = await supabase
                 .from('users')
-                .select('id, full_name, phone_number, current_streak')
-                .not('phone_number', 'is', null)
-                .eq('whatsapp_notifications', true);
+                .select('id, full_name, phone, streak')
+                .not('phone', 'is', null)
+                .contains('preferences', { whatsapp_notifications: true });
 
             if (!users?.length) return;
 
@@ -140,17 +140,17 @@ export class WhatsAppService {
                     .from('user_chapter_progress')
                     .select('chapter_id, chapters(title)')
                     .eq('user_id', user.id)
-                    .eq('completed', false)
+                    .neq('status', 'COMPLETED')
                     .order('created_at', { ascending: true })
                     .limit(1)
                     .maybeSingle();
 
                 const chapterTitle = (nextChapter as any)?.chapters?.title || 'your next chapter';
-                const streak = user.current_streak || 0;
+                const streak = user.streak || 0;
                 const streakMsg = streak > 0 ? `You're on a *${streak}-day streak* — keep it going! 🔥` : 'Start your streak today! 🔥';
 
                 await this.sendMessage(
-                    user.phone_number,
+                    user.phone,
                     `Good morning, ${user.full_name?.split(' ')[0] || 'friend'}! ☀️\n\nToday's task: *${chapterTitle}* is waiting for you.\n${streakMsg}\n\nOpen the app: https://dsaos.app`
                 );
             }
@@ -171,9 +171,9 @@ export class WhatsAppService {
 
             const { data: users } = await supabase
                 .from('users')
-                .select('phone_number')
-                .not('phone_number', 'is', null)
-                .eq('whatsapp_notifications', true);
+                .select('phone')
+                .not('phone', 'is', null)
+                .contains('preferences', { whatsapp_notifications: true });
 
             if (!users?.length) return;
 
@@ -181,7 +181,7 @@ export class WhatsAppService {
             const message = `💼 *Job Alert!*\n\nNew opportunities just posted:\n${lines}\n\nView & apply: https://dsaos.app/jobs`;
 
             for (const user of users) {
-                await this.sendMessage(user.phone_number, message);
+                await this.sendMessage(user.phone, message);
             }
         } catch (err) {
             logger.error('Afternoon job alert error:', err);
@@ -196,15 +196,15 @@ export class WhatsAppService {
         try {
             const { data: users } = await supabase
                 .from('users')
-                .select('id, full_name, phone_number')
-                .not('phone_number', 'is', null)
-                .eq('whatsapp_notifications', true);
+                .select('id, full_name, phone')
+                .not('phone', 'is', null)
+                .contains('preferences', { whatsapp_notifications: true });
 
             if (!users?.length) return;
 
             for (const user of users) {
                 await this.sendMessage(
-                    user.phone_number,
+                    user.phone,
                     `Evening check-in! 🌙\n\nDid you complete today's task, ${user.full_name?.split(' ')[0] || 'friend'}?\n\nReply *YES* to mark it done, or open the app: https://dsaos.app`
                 );
             }

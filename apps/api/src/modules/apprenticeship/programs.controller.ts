@@ -534,9 +534,12 @@ export class ApprenticeshipController {
 
   static async adminBroadcastNotification(req: Request, res: Response) {
     try {
-      const result = await ApprenticeshipAdminService.broadcastNotification(req.body);
-      res.json(ok({ result }));
-    } catch (error) {
+      await ApprenticeshipAdminService.broadcastNotification(req.body);
+      return res.status(501).json(fail('Broadcast notifications are not implemented yet.', 'E_ADMIN_NOTIFY_501'));
+    } catch (error: any) {
+      if (error?.statusCode === 501) {
+        return res.status(501).json(fail(error.message || 'Broadcast notifications are not implemented yet.', error.code || 'E_ADMIN_NOTIFY_501'));
+      }
       logger.error('Error in adminBroadcastNotification:', error);
       res.status(500).json(fail('Failed to send notification', 'E_ADMIN_NOTIFY_500'));
     }

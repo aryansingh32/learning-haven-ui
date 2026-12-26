@@ -218,24 +218,13 @@ export class ApprenticeshipAdminService {
       .eq('id', id);
   }
 
-  static async broadcastNotification(payload: Record<string, unknown>) {
-    await supabase.from('apprenticeship_events').insert({
-      user_id: null,
-      session_id: `admin-notification:${Date.now()}`,
-      event_type: 'admin_notification_sent',
-      event_category: 'admin',
-      event_data: payload,
-      page_url: null,
-      referrer_url: null,
-      ip_address: null,
-      user_agent: null,
-      country_code: null,
-      duration_ms: null,
-      enrollment_id: null,
-      project_id: null,
-      submission_id: null,
-    });
-
-    return { recipients: 0 };
+  static async broadcastNotification(_payload: Record<string, unknown>): Promise<never> {
+    const err = new Error('Broadcast notifications are not implemented yet.') as Error & {
+      statusCode: number;
+      code: string;
+    };
+    err.statusCode = 501;
+    err.code = 'E_ADMIN_NOTIFY_501';
+    throw err;
   }
 }

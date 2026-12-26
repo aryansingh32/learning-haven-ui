@@ -7,14 +7,17 @@
  * result shape from either backend.
  */
 
+import { JudgeUnavailableError } from '@repo/judge';
 import { env } from '../../../config/env';
 import logger from '../../../config/logger';
 import {
     JavaExecutionResult,
     TestCase,
     TestCaseResult,
+    createHarnessMarker,
+    encodeInputsForHarness,
     outputMatches,
-    parseHarnessOutput,
+    parseMarkedOutput,
     summarize,
     wrapJavaCode,
 } from './javaExecutor';
@@ -25,6 +28,8 @@ const STATUS = {
     PROCESSING: 2,
     TIME_LIMIT: 5,
     COMPILATION_ERROR: 6,
+    INTERNAL_ERROR: 13,
+    EXEC_FORMAT_ERROR: 14,
 } as const;
 
 const LIMITS = {
@@ -34,6 +39,7 @@ const LIMITS = {
 };
 
 const POLL_INTERVAL_MS = 300;
+const FETCH_TIMEOUT_MS = 5_000;
 
 interface Judge0Submission {
     stdout: string | null;
@@ -47,6 +53,15 @@ interface Judge0Submission {
 const b64 = (s: string) => Buffer.from(s, 'utf8').toString('base64');
 const unb64 = (s: string | null) => (s ? Buffer.from(s, 'base64').toString('utf8') : '');
 const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+function makeUnavailableError(message: string, cause?: unknown): JudgeUnavailableError {
+    const err = new JudgeUnavailableError();
+    (err as Error & { detail?: string; cause?: unknown }).detail = message;
+    if (cause !== undefined) {
+        (err as Error & { cause?: unknown }).cause = cause;
+    }
+    return err;
+}
 
 export function isJudge0Configured(): boolean {
     return Boolean(env.JUDGE0_URL);
@@ -81,29 +96,65 @@ export function prepareForJudge0(source: string): string {
 }
 
 async function submit(source: string, stdin: string, languageId: number = env.JUDGE0_JAVA_LANGUAGE_ID): Promise<Judge0Submission> {
-    const createRes = await fetch(`${baseUrl()}/submissions?base64_encoded=true&wait=false`, {
-        method: 'POST',
-        headers: headers(),
-        body: JSON.stringify({
-            language_id: languageId,
-            source_code: b64(source),
-            stdin: b64(stdin),
-            ...LIMITS,
-        }),
-    });
+    let createRes: Response;
+    try {
+        createRes = await fetch(`${baseUrl()}/submissions?base64_encoded=true&wait=false`, {
+            method: 'POST',
+            headers: headers(),
+            body: JSON.stringify({
+                language_id: languageId,
+                source_code: b64(source),
+                stdin: b64(stdin),
+                ...LIMITS,
+            }),
+            signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
+        });
+    } catch (err) {
+        throw makeUnavailableError('Judge0 is unreachable', err);
+    }
     if (!createRes.ok) {
+        if (createRes.status >= 500 || createRes.status === 429 || createRes.status === 401 || createRes.status === 403) {
+            throw makeUnavailableError(`Judge0 unavailable (HTTP ${createRes.status})`);
+        }
         throw new Error(`Judge0 rejected the submission (HTTP ${createRes.status})`);
     }
-    const { token } = (await createRes.json()) as { token: string };
+    let token: string | undefined;
+    try {
+        const body = (await createRes.json()) as { token?: string };
+        token = body?.token;
+    } catch (err) {
+        throw makeUnavailableError('Judge0 returned an invalid submission response', err);
+    }
+    if (!token) {
+        throw makeUnavailableError('Judge0 did not return a submission token');
+    }
 
     const deadline = Date.now() + env.JUDGE0_TIMEOUT_MS;
     while (Date.now() < deadline) {
-        const res = await fetch(
-            `${baseUrl()}/submissions/${token}?base64_encoded=true&fields=stdout,stderr,compile_output,message,time,status`,
-            { headers: headers() }
-        );
-        if (!res.ok) throw new Error(`Judge0 status check failed (HTTP ${res.status})`);
-        const sub = (await res.json()) as Judge0Submission;
+        let res: Response;
+        try {
+            res = await fetch(
+                `${baseUrl()}/submissions/${token}?base64_encoded=true&fields=stdout,stderr,compile_output,message,time,status`,
+                { headers: headers(), signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }
+            );
+        } catch (err) {
+            throw makeUnavailableError('Judge0 status check failed due to network error', err);
+        }
+        if (!res.ok) {
+            if (res.status >= 500 || res.status === 429 || res.status === 401 || res.status === 403) {
+                throw makeUnavailableError(`Judge0 status check unavailable (HTTP ${res.status})`);
+            }
+            throw new Error(`Judge0 status check failed (HTTP ${res.status})`);
+        }
+        let sub: Judge0Submission;
+        try {
+            sub = (await res.json()) as Judge0Submission;
+        } catch (err) {
+            throw makeUnavailableError('Judge0 returned an invalid status payload', err);
+        }
+        if (!sub?.status || typeof sub.status.id !== 'number') {
+            throw makeUnavailableError('Judge0 returned a malformed status payload');
+        }
         if (sub.status.id !== STATUS.IN_QUEUE && sub.status.id !== STATUS.PROCESSING) {
             return {
                 ...sub,
@@ -115,7 +166,7 @@ async function submit(source: string, stdin: string, languageId: number = env.JU
         }
         await sleep(POLL_INTERVAL_MS);
     }
-    throw new Error('Judge0 did not finish in time');
+    throw makeUnavailableError('Judge0 did not finish in time');
 }
 
 const ms = (sub: Judge0Submission) => Math.round(parseFloat(sub.time || '0') * 1000);
@@ -127,33 +178,47 @@ function failure(sub: Judge0Submission): JavaExecutionResult | null {
     if (sub.status.id === STATUS.TIME_LIMIT) {
         return { status: 'Time Limit Exceeded', output: 'Execution timed out', executionTime: ms(sub) };
     }
+    if (sub.status.id === STATUS.INTERNAL_ERROR || sub.status.id === STATUS.EXEC_FORMAT_ERROR) {
+        return {
+            status: 'judge_unavailable',
+            output: 'Code runner encountered an internal error. Please try again shortly.',
+            executionTime: 0,
+            retryable: true,
+        };
+    }
     return null;
 }
 
 /**
  * Same contract as the local executeJava(): Solution-class code runs once
- * with every test case on stdin; code with its own main runs once per case.
+ * with inputs ONLY on stdin (expected outputs are compared strictly server-side);
+ * code with its own main runs once per case.
+ * Judge0 infrastructure/network/5xx errors return status 'judge_unavailable'
+ * with retryable: true instead of being disguised as student Runtime Errors.
  */
 export async function executeJavaJudge0(code: string, testCases: TestCase[]): Promise<JavaExecutionResult> {
     const hasMain = /public\s+static\s+void\s+main\s*\(/.test(code);
     const hasSolutionClass = /class\s+Solution\s*\{/.test(code);
-    const source = prepareForJudge0(wrapJavaCode(code, testCases));
+    const marker = createHarnessMarker();
+    const source = prepareForJudge0(wrapJavaCode(code, testCases, marker));
 
     try {
         if (hasSolutionClass && !hasMain) {
-            const stdin = testCases.map(tc => `${tc.input}||${tc.output}`).join('\n');
+            const stdin = encodeInputsForHarness(testCases);
             const sub = await submit(source, stdin);
             const failed = failure(sub);
             if (failed) return failed;
             if (sub.status.id >= 7) {
                 return { status: 'Runtime Error', output: (sub.stderr || sub.message || sub.status.description).trim(), executionTime: ms(sub) };
             }
-            return parseHarnessOutput(sub.stdout || '');
+            return parseMarkedOutput(sub.stdout || '', testCases, marker, ms(sub), sub.stderr || '');
         }
 
         const subs = await Promise.all(testCases.map(tc => submit(source, tc.input || '')));
         const compileError = subs.find(s => s.status.id === STATUS.COMPILATION_ERROR);
         if (compileError) return failure(compileError)!;
+        const infraError = subs.find(s => s.status.id === STATUS.INTERNAL_ERROR || s.status.id === STATUS.EXEC_FORMAT_ERROR);
+        if (infraError) return failure(infraError)!;
 
         const results: TestCaseResult[] = subs.map((sub, i) => {
             const tc = testCases[i];
@@ -172,8 +237,22 @@ export async function executeJavaJudge0(code: string, testCases: TestCase[]): Pr
         return summarize(results);
     } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
-        logger.error('Judge0 execution failed', { error: message });
-        return { status: 'Runtime Error', output: 'Code runner is unavailable. Please try again shortly.', executionTime: 0 };
+        const detail = (err as { detail?: string } | null)?.detail || message;
+        logger.error('Judge0 execution failed', { error: detail });
+        if (err instanceof JudgeUnavailableError) {
+            return {
+                status: 'judge_unavailable',
+                output: 'Code runner is unavailable. Please try again shortly.',
+                executionTime: 0,
+                retryable: true,
+            };
+        }
+        return {
+            status: 'judge_unavailable',
+            output: 'Code runner failed to execute this submission. Please try again shortly.',
+            executionTime: 0,
+            retryable: true,
+        };
     }
 }
 
@@ -199,6 +278,9 @@ export interface ProgramRun {
 /** Run any program on Judge0 (one submission, all input on stdin). */
 export async function runOnJudge0(languageId: number, source: string, stdin: string): Promise<ProgramRun> {
     const sub = await submit(source, stdin, languageId);
+    if (sub.status.id === STATUS.INTERNAL_ERROR || sub.status.id === STATUS.EXEC_FORMAT_ERROR) {
+        throw makeUnavailableError(`Judge0 internal error (${sub.status.description})`);
+    }
     const outcome: ProgramRun['outcome'] = sub.status.id === STATUS.COMPILATION_ERROR ? 'compile_error'
         : sub.status.id === STATUS.TIME_LIMIT ? 'time_limit'
         : sub.status.id >= 7 ? 'runtime_error' : 'ok';

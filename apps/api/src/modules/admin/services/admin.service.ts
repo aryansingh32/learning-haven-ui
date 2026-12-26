@@ -274,10 +274,28 @@ export class AdminService {
     }
 
     /**
-     * Delete a problem
+     * Delete a problem (blocked with 409 when submissions or run history exist so history isn't destroyed)
      */
     static async deleteProblem(adminId: string, problemId: string) {
         try {
+            const historyTables = ['submissions', 'problem_submissions', 'problem_runs'] as const;
+            for (const table of historyTables) {
+                const { count, error: countErr } = await supabase
+                    .from(table)
+                    .select('id', { count: 'exact', head: true })
+                    .eq('problem_id', problemId);
+                if (countErr) {
+                    if (countErr.code === '42P01' || countErr.code === 'PGRST205') continue;
+                    throw countErr;
+                }
+                if ((count ?? 0) > 0) {
+                    const err: any = new Error('Cannot delete a problem that already has submissions or run history');
+                    err.statusCode = 409;
+                    err.code = 'CONFLICT';
+                    throw err;
+                }
+            }
+
             const { error } = await supabase
                 .from('problems')
                 .delete()
@@ -285,11 +303,12 @@ export class AdminService {
 
             if (error) throw error;
 
-            await this.createAuditLog(adminId, 'delete_problem', { problem_id: problemId });
+            await this.createAuditLog(adminId, 'delete_problem', { resource_type: 'problem', resource_id: problemId });
             await CacheService.delPattern('problems:*');
 
             return { message: 'Problem deleted' };
-        } catch (error) {
+        } catch (error: any) {
+            if (error?.statusCode === 409) throw error;
             logger.error('Delete problem error:', { adminId, problemId, error });
             throw new Error('Failed to delete problem');
         }

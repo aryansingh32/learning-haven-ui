@@ -93,7 +93,7 @@ export class UsersService {
             const ALLOWED_FIELDS = [
                 'full_name',
                 'avatar_url',
-                'phone',
+                // 'phone' intentionally excluded: unverified phone edits would enable phone-OTP account takeover.
                 'preferences',
                 'career_track',
                 'onboarding_answers',

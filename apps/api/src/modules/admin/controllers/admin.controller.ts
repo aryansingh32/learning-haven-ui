@@ -118,7 +118,10 @@ export class AdminController {
             const problemId = req.params.id as string;
             const result = await AdminService.deleteProblem(adminId, problemId);
             res.json(result);
-        } catch (error) {
+        } catch (error: any) {
+            if (error?.statusCode === 409) {
+                return res.status(409).json({ error: error.message });
+            }
             logger.error('Delete problem error:', error);
             res.status(500).json({ error: 'Failed to delete problem' });
         }
