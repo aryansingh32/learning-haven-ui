@@ -51,6 +51,25 @@ export interface Licence {
     active: boolean;
 }
 
+export interface CollegeModuleState {
+    id: string;
+    name: string;
+    featureFlag: string | null;
+    alwaysOn: boolean;
+    enabled: boolean;
+    globalEnabled: boolean;
+    orgOverride: boolean | null;
+    limits: Record<string, unknown>;
+    defaults: Record<string, unknown>;
+    usage30d: Record<string, number>;
+    extDependencies: string[];
+}
+
+export interface CollegeModulesResponse {
+    orgId: string;
+    modules: CollegeModuleState[];
+}
+
 export const collegesService = {
     list: async () => (await campus.get<CollegeSummary[]>('/platform/colleges')).data,
     get: async (id: string) => (await campus.get<CollegeDetail>(`/platform/colleges/${id}`)).data,
@@ -63,6 +82,12 @@ export const collegesService = {
         (await campus.post(`/platform/colleges/${id}/licences`, data)).data,
     revokeLicence: async (id: string, licenceId: string) => { await campus.delete(`/platform/colleges/${id}/licences/${licenceId}`); },
     premiumCourses: async () => (await campus.get<{ id: string; title: string; isPremium: boolean }[]>('/platform/courses')).data,
+    modules: async (id: string) => (await campus.get<CollegeModulesResponse>(`/platform/colleges/${id}/modules`)).data,
+    updateModule: async (
+        id: string,
+        moduleId: string,
+        data: { enabled?: boolean; limits?: Record<string, unknown>; defaults?: Record<string, unknown> }
+    ) => (await campus.put(`/platform/colleges/${id}/modules/${moduleId}`, data)).data,
 };
 
 /** A college's Campus portal address (its staff sign in there; students use the Forge app). */

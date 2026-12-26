@@ -8,6 +8,7 @@ import { cn } from '@/lib/utils';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useOrg } from '@/context/CampusContext';
 
 interface Student { userId: string; name: string; rollNumber: string | null }
 interface IntegrityAttempt extends Student {
@@ -75,7 +76,10 @@ function SnapshotsDialog({ orgId, assignmentId, attempt, onClose }: {
  */
 export default function Integrity() {
   const { orgId, assignmentId } = useParams();
+  const { can } = useOrg(orgId);
   const [photosOf, setPhotosOf] = useState<IntegrityAttempt | null>(null);
+  const backTo = can('reports.view') ? `/o/${orgId}/assignments/${assignmentId}` : `/o/${orgId}/assignments`;
+  const backLabel = can('reports.view') ? 'Results' : 'Assignments';
   const q = useQuery({
     queryKey: ['integrity', assignmentId],
     queryFn: () => api<Integrity>(`/orgs/${orgId}/assignments/${assignmentId}/integrity`),
@@ -91,8 +95,8 @@ export default function Integrity() {
 
   return (
     <>
-      <Link to=".." relative="path" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
-        <ArrowLeft className="h-4 w-4" /> Results
+      <Link to={backTo} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <ArrowLeft className="h-4 w-4" /> {backLabel}
       </Link>
       <PageHeader title="Integrity" description="Devices, networks and integrity signals for this test. Each attempt is tied to the device it started on." />
 

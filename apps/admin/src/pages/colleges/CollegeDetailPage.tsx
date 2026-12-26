@@ -5,6 +5,7 @@ import { ArrowLeft, Loader2, Save, ShieldAlert, ShieldCheck, Archive, Trash2, Ke
 import { toast } from 'sonner';
 import { collegePortalUrl, collegesService, type CollegeStatus } from '../../services/colleges.service';
 import { STATUS_STYLE, SeatBar } from './CollegesPage';
+import { CollegeModulesTab } from './CollegeModulesTab';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -13,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 
 const when = (d: string | null) => (d ? new Date(d).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—');
 
@@ -167,73 +169,86 @@ const CollegeDetailPage = () => {
                 </div>
             )}
 
-            <div className="grid gap-4 grid-cols-2 lg:grid-cols-5">
-                {[['Students', <SeatBar key="s" used={c.students} limit={c.seatLimit} />], ['Staff', c.staff], ['Waiting on roster', c.pendingRoster],
-                  ['Published tests', c.assignments], ['Attempts (30 days)', c.attempts30d]].map(([label, v]) => (
-                    <Card key={label as string} className="border-0 shadow-sm"><CardContent className="p-4">
-                        <p className="text-xs text-muted-foreground">{label}</p>
-                        <div className="text-2xl font-bold">{v}</div>
-                    </CardContent></Card>
-                ))}
-            </div>
+            <Tabs defaultValue="overview" className="space-y-6">
+                <TabsList>
+                    <TabsTrigger value="overview">Overview</TabsTrigger>
+                    <TabsTrigger value="modules">Modules</TabsTrigger>
+                </TabsList>
 
-            <Card className="border-0 shadow-md">
-                <CardHeader><CardTitle>Plan</CardTitle><CardDescription>Only Forge can change these; the college's own admins cannot.</CardDescription></CardHeader>
-                <CardContent>
-                    <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => {
-                        e.preventDefault();
-                        update.mutate({ ...(name.trim() !== c.name ? { name: name.trim() } : {}), ...(seatNumber !== c.seatLimit ? { seatLimit: seatNumber } : {}) });
-                    }}>
-                        <div className="space-y-1">
-                            <Label htmlFor="cd-name">Name</Label>
-                            <Input id="cd-name" value={name} onChange={(e) => setName(e.target.value)} className="w-72" />
-                        </div>
-                        <div className="space-y-1">
-                            <Label htmlFor="cd-seats">Student seats</Label>
-                            <Input id="cd-seats" type="number" min={Math.max(1, c.students)} placeholder="No limit" value={seats}
-                                onChange={(e) => setSeats(e.target.value)} aria-invalid={seatsBad} className="w-40" />
-                        </div>
-                        <Button type="submit" disabled={!changed || seatsBad || update.isPending}>
-                            {update.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />} Save
-                        </Button>
-                        {seatsBad && <p className="w-full text-xs text-destructive">At least {Math.max(1, c.students)}: the college already has {c.students} active students.</p>}
-                        {c.pendingRoster > 0 && c.seatLimit !== null && c.students >= c.seatLimit &&
-                            <p className="w-full text-xs text-amber-300">All seats are used; {c.pendingRoster} roster entries are waiting. Raising the limit lets them in the next time they sign in.</p>}
-                    </form>
-                </CardContent>
-            </Card>
+                <TabsContent value="overview" className="space-y-6 mt-0">
+                    <div className="grid gap-4 grid-cols-2 lg:grid-cols-5">
+                        {[['Students', <SeatBar key="s" used={c.students} limit={c.seatLimit} />], ['Staff', c.staff], ['Waiting on roster', c.pendingRoster],
+                          ['Published tests', c.assignments], ['Attempts (30 days)', c.attempts30d]].map(([label, v]) => (
+                            <Card key={label as string} className="border-0 shadow-sm"><CardContent className="p-4">
+                                <p className="text-xs text-muted-foreground">{label}</p>
+                                <div className="text-2xl font-bold">{v}</div>
+                            </CardContent></Card>
+                        ))}
+                    </div>
 
-            <div className="grid gap-6 lg:grid-cols-2">
-                <Card className="border-0 shadow-md">
-                    <CardHeader><CardTitle>Staff</CardTitle><CardDescription>People who run this college in the Campus portal.</CardDescription></CardHeader>
-                    <CardContent>
-                        <Table>
-                            <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Role</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
-                            <TableBody>
-                                {c.staffMembers.map((s) => (
-                                    <TableRow key={s.userId}>
-                                        <TableCell><div className="font-medium">{s.name ?? '—'}</div><div className="text-xs text-muted-foreground">{s.email}</div></TableCell>
-                                        <TableCell className="capitalize">{s.role.replace('_', ' ')}</TableCell>
-                                        <TableCell>{s.status}</TableCell>
-                                    </TableRow>
-                                ))}
-                            </TableBody>
-                        </Table>
-                    </CardContent>
-                </Card>
-                <Card className="border-0 shadow-md">
-                    <CardHeader><CardTitle>Batches</CardTitle></CardHeader>
-                    <CardContent>
-                        {c.batches.length ? (
-                            <ul className="divide-y rounded-md border">
-                                {c.batches.map((b) => <li key={b.id} className="flex justify-between p-3 text-sm"><span>{b.name}</span><span className="text-muted-foreground">{b.students} students</span></li>)}
-                            </ul>
-                        ) : <p className="text-sm text-muted-foreground">No batches yet.</p>}
-                    </CardContent>
-                </Card>
-            </div>
+                    <Card className="border-0 shadow-md">
+                        <CardHeader><CardTitle>Plan</CardTitle><CardDescription>Only Forge can change these; the college's own admins cannot.</CardDescription></CardHeader>
+                        <CardContent>
+                            <form className="flex flex-wrap items-end gap-3" onSubmit={(e) => {
+                                e.preventDefault();
+                                update.mutate({ ...(name.trim() !== c.name ? { name: name.trim() } : {}), ...(seatNumber !== c.seatLimit ? { seatLimit: seatNumber } : {}) });
+                            }}>
+                                <div className="space-y-1">
+                                    <Label htmlFor="cd-name">Name</Label>
+                                    <Input id="cd-name" value={name} onChange={(e) => setName(e.target.value)} className="w-full sm:w-72" />
+                                </div>
+                                <div className="space-y-1">
+                                    <Label htmlFor="cd-seats">Student seats</Label>
+                                    <Input id="cd-seats" type="number" min={Math.max(1, c.students)} placeholder="No limit" value={seats}
+                                        onChange={(e) => setSeats(e.target.value)} aria-invalid={seatsBad} className="w-40" />
+                                </div>
+                                <Button type="submit" disabled={!changed || seatsBad || update.isPending}>
+                                    {update.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />} Save
+                                </Button>
+                                {seatsBad && <p className="w-full text-xs text-destructive">At least {Math.max(1, c.students)}: the college already has {c.students} active students.</p>}
+                                {c.pendingRoster > 0 && c.seatLimit !== null && c.students >= c.seatLimit &&
+                                    <p className="w-full text-xs text-amber-300">All seats are used; {c.pendingRoster} roster entries are waiting. Raising the limit lets them in the next time they sign in.</p>}
+                            </form>
+                        </CardContent>
+                    </Card>
 
-            <Licences id={id} />
+                    <div className="grid gap-6 lg:grid-cols-2">
+                        <Card className="border-0 shadow-md">
+                            <CardHeader><CardTitle>Staff</CardTitle><CardDescription>People who run this college in the Campus portal.</CardDescription></CardHeader>
+                            <CardContent className="overflow-x-auto">
+                                <Table>
+                                    <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Role</TableHead><TableHead>Status</TableHead></TableRow></TableHeader>
+                                    <TableBody>
+                                        {c.staffMembers.map((s) => (
+                                            <TableRow key={s.userId}>
+                                                <TableCell><div className="font-medium">{s.name ?? '—'}</div><div className="text-xs text-muted-foreground">{s.email}</div></TableCell>
+                                                <TableCell className="capitalize">{s.role.replace('_', ' ')}</TableCell>
+                                                <TableCell>{s.status}</TableCell>
+                                            </TableRow>
+                                        ))}
+                                    </TableBody>
+                                </Table>
+                            </CardContent>
+                        </Card>
+                        <Card className="border-0 shadow-md">
+                            <CardHeader><CardTitle>Batches</CardTitle></CardHeader>
+                            <CardContent>
+                                {c.batches.length ? (
+                                    <ul className="divide-y rounded-md border">
+                                        {c.batches.map((b) => <li key={b.id} className="flex justify-between p-3 text-sm"><span>{b.name}</span><span className="text-muted-foreground">{b.students} students</span></li>)}
+                                    </ul>
+                                ) : <p className="text-sm text-muted-foreground">No batches yet.</p>}
+                            </CardContent>
+                        </Card>
+                    </div>
+
+                    <Licences id={id} />
+                </TabsContent>
+
+                <TabsContent value="modules" className="mt-0">
+                    <CollegeModulesTab id={id} />
+                </TabsContent>
+            </Tabs>
 
             <Dialog open={Boolean(confirm)} onOpenChange={(o) => { if (!o) setConfirm(null); }}>
                 <DialogContent className="max-w-md">

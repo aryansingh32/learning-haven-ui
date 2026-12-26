@@ -62,19 +62,23 @@ export default function TestEditor() {
   });
 
   if (test.isLoading) return <Loading />;
-  if (test.error) return <ErrorNote error={test.error} />;
+  if (test.error) return <ErrorNote error={test.error} onRetry={() => void test.refetch()} retrying={test.isFetching} />;
   const t = test.data!;
-  // Marks a student can score: pooled sections count only the questions dealt.
-  const totalMarks = [
+  // Marks a student can score: pooled sections count only the questions dealt (averaged across pool questions).
+  const poolGroups = [
     ...t.sections.map((x) => ({ qs: t.questions.filter((q) => q.sectionId === x.id), draw: x.drawCount })),
     { qs: t.questions.filter((q) => !q.sectionId || !t.sections.some((x) => x.id === q.sectionId)), draw: t.sections.length ? null : t.drawCount },
-  ].reduce((sum, g) => {
+  ];
+  const hasUnequalPoolMarks = poolGroups.some(
+    (g) => g.draw !== null && g.draw < g.qs.length && new Set(g.qs.map((q) => q.marks)).size > 1
+  );
+  const totalMarks = Math.round(poolGroups.reduce((sum, g) => {
     if (g.draw && g.draw < g.qs.length) {
       const avg = g.qs.length ? g.qs.reduce((s, q) => s + q.marks, 0) / g.qs.length : 0;
-      return sum + Math.round(g.draw * avg * 100) / 100;
+      return sum + g.draw * avg;
     }
     return sum + g.qs.reduce((s, q) => s + q.marks, 0);
-  }, 0);
+  }, 0) * 100) / 100;
   const dealt = [
     ...t.sections.map((x) => Math.min(x.drawCount ?? Infinity, x.questionCount)),
     Math.min(t.sections.length ? Infinity : t.drawCount ?? Infinity, t.questions.filter((q) => !q.sectionId || !t.sections.some((x) => x.id === q.sectionId)).length),
@@ -96,7 +100,7 @@ export default function TestEditor() {
       </Link>
       <PageHeader
         title={t.title}
-        description={`${t.questions.length} questions${dealt < t.questions.length ? ` (each student gets ${dealt})` : ''} · ${totalMarks} marks · ${t.sectionTimeLocked ? `${timedMinutes} minutes in timed sections` : `${t.durationMinutes} minutes`}`}
+        description={`${t.questions.length} questions${dealt < t.questions.length ? ` (each student gets ${dealt})` : ''} · ${hasUnequalPoolMarks ? '~' : ''}${totalMarks} marks · ${t.sectionTimeLocked ? `${timedMinutes} minutes in timed sections` : `${t.durationMinutes} minutes`}`}
         actions={
           <>
             <ImportQuestions orgId={orgId!} testId={testId!} onImported={refresh} />
@@ -108,6 +112,11 @@ export default function TestEditor() {
         }
       />
       {t.published && <p className="-mt-3 mb-5 text-sm text-muted-foreground">Students already taking this test keep the questions they started with; edits apply to attempts that start afterwards.</p>}
+      {hasUnequalPoolMarks && (
+        <p role="alert" className="mb-4 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm text-warning">
+          One or more pooled sections contain questions with different marks. The total shown is averaged; give every question in a pool equal marks before publishing.
+        </p>
+      )}
 
       <SectionsPanel orgId={orgId!} testId={testId!} test={t} onChange={refresh} />
       <SharePanel orgId={orgId!} testId={testId!} published={t.published} />
@@ -172,8 +181,20 @@ export default function TestEditor() {
                           <p className="mt-2 flex flex-wrap gap-1">{q.tags.map((tag) => <span key={tag} className="rounded bg-secondary px-1.5 text-xs text-muted-foreground">{tag}</span>)}</p>
                         )}
                         {q.type === 'coding' && <CodingSummary q={q} />}
-                        <div className="mt-2 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
+                        {(q as Question & { explanation?: string | null }).explanation && (
+                          <p className="mt-2 rounded-md bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
+                            <span className="font-medium text-foreground">Explanation:</span>{' '}
+                            {(q as Question & { explanation?: string | null }).explanation}
+                          </p>
+                        )}
+                        <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                           <span>{TYPE_LABEL[q.type]} · {q.marks} {q.marks === 1 ? 'mark' : 'marks'}{q.negativeMarks ? ` · −${q.negativeMarks} if wrong` : ''}</span>
+                          {q.difficulty && (
+                            <Badge variant="outline" className="capitalize text-[11px]">{q.difficulty}</Badge>
+                          )}
+                          {q.topic && (
+                            <span className="rounded bg-secondary px-1.5 py-0.5 text-[11px] text-foreground">{q.topic}</span>
+                          )}
                           {t.sections.length > 0 && (
                             <select aria-label={`Section for question ${i + 1}`} value={q.sectionId ?? ''} disabled={move.isPending}
                               onChange={(e) => move.mutate({ questionId: q.id, sectionId: e.target.value || null })}
@@ -391,6 +412,9 @@ function AddQuestion({ orgId, testId, onAdded, number, sections }: { orgId: stri
   const [starter, setStarter] = useState<Partial<Record<CodeLanguage, string>>>({ python: STARTER.python, java: STARTER.java });
   const [compare, setCompare] = useState<CompareMode>('exact');
   const [tests, setTests] = useState<TestRow[]>(NEW_TESTS);
+  const [topic, setTopic] = useState('');
+  const [difficulty, setDifficulty] = useState<'' | 'easy' | 'medium' | 'hard'>('');
+  const [explanation, setExplanation] = useState('');
   const [tags, setTags] = useState('');
   const [answerTrue, setAnswerTrue] = useState<boolean | null>(null);
   const [accepted, setAccepted] = useState('');
@@ -400,6 +424,7 @@ function AddQuestion({ orgId, testId, onAdded, number, sections }: { orgId: stri
 
   const reset = () => {
     setBody(''); setOptions(['', '', '', '']); setCorrect([]); setNatAnswer(''); setNatTolerance('0'); setTests(NEW_TESTS);
+    setTopic(''); setDifficulty(''); setExplanation('');
     setAnswerTrue(null); setAccepted(''); setRubric(''); setMaxWords('');
   };
   const tagList = tags.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean);
@@ -410,7 +435,16 @@ function AddQuestion({ orgId, testId, onAdded, number, sections }: { orgId: stri
   const add = useMutation({
     mutationFn: () => {
       const filled = options.map((o, i) => ({ o: o.trim(), i })).filter((x) => x.o);
-      const common = { type, body, marks: Number(marks), sectionId: section, tags: tagList };
+      const common = {
+        type,
+        body,
+        marks: Number(marks),
+        sectionId: section,
+        tags: tagList,
+        topic: topic.trim() || null,
+        difficulty: difficulty || null,
+        explanation: explanation.trim() || null,
+      };
       if (type === 'coding') {
         return post(`/orgs/${orgId}/tests/${testId}/questions`, {
           ...common, starterCode: starter, compare, tests: tests.filter((t) => t.input.trim() && t.expected.trim()),
@@ -543,6 +577,24 @@ function AddQuestion({ orgId, testId, onAdded, number, sections }: { orgId: stri
           </Field>
         )}
       </div>
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Difficulty (optional)" htmlFor="q-difficulty">
+          <select id="q-difficulty" value={difficulty} onChange={(e) => setDifficulty(e.target.value as '' | 'easy' | 'medium' | 'hard')} className="w-full rounded-md border bg-card px-3 py-2 text-sm">
+            <option value="">Not specified</option>
+            <option value="easy">Easy</option>
+            <option value="medium">Medium</option>
+            <option value="hard">Hard</option>
+          </select>
+        </Field>
+        <Field label="Topic (optional)" htmlFor="q-topic" hint="Up to 120 characters, e.g. Binary Trees.">
+          <Input id="q-topic" maxLength={120} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Arrays & hashing" />
+        </Field>
+      </div>
+
+      <Field label="Explanation / solution (optional)" htmlFor="q-explanation" hint="Stored with the question for author review and future answer-key release.">
+        <Textarea id="q-explanation" rows={2} maxLength={10000} value={explanation} onChange={(e) => setExplanation(e.target.value)} placeholder="Walk through why the correct answer is right." />
+      </Field>
 
       <Field label="Tags (optional)" htmlFor="q-tags" hint="Separate with commas, e.g. arrays, tcs-2025. Use them to filter and to see topic-wise results.">
         <Input id="q-tags" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="arrays, easy" />

@@ -38,7 +38,14 @@ export function ImportQuestions({ orgId, testId, onImported }: { orgId: string; 
     },
     onError: (e) => toast.error(e instanceof ApiError ? e.message : 'Import failed'),
   });
-  const reset = () => { setCsv(null); setPreview(null); setFileName(''); if (fileRef.current) fileRef.current.value = ''; };
+  const reset = () => {
+    setCsv(null);
+    setPreview(null);
+    setFileName('');
+    check.reset();
+    run.reset();
+    if (fileRef.current) fileRef.current.value = '';
+  };
 
   async function onFile(file: File | undefined) {
     if (!file) return;
@@ -59,9 +66,11 @@ export function ImportQuestions({ orgId, testId, onImported }: { orgId: string; 
           <DialogHeader><DialogTitle>Import questions</DialogTitle></DialogHeader>
           <div className="space-y-4 text-sm">
             <p className="text-muted-foreground">
-              One question per row: <strong className="text-foreground">Type</strong> (mcq, msq, nat), <strong className="text-foreground">Question</strong>,{' '}
-              <strong className="text-foreground">Option A…J</strong>, <strong className="text-foreground">Answer</strong> (a letter like B, several like A,C, or the number for nat),
-              and optionally Marks, Negative marks, Section, Topic, Difficulty, Explanation. Sections that don't exist yet are created. Coding questions are added in the editor.
+              One question per row (up to 500 per upload): <strong className="text-foreground">Type</strong> (mcq, msq, nat, tf, fib, descriptive),{' '}
+              <strong className="text-foreground">Question</strong>, <strong className="text-foreground">Option A…J</strong> (for mcq/msq),{' '}
+              <strong className="text-foreground">Answer</strong> (letter like B, several like A,C, or exact option text; a number for nat; True/False for tf; accepted answers separated by <code className="rounded bg-secondary px-1">|</code> for fib; rubric for descriptive),
+              and optionally <strong className="text-foreground">Tolerance</strong> (nat), Marks, Negative marks (mcq/tf/fib), Section, Topic, Difficulty (easy/medium/hard), Explanation, Rubric (descriptive), and Tags (comma-separated).
+              Sections that don't exist yet are created automatically. <strong className="text-foreground">Coding questions are not supported in CSV import</strong> — add them in the test editor.
             </p>
             <div className="flex flex-wrap gap-2">
               <Button type="button" variant="outline" size="sm" onClick={() => downloadText('question-template.csv', QUESTION_TEMPLATE)}>
@@ -74,6 +83,17 @@ export function ImportQuestions({ orgId, testId, onImported }: { orgId: string; 
             </div>
             {fileName && <p className="text-xs text-muted-foreground">{fileName}{check.isPending ? ' · checking…' : ''}</p>}
 
+            {check.isError && (
+              <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+                Could not check this file: {check.error.message}
+              </div>
+            )}
+            {run.isError && (
+              <div role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-xs text-destructive">
+                Import failed: {run.error instanceof ApiError ? run.error.message : 'Please try again.'}
+              </div>
+            )}
+
             {preview && (
               <>
                 <div className="flex flex-wrap gap-3">
@@ -85,10 +105,12 @@ export function ImportQuestions({ orgId, testId, onImported }: { orgId: string; 
                   {preview.summary.invalid > 0 && <span className="inline-flex items-center gap-1 font-medium text-destructive"><AlertTriangle className="h-4 w-4" /> {preview.summary.invalid} to fix</span>}
                 </div>
                 {preview.errors.length > 0 && (
-                  <div className="rounded-md border border-destructive/30 bg-destructive/5 p-3">
-                    <p className="mb-1 font-medium">Fix these lines in your sheet, then choose the file again. Nothing is imported until every line is right.</p>
+                  <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 p-3">
+                    <p className="mb-1 font-medium">
+                      {preview.errors.length} {preview.errors.length === 1 ? 'error' : 'errors'} found. Fix these lines in your sheet, then choose the file again. Nothing is imported until every line is valid.
+                    </p>
                     <ul className="max-h-40 space-y-0.5 overflow-y-auto text-xs">
-                      {preview.errors.map((e) => <li key={e.line}><span className="font-mono">Line {e.line}:</span> {e.message}</li>)}
+                      {preview.errors.map((e, i) => <li key={`${e.line}-${i}`}><span className="font-mono">Line {e.line}:</span> {e.message}</li>)}
                     </ul>
                   </div>
                 )}
