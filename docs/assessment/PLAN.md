@@ -1,6 +1,6 @@
 # Forge Campus Assessment Platform — Execution Plan
 
-**Last updated:** 2026-12-26 (Step 0 — synced 1:1 with [STATUS.md](file:///home/unknown/Desktop/projects/learning-haven-ui/docs/assessment/STATUS.md))
+**Last updated:** 2026-12-26 (Wave 0 complete at `665e425`; starting Wave 1: `W1`, `W2`, `W3`)
 **Integration branch:** `feat/assessment-platform` (local only; never push/deploy/apply live migrations)
 
 ## Orchestration Rules
@@ -14,24 +14,24 @@
 
 | WP | Wave | Scope | Depends On | Test DB | Migration Range | Assigned Open Rows |
 |---|---|---|---|---|---|---:|
-| `W0` | Wave 0 | Blockers, Security Hardening & Shared Plumbing | None | `lh_w0a, lh_w0b` | `20261227000100..20261227000199` | 62 |
+| `W0` | Wave 0 | Blockers, Security Hardening & Shared Plumbing | None | `lh_w0a, lh_w0b` | `20261227000100..20261227000199` | 0 |
 | `W1` | Wave 1 | Academic Structure & Institution Hierarchy | W0 | `lh_w1` | `20261227000200..20261227000299` | 28 |
-| `W2` | Wave 1 | Roles, Permissions, Scoping & Custom Roles | W0, W1 | `lh_w2` | `20261227000300..20261227000399` | 7 |
-| `W3` | Wave 1 | Standalone Question Bank & Workflows | W0, W1 | `lh_w3` | `20261227000400..20261227000499` | 29 |
-| `W4` | Wave 2 | Question Types (Objective, Written, Technical, Interactive) | W0, W3 | `lh_w4` | `20261227000500..20261227000599` | 40 |
-| `W5` | Wave 2 | Exam Builder, Eligibility, Rules & Templates | W1, W2, W3 | `lh_w5` | `20261227000600..20261227000699` | 62 |
+| `W2` | Wave 1 | Roles, Permissions, Scoping & Custom Roles | W0, W1 | `lh_w2` | `20261227000300..20261227000399` | 8 |
+| `W3` | Wave 1 | Standalone Question Bank & Workflows | W0, W1 | `lh_w3` | `20261227000400..20261227000499` | 30 |
+| `W4` | Wave 2 | Question Types (Objective, Written, Technical, Interactive) | W0, W3 | `lh_w4` | `20261227000500..20261227000599` | 42 |
+| `W5` | Wave 2 | Exam Builder, Eligibility, Rules & Templates | W1, W2, W3 | `lh_w5` | `20261227000600..20261227000699` | 63 |
 | `W6` | Wave 2 | Exam Delivery, Queueing & Student UX (API + My College Exam) | W0, W5 (web gated on layout approval) | `lh_w6` | `20261227000700..20261227000799` | 35 |
 | `W7` | Wave 2 | Exam Operations, Scheduling, Rooms & Accommodations | W1, W2, W5 | `lh_w7` | `20261227000800..20261227000899` | 48 |
-| `W8` | Wave 3 | Evaluation, Rubrics, Multi-Evaluator, Moderation & Grade Lock | W0, W5, W6 | `lh_w8` | `20261227000900..20261227000999` | 36 |
-| `W9` | Wave 3 | Results, Academic Grading Scale, Marksheets & Objections | W0, W1, W8 | `lh_w9` | `20261227001000..20261227001099` | 27 |
+| `W8` | Wave 3 | Evaluation, Rubrics, Multi-Evaluator, Moderation & Grade Lock | W0, W5, W6 | `lh_w8` | `20261227000900..20261227000999` | 37 |
+| `W9` | Wave 3 | Results, Academic Grading Scale, Marksheets & Objections | W0, W1, W8 | `lh_w9` | `20261227001000..20261227001099` | 28 |
 | `W10` | Wave 3 | Security, Incidents, Appeals & Internal Similarity Jobs | W0, W6, W7 | `lh_w10` | `20261227001100..20261227001199` | 51 |
 | `W11` | Wave 4 | Analytics, CO/PO Attainment, Psychometrics & Dashboards | W0, W1, W8, W9 | `lh_w11` | `20261227001200..20261227001299` | 44 |
 | `W12` | Wave 4 | Placement Templates, Drives, Interviews & Readiness | W0, W3, W5, W11 | `lh_w12` | `20261227001300..20261227001399` | 45 |
-| `W13` | Wave 4 | Notifications, Announcements, Reminders & Email Worker | W0, W7, W9 | `lh_w13` | `20261227001400..20261227001499` | 14 |
-| `W14` | Wave 4 | Compliance, Governance, Integrations & API Platform | W0, W10, W13 | `lh_w14` | `20261227001500..20261227001599` | 32 |
+| `W13` | Wave 4 | Notifications, Announcements, Reminders & Email Worker | W0, W7, W9 | `lh_w13` | `20261227001400..20261227001499` | 15 |
+| `W14` | Wave 4 | Compliance, Governance, Integrations & API Platform | W0, W10, W13 | `lh_w14` | `20261227001500..20261227001599` | 34 |
 | `Blocked` | Deferred | External / Native / Paid Service Items (Owner Decision Required) | Owner decision | `N/A` | `N/A` | 86 |
-| **Total Open** | — | — | — | — | — | **646** |
-| `Done` (`Built`) | — | Already passing DB+API+UI+test with zero open W0 bugs | — | — | — | **16** |
+| **Total Open** | — | — | — | — | — | **594** |
+| `Done` (`Built`) | — | Already passing DB+API+UI+test with zero open W0 bugs | — | — | — | **68** |
 | **Grand Total** | — | Matches `STATUS.md` 1:1 (`0` unassigned, `0` duplicates) | — | — | — | **662** |
 
 ## File Ownership & Dependencies per Package
