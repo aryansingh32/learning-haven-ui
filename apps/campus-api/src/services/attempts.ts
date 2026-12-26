@@ -546,7 +546,7 @@ export async function startAttempt(
     // so concurrent starts stay balanced without shifting if roster rows change.
     let version: number | null = null;
     if (assignment.paper_versions > 1) {
-      await db.query(`select pg_advisory_xact_lock(hashtextextended($1, 0))`, [assignment.id]);
+      await db.query(`select pg_advisory_xact_lock(hashtextextended('paper-version:' || $1, 0))`, [assignment.id]);
       const prev = mine.find((a) => a.question_order?.version);
       if (prev?.question_order?.version) {
         const parsed = prev.question_order.version.charCodeAt(0) - 65;
@@ -1226,12 +1226,8 @@ export async function setAttemptFeedback(attemptId: string, feedback: string | n
   });
 }
 
-/** Questions of a test with their marking information, for evaluators (matches loadQuestions order). */
-export async function markingQuestions(testId: string) {
-  return asSystem(async (db) => (await db.query<{
-    id: string; type: string; body: string; marks: string; rubric: string | null; text_answers: string[] | null; max_words: number | null;
-    judge_config: { caseSensitive?: boolean }; number: number;
-  }>(
+async function loadMarkingQuestions(db: Db, testId: string): Promise<MarkingQuestion[]> {
+  return (await db.query<MarkingQuestion>(
     `select * from (
        select q.id, q.question_type as type, q.body, q.marks, q.rubric, q.text_answers, q.max_words, q.judge_config,
               row_number() over (order by s.sort_order nulls first, tq.sort_order, q.id)::int as number
@@ -1239,7 +1235,12 @@ export async function markingQuestions(testId: string) {
          join public.testseries_questions q on q.id = tq.question_id
          left join public.test_sections s on s.id = tq.section_id
         where tq.test_id = $1) x
-      where x.type in ('descriptive', 'fib') order by x.number`, [testId])).rows);
+      where x.type in ('descriptive', 'fib') order by x.number`, [testId])).rows;
+}
+
+/** Questions of a test with their marking information, for evaluators (matches loadQuestions order). */
+export async function markingQuestions(testId: string) {
+  return asSystem((db) => loadMarkingQuestions(db, testId));
 }
 
 /** A test's questions in the shape item analysis needs (answers included — staff only). */
@@ -1351,7 +1352,7 @@ export async function markingQuestionsForAttempts(testId: string, attemptIds: st
         )).rows.map((r) => r.attempt_id));
 
     const needsLiveFallback = attemptIds.length === 0 || attemptIds.some((id) => !attemptsWithAnySnap.has(id));
-    const live = needsLiveFallback ? await markingQuestions(testId) : [];
+    const live = needsLiveFallback ? await loadMarkingQuestions(db, testId) : [];
 
     const orderRows = (await db.query<{ question_id: string; number: number }>(
       `select q.id as question_id,

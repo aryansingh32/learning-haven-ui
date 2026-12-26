@@ -16,7 +16,7 @@ const ISSUER = 'http://supabase.test/auth/v1';
 
 async function makeToken(sub: string, sessionId?: string) {
   const claims: Record<string, unknown> = { role: 'authenticated' };
-  if (sessionId) claims.session_id = sessionId;
+  if (sessionId !== undefined) claims.session_id = sessionId;
   return new SignJWT(claims)
     .setProtectedHeader({ alg: 'HS256' })
     .setSubject(sub)
@@ -134,20 +134,44 @@ describe('W0-B auth.ts session revocation', () => {
     }
   });
 
-  it('rejects missing/expired rows when auth.sessions exists', async () => {
+  it('rejects missing/expired/mismatched rows when auth.sessions exists', async () => {
     await pool.query(`create table if not exists auth.sessions (id uuid primary key, user_id uuid not null, not_after timestamptz)`);
     try {
+      const expiredSid = '55555555-0000-0000-0000-000000000003';
       await pool.query(
-        `insert into auth.sessions (id, user_id, not_after) values ($1, $2, now() + interval '1 hour') on conflict (id) do nothing`,
-        [activeSid, U.s1]
+        `insert into auth.sessions (id, user_id, not_after) values
+           ($1, $3, now() + interval '1 hour'),
+           ($2, $3, now() - interval '5 minutes')
+         on conflict (id) do nothing`,
+        [activeSid, expiredSid, U.s1]
       );
       expect((await request(app).get('/campus/v1/me').set(await as(U.s1, activeSid))).status).toBe(200);
+      // Mismatched user_id on a valid session row must be rejected.
+      expect((await request(app).get('/campus/v1/me').set(await as(U.s2, activeSid))).status).toBe(401);
+      forgetSessionCache();
+      // Real expired row (not_after < now()) must be rejected.
+      expect((await request(app).get('/campus/v1/me').set(await as(U.s1, expiredSid))).status).toBe(401);
       expect((await request(app).get('/campus/v1/me').set(await as(U.s1, revokedSid))).status).toBe(401);
       await pool.query(`delete from auth.sessions where id = $1`, [activeSid]);
       expect((await request(app).get('/campus/v1/me').set(await as(U.s1, activeSid))).status).toBe(401);
     } finally {
       await pool.query(`drop table if exists auth.sessions`);
       forgetSessionCache();
+    }
+  });
+
+  it('rejects malformed session_id claims with 401 and fails closed with 503 on PG 42501', async () => {
+    expect((await request(app).get('/campus/v1/me').set(await as(U.s1, 'not-a-uuid'))).status).toBe(401);
+    expect((await request(app).get('/campus/v1/me').set(await as(U.s1, ''))).status).toBe(401);
+
+    const spy = jest.spyOn(pool, 'query').mockImplementationOnce(async () => {
+      throw Object.assign(new Error('permission denied for table user_sessions'), { code: '42501' });
+    });
+    try {
+      const res = await request(app).get('/campus/v1/me').set(await as(U.s1, activeSid));
+      expect(res.status).toBe(503);
+    } finally {
+      spy.mockRestore();
     }
   });
 });
@@ -204,6 +228,30 @@ describe('W0-B org.ts authorization, batch guards, and audit attribution', () =>
       .set(await as(U.owner))
       .send({ name: 'Owner Created', permissions: ['records.view', 'assessments.grade'] });
     expect(okCreate.status).toBe(201);
+
+    // Restricted admin (base role admin, custom role members.manage only) cannot delete own custom role or clear it on another admin.
+    const restrictedAdminId = 'e0b00000-0000-0000-0000-000000000031';
+    const otherRestrictedAdminId = 'e0b00000-0000-0000-0000-000000000032';
+    await pool.query(`insert into auth.users (id, email, email_confirmed_at) values ($1, 'ra1@w0b.edu', now()), ($2, 'ra2@w0b.edu', now()) on conflict do nothing`, [restrictedAdminId, otherRestrictedAdminId]);
+    await pool.query(`insert into public.users (id, email, full_name) values ($1, 'ra1@w0b.edu', 'RA1'), ($2, 'ra2@w0b.edu', 'RA2') on conflict do nothing`, [restrictedAdminId, otherRestrictedAdminId]);
+    await pool.query(
+      `insert into campus.org_memberships (org_id, user_id, role, custom_role_id) values ($1, $2, 'admin', $4), ($1, $3, 'admin', $4) on conflict do nothing`,
+      [ORG, restrictedAdminId, otherRestrictedAdminId, hrRoleId]
+    );
+    expect((await request(app).delete(`/campus/v1/orgs/${ORG}/roles/${hrRoleId}`).set(await as(restrictedAdminId))).status).toBe(400);
+    // Even a different custom role held by an admin cannot be deleted by members.manage-only caller.
+    const otherHrRoleId = (await pool.query<{ id: string }>(
+      `insert into campus.custom_roles (org_id, name, permissions) values ($1, 'HR Copy', array['members.manage']) returning id`,
+      [ORG]
+    )).rows[0].id;
+    await pool.query(`update campus.org_memberships set custom_role_id = $3 where org_id = $1 and user_id = $2`, [ORG, otherRestrictedAdminId, otherHrRoleId]);
+    expect((await request(app).delete(`/campus/v1/orgs/${ORG}/roles/${otherHrRoleId}`).set(await as(restrictedAdminId))).status).toBe(403);
+    // Cannot promote someone to base role 'admin' without holding admin's permissions.
+    expect((await request(app).patch(`/campus/v1/orgs/${ORG}/members/${U.invigilator}`).set(await as(U.hrOnly)).send({ role: 'admin' })).status).toBe(403);
+    expect((await request(app).post(`/campus/v1/orgs/${ORG}/members/bulk`).set(await as(U.hrOnly)).send({ action: 'role', userIds: [U.invigilator], role: 'admin' })).status).toBe(403);
+    // Cannot clear customRoleId: null on a higher-base-role member (restores admin permissions).
+    expect((await request(app).patch(`/campus/v1/orgs/${ORG}/members/${otherRestrictedAdminId}`).set(await as(U.hrOnly)).send({ customRoleId: null })).status).toBe(403);
+    expect((await request(app).post(`/campus/v1/orgs/${ORG}/members/bulk`).set(await as(U.hrOnly)).send({ action: 'customRole', userIds: [otherRestrictedAdminId], customRoleId: null })).status).toBe(403);
   });
 
   it('requires records.view to update academic record fields on PATCH /members/:memberId', async () => {
@@ -276,6 +324,14 @@ describe('W0-B tests.ts permissions, copy guard, and CSV extra columns', () => {
     expect(refused.status).toBe(404);
 
     await request(app).patch(`/campus/v1/orgs/${ORG}/tests/${draft}`).set(await as(U.faculty)).send({ published: true });
+    // Suspended/inactive owner org blocks copying shared test.
+    await pool.query(`update campus.organizations set status = 'suspended' where id = $1`, [ORG]);
+    try {
+      const suspendedCopy = await request(app).post(`/campus/v1/orgs/${ORG_B}/tests/${draft}/copy`).set(await as(U.adminB));
+      expect(suspendedCopy.status).toBe(404);
+    } finally {
+      await pool.query(`update campus.organizations set status = 'active' where id = $1`, [ORG]);
+    }
     const copied = await request(app).post(`/campus/v1/orgs/${ORG_B}/tests/${draft}/copy`).set(await as(U.adminB));
     expect(copied.status).toBe(201);
   });
@@ -327,6 +383,20 @@ describe('W0-B drives.ts sub-unit eligibility', () => {
     const students = await request(app).get(`/campus/v1/orgs/${ORG}/drives/${drive.body.id}/students`).set(await as(U.admin));
     expect(students.body.rows.filter((r: { eligible: boolean }) => r.eligible).map((r: { userId: string }) => r.userId).sort())
       .toEqual([U.s1, U.s2].sort());
+
+    // PATCH /drives/:driveId also expands school departmentIds via withSubUnits().
+    const cleared = await request(app).patch(`/campus/v1/orgs/${ORG}/drives/${drive.body.id}`).set(await as(U.admin)).send({
+      eligibility: {},
+    });
+    expect(cleared.status).toBe(200);
+    const patched = await request(app).patch(`/campus/v1/orgs/${ORG}/drives/${drive.body.id}`).set(await as(U.admin)).send({
+      eligibility: { departmentIds: [SCHOOL] },
+    });
+    expect(patched.status).toBe(200);
+    const afterPatch = (await pool.query<{ eligibility: { departmentIds: string[] } }>(
+      `select eligibility from campus.placement_drives where id = $1`, [drive.body.id]
+    )).rows[0];
+    expect(afterPatch.eligibility.departmentIds.sort()).toEqual([SCHOOL, DEPT].sort());
   });
 });
 

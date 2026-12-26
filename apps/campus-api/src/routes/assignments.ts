@@ -13,9 +13,22 @@ import { judgeAvailable } from '../services/judge';
 import { logExport } from '../services/audit';
 import { notifyAssignmentPublished, notifyFeedback, notifyResultsReleased } from '../services/notify';
 
-const BLIND_SECRET = createHash('sha256')
-  .update(env.SUPABASE_JWT_SECRET || env.CRON_SECRET || randomBytes(32).toString('hex'))
-  .digest();
+const rawBlindSecret = (() => {
+  const dedicated = process.env.BLIND_TOKEN_SECRET?.trim();
+  if (dedicated) {
+    if (dedicated.length < 32) {
+      throw new Error('BLIND_TOKEN_SECRET must be at least 32 characters long.');
+    }
+    return dedicated;
+  }
+  const fallback = env.SUPABASE_JWT_SECRET || env.CRON_SECRET;
+  if (fallback) return fallback;
+  if (env.NODE_ENV === 'production') {
+    throw new Error('BLIND_TOKEN_SECRET (min 32 chars) must be set in production.');
+  }
+  return randomBytes(32).toString('hex');
+})();
+const BLIND_SECRET = createHash('sha256').update(rawBlindSecret).digest();
 const BLIND_TOKEN_RE = /^blind_[0-9a-f]{24}$/;
 const blindTokenOf = (assignmentId: string, attemptId: string) =>
   `blind_${createHmac('sha256', BLIND_SECRET).update(`blind-mark:${assignmentId}:${attemptId}`).digest('hex').slice(0, 24)}`;
@@ -286,19 +299,46 @@ assignmentsRouter.post('/:assignmentId/regrade', requireOrgModule('evaluation'),
     [assignmentId, orgId, rejudge]
   )).rows.map((r) => r.id));
 
+  let processedAttempts = 0;
   let judged = 0;
   let pending = 0;
-  for (const id of attemptIds) {
-    const r = await gradeCodingAnswers(id, rejudge);
-    judged += r.judged;
-    pending += r.pending;
+  let regradeError: string | null = null;
+  try {
+    for (const id of attemptIds) {
+      const r = await gradeCodingAnswers(id, rejudge);
+      processedAttempts++;
+      judged += r.judged;
+      pending += r.pending;
+    }
+  } catch (err) {
+    regradeError = err instanceof Error ? err.message : String(err);
+    throw err;
+  } finally {
+    if (processedAttempts > 0) {
+      await asSystem((db) => db.query(
+        `insert into campus.audit_log (org_id, actor_id, action, entity, entity_id, summary, changes)
+         values ($1, $2, 'update', 'assignments', $3, $4, $5::jsonb)`,
+        [
+          orgId,
+          userId,
+          assignmentId,
+          regradeError
+            ? `Regraded coding answers (partial: ${processedAttempts}/${attemptIds.length} attempts, ${judged} judged, ${pending} pending)`
+            : `Regraded coding answers (${judged} judged, ${pending} pending)`,
+          JSON.stringify({
+            rejudge,
+            attempts: attemptIds.length,
+            processedAttempts,
+            judged,
+            pending,
+            ...(regradeError ? { partial: true, error: regradeError.slice(0, 200) } : {}),
+          }),
+        ]
+      )).catch((auditErr) => {
+        console.error('Failed to write regrade audit log:', auditErr instanceof Error ? auditErr.message : String(auditErr));
+      });
+    }
   }
-  await asSystem((db) => db.query(
-    `insert into campus.audit_log (org_id, actor_id, action, entity, entity_id, summary, changes)
-     values ($1, $2, 'update', 'assignments', $3, $4, $5::jsonb)`,
-    [orgId, userId, assignmentId, `Regraded coding answers (${judged} judged, ${pending} pending)`,
-     JSON.stringify({ rejudge, attempts: attemptIds.length, judged, pending })]
-  ));
   res.json({ attempts: attemptIds.length, judged, pending });
 });
 
@@ -481,7 +521,8 @@ assignmentsRouter.get('/:assignmentId/integrity', requireOrgModule('proctoring')
         const snapRows = (await db.query<IntegrityQuestion & { attempt_id: string }>(
           `select attempt_id, question_id as id, body, question_type, starter_code
              from public.test_attempt_questions
-            where attempt_id = any($1::uuid[]) and question_id = any($2::uuid[])`,
+            where attempt_id = any($1::uuid[]) and question_id = any($2::uuid[])
+            order by created_at desc, sort_order asc, attempt_id asc, question_id asc`,
           [latestAttemptIds, questionIds]
         )).rows;
         const attemptsWithAnySnap = new Set((await db.query<{ attempt_id: string }>(

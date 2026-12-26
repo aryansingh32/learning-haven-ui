@@ -194,6 +194,7 @@ export async function notifyCourseAssigned(courseAssignmentId: string) {
 
 /** An evaluator marked or commented on a student's attempt. Keyed per revision so edits re-notify. */
 export async function notifyFeedback(attemptId: string, revisionKey?: string) {
+  const { resultsReleased } = await import('./attempts');
   return asSystem(async (db) => {
     const t = (await db.query<{
       user_id: string; org_id: string; title: string;
@@ -203,12 +204,7 @@ export async function notifyFeedback(attemptId: string, revisionKey?: string) {
       `select t.user_id, t.org_id, a.title, a.result_release, a.closes_at, a.results_released_at
          from public.test_attempts t join campus.assignments a on a.id = t.assignment_id
         where t.id = $1`, [attemptId])).rows[0];
-    if (!t) return 0;
-    const released =
-      t.result_release === 'immediately' ||
-      (t.result_release === 'after_close' && new Date() > new Date(t.closes_at)) ||
-      (t.result_release === 'manual' && t.results_released_at !== null);
-    if (!released) return 0;
+    if (!t || !resultsReleased(t)) return 0;
     const key = revisionKey ? `feedback:${attemptId}:${revisionKey}` : `feedback:${attemptId}`;
     return notify([t.user_id], { orgId: t.org_id, kind: 'feedback', title: `Feedback on ${t.title}`,
       body: 'Your evaluator marked your answers. Your score may have changed.', link: `/college/attempts/${attemptId}`, dedupeKey: key }, db);
