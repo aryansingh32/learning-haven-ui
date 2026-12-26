@@ -14,13 +14,8 @@ import { logExport } from '../services/audit';
 import { notifyAssignmentPublished, notifyFeedback, notifyResultsReleased } from '../services/notify';
 
 const rawBlindSecret = (() => {
-  const dedicated = process.env.BLIND_TOKEN_SECRET?.trim();
-  if (dedicated) {
-    if (dedicated.length < 32) {
-      throw new Error('BLIND_TOKEN_SECRET must be at least 32 characters long.');
-    }
-    return dedicated;
-  }
+  const dedicated = env.BLIND_TOKEN_SECRET?.trim();
+  if (dedicated) return dedicated;
   const fallback = env.SUPABASE_JWT_SECRET || env.CRON_SECRET;
   if (fallback) return fallback;
   if (env.NODE_ENV === 'production') {

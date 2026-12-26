@@ -28,6 +28,8 @@ const schema = z.object({
   // with x-cron-secret (or every SCHEDULER_MINUTES inside the server). Email goes
   // out through Resend when RESEND_API_KEY is set; without it, notifications are in-app only.
   CRON_SECRET: z.string().min(16).optional(),
+  // Dedicated HMAC secret for blind-marking opaque attempt tokens (min 32 chars).
+  BLIND_TOKEN_SECRET: z.string().min(32).optional(),
   SCHEDULER_MINUTES: z.coerce.number().int().min(1).max(1440).optional(),
   RESEND_API_KEY: z.string().min(1).optional(),
   RESEND_FROM_EMAIL: z.string().default('Forge Campus <noreply@forge.dev>'),
