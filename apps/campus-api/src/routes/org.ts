@@ -4,7 +4,7 @@ import { parseRoster, RosterRow, toCsv } from '@repo/assessment-core';
 import { logExport } from '../services/audit';
 import { userOf } from '../auth';
 import { asSystem, asUser, Db } from '../db';
-import { badRequest, notFound } from '../errors';
+import { badRequest, forbidden, notFound } from '../errors';
 import { hasPermission, requireAnyPermission, requirePermission } from '../permissions';
 
 export const orgRouter = Router({ mergeParams: true });
@@ -189,7 +189,10 @@ orgRouter.post('/batches/:batchId/members', async (req, res) => {
   await requirePermission(userId, orgId, 'batches.manage');
   const added = await asUser(userId, async (db) => (await db.query(
     `insert into campus.batch_members (batch_id, org_id, user_id)
-     select $2, $1, unnest($3::uuid[]) on conflict do nothing`,
+     select $2, $1, m.user_id
+       from campus.org_memberships m
+      where m.org_id = $1 and m.user_id = any($3::uuid[]) and m.role = 'student'
+     on conflict do nothing`,
     [orgId, uuid.parse(req.params.batchId), userIds]
   )).rowCount);
   res.json({ added });
@@ -311,33 +314,105 @@ const memberPatch = z.object({
   }).partial().optional(),
 });
 
+/** All permissions currently granted to members holding a role/set (via system read after caller auth). */
+async function assertNoHiddenHolderEscalation(
+  orgId: string,
+  userId: string,
+  querySql: string,
+  params: unknown[],
+  selfCustomRoleId?: string
+): Promise<void> {
+  const callerIsPlatformAdmin = await asUser(userId, async (db) => (await db.query<{ ok: boolean }>(
+    `select campus.is_platform_admin() as ok`
+  )).rows[0]?.ok === true);
+  // Note: member_select RLS requires `members.view`, which a `members.manage`-only custom role
+  // does NOT hold. Without checking via asSystem after `requirePermission(..., 'members.manage')`,
+  // clearing or deleting a custom role could silently restore a hidden higher base role (e.g. admin).
+  const check = await asSystem(async (db) => {
+    const caller = (await db.query<{ is_owner: boolean; custom_role_id: string | null }>(
+      `select exists (select 1 from campus.org_memberships m
+                       where m.org_id = $1 and m.user_id = $2 and m.role = 'owner' and m.status = 'active') as is_owner,
+              (select m.custom_role_id from campus.org_memberships m
+                where m.org_id = $1 and m.user_id = $2 and m.status = 'active') as custom_role_id`,
+      [orgId, userId]
+    )).rows[0];
+    if (selfCustomRoleId && caller?.custom_role_id === selfCustomRoleId) {
+      throw badRequest('You cannot delete your own custom role.');
+    }
+    if (caller?.is_owner || callerIsPlatformAdmin) return [] as string[];
+    const { rows } = await db.query<{ permission: string }>(querySql, params);
+    return rows.map((r) => r.permission);
+  });
+  if (check.length > 0) {
+    await asUser(userId, (db) => assertPermissionCeiling(db, orgId, check));
+  }
+}
+
 orgRouter.patch('/members/:memberId', async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   const body = memberPatch.parse(req.body);
   const memberId = uuid.parse(req.params.memberId);
-  if (memberId === userId && (body.role || body.status)) throw badRequest('You cannot change your own role or status.');
+  if (memberId === userId && (body.role || body.status || body.customRoleId !== undefined)) {
+    throw badRequest('You cannot change your own role or status.');
+  }
   await requirePermission(userId, orgId, 'members.manage');
-  const updated = await asUser(userId, async (db) => (await db.query(
-    `update campus.org_memberships set
-        role = coalesce($3::campus.org_role, role),
-        status = coalesce($4::campus.member_status, status),
-        roll_number = case when $5::boolean then $6 else roll_number end,
-        department_id = case when $7::boolean then $8::uuid else department_id end,
-        cgpa = case when $9::boolean then $10::numeric else cgpa end,
-        active_backlogs = case when $11::boolean then $12::integer else active_backlogs end,
-        tenth_percent = case when $13::boolean then $14::numeric else tenth_percent end,
-        twelfth_percent = case when $15::boolean then $16::numeric else twelfth_percent end,
-        custom_role_id = case when $17::boolean then $18::uuid else custom_role_id end
-      where org_id = $1 and user_id = $2 returning user_id`,
-    [orgId, memberId, body.role ?? null, body.status ?? null, body.rollNumber !== undefined, body.rollNumber ?? null,
-     body.departmentId !== undefined, body.departmentId ?? null,
-     body.record?.cgpa !== undefined, body.record?.cgpa ?? null,
-     body.record?.backlogs !== undefined, body.record?.backlogs ?? null,
-     body.record?.tenthPercent !== undefined, body.record?.tenthPercent ?? null,
-     body.record?.twelfthPercent !== undefined, body.record?.twelfthPercent ?? null,
-     body.customRoleId !== undefined, body.customRoleId ?? null]
-  )).rowCount);
+  const updatesRecord = body.record !== undefined && Object.values(body.record).some((v) => v !== undefined);
+  if (updatesRecord) {
+    await requirePermission(userId, orgId, 'records.view');
+  }
+  if (body.customRoleId === null && !body.role) {
+    await assertNoHiddenHolderEscalation(
+      orgId,
+      userId,
+      `select distinct rp.permission
+         from campus.org_memberships m
+         join campus.role_permissions rp on rp.role = m.role
+        where m.org_id = $1 and m.user_id = $2`,
+      [orgId, memberId]
+    );
+  }
+  const updated = await asUser(userId, async (db) => {
+    if (body.role) {
+      await assertPermissionCeiling(db, orgId, await rolePermissionsOf(db, body.role));
+    }
+    if (body.customRoleId) {
+      const roleRow = (await db.query<{ permissions: string[] }>(
+        `select permissions from campus.custom_roles where id = $1 and org_id = $2`,
+        [body.customRoleId, orgId]
+      )).rows[0];
+      if (!roleRow) throw badRequest('Custom role not found in this college.');
+      await assertPermissionCeiling(db, orgId, roleRow.permissions);
+    } else if (body.customRoleId === null && !body.role) {
+      // Clearing a custom role restores the member's base role permissions.
+      const target = (await db.query<{ role: string }>(
+        `select role::text as role from campus.org_memberships where org_id = $1 and user_id = $2`,
+        [orgId, memberId]
+      )).rows[0];
+      if (!target) return 0;
+      await assertPermissionCeiling(db, orgId, await rolePermissionsOf(db, target.role));
+    }
+    return (await db.query(
+      `update campus.org_memberships set
+          role = coalesce($3::campus.org_role, role),
+          status = coalesce($4::campus.member_status, status),
+          roll_number = case when $5::boolean then $6 else roll_number end,
+          department_id = case when $7::boolean then $8::uuid else department_id end,
+          cgpa = case when $9::boolean then $10::numeric else cgpa end,
+          active_backlogs = case when $11::boolean then $12::integer else active_backlogs end,
+          tenth_percent = case when $13::boolean then $14::numeric else tenth_percent end,
+          twelfth_percent = case when $15::boolean then $16::numeric else twelfth_percent end,
+          custom_role_id = case when $17::boolean then $18::uuid else custom_role_id end
+        where org_id = $1 and user_id = $2 returning user_id`,
+      [orgId, memberId, body.role ?? null, body.status ?? null, body.rollNumber !== undefined, body.rollNumber ?? null,
+       body.departmentId !== undefined, body.departmentId ?? null,
+       body.record?.cgpa !== undefined, body.record?.cgpa ?? null,
+       body.record?.backlogs !== undefined, body.record?.backlogs ?? null,
+       body.record?.tenthPercent !== undefined, body.record?.tenthPercent ?? null,
+       body.record?.twelfthPercent !== undefined, body.record?.twelfthPercent ?? null,
+       body.customRoleId !== undefined, body.customRoleId ?? null]
+    )).rowCount;
+  });
   if (!updated) throw notFound('Member not found, or you cannot change them.');
   res.json({ ok: true });
 });
@@ -520,10 +595,16 @@ orgRouter.patch('/settings', async (req, res) => {
   await requireAnyPermission(userId, orgId, ['org.manage', 'members.manage']);
   // Organisation rows are writable only by the owner under RLS; admins may
   // change just the defaults, so this one key is written after the check above.
-  const row = await asSystem(async (db) => (await db.query<{ settings: { defaults?: CollegeDefaults } }>(
-    `update campus.organizations
-        set settings = jsonb_set(settings, '{defaults}', coalesce(settings->'defaults', '{}') || $2::jsonb)
-      where id = $1 returning settings`, [orgId, JSON.stringify(body)])).rows[0]);
+  // Set request.jwt.claims locally so campus.organizations' audit_row trigger attributes actor_id.
+  const row = await asSystem(async (db) => {
+    await db.query(`select set_config('request.jwt.claims', $1, true)`, [
+      JSON.stringify({ sub: userId, role: 'authenticated' }),
+    ]);
+    return (await db.query<{ settings: { defaults?: CollegeDefaults } }>(
+      `update campus.organizations
+          set settings = jsonb_set(coalesce(settings, '{}'::jsonb), '{defaults}', coalesce(settings->'defaults', '{}') || $2::jsonb)
+        where id = $1 returning settings`, [orgId, JSON.stringify(body)])).rows[0];
+  });
   if (!row) throw notFound('College not found.');
   res.json({ defaults: { ...DEFAULTS, ...(row.settings.defaults ?? {}) } });
 });
@@ -547,27 +628,71 @@ orgRouter.get('/roles', async (req, res) => {
        from campus.custom_roles cr where cr.org_id = $1 order by cr.name`, [orgId])).rows));
 });
 
+/** All permissions granted by a base org role. */
+async function rolePermissionsOf(db: Db, role: string): Promise<string[]> {
+  const { rows } = await db.query<{ permission: string }>(
+    `select permission from campus.role_permissions where role = $1::campus.org_role`,
+    [role]
+  );
+  return rows.map((r) => r.permission);
+}
+
+/** Non-owners/non-platform-admins may only grant permissions they themselves hold. */
+async function assertPermissionCeiling(db: Db, orgId: string, permissions: readonly string[]): Promise<void> {
+  const unique = [...new Set(permissions)];
+  if (unique.length === 0) return;
+  const { rows } = await db.query<{ is_platform: boolean; is_owner: boolean }>(
+    `select campus.is_platform_admin() as is_platform,
+            exists (select 1 from campus.org_memberships m
+                     where m.org_id = $1 and m.user_id = auth.uid() and m.role = 'owner' and m.status = 'active') as is_owner`,
+    [orgId]
+  );
+  if (rows[0]?.is_platform || rows[0]?.is_owner) return;
+  const { rows: missing } = await db.query<{ p: string }>(
+    `select p from unnest($2::text[]) as p where not campus.has_org_permission($1, p)`,
+    [orgId, unique]
+  );
+  if (missing.length > 0) {
+    throw forbidden(`You cannot grant permissions you do not hold: ${missing.map((m) => m.p).join(', ')}.`);
+  }
+}
+
 orgRouter.post('/roles', async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   const body = roleBody.parse(req.body);
   await requirePermission(userId, orgId, 'members.manage');
-  res.status(201).json(await asUser(userId, async (db) => (await db.query(
-    `insert into campus.custom_roles (org_id, name, description, permissions) values ($1, $2, $3, $4) returning id, name`,
-    [orgId, body.name, body.description ?? null, [...new Set(body.permissions)]])).rows[0]));
+  res.status(201).json(await asUser(userId, async (db) => {
+    const perms = [...new Set(body.permissions)];
+    await assertPermissionCeiling(db, orgId, perms);
+    return (await db.query(
+      `insert into campus.custom_roles (org_id, name, description, permissions) values ($1, $2, $3, $4) returning id, name`,
+      [orgId, body.name, body.description ?? null, perms])).rows[0];
+  }));
 });
 
 orgRouter.patch('/roles/:roleId', async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
+  const roleId = uuid.parse(req.params.roleId);
   const body = roleBody.partial().parse(req.body);
   await requirePermission(userId, orgId, 'members.manage');
-  const row = await asUser(userId, async (db) => (await db.query(
-    `update campus.custom_roles set name = coalesce($3, name), description = case when $4::boolean then $5 else description end,
-            permissions = coalesce($6, permissions)
-      where id = $1 and org_id = $2 returning id, name, permissions`,
-    [uuid.parse(req.params.roleId), orgId, body.name ?? null, body.description !== undefined, body.description ?? null,
-     body.permissions ? [...new Set(body.permissions)] : null])).rows[0]);
+  const row = await asUser(userId, async (db) => {
+    const existing = (await db.query<{ permissions: string[] }>(
+      `select permissions from campus.custom_roles where id = $1 and org_id = $2`,
+      [roleId, orgId]
+    )).rows[0];
+    if (!existing) return null;
+    await assertPermissionCeiling(db, orgId, existing.permissions);
+    const perms = body.permissions ? [...new Set(body.permissions)] : null;
+    if (perms) await assertPermissionCeiling(db, orgId, perms);
+    return (await db.query(
+      `update campus.custom_roles set name = coalesce($3, name), description = case when $4::boolean then $5 else description end,
+              permissions = coalesce($6, permissions)
+        where id = $1 and org_id = $2 returning id, name, permissions`,
+      [roleId, orgId, body.name ?? null, body.description !== undefined, body.description ?? null,
+       perms])).rows[0];
+  });
   if (!row) throw notFound('Role not found.');
   res.json(row);
 });
@@ -575,10 +700,30 @@ orgRouter.patch('/roles/:roleId', async (req, res) => {
 orgRouter.delete('/roles/:roleId', async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
+  const roleId = uuid.parse(req.params.roleId);
   await requirePermission(userId, orgId, 'members.manage');
-  // Members with this role fall back to their base role.
-  const n = await asUser(userId, async (db) => (await db.query(
-    `delete from campus.custom_roles where id = $1 and org_id = $2`, [uuid.parse(req.params.roleId), orgId])).rowCount);
+  // Members with this role fall back to their base role; prevent self-escalation or elevating beyond caller's permissions
+  // even when the caller lacks members.view under RLS.
+  await assertNoHiddenHolderEscalation(
+    orgId,
+    userId,
+    `select distinct rp.permission
+       from campus.org_memberships m
+       join campus.role_permissions rp on rp.role = m.role
+      where m.org_id = $1 and m.custom_role_id = $2`,
+    [orgId, roleId],
+    roleId
+  );
+  const n = await asUser(userId, async (db) => {
+    const role = (await db.query<{ permissions: string[] }>(
+      `select permissions from campus.custom_roles where id = $1 and org_id = $2`,
+      [roleId, orgId]
+    )).rows[0];
+    if (!role) return 0;
+    await assertPermissionCeiling(db, orgId, role.permissions);
+    return (await db.query(
+      `delete from campus.custom_roles where id = $1 and org_id = $2`, [roleId, orgId])).rowCount;
+  });
   if (!n) throw notFound('Role not found.');
   res.status(204).end();
 });
@@ -601,16 +746,39 @@ orgRouter.post('/members/bulk', async (req, res) => {
   const ids = body.userIds.filter((id) => id !== userId);
   const batchAction = body.action === 'addToBatch' || body.action === 'removeFromBatch';
   await requirePermission(userId, orgId, batchAction ? 'batches.manage' : 'members.manage');
+  if (body.action === 'customRole' && body.customRoleId === null && ids.length > 0) {
+    await assertNoHiddenHolderEscalation(
+      orgId,
+      userId,
+      `select distinct rp.permission
+         from campus.org_memberships m
+         join campus.role_permissions rp on rp.role = m.role
+        where m.org_id = $1 and m.user_id = any($2::uuid[]) and m.role not in ('owner', 'student')`,
+      [orgId, ids]
+    );
+  }
   const changed = await asUser(userId, async (db) => {
     const q = (sql: string, extra: unknown[] = []) => db.query(sql, [orgId, ids, ...extra]);
     switch (body.action) {
       case 'suspend': return (await q(`update campus.org_memberships set status = 'suspended' where org_id = $1 and user_id = any($2::uuid[]) and role <> 'owner'`)).rowCount;
       case 'activate': return (await q(`update campus.org_memberships set status = 'active' where org_id = $1 and user_id = any($2::uuid[]) and role <> 'owner'`)).rowCount;
-      case 'role': return (await q(`update campus.org_memberships set role = $3::campus.org_role,
+      case 'role':
+        await assertPermissionCeiling(db, orgId, await rolePermissionsOf(db, body.role));
+        return (await q(`update campus.org_memberships set role = $3::campus.org_role,
                                       custom_role_id = case when $3 = 'student' then null else custom_role_id end
                                      where org_id = $1 and user_id = any($2::uuid[]) and role <> 'owner'`, [body.role])).rowCount;
-      case 'customRole': return (await q(`update campus.org_memberships set custom_role_id = $3 where org_id = $1 and user_id = any($2::uuid[])
+      case 'customRole': {
+        if (body.customRoleId) {
+          const roleRow = (await db.query<{ permissions: string[] }>(
+            `select permissions from campus.custom_roles where id = $1 and org_id = $2`,
+            [body.customRoleId, orgId]
+          )).rows[0];
+          if (!roleRow) throw badRequest('Custom role not found in this college.');
+          await assertPermissionCeiling(db, orgId, roleRow.permissions);
+        }
+        return (await q(`update campus.org_memberships set custom_role_id = $3 where org_id = $1 and user_id = any($2::uuid[])
                                            and role not in ('owner', 'student')`, [body.customRoleId])).rowCount;
+      }
       case 'addToBatch': return (await q(`insert into campus.batch_members (batch_id, org_id, user_id)
                                            select $3, $1, m.user_id from campus.org_memberships m
                                             where m.org_id = $1 and m.user_id = any($2::uuid[]) and m.role = 'student'
@@ -623,6 +791,7 @@ orgRouter.post('/members/bulk', async (req, res) => {
 
 // ── Activity log ────────────────────────────────────────────────────────────
 const ENTITY_LABEL: Record<string, string> = {
+  organizations: 'College',
   tests: 'Test', testseries_questions: 'Question', test_questions: 'Question in test', test_sections: 'Test section',
   question_test_cases: 'Coding test case', assignments: 'Assignment', course_assignments: 'Course assignment', test_shares: 'Test sharing',
   org_memberships: 'Member', batches: 'Batch', batch_members: 'Batch member', sections: 'Section', departments: 'Unit',

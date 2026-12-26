@@ -123,7 +123,10 @@ studentRouter.get('/assignments', async (req, res) => {
 
 const startBody = z.object({
   // The rules the student agreed to on the start screen (e.g. "Full screen", "No copy or paste").
-  consent: z.object({ rules: z.array(z.string().max(200)).max(20) }).optional(),
+  consent: z.object({
+    rules: z.array(z.string().max(200)).max(20),
+    webcam: z.boolean().optional(),
+  }).optional(),
 }).default({});
 
 studentRouter.post('/assignments/:id/start', async (req, res) => {

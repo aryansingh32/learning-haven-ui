@@ -7,7 +7,7 @@ import { badRequest, notFound } from '../errors';
 import { hasPermission, requireAnyPermission, requirePermission } from '../permissions';
 import { logExport } from '../services/audit';
 import { notify } from '../services/notify';
-import { eligibilityBody } from './assignments';
+import { eligibilityBody, withSubUnits } from './assignments';
 
 // Placement drives (slice C3): a company visit with rounds; students who are
 // eligible apply in the Forge app; placement staff shortlist and select.
@@ -64,7 +64,7 @@ drivesRouter.post('/', async (req, res) => {
     `insert into campus.placement_drives (org_id, company, role_title, description, job_type, ctc, location, batch_ids, eligibility, apply_by, status, created_by)
      values ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12) returning id, status`,
     [orgId, b.company, b.roleTitle, b.description ?? null, b.jobType, b.ctc ?? null, b.location ?? null, b.batchIds,
-     JSON.stringify(b.eligibility), b.applyBy ?? null, b.open ? 'open' : 'draft', userId])).rows[0]);
+     JSON.stringify(await withSubUnits(db, orgId, b.eligibility)), b.applyBy ?? null, b.open ? 'open' : 'draft', userId])).rows[0]);
   if (row.status === 'open') await announce(orgId, row.id);
   res.status(201).json(row);
 });
@@ -85,7 +85,7 @@ drivesRouter.patch('/:driveId', async (req, res) => {
       where id = $1 and org_id = $2 returning id, status`,
     [driveId, orgId, b.company ?? null, b.roleTitle ?? null, b.description !== undefined, b.description ?? null, b.jobType ?? null,
      b.ctc !== undefined, b.ctc ?? null, b.location !== undefined, b.location ?? null, b.batchIds ?? null,
-     b.eligibility ? JSON.stringify(b.eligibility) : null, b.applyBy !== undefined, b.applyBy ?? null, b.status ?? null])).rows[0]);
+     b.eligibility ? JSON.stringify(await withSubUnits(db, orgId, b.eligibility)) : null, b.applyBy !== undefined, b.applyBy ?? null, b.status ?? null])).rows[0]);
   if (!row) throw notFound('Drive not found in this college.');
   if (b.status === 'open') await announce(orgId, driveId);
   res.json(row);
