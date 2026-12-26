@@ -102,17 +102,20 @@ export function analyzeRegexSafety(pattern: string, flags = ''): RegexSafetyRepo
   let inCharClass = false;
   let lastAtomWasQuantifiable = false;
   let totalQuantifiers = 0;
+  let wildcardQuantifierCount = 0;
   let maxDepth = 0;
 
-  const isQuantifierStart = (idx: number): { isQ: boolean; isRepeatingMoreThanOne: boolean; endIdx: number; tooBig: boolean } => {
+  const isQuantifierStart = (
+    idx: number
+  ): { isQ: boolean; isRepeatingMoreThanOne: boolean; isOptional: boolean; endIdx: number; tooBig: boolean } => {
     const ch = pattern[idx];
     if (ch === '+' || ch === '*') {
       const lazy = pattern[idx + 1] === '?' ? 1 : 0;
-      return { isQ: true, isRepeatingMoreThanOne: true, endIdx: idx + lazy, tooBig: false };
+      return { isQ: true, isRepeatingMoreThanOne: true, isOptional: false, endIdx: idx + lazy, tooBig: false };
     }
     if (ch === '?') {
       const lazy = pattern[idx + 1] === '?' ? 1 : 0;
-      return { isQ: true, isRepeatingMoreThanOne: false, endIdx: idx + lazy, tooBig: false };
+      return { isQ: true, isRepeatingMoreThanOne: false, isOptional: true, endIdx: idx + lazy, tooBig: false };
     }
     if (ch === '{') {
       const m = /^\{(\d+)(?:,(\d*))?\}/.exec(pattern.slice(idx));
@@ -122,10 +125,16 @@ export function analyzeRegexSafety(pattern: string, flags = ''): RegexSafetyRepo
         const max = maxStr === undefined ? min : maxStr === '' ? Infinity : Number(maxStr);
         const tooBig = min > MAX_QUANTIFIER_BOUND || (Number.isFinite(max) && max > MAX_QUANTIFIER_BOUND);
         const endIdx = idx + m[0].length - 1 + (pattern[idx + m[0].length] === '?' ? 1 : 0);
-        return { isQ: true, isRepeatingMoreThanOne: max > 1, endIdx, tooBig };
+        return {
+          isQ: true,
+          isRepeatingMoreThanOne: max > 1,
+          isOptional: min === 0 && max === 1,
+          endIdx,
+          tooBig,
+        };
       }
     }
-    return { isQ: false, isRepeatingMoreThanOne: false, endIdx: idx, tooBig: false };
+    return { isQ: false, isRepeatingMoreThanOne: false, isOptional: false, endIdx: idx, tooBig: false };
   };
 
   for (let i = 0; i < pattern.length; i++) {
@@ -167,7 +176,7 @@ export function analyzeRegexSafety(pattern: string, flags = ''): RegexSafetyRepo
           reasons.push(`Repetition bound exceeds safe limit (${MAX_QUANTIFIER_BOUND}).`);
           riskScore = 100;
         }
-        if (q.isRepeatingMoreThanOne && stack.length > 0) {
+        if ((q.isRepeatingMoreThanOne || q.isOptional) && stack.length > 0) {
           stack[stack.length - 1].hasQuantifierInside = true;
         }
         i = q.endIdx;
@@ -247,10 +256,11 @@ export function analyzeRegexSafety(pattern: string, flags = ''): RegexSafetyRepo
             const branches = closed.branchStarts.filter(Boolean);
             const hasEmpty = closed.branchStarts.some((b) => b === '');
             let overlaps = hasEmpty;
+            const caseInsensitive = flagRes.flags.includes('i');
             for (let a = 0; a < branches.length && !overlaps; a++) {
               for (let b = a + 1; b < branches.length; b++) {
-                const ba = branches[a];
-                const bb = branches[b];
+                const ba = caseInsensitive ? branches[a].toLowerCase() : branches[a];
+                const bb = caseInsensitive ? branches[b].toLowerCase() : branches[b];
                 if (ba === bb || ba.startsWith(bb) || bb.startsWith(ba) || ba.includes('.') || bb.includes('.')) {
                   overlaps = true;
                   break;
@@ -296,7 +306,10 @@ export function analyzeRegexSafety(pattern: string, flags = ''): RegexSafetyRepo
         riskScore = 100;
       }
       totalQuantifiers++;
-      if (q.isRepeatingMoreThanOne && stack.length > 0) {
+      if (pattern[i - 1] === '.' && q.isRepeatingMoreThanOne) {
+        wildcardQuantifierCount++;
+      }
+      if ((q.isRepeatingMoreThanOne || q.isOptional) && stack.length > 0) {
         stack[stack.length - 1].hasQuantifierInside = true;
       }
       i = q.endIdx;
@@ -313,9 +326,9 @@ export function analyzeRegexSafety(pattern: string, flags = ''): RegexSafetyRepo
     lastAtomWasQuantifiable = ch !== '^' && ch !== '$';
   }
 
-  // Detect multiple adjacent wildcard quantifiers outside groups, e.g. `.*.*a`
-  if (/(\.\*|\.\+){2,}|(\.\*[^|)]{0,4}\.\*)/.test(pattern) && !pattern.startsWith('^')) {
-    reasons.push('Multiple unanchored wildcard quantifiers detected — high backtracking risk.');
+  // Detect multiple arbitrary wildcard quantifiers (including anchored ^.*...*$)
+  if (wildcardQuantifierCount >= 2) {
+    reasons.push('Multiple wildcard quantifiers detected — high backtracking risk.');
     riskScore = Math.max(riskScore, 75);
   }
 

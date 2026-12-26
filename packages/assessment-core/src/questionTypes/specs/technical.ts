@@ -6,7 +6,7 @@ import {
   applyManualOverride,
   asNonEmptyString,
   isPlainObject,
-  normalizeSimpleText,
+  matchesKeywordBoundary,
   round2,
   safeNeg,
   unattemptedScore,
@@ -15,13 +15,50 @@ import {
   type ValidationIssue,
 } from '../types';
 
-const normalizeCode = (s: string) =>
-  s
-    .replace(/\r\n/g, '\n')
-    .replace(/\/\/[^\n]*/g, '')
-    .replace(/#[^\n]*/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+const normalizeCode = (s: string): string => {
+  const input = s.replace(/\r\n/g, '\n');
+  let out = '';
+  let i = 0;
+  while (i < input.length) {
+    const ch = input[i];
+    const next = input[i + 1];
+    // Preserve string literals intact while stripping comments outside them.
+    if (ch === '"' || ch === "'" || ch === '`') {
+      const q = ch;
+      out += ch;
+      i++;
+      while (i < input.length) {
+        if (input[i] === '\\' && i + 1 < input.length) {
+          out += input[i] + input[i + 1];
+          i += 2;
+          continue;
+        }
+        out += input[i];
+        if (input[i] === q) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < input.length && !(input[i] === '*' && input[i + 1] === '/')) i++;
+      i += i < input.length ? 2 : 0;
+      out += ' ';
+      continue;
+    }
+    if ((ch === '/' && next === '/') || ch === '#') {
+      while (i < input.length && input[i] !== '\n') i++;
+      out += ' ';
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out.replace(/\s+/g, ' ').trim();
+};
 
 export const debugCodeSpec: ExtendedQuestionTypeSpec = {
   type: 'debug_code',
@@ -76,6 +113,7 @@ export const debugCodeSpec: ExtendedQuestionTypeSpec = {
     const norm = normalizeCode(code);
     const mustContain = Array.isArray(key.mustContain) ? key.mustContain.map(String) : [];
     const mustNotContain = Array.isArray(key.mustNotContain) ? key.mustNotContain.map(String) : [];
+    const hasTestCases = Array.isArray(key.testCases) && key.testCases.length > 0;
     if (mustContain.length === 0 && mustNotContain.length === 0) {
       return {
         attempted: true,
@@ -85,6 +123,7 @@ export const debugCodeSpec: ExtendedQuestionTypeSpec = {
         ratio: 0,
         pending: true,
         feedback: 'No static patch assertions configured; awaiting manual or judge review.',
+        breakdown: { hasTestCases },
       };
     }
     let checks = 0;
@@ -99,6 +138,21 @@ export const debugCodeSpec: ExtendedQuestionTypeSpec = {
       checks++;
       if (!norm.includes(normalizeCode(bad))) passed++;
       else failures.push(`Buggy pattern still present: ${bad}`);
+    }
+    if (hasTestCases) {
+      return {
+        attempted: true,
+        isCorrect: null,
+        marksAwarded: 0,
+        maxMarks: round2(maxMarks),
+        ratio: 0,
+        pending: true,
+        feedback:
+          failures.length === 0
+            ? 'Static patch assertions passed; awaiting judge execution of test cases.'
+            : `${failures.join('; ')}; awaiting judge execution of test cases.`,
+        breakdown: { passedChecks: passed, totalChecks: checks, failures, hasTestCases: true },
+      };
     }
     const ratio = checks > 0 ? passed / checks : 0;
     return {
@@ -637,7 +691,7 @@ export const codeExplanationSpec: ExtendedQuestionTypeSpec = {
         feedback: 'Awaiting manual rubric review.',
       };
     }
-    const hay = normalizeSimpleText(text, false);
+    const hay = text.normalize('NFKC').trim().replace(/\s+/g, ' ').replace(/[.。]+$/, '').trim().toLowerCase();
     let totalW = 0;
     let earnedW = 0;
     const missing: string[] = [];
@@ -651,7 +705,7 @@ export const codeExplanationSpec: ExtendedQuestionTypeSpec = {
         if (Array.isArray(kw.synonyms)) terms.push(...kw.synonyms.map(String));
       }
       totalW += w;
-      if (terms.some((t) => hay.includes(normalizeSimpleText(t, false)))) earnedW += w;
+      if (terms.some((t) => matchesKeywordBoundary(hay, t))) earnedW += w;
       else if (terms[0]) missing.push(terms[0]);
     }
     const ratio = totalW > 0 ? earnedW / totalW : 0;

@@ -91,21 +91,24 @@ export function computeBackoffSeconds(
   return Math.min(safeMax, safeBase * Math.pow(2, exponent));
 }
 
+const PERMANENT_RESEND_STATUSES = new Set([400, 401, 403, 422]);
+
+class PermanentResendError extends Error {
+  constructor(public readonly status: number, message: string) {
+    super(message);
+    this.name = 'PermanentResendError';
+  }
+}
+
 function resolveSafeLink(raw: unknown, appUrl: string): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   if (!trimmed || trimmed.length > 500) return null;
-  if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+  if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.startsWith('/\\')) {
     const base = appUrl.replace(/\/+$/, '');
     return `${base}${trimmed}`;
   }
-  try {
-    const parsed = new URL(trimmed);
-    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') return parsed.toString();
-    return null;
-  } catch {
-    return null;
-  }
+  return null;
 }
 
 export function renderNotificationEmailHtml(
@@ -198,8 +201,10 @@ export async function processPendingEmailJobs(
            select j.id
              from campus.notification_jobs j
             where j.channel = 'email'
-              and j.status in ('scheduled', 'queued')
-              and j.next_run_at <= $1::timestamptz
+              and (
+                (j.status in ('scheduled', 'queued') and j.next_run_at <= $1::timestamptz)
+                or (j.status = 'sending' and j.updated_at <= $1::timestamptz - interval '5 minutes')
+              )
               and ($2::uuid is null or j.org_id = $2::uuid)
             order by j.next_run_at asc, j.created_at asc
             limit $3
@@ -243,13 +248,29 @@ export async function processPendingEmailJobs(
 
   // Short claim transaction: never hold row locks while calling Resend.
   const claimed = await withTransaction(pool, async (client) => {
+    // Fail stale 'sending' jobs that already exhausted max_attempts so they cannot loop forever.
+    await client.query(
+      `update campus.notification_jobs j
+          set status = 'failed',
+              last_error = coalesce(j.last_error, 'Worker lock expired after max attempts.'),
+              updated_at = now()
+        where j.channel = 'email'
+          and j.status = 'sending'
+          and j.updated_at <= $1::timestamptz - interval '5 minutes'
+          and j.attempts >= j.max_attempts
+          and ($2::uuid is null or j.org_id = $2::uuid)`,
+      [nowIso, orgId]
+    );
+
     const { rows } = await client.query<EmailJobRow>(
       `with due as (
          select j.id
            from campus.notification_jobs j
           where j.channel = 'email'
-            and j.status in ('scheduled', 'queued')
-            and j.next_run_at <= $1::timestamptz
+            and (
+              (j.status in ('scheduled', 'queued') and j.next_run_at <= $1::timestamptz)
+              or (j.status = 'sending' and j.updated_at <= $1::timestamptz - interval '5 minutes')
+            )
             and ($2::uuid is null or j.org_id = $2::uuid)
           order by j.next_run_at asc, j.created_at asc
           limit $3
@@ -258,7 +279,7 @@ export async function processPendingEmailJobs(
        updated as (
          update campus.notification_jobs j
             set status = 'sending',
-                attempts = j.attempts + 1,
+                attempts = least(100, j.attempts + 1),
                 updated_at = now()
            from due
           where j.id = due.id
@@ -270,7 +291,9 @@ export async function processPendingEmailJobs(
               u.subject, u.body, u.template_data, u.attempts, u.max_attempts,
               pref.email_enabled, pref.muted_categories
          from updated u
-         left join public.users usr on usr.id = u.recipient_user_id
+         left join campus.org_memberships mem
+           on mem.org_id = u.org_id and mem.user_id = u.recipient_user_id and mem.status = 'active'
+         left join public.users usr on usr.id = mem.user_id
          left join campus.notification_preferences pref
            on pref.org_id = u.org_id and pref.user_id = u.recipient_user_id`,
       [nowIso, orgId, batchSize]
@@ -338,7 +361,11 @@ export async function processPendingEmailJobs(
 
       if (!res.ok) {
         const detail = await res.text().catch(() => '');
-        throw new Error(`Resend HTTP ${res.status}${detail ? `: ${detail.slice(0, 200)}` : ''}`);
+        const msg = `Resend HTTP ${res.status}${detail ? `: ${detail.slice(0, 200)}` : ''}`;
+        if (PERMANENT_RESEND_STATUSES.has(res.status)) {
+          throw new PermanentResendError(res.status, msg);
+        }
+        throw new Error(msg);
       }
 
       await pool.query(
@@ -360,7 +387,8 @@ export async function processPendingEmailJobs(
       });
     } catch (err) {
       const errorMsg = sanitizeErrorMessage(err, resendApiKey);
-      if (job.attempts >= job.max_attempts) {
+      const isPermanent = err instanceof PermanentResendError;
+      if (isPermanent || job.attempts >= job.max_attempts) {
         await pool.query(
           `update campus.notification_jobs
               set status = 'failed',

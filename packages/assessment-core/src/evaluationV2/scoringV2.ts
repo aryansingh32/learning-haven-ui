@@ -479,7 +479,10 @@ export function scoreQuestionV2(
           : maxMarks / correctSet.size;
     const penaltyApplied = round2(wrongSelected * perWrong);
     const defaultFloor = negMarks > 0 ? -Math.max(negMarks, maxMarks) : -maxMarks;
-    const floor = rule.msqMinMarks !== undefined && Number.isFinite(rule.msqMinMarks) ? rule.msqMinMarks : defaultFloor;
+    const floor =
+      rule.msqMinMarks !== undefined && Number.isFinite(rule.msqMinMarks)
+        ? Math.min(0, maxMarks, rule.msqMinMarks)
+        : defaultFloor;
     const raw = (maxMarks * correctSelected) / correctSet.size - penaltyApplied;
     const marksAwarded = round2(clamp(raw, floor, maxMarks));
     return {
@@ -694,11 +697,18 @@ export function calculateRubricTotal(
 ): RubricTotalResult {
   const errors: string[] = [];
   const criterionMap = new Map(criteria.map((c) => [c.id, c]));
+  if (criterionMap.size !== criteria.length) {
+    errors.push('Rubric contains duplicate criterion IDs.');
+  }
   const scoreMap = new Map<string, RubricBreakdownEntry>();
 
   for (const entry of breakdown) {
     if (!criterionMap.has(entry.criterionId)) {
       errors.push(`Unknown rubric criterion "${entry.criterionId}".`);
+      continue;
+    }
+    if (scoreMap.has(entry.criterionId)) {
+      errors.push(`Duplicate score entry for rubric criterion "${entry.criterionId}".`);
       continue;
     }
     if (!Number.isFinite(entry.score)) {

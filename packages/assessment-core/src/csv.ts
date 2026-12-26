@@ -1,7 +1,7 @@
 // Canonical CSV escaping with spreadsheet formula-injection neutralization.
 // Shared across Campus API exports (replaces 5 duplicated copies).
 
-const FORMULA_LEAD_RE = /^[=+\-@\t\r]/;
+const FORMULA_LEAD_RE = /^[=+\-@\t\r\n|]/;
 const PURE_NUMBER_RE = /^-?\d+(?:\.\d+)?$/;
 
 export function csvCell(value: unknown): string {

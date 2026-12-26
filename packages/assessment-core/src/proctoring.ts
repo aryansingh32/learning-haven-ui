@@ -43,6 +43,8 @@ const ALWAYS_VIOLATION: Partial<Record<ProctoringEventType, boolean>> = { device
 /** Events only the server may record (the browser can't report them). */
 export const SERVER_ONLY_EVENTS: readonly ProctoringEventType[] = ['device_change'];
 
+export type CalculatorMode = 'none' | 'basic' | 'scientific';
+
 export interface ProctoringPolicy {
   enabled: boolean;
   requireFullscreen: boolean;
@@ -53,6 +55,10 @@ export interface ProctoringPolicy {
   maxViolations: number | null;
   /** Take webcam photos at random moments for invigilators (students consent at the start). */
   webcamSnapshots: boolean;
+  /** Optional exam-aid configuration (preserved only when provided). */
+  calculatorMode?: CalculatorMode;
+  allowCalculator?: boolean;
+  perQuestionTimer?: number | null;
 }
 
 export const DEFAULT_PROCTORING: ProctoringPolicy = {
@@ -94,7 +100,7 @@ export function shouldAutoSubmit(violationCount: number, policy: ProctoringPolic
 export function normalizePolicy(input: Partial<ProctoringPolicy> | null | undefined): ProctoringPolicy {
   const p = { ...DEFAULT_PROCTORING, ...(input ?? {}) };
   const max = p.maxViolations;
-  return {
+  const out: ProctoringPolicy = {
     enabled: Boolean(p.enabled),
     requireFullscreen: Boolean(p.requireFullscreen),
     blockClipboard: Boolean(p.blockClipboard),
@@ -102,6 +108,26 @@ export function normalizePolicy(input: Partial<ProctoringPolicy> | null | undefi
     maxViolations: max === null ? null : Math.max(1, Math.min(50, Math.floor(Number(max) || DEFAULT_PROCTORING.maxViolations!))),
     webcamSnapshots: Boolean(p.enabled && p.webcamSnapshots),
   };
+
+  if (input && input.calculatorMode !== undefined) {
+    out.calculatorMode =
+      input.calculatorMode === 'basic' || input.calculatorMode === 'scientific'
+        ? input.calculatorMode
+        : 'none';
+  }
+  if (input && input.allowCalculator !== undefined) {
+    out.allowCalculator = Boolean(input.allowCalculator);
+  }
+  if (input && input.perQuestionTimer !== undefined) {
+    const t = input.perQuestionTimer;
+    if (t === null) {
+      out.perQuestionTimer = null;
+    } else {
+      const n = Number(t);
+      out.perQuestionTimer = Number.isFinite(n) && n > 0 ? Math.max(10, Math.min(3600, Math.floor(n))) : null;
+    }
+  }
+  return out;
 }
 
 /** Webcam snapshot limits: size of one photo, photos per attempt, and the gap between them. */

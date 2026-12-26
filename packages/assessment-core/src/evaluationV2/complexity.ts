@@ -157,33 +157,86 @@ function computeNesting(sanitized: string, isPython: boolean): { maxNestingDepth
   // Brace-delimited languages (JS/TS/Java/C/C++/Go/Rust/C#)
   const braceStack: Array<'loop' | 'other'> = [];
   let pendingLoop = false;
+  let pendingForHeader = false;
+  let loopHeaderParenDepth = 0;
+  let sawLoopHeaderParen = false;
+  const loopStartRe = /(?:for|while|do)\b/y;
+
+  // Track nested higher-order iteration calls (handling arbitrary nested parens).
+  const hoParenStack: boolean[] = [];
+  let hoDepth = 0;
+  let hasNestedHigherOrderLoop = false;
+  const hoCallRe = /\.(?:forEach|map|filter|reduce|some|every)\s*\(/y;
 
   for (let i = 0; i < sanitized.length; i += 1) {
-    const slice = sanitized.slice(i);
-    if (/^(for|while|do)\b/.test(slice) && (i === 0 || !/\w/.test(sanitized[i - 1]))) {
-      pendingLoop = true;
-    }
     const ch = sanitized[i];
+
+    if (ch === '.') {
+      hoCallRe.lastIndex = i;
+      const hm = hoCallRe.exec(sanitized);
+      if (hm) {
+        if (hoDepth > 0) hasNestedHigherOrderLoop = true;
+        hoParenStack.push(true);
+        hoDepth += 1;
+        i += hm[0].length - 1;
+        continue;
+      }
+    } else if (ch === '(') {
+      hoParenStack.push(false);
+    } else if (ch === ')' && hoParenStack.length > 0) {
+      if (hoParenStack.pop()) hoDepth -= 1;
+    }
+
+    if ((ch === 'f' || ch === 'w' || ch === 'd') && (i === 0 || !/\w/.test(sanitized[i - 1]))) {
+      loopStartRe.lastIndex = i;
+      const m = loopStartRe.exec(sanitized);
+      if (m) {
+        pendingLoop = true;
+        pendingForHeader = m[0] === 'for';
+        loopHeaderParenDepth = 0;
+        sawLoopHeaderParen = false;
+        i += m[0].length - 1;
+        continue;
+      }
+    }
+
+    if (pendingLoop) {
+      if (ch === '(') {
+        loopHeaderParenDepth += 1;
+        sawLoopHeaderParen = true;
+      } else if (ch === ')' && loopHeaderParenDepth > 0) {
+        loopHeaderParenDepth -= 1;
+        if (loopHeaderParenDepth === 0) pendingForHeader = false;
+      }
+    }
+
     if (ch === '{') {
       braceStack.push(pendingLoop ? 'loop' : 'other');
       pendingLoop = false;
+      pendingForHeader = false;
+      loopHeaderParenDepth = 0;
+      sawLoopHeaderParen = false;
       if (braceStack.length > maxNestingDepth) maxNestingDepth = braceStack.length;
       const loopDepth = braceStack.filter((k) => k === 'loop').length;
       if (loopDepth > maxLoopNestingDepth) maxLoopNestingDepth = loopDepth;
     } else if (ch === '}') {
       braceStack.pop();
       pendingLoop = false;
+      pendingForHeader = false;
+      loopHeaderParenDepth = 0;
+      sawLoopHeaderParen = false;
     } else if (ch === ';') {
-      // Single-line loop without braces resets pendingLoop after statement terminator
-      if (pendingLoop && !/\bfor\b/.test(sanitized.slice(Math.max(0, i - 30), i))) {
+      // Single-line loop without braces resets pendingLoop after statement terminator,
+      // while never resetting inside a `for (...)` header regardless of header length.
+      if (pendingLoop && loopHeaderParenDepth === 0 && (!pendingForHeader || sawLoopHeaderParen)) {
         pendingLoop = false;
+        pendingForHeader = false;
+        sawLoopHeaderParen = false;
       }
     }
   }
 
-  // Detect chained higher-order iteration inside loops (e.g. arr.map(() => arr.filter(...)))
-  const loopMethodNest = (sanitized.match(/\.(?:forEach|map|filter|reduce|some|every)\s*\([^)]*\.(?:forEach|map|filter|reduce|some|every)\s*\(/g) ?? []).length;
-  if (loopMethodNest > 0 && maxLoopNestingDepth < 2) {
+  if (hasNestedHigherOrderLoop && maxLoopNestingDepth < 2) {
     maxLoopNestingDepth = 2;
   }
 

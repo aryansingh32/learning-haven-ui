@@ -6,6 +6,7 @@ import {
   asNonEmptyString,
   isFiniteNumber,
   isPlainObject,
+  matchesKeywordBoundary,
   normalizeSimpleText,
   round2,
   unattemptedScore,
@@ -27,7 +28,7 @@ function scoreKeywordAnswer(
   answerKey: Record<string, unknown>,
   maxMarks: number
 ): { ratio: number; matched: string[]; missing: string[]; penaltyApplied: boolean } {
-  const haystack = ` ${normalizeSimpleText(text, false)} `;
+  const haystack = normalizeSimpleText(text, false);
   const requiredRaw = Array.isArray(answerKey.keywords) ? answerKey.keywords : [];
   const negativeRaw = Array.isArray(answerKey.negativeKeywords) ? answerKey.negativeKeywords : [];
 
@@ -51,10 +52,7 @@ function scoreKeywordAnswer(
     }
     if (terms.length === 0) continue;
     totalWeight += weight;
-    const hit = terms.some((t) => {
-      const nt = normalizeSimpleText(t, false);
-      return nt.length > 0 && haystack.includes(nt);
-    });
+    const hit = terms.some((t) => matchesKeywordBoundary(haystack, t));
     if (hit) {
       earnedWeight += weight;
       matched.push(label);
@@ -66,8 +64,7 @@ function scoreKeywordAnswer(
   let penalty = 0;
   let penaltyApplied = false;
   for (const neg of negativeRaw) {
-    const nt = normalizeSimpleText(String(neg), false);
-    if (nt && haystack.includes(nt)) {
+    if (matchesKeywordBoundary(haystack, String(neg))) {
       penalty += 0.25;
       penaltyApplied = true;
     }

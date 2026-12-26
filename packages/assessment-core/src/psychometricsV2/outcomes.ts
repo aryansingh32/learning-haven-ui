@@ -95,6 +95,14 @@ export function computeCoAttainment(input: {
     level2: isFiniteNumber(input.thresholds?.level2) ? input.thresholds!.level2 : DEFAULT_THRESHOLDS.level2,
     level1: isFiniteNumber(input.thresholds?.level1) ? input.thresholds!.level1 : DEFAULT_THRESHOLDS.level1,
   };
+  if (
+    thresholds.level1 < 0 ||
+    thresholds.level3 > 100 ||
+    thresholds.level3 < thresholds.level2 ||
+    thresholds.level2 < thresholds.level1
+  ) {
+    throw new RangeError('CO attainment thresholds must satisfy 0 <= level1 <= level2 <= level3 <= 100.');
+  }
 
   // Index mappings by CO.
   const weightsByCo = new Map<string, Map<string, number>>();

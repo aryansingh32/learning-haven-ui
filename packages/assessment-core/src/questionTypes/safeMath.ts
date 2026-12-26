@@ -434,34 +434,55 @@ function toNumeric(v: CellScalar): number {
 export function evaluateSpreadsheetCell(
   cells: Record<string, string | number | boolean>,
   targetRef: string,
-  visited = new Set<string>()
+  visited = new Set<string>(),
+  memo = new Map<string, SpreadsheetEvalResult>(),
+  refDepth = 0
 ): SpreadsheetEvalResult {
   const key = targetRef.replace(/\$/g, '').toUpperCase();
+  if (refDepth > MAX_DEPTH) return { ok: false, error: 'Formula reference nesting too deep.' };
   if (visited.has(key)) return { ok: false, error: `Circular reference detected at ${key}.` };
+  if (memo.has(key)) return memo.get(key)!;
 
   const raw = cells[key] ?? cells[targetRef];
-  if (raw === undefined || raw === null || raw === '') return { ok: true, value: '' };
-  if (typeof raw === 'number' || typeof raw === 'boolean') return { ok: true, value: raw };
+  if (raw === undefined || raw === null || raw === '') {
+    const out: SpreadsheetEvalResult = { ok: true, value: '' };
+    memo.set(key, out);
+    return out;
+  }
+  if (typeof raw === 'number' || typeof raw === 'boolean') {
+    const out: SpreadsheetEvalResult = { ok: true, value: raw };
+    memo.set(key, out);
+    return out;
+  }
   const trimmed = raw.trim();
   if (!trimmed.startsWith('=')) {
     const asNum = Number(trimmed);
-    if (trimmed !== '' && Number.isFinite(asNum)) return { ok: true, value: asNum };
-    return { ok: true, value: trimmed };
+    const out: SpreadsheetEvalResult = trimmed !== '' && Number.isFinite(asNum)
+      ? { ok: true, value: asNum }
+      : { ok: true, value: trimmed };
+    memo.set(key, out);
+    return out;
   }
 
   visited.add(key);
-  const res = evaluateSpreadsheetFormula(trimmed.slice(1), cells, visited);
+  const res = evaluateSpreadsheetFormula(trimmed.slice(1), cells, visited, memo, refDepth + 1);
   visited.delete(key);
+  if (res.ok) {
+    memo.set(key, res);
+  }
   return res;
 }
 
 export function evaluateSpreadsheetFormula(
   formulaBody: string,
   cells: Record<string, string | number | boolean>,
-  visited = new Set<string>()
+  visited = new Set<string>(),
+  memo = new Map<string, SpreadsheetEvalResult>(),
+  refDepth = 0
 ): SpreadsheetEvalResult {
   const body = formulaBody.trim().replace(/^=/, '');
   if (!body) return { ok: false, error: 'Formula is empty.' };
+  if (refDepth > MAX_DEPTH) return { ok: false, error: 'Formula reference nesting too deep.' };
   const lex = tokenize(body, true);
   if (lex.error || !lex.tokens) return { ok: false, error: lex.error ?? 'Formula syntax error.' };
   const tokens = lex.tokens;
@@ -472,7 +493,7 @@ export function evaluateSpreadsheetFormula(
 
   function resolveRef(ref: string): CellScalar {
     const norm = ref.replace(/\$/g, '').toUpperCase();
-    const out = evaluateSpreadsheetCell(cells, norm, visited);
+    const out = evaluateSpreadsheetCell(cells, norm, visited, memo, refDepth + 1);
     if (!out.ok || out.value === undefined) throw new Error(out.error ?? `Error in cell ${norm}`);
     return out.value;
   }

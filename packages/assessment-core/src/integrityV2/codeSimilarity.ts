@@ -41,6 +41,103 @@ function preserveNewlines(matched: string, replacement = ' '): string {
 }
 
 /**
+ * Single-pass linear scanner that strips comments and replaces string/triple-quoted
+ * literals with `"S"` while preserving exact 1-based line numbers (zero ReDoS risk).
+ */
+function scrubCommentsAndStringsLinear(raw: string): string {
+  const src = raw.replace(/\r\n?/g, '\n');
+  let out = '';
+  let i = 0;
+  const n = src.length;
+  let atLineStart = true;
+
+  while (i < n) {
+    const ch = src[i];
+    const next = src[i + 1];
+
+    // Block comment /* ... */
+    if (ch === '/' && next === '*') {
+      const start = i;
+      i += 2;
+      while (i < n && !(src[i] === '*' && src[i + 1] === '/')) i++;
+      i += i < n ? 2 : 0;
+      out += preserveNewlines(src.slice(start, i), ' ');
+      atLineStart = false;
+      continue;
+    }
+
+    // Python triple-quoted strings """...""" / '''...'''
+    if ((ch === '"' || ch === "'") && src[i + 1] === ch && src[i + 2] === ch) {
+      const quote = src.slice(i, i + 3);
+      const start = i;
+      i += 3;
+      while (i < n && !src.startsWith(quote, i)) {
+        if (src[i] === '\\' && i + 1 < n) {
+          i += 2;
+          continue;
+        }
+        i++;
+      }
+      i += i < n ? 3 : 0;
+      out += preserveNewlines(src.slice(start, i), ' "S" ');
+      atLineStart = false;
+      continue;
+    }
+
+    // Single-line comment // ...
+    if (ch === '/' && next === '/') {
+      while (i < n && src[i] !== '\n') i++;
+      out += ' ';
+      atLineStart = false;
+      continue;
+    }
+
+    // Hash comment at line start (preserving `#include`)
+    if (atLineStart && ch === '#') {
+      let k = i + 1;
+      while (k < n && (src[k] === ' ' || src[k] === '\t')) k++;
+      if (!/^include\b/.test(src.slice(k, k + 8))) {
+        while (i < n && src[i] !== '\n') i++;
+        out += ' ';
+        atLineStart = false;
+        continue;
+      }
+    }
+
+    // Single-line quoted strings or backtick template literals
+    if (ch === '"' || ch === "'" || ch === '`') {
+      const quote = ch;
+      const start = i;
+      i++;
+      while (i < n) {
+        if (src[i] === '\\' && i + 1 < n) {
+          i += 2;
+          continue;
+        }
+        if (quote !== '`' && src[i] === '\n') {
+          break;
+        }
+        if (src[i] === quote) {
+          i++;
+          break;
+        }
+        i++;
+      }
+      out += preserveNewlines(src.slice(start, i), ' "S" ');
+      atLineStart = false;
+      continue;
+    }
+
+    out += ch;
+    if (ch === '\n') atLineStart = true;
+    else if (ch !== ' ' && ch !== '\t') atLineStart = false;
+    i++;
+  }
+
+  return out;
+}
+
+/**
  * Strips comments and boilerplate headers while normalizing identifiers -> 'V',
  * numeric literals -> 'N', string literals -> 'S', and preserving 1-based line numbers.
  */
@@ -50,14 +147,8 @@ export function normalizeCodeWithSpans(
 ): { tokens: TokenWithLine[]; boilerplateStrippedCount: number } {
   const stripBoilerplate = options?.stripBoilerplate ?? true;
 
-  // Strip comments and string literals while keeping exact line counts.
-  const scrubbed = code
-    .replace(/\r\n?/g, '\n')
-    .replace(/\/\*[\s\S]*?\*\//g, (m) => preserveNewlines(m, ' '))
-    .replace(/("""|''')[\s\S]*?\1/g, (m) => preserveNewlines(m, ' "S" '))
-    .replace(/\/\/[^\n]*/g, ' ')
-    .replace(/(^|\n)[ \t]*#(?![ \t]*include\b)[^\n]*/g, (m) => (m.startsWith('\n') ? '\n' : ' '))
-    .replace(/"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`/g, (m) => preserveNewlines(m, ' "S" '));
+  // Strip comments and string literals in O(N) while keeping exact line counts.
+  const scrubbed = scrubCommentsAndStringsLinear(code);
 
   const lines = scrubbed.split('\n');
   const tokens: TokenWithLine[] = [];

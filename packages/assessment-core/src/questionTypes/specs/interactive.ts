@@ -9,6 +9,7 @@ import {
   isFiniteNumber,
   isPlainObject,
   isSafeMediaRef,
+  matchesKeywordBoundary,
   normalizeSimpleText,
   round2,
   safeNeg,
@@ -88,9 +89,16 @@ export const imageHotspotSpec: ExtendedQuestionTypeSpec = {
     }
     return validResult(issues);
   },
-  validateAnswer(ans) {
+  validateAnswer(ans, def) {
     if (!isPlainObject(ans) || !Array.isArray(ans.points) || ans.points.length === 0) {
       return validResult([{ path: 'points', message: 'Provide at least one click coordinate.' }]);
+    }
+    const maxClicks =
+      isPlainObject(def) && isFiniteNumber(def.maxClicks) && def.maxClicks >= 1
+        ? Math.floor(def.maxClicks)
+        : null;
+    if (maxClicks !== null && ans.points.length > maxClicks) {
+      return validResult([{ path: 'points', message: `At most ${maxClicks} click(s) allowed.` }]);
     }
     for (let i = 0; i < ans.points.length; i++) {
       const p = ans.points[i];
@@ -106,7 +114,13 @@ export const imageHotspotSpec: ExtendedQuestionTypeSpec = {
     if (!isPlainObject(ans) || !Array.isArray(ans.points) || ans.points.length === 0) return unattemptedScore(maxMarks);
     const targets = (Array.isArray(key.targets) ? key.targets : []).filter(isPlainObject);
     if (targets.length === 0) return unattemptedScore(maxMarks);
-    const clicks = ans.points.filter((p): p is Point2D => isPlainObject(p) && isFiniteNumber(p.x) && isFiniteNumber(p.y));
+    const maxClicks =
+      isFiniteNumber(def.maxClicks) && def.maxClicks >= 1
+        ? Math.floor(def.maxClicks)
+        : Math.max(1, targets.length);
+    const clicks = ans.points
+      .filter((p): p is Point2D => isPlainObject(p) && isFiniteNumber(p.x) && isFiniteNumber(p.y))
+      .slice(0, maxClicks);
     const hitIds: string[] = [];
     for (const t of targets) {
       if (clicks.some((pt) => pointInHotspotTarget(pt, t))) hitIds.push(String(t.id ?? hitIds.length));
@@ -120,7 +134,13 @@ export const imageHotspotSpec: ExtendedQuestionTypeSpec = {
       marksAwarded: isCorrect ? round2(maxMarks) : partial ? round2(maxMarks * ratio) : safeNeg(negativeMarks),
       maxMarks: round2(maxMarks),
       ratio: round2(ratio),
-      breakdown: { hitTargets: hitIds, totalTargets: targets.length },
+      breakdown: {
+        hitTargets: hitIds,
+        totalTargets: targets.length,
+        clicksUsed: clicks.length,
+        maxClicks,
+        clicksTruncated: ans.points.length > maxClicks,
+      },
     };
   },
   stripForStudent(def) {
@@ -380,6 +400,20 @@ export const graphPlottingSpec: ExtendedQuestionTypeSpec = {
     const given = ans.points.filter((p): p is Point2D => isPlainObject(p) && isFiniteNumber(p.x) && isFiniteNumber(p.y));
 
     if (typeof key.curveExpr === 'string' && key.curveExpr.trim()) {
+      const minDistinct =
+        isFiniteNumber(def.minPoints) && def.minPoints >= 1 ? Math.ceil(def.minPoints) : 2;
+      const distinctX = new Set(given.map((p) => Math.round(p.x * 1e6)));
+      if (distinctX.size < minDistinct) {
+        return {
+          attempted: true,
+          isCorrect: false,
+          marksAwarded: 0,
+          maxMarks: round2(maxMarks),
+          ratio: 0,
+          feedback: `Plot at least ${minDistinct} points with distinct x-values.`,
+          breakdown: { distinctXCount: distinctX.size, minDistinctX: minDistinct, totalPlotted: given.length, tolerance: tol },
+        };
+      }
       let ok = 0;
       for (const p of given) {
         const res = evaluateSafeMath(key.curveExpr, { x: p.x });
@@ -392,7 +426,7 @@ export const graphPlottingSpec: ExtendedQuestionTypeSpec = {
         marksAwarded: round2(maxMarks * ratio),
         maxMarks: round2(maxMarks),
         ratio: round2(ratio),
-        breakdown: { onCurve: ok, totalPlotted: given.length, tolerance: tol },
+        breakdown: { onCurve: ok, totalPlotted: given.length, distinctXCount: distinctX.size, tolerance: tol },
       };
     }
 
@@ -906,7 +940,7 @@ export const caseStudySpec: ExtendedQuestionTypeSpec = {
       const kws = Array.isArray(r.keywords) ? r.keywords.map(String) : [];
       const text = normalizeSimpleText(String(ans.parts[pid] ?? ''), false);
       if (kws.length > 0 && text) {
-        const hits = kws.filter((k) => text.includes(normalizeSimpleText(k, false))).length;
+        const hits = kws.filter((k) => matchesKeywordBoundary(text, k)).length;
         const frac = hits / kws.length;
         earnedWeight += w * frac;
         perPart[pid] = round2(frac);

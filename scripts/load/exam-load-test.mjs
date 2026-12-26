@@ -52,7 +52,12 @@ function percentile(sorted, p) {
 
 async function main() {
   const base = assertSafeLocalUrl(BASE_URL);
-  const fullUrl = new URL(TARGET_PATH.startsWith('/') ? TARGET_PATH : `/${TARGET_PATH}`, base).toString();
+  if (TARGET_PATH.startsWith('//') || TARGET_PATH.startsWith('/\\')) {
+    throw new Error('REFUSED: LOAD_TEST_PATH must be a single-slash relative path.');
+  }
+  const fullUrl = assertSafeLocalUrl(
+    new URL(TARGET_PATH.startsWith('/') ? TARGET_PATH : `/${TARGET_PATH}`, base).toString(),
+  ).toString();
   const headers = BEARER ? { Authorization: `Bearer ${BEARER}` } : {};
 
   console.log(`Starting local load test: ${fullUrl} (${TOTAL_REQUESTS} reqs, concurrency=${CONCURRENCY})`);

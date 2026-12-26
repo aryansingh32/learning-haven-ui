@@ -261,7 +261,7 @@ export const MODULE_MANIFESTS: readonly ModuleDescriptor[] = [
     alwaysOn: false,
     runningExamsContinueWhenOff: true,
     permissions: ['org.manage', 'members.manage', 'assessments.create'],
-    apiPrefixes: ['/campus/v1/me/notifications', '/campus/v1/orgs/:orgId/announcements'],
+    apiPrefixes: ['/campus/v1/orgs/:orgId/notifications'],
     nav: [],
     defaultLimits: { maxEmailsPerDay: 10000 },
     defaultConfig: { emailEnabled: true },

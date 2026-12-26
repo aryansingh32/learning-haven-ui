@@ -8,6 +8,8 @@ export interface DiscriminationRecord {
   totalPercent: number;
   /** Maximum possible marks for the item (defaults to 1). */
   maxScore?: number;
+  /** Optional stable identifier used for deterministic tie-breaking. */
+  studentId?: string;
 }
 
 export interface PointBiserialRecord {
@@ -23,6 +25,8 @@ export interface DistractorOptionInput {
 export interface DistractorResponseInput {
   selectedOptionIds: string[];
   totalPercent: number;
+  /** Optional stable identifier used for deterministic tie-breaking. */
+  studentId?: string;
 }
 
 export interface DistractorOptionStats {
@@ -87,7 +91,17 @@ export function discriminationIndex(records: DiscriminationRecord[], fraction = 
   const k = Math.max(1, Math.min(Math.floor(valid.length / 2), Math.round(valid.length * safeFrac)));
   if (k < 1) return null;
 
-  const sorted = [...valid].sort((a, b) => b.totalPercent - a.totalPercent);
+  const sorted = valid
+    .map((r, idx) => ({ r, idx }))
+    .sort((a, b) => {
+      const diff = b.r.totalPercent - a.r.totalPercent;
+      if (diff !== 0) return diff;
+      if (a.r.studentId && b.r.studentId && a.r.studentId !== b.r.studentId) {
+        return a.r.studentId < b.r.studentId ? -1 : 1;
+      }
+      return a.idx - b.idx;
+    })
+    .map((entry) => entry.r);
   const upper = sorted.slice(0, k);
   const lower = sorted.slice(-k);
 
@@ -144,7 +158,19 @@ export function distractorAnalysis(
   const safeFrac = isFiniteNumber(fraction) ? Math.max(0.05, Math.min(0.5, fraction)) : 0.27;
   const hasGroups = n >= 4;
   const k = hasGroups ? Math.max(1, Math.min(Math.floor(n / 2), Math.round(n * safeFrac))) : 0;
-  const sorted = hasGroups ? [...valid].sort((a, b) => b.totalPercent - a.totalPercent) : [];
+  const sorted = hasGroups
+    ? valid
+        .map((r, idx) => ({ r, idx }))
+        .sort((a, b) => {
+          const diff = b.r.totalPercent - a.r.totalPercent;
+          if (diff !== 0) return diff;
+          if (a.r.studentId && b.r.studentId && a.r.studentId !== b.r.studentId) {
+            return a.r.studentId < b.r.studentId ? -1 : 1;
+          }
+          return a.idx - b.idx;
+        })
+        .map((entry) => entry.r)
+    : [];
   const upper = hasGroups ? sorted.slice(0, k) : [];
   const lower = hasGroups ? sorted.slice(-k) : [];
 

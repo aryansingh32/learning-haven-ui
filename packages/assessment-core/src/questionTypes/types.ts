@@ -154,6 +154,15 @@ export const normalizeSimpleText = (text: string, caseSensitive = false): string
   return caseSensitive ? t : t.toLowerCase();
 };
 
+const escapeKeywordRegExp = (value: string): string =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export function matchesKeywordBoundary(normalizedHaystack: string, rawTerm: string): boolean {
+  const needle = normalizeSimpleText(rawTerm, false);
+  if (!needle) return false;
+  return new RegExp(`(^|[^a-z0-9_])${escapeKeywordRegExp(needle)}($|[^a-z0-9_])`, 'i').test(normalizedHaystack);
+}
+
 export const validResult = (issues: ValidationIssue[]): ValidationResult => ({
   valid: issues.length === 0,
   issues,

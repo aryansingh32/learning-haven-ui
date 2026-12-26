@@ -51,8 +51,8 @@ fi
 echo "→ Test suites"
 for t in "$tests"/*.sql; do
   echo "  $(basename "$t")"
-  psql -X -v ON_ERROR_STOP=1 "$test_url" -f "$t" 2>&1 | grep -E 'FAIL|ERROR|PASSED' | sed 's/^psql:[^:]*:[0-9]*: //'
-  [[ ${PIPESTATUS[0]} -eq 0 ]] || { echo "Database tests failed." >&2; exit 1; }
+  (psql -X -v ON_ERROR_STOP=1 "$test_url" -f "$t" 2>&1 || echo "SQL_EXIT=$?") | awk '/^SQL_EXIT=/{code=substr($0,10); next} /FAIL|ERROR|PASSED|passed|PASS/{print} END{exit code+0}' | sed 's/^psql:[^:]*:[0-9]*: //'
+  [[ ${PIPESTATUS[1]} -eq 0 ]] || { echo "Database tests failed." >&2; exit 1; }
 done
 
 psql_q "$admin_url" -c "drop database if exists $db"
@@ -79,7 +79,7 @@ for f in "$migrations"/*.sql; do
 done
 for t in "$tests"/replay/*.sql; do
   echo "  replay/$(basename "$t")"
-  psql -X -v ON_ERROR_STOP=1 "$replay_url" -f "$t" 2>&1 | grep -E 'FAIL|ERROR|PASSED' | sed 's/^psql:[^:]*:[0-9]*: //'
-  [[ ${PIPESTATUS[0]} -eq 0 ]] || { echo "Database tests failed." >&2; exit 1; }
+  (psql -X -v ON_ERROR_STOP=1 "$replay_url" -f "$t" 2>&1 || echo "SQL_EXIT=$?") | awk '/^SQL_EXIT=/{code=substr($0,10); next} /FAIL|ERROR|PASSED|passed|PASS/{print} END{exit code+0}' | sed 's/^psql:[^:]*:[0-9]*: //'
+  [[ ${PIPESTATUS[1]} -eq 0 ]] || { echo "Database tests failed." >&2; exit 1; }
 done
 psql_q "$admin_url" -c "drop database if exists $replay_db"
