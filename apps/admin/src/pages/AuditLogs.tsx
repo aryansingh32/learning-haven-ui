@@ -35,24 +35,33 @@ interface AuditLogsResponse {
     total_pages?: number;
 }
 
-const SENSITIVE_KEY_PATTERN = /(secret|token|password|passwd|api[_-]?key|authorization|cookie|credential|private[_-]?key|service[_-]?role|access[_-]?key|webhook|jwt|bearer|openai|gemini|anthropic|razorpay|stripe|resend|whatsapp|smtp|client[_-]?secret|signing[_-]?key|anon[_-]?key)/i;
-const SENSITIVE_VALUE_PATTERN = /^(bearer\s+.+|sk-[a-z0-9_-]{12,}|AIza[0-9A-Za-z_-]{20,}|ghp_[a-zA-Z0-9]{20,}|whsec_[a-zA-Z0-9_-]{12,}|rzp_(test|live)_[a-zA-Z0-9]{8,}|re_[a-zA-Z0-9_]{12,}|eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/i;
+const SENSITIVE_KEY_PATTERN = /(^ai_.*_key$|secret|token|password|passwd|passphrase|api[_-]?key|authorization|cookie|credential|private[_-]?key|service[_-]?role|access[_-]?key|encryption[_-]?key|master[_-]?key|supabase[_-]?key|signing[_-]?key|anon[_-]?key|client[_-]?secret|webhook|jwt|bearer|openai|openrouter|gemini|anthropic|grok|xai|razorpay|stripe|resend|whatsapp|smtp|dsn|database[_-]?url|redis[_-]?url|connection[_-]?string|upi[_-]?id|bank[_-]?account|ifsc)/i;
+const SENSITIVE_VALUE_RE = /(?:bearer\s+\S+|sk-[a-z0-9_-]{12,}|sk_(?:live|test)_[a-zA-Z0-9]{12,}|xai-[a-zA-Z0-9_-]{12,}|AIza[0-9A-Za-z_-]{20,}|ghp_[a-zA-Z0-9]{20,}|whsec_[a-zA-Z0-9_-]{12,}|rzp_(?:test|live)_[a-zA-Z0-9]{8,}|re_[a-zA-Z0-9_]{12,}|eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|(?:postgres(?:ql)?|rediss?|mongodb(?:\+srv)?):\/\/[^\s:@]+:[^\s@]+@)/gi;
 
 function redactValue(value: unknown, depth = 0): unknown {
     if (depth > 8) return '[truncated]';
     if (value === null || value === undefined) return value;
     if (typeof value === 'string') {
         const trimmed = value.trim();
-        if (SENSITIVE_VALUE_PATTERN.test(trimmed)) return '[redacted]';
-        return value;
+        if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+            try {
+                const parsed: unknown = JSON.parse(trimmed);
+                return JSON.stringify(redactValue(parsed, depth + 1));
+            } catch {
+                // Fall through to regex redaction for non-JSON strings.
+            }
+        }
+        return value.replace(SENSITIVE_VALUE_RE, '[redacted]');
     }
     if (Array.isArray(value)) {
         return value.map((item) => redactValue(item, depth + 1));
     }
     if (typeof value === 'object') {
+        const record = value as Record<string, unknown>;
+        const shouldRedactKeyValue = typeof record.key === 'string' && SENSITIVE_KEY_PATTERN.test(record.key) && 'value' in record;
         const out: Record<string, unknown> = {};
-        for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-            if (SENSITIVE_KEY_PATTERN.test(k)) {
+        for (const [k, v] of Object.entries(record)) {
+            if (SENSITIVE_KEY_PATTERN.test(k) || (shouldRedactKeyValue && k === 'value')) {
                 out[k] = '[redacted]';
             } else {
                 out[k] = redactValue(v, depth + 1);
@@ -116,7 +125,12 @@ const AuditLogs = () => {
             if (debouncedFilters.action) params.append('action', debouncedFilters.action);
             if (debouncedFilters.admin_id) params.append('admin_id', debouncedFilters.admin_id);
             if (debouncedFilters.from_date) params.append('from_date', debouncedFilters.from_date);
-            if (debouncedFilters.to_date) params.append('to_date', debouncedFilters.to_date);
+            if (debouncedFilters.to_date) {
+                const toDateParam = /^\d{4}-\d{2}-\d{2}$/.test(debouncedFilters.to_date)
+                    ? `${debouncedFilters.to_date}T23:59:59.999Z`
+                    : debouncedFilters.to_date;
+                params.append('to_date', toDateParam);
+            }
             params.append('page', page.toString());
             params.append('limit', '25');
 
@@ -314,10 +328,16 @@ const AuditLogs = () => {
                                     <pre className="rounded-md border bg-muted/40 p-3 overflow-x-auto">{JSON.stringify(redactValue(selected.old_value), null, 2)}</pre>
                                 </div>
                             )}
-                            {(selected.new_value != null || selected.details != null) && (
+                            {selected.new_value != null && (
                                 <div className="space-y-1">
-                                    <p className="font-medium text-foreground">Payload / details (redacted)</p>
-                                    <pre className="rounded-md border bg-muted/40 p-3 overflow-x-auto">{JSON.stringify(redactValue(selected.new_value ?? selected.details), null, 2)}</pre>
+                                    <p className="font-medium text-foreground">New value (redacted)</p>
+                                    <pre className="rounded-md border bg-muted/40 p-3 overflow-x-auto">{JSON.stringify(redactValue(selected.new_value), null, 2)}</pre>
+                                </div>
+                            )}
+                            {selected.details != null && (
+                                <div className="space-y-1">
+                                    <p className="font-medium text-foreground">Details (redacted)</p>
+                                    <pre className="rounded-md border bg-muted/40 p-3 overflow-x-auto">{JSON.stringify(redactValue(selected.details), null, 2)}</pre>
                                 </div>
                             )}
                             {selected.old_value == null && selected.new_value == null && selected.details == null && (

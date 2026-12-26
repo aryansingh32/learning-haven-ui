@@ -70,7 +70,7 @@ export default function TestEditor() {
     { qs: t.questions.filter((q) => !q.sectionId || !t.sections.some((x) => x.id === q.sectionId)), draw: t.sections.length ? null : t.drawCount },
   ];
   const hasUnequalPoolMarks = poolGroups.some(
-    (g) => g.draw !== null && g.draw < g.qs.length && new Set(g.qs.map((q) => q.marks)).size > 1
+    (g) => g.draw !== null && g.qs.length > 1 && new Set(g.qs.map((q) => q.marks)).size > 1
   );
   const totalMarks = Math.round(poolGroups.reduce((sum, g) => {
     if (g.draw && g.draw < g.qs.length) {
@@ -182,7 +182,7 @@ export default function TestEditor() {
                         )}
                         {q.type === 'coding' && <CodingSummary q={q} />}
                         {(q as Question & { explanation?: string | null }).explanation && (
-                          <p className="mt-2 rounded-md bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
+                          <p className="mt-2 whitespace-pre-wrap rounded-md bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
                             <span className="font-medium text-foreground">Explanation:</span>{' '}
                             {(q as Question & { explanation?: string | null }).explanation}
                           </p>

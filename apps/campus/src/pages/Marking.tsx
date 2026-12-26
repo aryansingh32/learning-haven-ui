@@ -22,7 +22,7 @@ type BlindCompatibleMarking = Omit<MarkingData, 'scripts' | 'questions'> & {
   questions: BlindCompatibleQuestion[];
 };
 
-const SAFE_BLIND_LABEL = /^(script|candidate|anonymous)\s/i;
+const SAFE_BLIND_LABEL = /^(script|candidate|anonymous)\s+#?\d+$/i;
 function attemptRefOf(item: { attemptId?: string | null; blindToken?: string | null }, isBlind: boolean): string {
   return (isBlind && item.blindToken ? item.blindToken : item.attemptId) ?? '';
 }

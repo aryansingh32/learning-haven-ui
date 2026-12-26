@@ -65,7 +65,7 @@ function ModuleConfigDialog({
 
     const handleSubmit = (e: React.FormEvent) => {
         e.preventDefault();
-        if (!module) return;
+        if (!module || module.alwaysOn) return;
         const limits = parsePlainObject(limitsText, 'Limits');
         if (!limits.ok) {
             setValidationError(limits.error);
@@ -142,7 +142,7 @@ export function CollegeModulesTab({ id }: { id: string }) {
     const qc = useQueryClient();
     const { confirm, dialog: confirmDialog } = useConfirm();
     const [configuring, setConfiguring] = useState<CollegeModuleState | null>(null);
-    const [togglingId, setTogglingId] = useState<string | null>(null);
+    const [togglingIds, setTogglingIds] = useState<Set<string>>(() => new Set());
 
     const query = useQuery({
         queryKey: ['college-modules', id],
@@ -152,14 +152,22 @@ export function CollegeModulesTab({ id }: { id: string }) {
     const toggle = useMutation({
         mutationFn: ({ moduleId, enabled }: { moduleId: string; enabled: boolean }) =>
             collegesService.updateModule(id, moduleId, { enabled }),
-        onMutate: ({ moduleId }) => setTogglingId(moduleId),
+        onMutate: ({ moduleId }) => {
+            setTogglingIds((prev) => new Set(prev).add(moduleId));
+        },
         onSuccess: (_data, vars) => {
             const label = query.data?.modules.find((m) => m.id === vars.moduleId)?.name ?? vars.moduleId;
             toast.success(`${label} ${vars.enabled ? 'enabled' : 'disabled'} for this college`);
             void qc.invalidateQueries({ queryKey: ['college-modules', id] });
         },
         onError: (e: Error) => toast.error(e.message),
-        onSettled: () => setTogglingId(null),
+        onSettled: (_data, _error, vars) => {
+            setTogglingIds((prev) => {
+                const next = new Set(prev);
+                next.delete(vars.moduleId);
+                return next;
+            });
+        },
     });
 
     if (query.isLoading) {
@@ -267,24 +275,21 @@ export function CollegeModulesTab({ id }: { id: string }) {
                                         <Settings2 className="mr-1.5 h-3.5 w-3.5" />
                                         {m.alwaysOn ? 'View config' : 'Limits & defaults'}
                                     </Button>
-                                    <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                                        <Switch
-                                            checked={orgEnabled}
-                                            disabled={m.alwaysOn || togglingId === m.id}
-                                            aria-label={`${m.name} enabled for this college`}
-                                            onCheckedChange={async (nextEnabled) => {
-                                                if (nextEnabled || await confirm({
-                                                    title: `Disable ${m.name}?`,
-                                                    description: 'New writes and starts for this module will stop for this college. Existing data stays intact and running exams continue to completion.',
-                                                    confirmLabel: 'Disable module',
-                                                    variant: 'destructive',
-                                                })) {
-                                                    toggle.mutate({ moduleId: m.id, enabled: nextEnabled });
-                                                }
-                                            }}
-                                        />
-                                        <span className="sr-only">Toggle {m.name}</span>
-                                    </label>
+                                    <Switch
+                                        checked={orgEnabled}
+                                        disabled={m.alwaysOn || togglingIds.has(m.id)}
+                                        aria-label={`${m.name} enabled for this college`}
+                                        onCheckedChange={async (nextEnabled) => {
+                                            if (nextEnabled || await confirm({
+                                                title: `Disable ${m.name}?`,
+                                                description: 'New writes and starts for this module will stop for this college. Existing data stays intact and running exams continue to completion.',
+                                                confirmLabel: 'Disable module',
+                                                variant: 'destructive',
+                                            })) {
+                                                toggle.mutate({ moduleId: m.id, enabled: nextEnabled });
+                                            }
+                                        }}
+                                    />
                                 </div>
                             </div>
 

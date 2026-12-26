@@ -372,8 +372,8 @@ function EditMemberDialog({ member, departments, onClose, onSave, saving }: {
   const n = (v: string) => (v.trim() === '' ? null : Number(v));
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+    <Dialog open onOpenChange={(o) => { if (!o && !saving) onClose(); }}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Edit {isStudent ? 'student' : 'member'} · {member.fullName ?? member.email}</DialogTitle>
         </DialogHeader>
@@ -410,7 +410,7 @@ function EditMemberDialog({ member, departments, onClose, onSave, saving }: {
             </div>
           )}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose}>Cancel</Button>
+            <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
             <Button type="submit" disabled={saving}>Save</Button>
           </DialogFooter>
         </form>

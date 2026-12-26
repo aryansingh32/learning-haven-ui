@@ -167,12 +167,16 @@ export default function Settings() {
         </div>
       ) : null}
 
-      <p className="mt-6 max-w-xl break-words text-sm text-muted-foreground">
-        Your college's short name is <code className="rounded bg-secondary px-1.5 py-0.5 text-foreground">{org.data.slug}</code>. Give it to another college that wants to share tests with you.
-      </p>
-      <p className="mt-2 max-w-xl break-words text-sm text-muted-foreground">
-        Your staff sign in at <a className="font-medium text-foreground underline underline-offset-2" href={collegePortalUrl(org.data.slug)}>{collegePortalUrl(org.data.slug).replace(/^https?:\/\//, '')}</a>. Students use the Forge app.
-      </p>
+      {(canManageOrg || canManageMembers) && (
+        <>
+          <p className="mt-6 max-w-xl break-words text-sm text-muted-foreground">
+            Your college's short name is <code className="rounded bg-secondary px-1.5 py-0.5 text-foreground">{org.data.slug}</code>. Give it to another college that wants to share tests with you.
+          </p>
+          <p className="mt-2 max-w-xl break-words text-sm text-muted-foreground">
+            Your staff sign in at <a className="font-medium text-foreground underline underline-offset-2" href={collegePortalUrl(org.data.slug)}>{collegePortalUrl(org.data.slug).replace(/^https?:\/\//, '')}</a>. Students use the Forge app.
+          </p>
+        </>
+      )}
 
       {canManageDefaults && <DefaultsForm orgId={orgId!} />}
       {canManageMembers && <CustomRolesSection orgId={orgId!} />}
@@ -249,9 +253,13 @@ function CustomRolesSection({ orgId }: { orgId: string }) {
   const [removingRole, setRemovingRole] = useState<CustomRole | null>(null);
 
   const create = useMutation({
-    mutationFn: () => post(`/orgs/${orgId}/roles`, { name: name.trim(), description: description.trim() || null, permissions: perms }),
-    onSuccess: () => {
-      toast.success(`Role "${name.trim()}" created`);
+    mutationFn: async () => {
+      const createdName = name.trim();
+      await post(`/orgs/${orgId}/roles`, { name: createdName, description: description.trim() || null, permissions: perms });
+      return createdName;
+    },
+    onSuccess: (createdName) => {
+      toast.success(`Role "${createdName}" created`);
       setName(''); setDescription(''); setPerms([]);
       void qc.invalidateQueries({ queryKey: key });
     },
