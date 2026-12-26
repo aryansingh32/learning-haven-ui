@@ -106,6 +106,7 @@ export function useLockdown({ policy, active, onEvent, onBlocked }: Options) {
       report(type);
     };
     const onCopy = block('copy');
+    const onCut = block('cut');
     const onPaste = block('paste');
     const onMenu = block('context_menu');
     // Dropping text into the page is pasting by another name.
@@ -114,7 +115,7 @@ export function useLockdown({ policy, active, onEvent, onBlocked }: Options) {
     const capture = { capture: true };
     if (policy?.blockClipboard) {
       document.addEventListener('copy', onCopy, capture);
-      document.addEventListener('cut', onCopy, capture);
+      document.addEventListener('cut', onCut, capture);
       document.addEventListener('paste', onPaste, capture);
       document.addEventListener('contextmenu', onMenu, capture);
       document.addEventListener('drop', onDrop, capture);
@@ -126,7 +127,7 @@ export function useLockdown({ policy, active, onEvent, onBlocked }: Options) {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('blur', onBlur);
       document.removeEventListener('copy', onCopy, capture);
-      document.removeEventListener('cut', onCopy, capture);
+      document.removeEventListener('cut', onCut, capture);
       document.removeEventListener('paste', onPaste, capture);
       document.removeEventListener('contextmenu', onMenu, capture);
       document.removeEventListener('drop', onDrop, capture);

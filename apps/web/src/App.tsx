@@ -114,7 +114,11 @@ const NotebookPage = lazy(() => import("./pages/NotebookPage"));
 const MockTestPage = lazy(() => import("./pages/MockTestPage"));
 const TestSeriesCatalogPage = lazy(() => import("./pages/testseries/TestSeriesCatalogPage"));
 const CBTTestPage = lazy(() => import("./pages/testseries/CBTTestPage"));
+const MyCollegeLayout = lazy(() => import("./pages/campus/MyCollegeLayout"));
 const MyCollegePage = lazy(() => import("./pages/campus/MyCollegePage"));
+const MyCollegeTestsPage = lazy(() => import("./pages/campus/MyCollegeTestsPage"));
+const MyCollegeLearnPage = lazy(() => import("./pages/campus/MyCollegeLearnPage"));
+const MyCollegeResultsPage = lazy(() => import("./pages/campus/MyCollegeResultsPage"));
 const CampusExamPage = lazy(() => import("./pages/campus/CampusExamPage"));
 const CampusResultPage = lazy(() => import("./pages/campus/CampusResultPage"));
 const CollegeDrivesPage = lazy(() => import('./pages/campus/CollegeDrivesPage'));
@@ -274,9 +278,15 @@ const App = () => (
                         <Route path="/course/:courseId/notebook" element={<NotebookPage />} />
                         <Route path="/course/:courseId/mock-test" element={<MockTestPage />} />
                         <Route path="/test-series" element={<TestSeriesCatalogPage />} />
-                        <Route path="/college" element={<MyCollegePage />} />
+                        <Route path="/college" element={<MyCollegeLayout />}>
+                          <Route index element={<MyCollegePage />} />
+                          <Route path="tests" element={<MyCollegeTestsPage />} />
+                          <Route path="learn" element={<MyCollegeLearnPage />} />
+                          <Route path="results" element={<MyCollegeResultsPage />} />
+                          <Route path="placements" element={<CollegeDrivesPage />} />
+                          <Route path="drives" element={<CollegeDrivesPage />} />
+                        </Route>
                         <Route path="/college/attempts/:attemptId" element={<CampusResultPage />} />
-                        <Route path="/college/drives" element={<CollegeDrivesPage />} />
                         <Route path="/community" element={<CommunityPage />} />
                         <Route path="/bundles/:slug" element={<BundlePage />} />
                         <Route path="/community/:orgId/threads/:threadId" element={<CommunityThreadPage />} />

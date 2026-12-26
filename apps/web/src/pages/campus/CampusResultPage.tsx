@@ -1,34 +1,99 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { motion } from 'framer-motion';
+import { useReducedMotion } from 'framer-motion';
 import confetti from 'canvas-confetti';
 import {
-  ArrowLeft, CheckCircle2, XCircle, MinusCircle, Hourglass, Loader2, AlertTriangle, Clock, ShieldAlert, ListChecks, Bot,
+  ArrowLeft, Check, CheckCircle2, XCircle, MinusCircle, Hourglass, AlertTriangle, Clock, ShieldAlert,
+  ListChecks, Bot, Copy, FileCheck2,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
-import { Button } from '@/components/ui/button';
+import { Skeleton } from '@/components/ui/skeleton';
 import { ProgressRing } from '@/components/ProgressRing';
-import { fetchAttemptView, type AttemptView } from '@/services/campus.service';
+import { EmptyState, PageHeader, SectionCard } from '@/components/shared';
+import { fetchAttemptView, type AttemptView, type SubmissionReceipt } from '@/services/campus.service';
+import { formatReceiptSummary } from '@/features/campus/campusHelpers';
 
 const REASON: Record<string, { icon: React.ElementType; text: string; tone: string }> = {
-  timeout: { icon: Clock, text: 'Time ran out, so we submitted the answers you had saved.', tone: 'text-reward bg-reward/10 border-reward/30' },
-  violations: { icon: ShieldAlert, text: 'This test was submitted automatically after repeated proctoring violations.', tone: 'text-red-600 dark:text-red-400 bg-red-500/10 border-red-500/30' },
-  closed: { icon: Clock, text: 'The test window closed, so we submitted the answers you had saved.', tone: 'text-reward bg-reward/10 border-reward/30' },
-  invigilator: { icon: ShieldAlert, text: 'Your invigilator ended this attempt. It was scored on the answers you had saved. Speak to your faculty if you think this is a mistake.', tone: 'text-red-600 dark:text-red-400 bg-red-500/10 border-red-500/30' },
+  timeout: { icon: Clock, text: 'Time ran out, so we submitted the answers you had saved.', tone: 'text-reward-text bg-learn/15 border-learn/40' },
+  violations: { icon: ShieldAlert, text: 'This test was submitted automatically after repeated proctoring violations.', tone: 'text-error bg-error/10 border-error/30' },
+  closed: { icon: Clock, text: 'The test window closed, so we submitted the answers you had saved.', tone: 'text-reward-text bg-learn/15 border-learn/40' },
+  invigilator: { icon: ShieldAlert, text: 'Your invigilator ended this attempt. It was scored on the answers you had saved. Speak to your faculty if you think this is a mistake.', tone: 'text-error bg-error/10 border-error/30' },
 };
 
 function encouragement(percent: number) {
-  if (percent >= 85) return 'Outstanding work. You clearly know this material.';
+  if (percent >= 85) return 'Strong work. You clearly know this material.';
   if (percent >= 60) return 'Solid result. Review the questions you missed to lock it in.';
-  if (percent >= 35) return "You're getting there. A little focused practice will move this up fast.";
-  return "Tough one. Go through the topics again, and your next attempt will show the difference.";
+  if (percent >= 35) return "You're getting there. Focused practice will move this up fast.";
+  return 'Tough one. Review the topics again, and your next attempt will show the difference.';
+}
+
+function ReceiptBand({ receipt }: { receipt: SubmissionReceipt | null | undefined }) {
+  const [copied, setCopied] = useState(false);
+  const summary = formatReceiptSummary(receipt);
+  if (!summary) return null;
+
+  const copyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(summary.code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  return (
+    <section aria-labelledby="receipt-heading" className="border-y border-border py-5 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5">
+          <FileCheck2 className="h-5 w-5 text-primary shrink-0" aria-hidden="true" />
+          <h2 id="receipt-heading" className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground">
+            Submission receipt
+          </h2>
+        </div>
+        <button
+          type="button"
+          onClick={() => void copyCode()}
+          className="inline-flex min-h-11 items-center gap-2 rounded-full border border-border bg-card px-4 text-sm font-semibold text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          {copied ? <Check className="h-4 w-4 text-success-text" aria-hidden="true" /> : <Copy className="h-4 w-4" aria-hidden="true" />}
+          {copied ? 'Copied' : 'Copy ID'}
+        </button>
+      </div>
+
+      <dl className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div>
+          <dt className="text-[13px] font-semibold text-muted-foreground">Receipt ID</dt>
+          <dd className="mt-1 font-mono text-base font-bold text-foreground break-all tabular-nums">{summary.code}</dd>
+        </div>
+        <div>
+          <dt className="text-[13px] font-semibold text-muted-foreground">Submitted</dt>
+          <dd className="mt-1 font-sans text-sm text-foreground tabular-nums">{summary.submittedAtLabel ?? 'Recorded'}</dd>
+        </div>
+        <div>
+          <dt className="text-[13px] font-semibold text-muted-foreground">Recorded answers</dt>
+          <dd className="mt-1 font-sans text-sm text-foreground tabular-nums">{summary.answeredSummary}</dd>
+        </div>
+      </dl>
+
+      {summary.hash && (
+        <p className="text-[13px] text-muted-foreground font-mono break-all">
+          Verification hash: {summary.hash}
+        </p>
+      )}
+    </section>
+  );
 }
 
 export default function CampusResultPage() {
   const { attemptId } = useParams<{ attemptId: string }>();
   const navigate = useNavigate();
-  const location = useLocation() as { state?: { justSubmitted?: boolean; unsyncedCount?: number } };
+  const reduce = useReducedMotion();
+  const location = useLocation() as {
+    state?: { justSubmitted?: boolean; unsyncedCount?: number; receipt?: SubmissionReceipt | null };
+  };
+
   const unsyncedCount = (() => {
     if (location.state?.unsyncedCount && location.state.unsyncedCount > 0) return location.state.unsyncedCount;
     if (!attemptId) return 0;
@@ -52,28 +117,45 @@ export default function CampusResultPage() {
   const result = data?.result;
   const released = result?.released === true ? result : null;
   const percent = released && released.totalMarks > 0 ? Math.max(0, Math.round((released.score / released.totalMarks) * 100)) : 0;
+  const receipt = data?.receipt ?? location.state?.receipt ?? null;
 
   useEffect(() => {
     if (data?.status === 'in_progress') navigate(`/college/tests/${data.assignment.id}`, { replace: true });
   }, [data, navigate]);
 
   useEffect(() => {
-    if (location.state?.justSubmitted && released && percent >= 60) {
+    if (!reduce && location.state?.justSubmitted && released && percent >= 60) {
       void confetti({ particleCount: 90, spread: 70, origin: { y: 0.3 } });
     }
-  }, [location.state?.justSubmitted, released, percent]);
+  }, [location.state?.justSubmitted, released, percent, reduce]);
 
-  if (isLoading) return <div className="flex justify-center py-24"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>;
+  if (isLoading) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-6 pb-12" aria-busy="true">
+        <Skeleton className="h-11 w-36 rounded-full" />
+        <Skeleton className="h-10 w-72 max-w-full rounded-lg" />
+        <Skeleton className="h-24 w-full rounded-xl" />
+        <Skeleton className="h-52 w-full rounded-2xl" />
+      </div>
+    );
+  }
 
   if (isError || !data) {
     return (
-      <div className="max-w-lg mx-auto py-20 text-center space-y-3">
-        <AlertTriangle className="w-8 h-8 mx-auto text-reward" />
-        <p className="font-semibold text-foreground">{(error as Error)?.message || "We couldn't load this result."}</p>
-        <div className="flex justify-center gap-2">
-          <Button variant="outline" onClick={() => navigate('/college')}><ArrowLeft className="mr-2 h-4 w-4" /> My College</Button>
-          <Button onClick={() => refetch()}>Try again</Button>
-        </div>
+      <div className="mx-auto max-w-3xl space-y-6 py-8">
+        <Link
+          to="/college/results"
+          className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary hover:underline underline-offset-4"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to results
+        </Link>
+        <EmptyState
+          icon={<AlertTriangle className="h-5 w-5 text-reward-text" aria-hidden="true" />}
+          title="Could not load this result"
+          description={(error as Error)?.message || "We couldn't reach your attempt record. Try again in a moment."}
+          actionLabel="Try again"
+          onAction={() => void refetch()}
+        />
       </div>
     );
   }
@@ -83,165 +165,203 @@ export default function CampusResultPage() {
   const wrong = released?.perQuestion.filter((q) => q.attempted && q.isCorrect === false).length ?? 0;
   const skipped = released?.perQuestion.filter((q) => !q.attempted).length ?? 0;
   const numbered = (released?.perQuestion ?? []).map((q, i) => ({ q, i }));
-  // Coding results carry test counts; a pending answer without them is a written one waiting for an evaluator.
   const coding = numbered.filter(({ q }) => q.testsTotal !== undefined);
   const gradingPending = coding.some(({ q }) => q.pending);
   const markingPending = numbered.filter(({ q }) => q.pending && q.testsTotal === undefined);
   const comments = numbered.filter(({ q }) => q.feedback);
 
   return (
-    <div className="max-w-3xl mx-auto space-y-6">
-      <Button variant="ghost" size="sm" onClick={() => navigate('/college')}><ArrowLeft className="mr-2 h-4 w-4" /> My College</Button>
+    <div className="mx-auto max-w-3xl space-y-8 pb-16">
+      <Link
+        to="/college/results"
+        className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
+      >
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to results
+      </Link>
 
-      <div>
-        <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">Attempt {data.attemptNumber} · Result</p>
-        <h1 className="text-page-title font-display font-bold text-foreground">{data.assignment.title}</h1>
-      </div>
+      <PageHeader
+        tone="test"
+        title={data.assignment.title}
+        description={`Attempt ${data.attemptNumber}${data.paperVersion ? ` · Paper ${data.paperVersion}` : ''}`}
+      />
 
       {reason && (
-        <div className={cn('flex items-start gap-3 p-4 rounded-xl border text-sm', reason.tone)}>
-          <reason.icon className="w-4 h-4 mt-0.5 shrink-0" /> {reason.text}
+        <div className={cn('flex items-start gap-3 rounded-xl border p-4 text-sm', reason.tone)}>
+          <reason.icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>{reason.text}</span>
         </div>
       )}
 
       {unsyncedCount > 0 && (
-        <div role="alert" className="flex items-start gap-3 p-4 rounded-xl border border-reward/40 bg-reward/10 text-sm text-foreground">
-          <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0 text-reward" />
+        <div role="alert" className="flex items-start gap-3 rounded-xl border border-learn/40 bg-learn/15 p-4 text-sm text-foreground">
+          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-reward-text" aria-hidden="true" />
           <div>
             <p className="font-semibold">
               {unsyncedCount} {unsyncedCount === 1 ? 'answer' : 'answers'} could not be synced before leaving.
             </p>
-            <p className="text-xs text-muted-foreground mt-0.5">
+            <p className="mt-0.5 text-[13px] text-muted-foreground">
               They were saved locally in this browser. Share this with your faculty or invigilator if needed.
             </p>
           </div>
         </div>
       )}
 
+      <ReceiptBand receipt={receipt} />
+
       {!released ? (
-        <motion.section
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="card-glass rounded-2xl p-8 border border-border/40 text-center space-y-3"
-        >
-          <div className="w-14 h-14 mx-auto rounded-2xl bg-success/10 text-success flex items-center justify-center">
-            <CheckCircle2 className="w-7 h-7" />
-          </div>
-          <h2 className="text-xl font-display font-bold text-foreground">Your answers are submitted</h2>
-          <p className="text-sm text-muted-foreground max-w-sm mx-auto flex items-center justify-center gap-1.5">
-            <Hourglass className="w-4 h-4 shrink-0" /> Your faculty will release the results. You'll find them right here.
-          </p>
-        </motion.section>
+        <EmptyState
+          icon={<CheckCircle2 className="h-5 w-5 text-success-text" aria-hidden="true" />}
+          title="Your answers are submitted"
+          description="Your faculty will release the results. You will find your score and breakdown right here."
+          actionLabel="View all results"
+          actionTo="/college/results"
+        />
       ) : (
         <>
-          <motion.section
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="card-glass rounded-2xl p-6 sm:p-8 border border-border/40"
-          >
-            <div className="flex flex-col sm:flex-row items-center gap-6 sm:gap-8">
-              <div className="relative shrink-0">
-                <ProgressRing value={percent} size={140} strokeWidth={12} label={`${percent}%`} sublabel="score" />
+          <SectionCard variant="highlight" tone="test" padding="lg">
+            <div className="flex flex-col items-center gap-6 sm:flex-row sm:gap-8">
+              <div className="shrink-0">
+                <ProgressRing value={percent} size={132} strokeWidth={10} label={`${percent}%`} sublabel="score" />
               </div>
-              <div className="flex-1 text-center sm:text-left space-y-3">
-                <p className="text-3xl font-display font-bold text-foreground">
-                  {released.score} <span className="text-base font-medium text-muted-foreground">/ {released.totalMarks} marks</span>
-                </p>
-                <p className="text-sm text-muted-foreground">{encouragement(percent)}</p>
-                <div className="grid grid-cols-3 gap-2">
-                  <div className="rounded-xl bg-success/10 p-2.5 text-center">
-                    <p className="text-lg font-bold text-success">{correct}</p><p className="text-[11px] text-muted-foreground">Correct</p>
-                  </div>
-                  <div className="rounded-xl bg-destructive/10 p-2.5 text-center">
-                    <p className="text-lg font-bold text-red-600 dark:text-red-400">{wrong}</p><p className="text-[11px] text-muted-foreground">Wrong</p>
-                  </div>
-                  <div className="rounded-xl bg-secondary p-2.5 text-center">
-                    <p className="text-lg font-bold text-foreground">{skipped}</p><p className="text-[11px] text-muted-foreground">Skipped</p>
-                  </div>
+              <div className="flex-1 space-y-4 text-center sm:text-left">
+                <div>
+                  <p className="font-sans text-[28px] leading-9 font-bold text-foreground tabular-nums">
+                    {released.score}{' '}
+                    <span className="text-base font-normal text-muted-foreground">/ {released.totalMarks} marks</span>
+                  </p>
+                  <p className="mt-1 text-sm text-muted-foreground max-w-[55ch]">{encouragement(percent)}</p>
                 </div>
+                <dl className="grid grid-cols-3 border-t border-border pt-4 gap-4">
+                  <div>
+                    <dt className="text-[13px] font-semibold text-muted-foreground">Correct</dt>
+                    <dd className="mt-0.5 font-sans text-xl font-bold text-success-text tabular-nums">{correct}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[13px] font-semibold text-muted-foreground">Wrong</dt>
+                    <dd className="mt-0.5 font-sans text-xl font-bold text-error tabular-nums">{wrong}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[13px] font-semibold text-muted-foreground">Skipped</dt>
+                    <dd className="mt-0.5 font-sans text-xl font-bold text-foreground tabular-nums">{skipped}</dd>
+                  </div>
+                </dl>
               </div>
             </div>
-          </motion.section>
+          </SectionCard>
 
-          <section className="card-glass rounded-2xl p-5 sm:p-6 border border-border/40">
-            <h2 className="text-sm font-display font-bold text-foreground mb-4">Question by question</h2>
-            <div className="grid grid-cols-5 sm:grid-cols-10 gap-2">
+          <SectionCard title="Question by question" variant="open">
+            <div className="grid grid-cols-5 gap-2 sm:grid-cols-10">
               {released.perQuestion.map((q, i) => (
                 <div
                   key={q.questionId}
                   title={`Q${i + 1}: ${q.pending ? 'grading pending' : q.testsTotal ? `${q.testsPassed}/${q.testsTotal} tests passed` : q.attempted ? (q.isCorrect ? 'correct' : 'wrong') : 'skipped'} (${q.marksAwarded >= 0 ? '+' : ''}${q.marksAwarded})`}
                   className={cn(
-                    'h-10 rounded-lg flex flex-col items-center justify-center text-[11px] font-bold border',
-                    q.isCorrect === true && 'bg-success/10 text-success border-success/30',
+                    'flex min-h-11 flex-col items-center justify-center rounded-lg border text-[13px] font-semibold tabular-nums',
+                    q.isCorrect === true && 'border-success/40 bg-success/15 text-success-text',
                     q.attempted && q.isCorrect === false && (q.pending || q.marksAwarded > 0)
-                      ? 'bg-reward/10 text-reward border-reward/30'
-                      : q.attempted && q.isCorrect === false && 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30',
-                    !q.attempted && 'bg-secondary text-muted-foreground border-border',
+                      ? 'border-learn/40 bg-learn/20 text-reward-text'
+                      : q.attempted && q.isCorrect === false && 'border-error/35 bg-error/10 text-error',
+                    !q.attempted && 'border-border bg-secondary text-muted-foreground',
                   )}
                 >
-                  {q.isCorrect === true ? <CheckCircle2 className="w-3.5 h-3.5" /> : q.attempted ? <XCircle className="w-3.5 h-3.5" /> : <MinusCircle className="w-3.5 h-3.5" />}
-                  {i + 1}
+                  {q.isCorrect === true ? (
+                    <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : q.attempted ? (
+                    <XCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <MinusCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                  )}
+                  <span>{i + 1}</span>
                 </div>
               ))}
             </div>
+
             {coding.length > 0 && (
-              <ul className="mt-4 space-y-1.5 text-sm">
+              <ul className="divide-y divide-border border-t border-border pt-1 text-sm">
                 {coding.map(({ q, i }) => (
-                  <li key={q.questionId} className="flex items-center justify-between gap-3 rounded-lg bg-secondary/40 px-3 py-2">
+                  <li key={q.questionId} className="flex flex-wrap items-center justify-between gap-3 py-3">
                     <span className="font-semibold text-foreground">Q{i + 1} · Coding</span>
-                    <span className="text-muted-foreground">
-                      {q.pending ? 'Grading pending'
-                        : !q.attempted ? 'Not answered'
-                        : `${q.testsPassed}/${q.testsTotal} tests passed · +${q.marksAwarded}`}
+                    <span className="text-muted-foreground tabular-nums">
+                      {q.pending
+                        ? 'Grading pending'
+                        : !q.attempted
+                          ? 'Not answered'
+                          : `${q.testsPassed}/${q.testsTotal} tests passed · +${q.marksAwarded}`}
                     </span>
                   </li>
                 ))}
               </ul>
             )}
+
             {markingPending.length > 0 && (
-              <p className="mt-3 rounded-lg bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
-                <Hourglass className="mr-1 inline w-3.5 h-3.5" aria-hidden />
-                Written {markingPending.length === 1 ? 'answer' : 'answers'} to question {markingPending.map(({ i }) => i + 1).join(', ')} {markingPending.length === 1 ? 'is' : 'are'} waiting for an evaluator.
-                They count as 0 until marked, and your score will update.
+              <p className="flex items-start gap-2 rounded-xl bg-secondary/60 px-4 py-3 text-[13px] text-muted-foreground">
+                <Hourglass className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+                <span>
+                  Written {markingPending.length === 1 ? 'answer' : 'answers'} to question {markingPending.map(({ i }) => i + 1).join(', ')} {markingPending.length === 1 ? 'is' : 'are'} waiting for an evaluator.
+                  They count as 0 until marked, and your score will update.
+                </span>
               </p>
             )}
+
             {gradingPending && (
-              <p className="mt-3 text-xs text-muted-foreground">
+              <p className="text-[13px] text-muted-foreground">
                 Some code hasn't been graded yet because the code judge was busy. Those questions count as 0 until your faculty grades them, and your score will update.
               </p>
             )}
-          </section>
+          </SectionCard>
 
           {(released.feedback || comments.length > 0) && (
-            <section className="card-glass rounded-2xl p-5 sm:p-6 border border-primary/20 bg-primary/5" aria-labelledby="feedback-title">
-              <h2 id="feedback-title" className="text-sm font-display font-bold text-foreground mb-3">Feedback from your faculty</h2>
-              {released.feedback && <p className="text-sm text-foreground whitespace-pre-wrap">{released.feedback}</p>}
+            <SectionCard title="Feedback from your faculty" tone="test" variant="open">
+              {released.feedback && <p className="text-base leading-[26px] text-foreground whitespace-pre-wrap max-w-[70ch]">{released.feedback}</p>}
               {comments.length > 0 && (
-                <ul className="mt-3 space-y-2 text-sm">
+                <ul className="divide-y divide-border text-sm">
                   {comments.map(({ q, i }) => (
-                    <li key={q.questionId} className="rounded-lg bg-background/60 px-3 py-2">
-                      <span className="font-semibold text-foreground">Q{i + 1}</span>
-                      <span className="text-muted-foreground"> · {q.marksAwarded} marks</span>
-                      <p className="mt-0.5 text-foreground whitespace-pre-wrap">{q.feedback}</p>
+                    <li key={q.questionId} className="py-3 space-y-1">
+                      <p className="font-semibold text-foreground tabular-nums">
+                        Q{i + 1} <span className="font-normal text-muted-foreground">· {q.marksAwarded} marks</span>
+                      </p>
+                      <p className="text-foreground whitespace-pre-wrap max-w-[70ch]">{q.feedback}</p>
                     </li>
                   ))}
                 </ul>
               )}
-            </section>
+            </SectionCard>
           )}
         </>
       )}
 
-      <section className="grid sm:grid-cols-2 gap-3">
-        <Link to="/topics" className="flex items-center gap-4 p-4 rounded-xl border border-border/50 bg-background/50 hover:border-primary/40 hover:bg-primary/5 transition-all group">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0"><ListChecks className="w-5 h-5" /></div>
-          <div><p className="text-sm font-bold text-foreground">Practise on Forge</p><p className="text-xs text-muted-foreground">Sharpen weak topics with coding problems</p></div>
-        </Link>
-        <Link to="/ai-coach" className="flex items-center gap-4 p-4 rounded-xl border border-border/50 bg-background/50 hover:border-primary/40 hover:bg-primary/5 transition-all group">
-          <div className="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0"><Bot className="w-5 h-5" /></div>
-          <div><p className="text-sm font-bold text-foreground">Ask your AI mentor</p><p className="text-xs text-muted-foreground">Get concepts explained your way</p></div>
-        </Link>
-      </section>
+      <SectionCard title="Next steps" variant="open">
+        <ul className="divide-y divide-border">
+          <li>
+            <Link
+              to="/topics"
+              className="flex min-h-14 items-center gap-4 py-3 text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <ListChecks className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-base font-semibold">Practise on Forge</span>
+                <span className="block text-sm text-muted-foreground">Sharpen weak topics with coding problems</span>
+              </span>
+            </Link>
+          </li>
+          <li>
+            <Link
+              to="/ai-coach"
+              className="flex min-h-14 items-center gap-4 py-3 text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-lg"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <Bot className="h-5 w-5" aria-hidden="true" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-base font-semibold">Ask your AI mentor</span>
+                <span className="block text-sm text-muted-foreground">Get concepts explained your way</span>
+              </span>
+            </Link>
+          </li>
+        </ul>
+      </SectionCard>
     </div>
   );
 }
