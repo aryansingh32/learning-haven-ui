@@ -23,6 +23,11 @@ const ControllerDashboard = lazy(() => import('@/pages/ControllerDashboard'));
 const Evaluation = lazy(() => import('@/pages/Evaluation'));
 const ResultsHub = lazy(() => import('@/pages/ResultsHub'));
 const SecurityCentre = lazy(() => import('@/pages/SecurityCentre'));
+const AnalyticsHub = lazy(() => import('@/pages/AnalyticsHub'));
+const PlacementHub = lazy(() => import('@/pages/PlacementHub'));
+const NotificationsHub = lazy(() => import('@/pages/NotificationsHub'));
+const Integrations = lazy(() => import('@/pages/Integrations'));
+const Compliance = lazy(() => import('@/pages/Compliance'));
 const TestEditor = lazy(() => import('@/pages/TestEditor'));
 const Assignments = lazy(() => import('@/pages/Assignments'));
 const AssignmentResults = lazy(() => import('@/pages/AssignmentResults'));
@@ -163,6 +168,11 @@ export default function App() {
             <Route path="evaluation" element={<Evaluation />} />
             <Route path="results" element={<ResultsHub />} />
             <Route path="security" element={<SecurityCentre />} />
+            <Route path="analytics-hub" element={<AnalyticsHub />} />
+            <Route path="placement-hub" element={<PlacementHub />} />
+            <Route path="notifications" element={<NotificationsHub />} />
+            <Route path="integrations" element={<Integrations />} />
+            <Route path="compliance" element={<Compliance />} />
             <Route path="tests/:testId" element={<TestEditor />} />
             <Route path="assignments" element={<Assignments />} />
             <Route path="assignments/:assignmentId" element={<AssignmentResults />} />

@@ -15,3 +15,4 @@ export * from './modules';
 export * from './questionTypes';
 export * as evaluationV2 from './evaluationV2';
 export * as integrityV2 from './integrityV2';
+export * as psychometricsV2 from './psychometricsV2';

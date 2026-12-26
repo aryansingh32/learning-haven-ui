@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Award, BarChart3, BookOpenCheck, Briefcase, Building2, CalendarClock, ClipboardCheck, ClipboardList, Database, FileStack, FlaskConical, GraduationCap, History, LayoutDashboard, LogOut, Menu, Radio, Settings, Shield, ShieldAlert, SlidersHorizontal, Users, UsersRound, X, Library, MessagesSquare } from 'lucide-react';
+import { Award, BarChart3, Bell, BookOpenCheck, Briefcase, Building2, CalendarClock, ClipboardCheck, ClipboardList, Database, FileCheck2, FileStack, FlaskConical, GraduationCap, History, LayoutDashboard, LogOut, Menu, Plug, Radio, Settings, Shield, ShieldAlert, SlidersHorizontal, Users, UsersRound, X, Library, MessagesSquare } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { api } from '@/api/client';
 import type { Permission } from '@/api/types';
@@ -21,7 +21,12 @@ const NAV: Array<{ to: string; label: string; icon: LucideIcon; needs?: Permissi
   { to: 'results', label: 'Results', icon: Award, needs: ['reports.view', 'assessments.grade', 'assessments.create', 'audit.view', 'org.manage'], moduleId: 'results' },
   { to: 'security', label: 'Security', icon: ShieldAlert, needs: ['assessments.invigilate', 'reports.view', 'assessments.create', 'audit.view'], moduleId: 'proctoring' },
   { to: 'insights', label: 'Insights', icon: BarChart3, needs: 'reports.view', moduleId: 'analytics' },
+  { to: 'analytics-hub', label: 'Analytics Hub', icon: BarChart3, needs: 'reports.view', moduleId: 'analytics' },
   { to: 'placements', label: 'Placements', icon: Briefcase, needs: ['placements.manage', 'reports.view'], moduleId: 'placement' },
+  { to: 'placement-hub', label: 'Placement Hub', icon: Briefcase, needs: ['placements.manage', 'reports.view', 'assessments.grade', 'assessments.create', 'audit.view'], moduleId: 'placement' },
+  { to: 'notifications', label: 'Notifications', icon: Bell },
+  { to: 'integrations', label: 'Integrations', icon: Plug, needs: ['org.manage', 'audit.view', 'assessments.create', 'reports.view'], moduleId: 'integrations' },
+  { to: 'compliance', label: 'Compliance', icon: FileCheck2, needs: ['org.manage', 'audit.view', 'reports.view', 'assessments.invigilate', 'assessments.create'], moduleId: 'compliance' },
   { to: 'courses', label: 'Courses', icon: GraduationCap, needs: ['assessments.create', 'reports.view'] },
   { to: 'content', label: 'Content', icon: Library, needs: 'content.create' },
   { to: 'question-bank', label: 'Question Bank', icon: Database, needs: ['content.create', 'assessments.create', 'reports.view'], moduleId: 'question-bank' },
