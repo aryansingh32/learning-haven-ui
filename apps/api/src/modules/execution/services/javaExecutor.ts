@@ -15,7 +15,8 @@ import { promisify } from 'util';
 import fs from 'fs/promises';
 import path from 'path';
 import { tmpdir } from 'os';
-import { randomUUID } from 'crypto';
+import { randomBytes, randomUUID } from 'crypto';
+import { parseMarked } from '@repo/judge';
 import logger from '../../../config/logger';
 
 const execAsync = promisify(exec);
@@ -46,10 +47,30 @@ export interface TestCaseResult {
 }
 
 export interface JavaExecutionResult {
-    status: 'Accepted' | 'Wrong Answer' | 'Compilation Error' | 'Runtime Error' | 'Time Limit Exceeded';
+    status:
+        | 'Accepted'
+        | 'Wrong Answer'
+        | 'Compilation Error'
+        | 'Runtime Error'
+        | 'Time Limit Exceeded'
+        | 'judge_unavailable';
     output: string;
     executionTime: number;
     testCaseResults?: TestCaseResult[];
+    retryable?: boolean;
+}
+
+export function createHarnessMarker(): string {
+    return `__FORGE_${randomBytes(6).toString('hex')}__`;
+}
+
+/**
+ * Encode test-case inputs ONLY for stdin. Expected outputs NEVER enter the
+ * learner's JVM process; comparison happens strictly server-side.
+ */
+export function encodeInputsForHarness(testCases: TestCase[]): string {
+    const lines = testCases.map((tc) => Buffer.from(String(tc.input ?? ''), 'utf8').toString('base64'));
+    return [String(testCases.length), ...lines].join('\n');
 }
 
 /**
@@ -73,13 +94,14 @@ function parseInputForJava(input: string): string {
 }
 
 /**
- * Wrap user code in a main() driver that reads test input.
- * If the user code already has a main method, use it directly with stdin.
- * If the user defines a Solution class, wrap it with a test driver.
+ * Wrap user code in a main() driver that reads base64-encoded test inputs ONLY.
+ * Expected outputs are NEVER sent to stdin or embedded in generated source;
+ * comparison happens strictly server-side using parseMarkedOutput().
  */
-export function wrapJavaCode(userCode: string, testCases: TestCase[]): string {
+export function wrapJavaCode(userCode: string, _testCases: TestCase[], marker = '__FORGE_OUT__'): string {
     const hasMain = /public\s+static\s+void\s+main\s*\(/.test(userCode);
     const hasSolutionClass = /class\s+Solution\s*\{/.test(userCode);
+    const safeMarker = /^[A-Za-z0-9_]+$/.test(marker) ? marker : '__FORGE_OUT__';
 
     if (hasMain) {
         // User provides their own main — just use their code as-is
@@ -88,22 +110,24 @@ export function wrapJavaCode(userCode: string, testCases: TestCase[]): string {
     }
 
     if (hasSolutionClass) {
-        // Inputs arrive strictly over stdin (never interpolated into Java source).
+        // Inputs arrive strictly over stdin (base64-encoded, one per line after count).
+        // Expected outputs are never sent to the JVM process.
         return `
 import java.util.*;
 import java.io.*;
+import java.nio.charset.StandardCharsets;
 
 ${userCode}
 
 class Main {
     static String safe(String s) {
         if (s == null) return "";
-        return s.replace("\\r", " ").replace("\\n", " ").replace("||", "| |");
+        return s.replace("\\r", " ").replace("\\n", " ");
     }
 
     public static void main(String[] args) throws Exception {
         Solution sol = new Solution();
-        
+
         // Find the first public method (not main, not constructor)
         java.lang.reflect.Method[] methods = Solution.class.getDeclaredMethods();
         java.lang.reflect.Method targetMethod = null;
@@ -113,37 +137,31 @@ class Main {
                 break;
             }
         }
-        
+
         if (targetMethod == null) {
             System.out.println("__ERROR__:No public method found in Solution class");
             return;
         }
 
         Scanner scanner = new Scanner(System.in);
-        while (scanner.hasNextLine()) {
-            String line = scanner.nextLine().trim();
-            if (line.isEmpty()) continue;
-            
-            String[] parts = line.split("\\\\|\\\\|", -1);
-            String input = parts.length > 0 ? parts[0] : "";
-            String expected = parts.length > 1 ? parts[1] : "";
-            
-            long start = System.nanoTime();
+        if (!scanner.hasNextLine()) return;
+        int count = Integer.parseInt(scanner.nextLine().trim());
+        Base64.Decoder decoder = Base64.getDecoder();
+        String marker = "${safeMarker}";
+
+        for (int i = 0; i < count; i++) {
+            if (!scanner.hasNextLine()) break;
+            String encoded = scanner.nextLine().trim();
+            String input = encoded.isEmpty() ? "" : new String(decoder.decode(encoded), StandardCharsets.UTF_8);
+
             try {
                 Object result = invokeMethod(sol, targetMethod, input);
-                long elapsed = (System.nanoTime() - start) / 1_000_000;
                 String actual = formatResult(result);
-                boolean passed = actual.trim().equals(expected.trim()) || normalizeCompare(actual, expected);
-                System.out.println("__RESULT__:" + passed + "||" + safe(input) + "||" + safe(expected) + "||" + safe(actual) + "||" + elapsed);
+                System.out.println(marker + "O" + i + ":" + safe(actual));
             } catch (Throwable ex) {
-                long elapsed = (System.nanoTime() - start) / 1_000_000;
-                System.out.println("__RESULT__:false||" + safe(input) + "||" + safe(expected) + "||Runtime Error: " + safe(ex.getMessage()) + "||" + elapsed);
+                System.out.println(marker + "E" + i + ":Runtime Error: " + safe(ex.getMessage()));
             }
         }
-    }
-    
-    static boolean normalizeCompare(String a, String b) {
-        return a.replaceAll("\\\\s+", "").equals(b.replaceAll("\\\\s+", ""));
     }
     
     static String formatResult(Object result) {
@@ -239,7 +257,71 @@ class Main {
 }
 
 /**
- * Parse the Solution-mode harness output (`__RESULT__:passed||input||expected||actual||ms`).
+ * Parse marked harness output using @repo/judge's anti-tampering parser and
+ * compare actual stdout against expected output strictly server-side.
+ */
+export function parseMarkedOutput(
+    stdout: string,
+    testCases: TestCase[],
+    marker: string,
+    totalTimeMs = 0,
+    stderr = ''
+): JavaExecutionResult {
+    const safeMarker = /^[A-Za-z0-9_]+$/.test(marker) ? marker : '__FORGE_OUT__';
+    const entries = parseMarked(stdout, safeMarker, testCases.length);
+    const otherOutput = stdout
+        .split('\n')
+        .filter((l) => !l.startsWith(safeMarker) && !l.startsWith('__ERROR__:'))
+        .join('\n')
+        .trim();
+
+    if (entries.every((e) => e === null)) {
+        const errorLine = stdout.split('\n').find((l) => l.startsWith('__ERROR__:'));
+        const message = (errorLine ? errorLine.replace('__ERROR__:', '') : stderr || otherOutput || 'No output produced').trim();
+        return {
+            status: 'Runtime Error',
+            output: message,
+            executionTime: totalTimeMs,
+        };
+    }
+
+    const results: TestCaseResult[] = testCases.map((tc, i) => {
+        const entry = entries[i];
+        const expected = (tc.output || '').trim();
+        if (!entry) {
+            return {
+                passed: false,
+                input: tc.input,
+                expectedOutput: expected,
+                actualOutput: 'No result produced for this test case',
+                executionTime: 0,
+            };
+        }
+        if (!entry.ok) {
+            return {
+                passed: false,
+                input: tc.input,
+                expectedOutput: expected,
+                actualOutput: entry.text,
+                executionTime: 0,
+            };
+        }
+        return {
+            passed: outputMatches(entry.text, expected),
+            input: tc.input,
+            expectedOutput: expected,
+            actualOutput: entry.text,
+            executionTime: 0,
+        };
+    });
+
+    const summary = summarize(results, otherOutput);
+    summary.executionTime = totalTimeMs;
+    return summary;
+}
+
+/**
+ * Legacy parser retained for backward compatibility with callers inspecting `__RESULT__:` lines.
  */
 export function parseHarnessOutput(stdout: string): JavaExecutionResult {
     const results: TestCaseResult[] = [];
@@ -280,7 +362,7 @@ export function summarize(results: TestCaseResult[], output = ''): JavaExecution
 }
 
 /**
- * Execute Java code against test cases.
+ * Execute Java code against test cases (non-production local fallback only).
  */
 export async function executeJava(code: string, testCases: TestCase[]): Promise<JavaExecutionResult> {
     if (process.env.NODE_ENV === 'production') {
@@ -293,18 +375,15 @@ export async function executeJava(code: string, testCases: TestCase[]): Promise<
 
         const hasMain = /public\s+static\s+void\s+main\s*\(/.test(code);
         const hasSolutionClass = /class\s+Solution\s*\{/.test(code);
-        const wrappedCode = wrapJavaCode(code, testCases);
+        const marker = createHarnessMarker();
+        const wrappedCode = wrapJavaCode(code, testCases, marker);
 
         // Determine the main class name
         const classNameMatch = wrappedCode.match(/(?:public\s+)?class\s+(\w+)\s*\{/);
         const className = classNameMatch ? classNameMatch[1] : 'Main';
-        // Write all classes to files
         const sourceFile = path.join(workDir, `${className}.java`);
 
-        // If there's a Solution class AND a Main wrapper, we need both in one file
-        // or use the wrapped code which contains both
         if (hasSolutionClass && !hasMain) {
-            // Wrapped code has both Solution and Main — extract class names
             await fs.writeFile(path.join(workDir, 'Main.java'), wrappedCode, 'utf8');
         } else {
             await fs.writeFile(sourceFile, wrappedCode, 'utf8');
@@ -326,6 +405,14 @@ export async function executeJava(code: string, testCases: TestCase[]): Promise<
                 logger.warn('Java compilation warnings:', compileErr);
             }
         } catch (compileError: any) {
+            if (compileError?.code === 'ENOENT') {
+                return {
+                    status: 'judge_unavailable',
+                    output: 'Local Java compiler is not available.',
+                    executionTime: 0,
+                    retryable: true,
+                };
+            }
             const errMsg = (compileError.stderr || compileError.message || String(compileError))
                 .replace(/Picked up JAVA_TOOL_OPTIONS.*\n?/g, '')
                 .trim();
@@ -340,10 +427,11 @@ export async function executeJava(code: string, testCases: TestCase[]): Promise<
         const runClass = hasSolutionClass && !hasMain ? 'Main' : className;
 
         if (hasSolutionClass && !hasMain) {
-            // Solution class mode — feed test cases via stdin
-            const stdinData = testCases.map(tc => `${tc.input}||${tc.output}`).join('\n');
+            // Solution class mode — feed base64-encoded inputs ONLY (never expected outputs)
+            const stdinData = encodeInputsForHarness(testCases);
             await fs.writeFile(path.join(workDir, 'input.txt'), stdinData, 'utf8');
 
+            const start = Date.now();
             try {
                 const { stdout, stderr } = await execAsync(
                     `java -cp . ${runClass} < input.txt`,
@@ -353,8 +441,8 @@ export async function executeJava(code: string, testCases: TestCase[]): Promise<
                         env: JAVA_CHILD_ENV
                     }
                 );
-
-                return parseHarnessOutput(stdout);
+                const elapsed = Date.now() - start;
+                return parseMarkedOutput(stdout, testCases, marker, elapsed, stderr);
 
             } catch (runError: any) {
                 if (runError.killed) {

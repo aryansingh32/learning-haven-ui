@@ -209,8 +209,12 @@ export class TestSeriesService {
     return result.rows;
   }
 
-  static async getAttemptQuestions(attemptId: string, testId: string): Promise<QuestionRow[]> {
-    const snap = await pool.query(
+  static async getAttemptQuestions(
+    attemptId: string,
+    testId: string,
+    db: { query: typeof pool.query } = pool
+  ): Promise<QuestionRow[]> {
+    const snap = await db.query(
       `SELECT question_id AS id, question_group_id, question_type, body, options, correct_options,
               nat_answer, nat_tolerance, marks, negative_marks, topic, null::text AS difficulty,
               section_id, sort_order
@@ -224,9 +228,13 @@ export class TestSeriesService {
     return this.getTestQuestions(testId);
   }
 
-  private static async writeAttemptSnapshots(attemptId: string, questions: QuestionRow[]) {
+  private static async writeAttemptSnapshots(
+    client: { query: typeof pool.query },
+    attemptId: string,
+    questions: QuestionRow[]
+  ) {
     for (const q of questions) {
-      await pool.query(
+      await client.query(
         `INSERT INTO public.test_attempt_questions
            (attempt_id, question_id, sort_order, section_id, question_group_id, question_type,
             body, options, correct_options, nat_answer, nat_tolerance, marks, negative_marks, topic)
@@ -302,15 +310,25 @@ export class TestSeriesService {
         selected_options: null,
         nat_value: null,
       }));
-      const insertResult = await pool.query(
-        `INSERT INTO public.test_attempts
-           (user_id, test_id, status, started_at, expires_at, answers, total_questions, total_marks)
-         VALUES ($1, $2, 'in_progress', NOW(), NOW() + make_interval(secs => $3::int), $4::jsonb, $5, $6)
-         RETURNING *`,
-        [userId, testId, test.duration_seconds, JSON.stringify(initialAnswers), questions.length, totalMarks]
-      );
-      attempt = insertResult.rows[0];
-      await this.writeAttemptSnapshots(attempt.id, questions);
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+        const insertResult = await client.query(
+          `INSERT INTO public.test_attempts
+             (user_id, test_id, status, started_at, expires_at, answers, total_questions, total_marks)
+           VALUES ($1, $2, 'in_progress', NOW(), NOW() + make_interval(secs => $3::int), $4::jsonb, $5, $6)
+           RETURNING *`,
+          [userId, testId, test.duration_seconds, JSON.stringify(initialAnswers), questions.length, totalMarks]
+        );
+        attempt = insertResult.rows[0];
+        await this.writeAttemptSnapshots(client, attempt.id, questions);
+        await client.query('COMMIT');
+      } catch (err) {
+        await client.query('ROLLBACK').catch(() => {});
+        throw err;
+      } finally {
+        client.release();
+      }
     }
 
     return {
@@ -342,13 +360,13 @@ export class TestSeriesService {
   // Scores using the attempt's own server-persisted `answers` -- never a
   // client-supplied payload -- and pins submitted_at to the deadline when
   // called after expiry, so a late/manipulated client clock can't extend it.
-  private static async finalize(attempt: any) {
-    const questions = await this.getAttemptQuestions(attempt.id, attempt.test_id);
+  private static async finalize(attempt: any, db: { query: typeof pool.query } = pool) {
+    const questions = await this.getAttemptQuestions(attempt.id, attempt.test_id, db);
     const scoringQuestions = questions.map(toScoringQuestion);
     const answers: AnswerState[] = attempt.answers || [];
     const { totalScore, correctCount, totalMarks } = scoreAttempt(scoringQuestions, answers);
 
-    const result = await pool.query(
+    const result = await db.query(
       `UPDATE public.test_attempts
        SET status = 'completed', submitted_at = LEAST(NOW(), expires_at), score = $2, correct_count = $3, total_marks = $4
        WHERE id = $1 AND assignment_id IS NULL AND status = 'in_progress'
@@ -358,7 +376,7 @@ export class TestSeriesService {
     if (result.rows.length > 0) return result.rows[0];
 
     // Lost a race against a concurrent finalize -- return the authoritative row.
-    const fresh = await pool.query(`SELECT * FROM public.test_attempts WHERE id = $1 AND assignment_id IS NULL`, [attempt.id]);
+    const fresh = await db.query(`SELECT * FROM public.test_attempts WHERE id = $1 AND assignment_id IS NULL`, [attempt.id]);
     return fresh.rows[0];
   }
 
@@ -368,56 +386,117 @@ export class TestSeriesService {
     questionId: string,
     payload: { selectedOptions?: string[] | null; natValue?: number | null; markedForReview?: boolean }
   ) {
-    const attemptResult = await pool.query(
-      `SELECT * FROM public.test_attempts WHERE id = $1 AND user_id = $2 AND assignment_id IS NULL`,
-      [attemptId, userId]
-    );
-    let attempt = attemptResult.rows[0];
-    if (!attempt) throw new Error('Attempt not found');
-
-    attempt = await this.finalizeIfExpired(attempt);
-    if (attempt.status !== 'in_progress') {
-      throw new Error('Attempt already finalized');
+    if (payload.natValue !== undefined && payload.natValue !== null && !Number.isFinite(payload.natValue)) {
+      throw new Error('Invalid numeric answer');
     }
 
-    const answers: AnswerState[] = Array.isArray(attempt.answers) ? [...attempt.answers] : [];
-    const idx = answers.findIndex((a) => a.question_id === questionId);
-    if (idx < 0) {
-      throw new Error('Question not found in attempt');
+    const client = await pool.connect();
+    let committed = false;
+    try {
+      await client.query('BEGIN');
+      const attemptResult = await client.query(
+        `SELECT * FROM public.test_attempts WHERE id = $1 AND user_id = $2 AND assignment_id IS NULL FOR UPDATE`,
+        [attemptId, userId]
+      );
+      const attempt = attemptResult.rows[0];
+      if (!attempt) throw new Error('Attempt not found');
+
+      if (attempt.status !== 'in_progress') {
+        await client.query('COMMIT');
+        committed = true;
+        throw new Error('Attempt already finalized');
+      }
+      if (new Date(attempt.expires_at) <= new Date()) {
+        await this.finalize(attempt, client);
+        await client.query('COMMIT');
+        committed = true;
+        throw new Error('Attempt already finalized');
+      }
+
+      const answers: AnswerState[] = Array.isArray(attempt.answers) ? [...attempt.answers] : [];
+      const idx = answers.findIndex((a) => a.question_id === questionId);
+      if (idx < 0) {
+        throw new Error('Question not found in attempt');
+      }
+
+      if (Array.isArray(payload.selectedOptions) && payload.selectedOptions.length > 0) {
+        const snapRes = await client.query(
+          `SELECT question_type, options FROM public.test_attempt_questions WHERE attempt_id = $1 AND question_id = $2`,
+          [attemptId, questionId]
+        );
+        let qMeta = snapRes.rows[0];
+        if (!qMeta) {
+          // Legacy pre-S1 attempt created before snapshots existed.
+          const legacyRes = await client.query(
+            `SELECT q.question_type, q.options
+             FROM public.test_questions tq
+             JOIN public.testseries_questions q ON q.id = tq.question_id
+             WHERE tq.test_id = $1 AND q.id = $2`,
+            [attempt.test_id, questionId]
+          );
+          qMeta = legacyRes.rows[0];
+        }
+        if (!qMeta) {
+          throw new Error('Question not found in attempt');
+        }
+        if (qMeta.question_type === 'nat') {
+          throw new Error('Selected options are not allowed for this question type');
+        }
+        if ((qMeta.question_type === 'mcq' || qMeta.question_type === 'tf') && payload.selectedOptions.length > 1) {
+          throw new Error('Only one option may be selected for this question');
+        }
+        const validOptionIds = new Set(
+          Array.isArray(qMeta.options) ? qMeta.options.map((opt: any) => String(opt?.id)) : []
+        );
+        for (const optionId of payload.selectedOptions) {
+          if (typeof optionId !== 'string' || !validOptionIds.has(optionId)) {
+            throw new Error('Invalid option selected');
+          }
+        }
+      }
+
+      const prev = answers[idx];
+      const nextSelected = payload.selectedOptions !== undefined ? payload.selectedOptions : prev.selected_options;
+      const nextNat = payload.natValue !== undefined ? payload.natValue : prev.nat_value;
+      const hasAnswer =
+        (Array.isArray(nextSelected) && nextSelected.length > 0) ||
+        (nextNat !== undefined && nextNat !== null);
+
+      const status = hasAnswer
+        ? payload.markedForReview
+          ? 'answered_marked'
+          : 'answered'
+        : payload.markedForReview
+          ? 'marked_for_review'
+          : 'visited';
+
+      const entry: AnswerState = {
+        question_id: questionId,
+        status,
+        selected_options: nextSelected ?? null,
+        nat_value: nextNat ?? null,
+      };
+      answers[idx] = entry;
+
+      // Guard against concurrent expiry-finalize and Campus assignment attempts.
+      const updateResult = await client.query(
+        `UPDATE public.test_attempts SET answers = $2::jsonb WHERE id = $1 AND assignment_id IS NULL AND status = 'in_progress' RETURNING id`,
+        [attemptId, JSON.stringify(answers)]
+      );
+      if (updateResult.rows.length === 0) {
+        throw new Error('Attempt already finalized');
+      }
+      await client.query('COMMIT');
+      committed = true;
+      return { attemptId, questionId, status };
+    } catch (err) {
+      if (!committed) {
+        await client.query('ROLLBACK').catch(() => {});
+      }
+      throw err;
+    } finally {
+      client.release();
     }
-
-    const prev = answers[idx];
-    const nextSelected = payload.selectedOptions !== undefined ? payload.selectedOptions : prev.selected_options;
-    const nextNat = payload.natValue !== undefined ? payload.natValue : prev.nat_value;
-    const hasAnswer =
-      (Array.isArray(nextSelected) && nextSelected.length > 0) ||
-      (nextNat !== undefined && nextNat !== null);
-
-    const status = hasAnswer
-      ? payload.markedForReview
-        ? 'answered_marked'
-        : 'answered'
-      : payload.markedForReview
-        ? 'marked_for_review'
-        : 'visited';
-
-    const entry: AnswerState = {
-      question_id: questionId,
-      status,
-      selected_options: nextSelected ?? null,
-      nat_value: nextNat ?? null,
-    };
-    answers[idx] = entry;
-
-    // Guard against concurrent expiry-finalize and Campus assignment attempts.
-    const updateResult = await pool.query(
-      `UPDATE public.test_attempts SET answers = $2::jsonb WHERE id = $1 AND assignment_id IS NULL AND status = 'in_progress' RETURNING id`,
-      [attemptId, JSON.stringify(answers)]
-    );
-    if (updateResult.rows.length === 0) {
-      throw new Error('Attempt already finalized');
-    }
-    return { attemptId, questionId, status };
   }
 
   static async submitAttempt(userId: string, attemptId: string) {

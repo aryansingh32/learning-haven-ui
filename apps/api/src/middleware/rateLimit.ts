@@ -3,15 +3,35 @@ import rateLimit, { ipKeyGenerator, Options } from 'express-rate-limit';
 import RedisStore from 'rate-limit-redis';
 import redis from '../config/redis';
 import { env } from '../config/env';
+import logger from '../config/logger';
 
 type RateLimitConfig = Partial<Options> & {
   keyPrefix: string;
 };
 
+const STORE_WARN_INTERVAL_MS = 30_000;
+let lastStoreWarnAt = 0;
+
+function warnStoreError(prefix: string, err: unknown) {
+  const now = Date.now();
+  if (now - lastStoreWarnAt >= STORE_WARN_INTERVAL_MS) {
+    lastStoreWarnAt = now;
+    const message = err instanceof Error ? err.message : String(err);
+    logger.warn('Rate limit Redis store unavailable; failing open for this request', { prefix, error: message });
+  }
+}
+
 const store = (prefix: string) =>
   new RedisStore({
     prefix: `${env.RATE_LIMIT_REDIS_PREFIX}${prefix}:`,
-    sendCommand: (...args: string[]) => (redis as any).call(...args),
+    sendCommand: async (...args: string[]) => {
+      try {
+        return await (redis as any).call(...args);
+      } catch (err) {
+        warnStoreError(prefix, err);
+        throw err;
+      }
+    },
   });
 
 const userOrIpKey = (scope: string) => (req: any) => {
@@ -24,6 +44,7 @@ const createLimiter = ({ keyPrefix, ...options }: RateLimitConfig) =>
   rateLimit({
     standardHeaders: true,
     legacyHeaders: false,
+    passOnStoreError: true,
     store: store(keyPrefix),
     message: {
       success: false,

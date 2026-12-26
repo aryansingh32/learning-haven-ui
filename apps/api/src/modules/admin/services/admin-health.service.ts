@@ -1,79 +1,112 @@
 import fs from 'fs';
 import path from 'path';
-import { supabase, pool } from '../../../config/database';
-import { CacheService } from '../../core/services/cache.service';
+import { pool } from '../../../config/database';
+import redis from '../../../config/redis';
+import { env } from '../../../config/env';
 import logger from '../../../config/logger';
+
+function formatUptime(seconds: number): string {
+    const s = Math.max(0, Math.floor(seconds));
+    const days = Math.floor(s / 86400);
+    const hours = Math.floor((s % 86400) / 3600);
+    const mins = Math.floor((s % 3600) / 60);
+    if (days > 0) return `${days}d ${hours}h`;
+    if (hours > 0) return `${hours}h ${mins}m`;
+    return `${mins}m ${s % 60}s`;
+}
 
 export class AdminHealthService {
     static async getSystemHealth() {
         // Ping Database
-        const dbStart = Date.now();
-        let dbStatus = 'operational';
-        let dbPing = 0;
-        try {
-            await pool.query('SELECT 1');
-            dbPing = Date.now() - dbStart;
-        } catch (e) {
-            dbStatus = 'down';
+        let dbStatus: 'operational' | 'down' | 'unconfigured' = 'unconfigured';
+        let dbPing: number | null = null;
+        if (env.DATABASE_URL) {
+            const dbStart = Date.now();
+            try {
+                await pool.query('SELECT 1');
+                dbPing = Date.now() - dbStart;
+                dbStatus = 'operational';
+            } catch {
+                dbStatus = 'down';
+            }
         }
 
-        // Ping Redis (Auth Node / Cache)
-        const cacheStart = Date.now();
-        let cacheStatus = 'operational';
-        let cachePing = 0;
-        try {
-            await CacheService.get('health-ping');
-            cachePing = Date.now() - cacheStart;
-        } catch (e) {
-            cacheStatus = 'down';
+        // Ping Redis directly (avoid CacheService.get which swallows errors)
+        let cacheStatus: 'operational' | 'down' | 'unconfigured' = 'unconfigured';
+        let cachePing: number | null = null;
+        if (env.REDIS_URL) {
+            const cacheStart = Date.now();
+            try {
+                await redis.ping();
+                cachePing = Date.now() - cacheStart;
+                cacheStatus = 'operational';
+            } catch {
+                cacheStatus = 'down';
+            }
         }
 
-        // Mock recent errors (read from error log file if possible)
+        // Check Judge0 if configured
+        let judge0Status: 'operational' | 'down' | 'unconfigured' = 'unconfigured';
+        let judge0Ping: number | null = null;
+        const judge0Url = process.env.JUDGE0_URL || env.JUDGE0_URL;
+        if (judge0Url) {
+            const jStart = Date.now();
+            try {
+                const token = process.env.JUDGE0_AUTH_TOKEN || env.JUDGE0_AUTH_TOKEN;
+                const res = await fetch(`${judge0Url.replace(/\/+$/, '')}/about`, {
+                    headers: token ? { 'X-Auth-Token': token } : {},
+                    signal: AbortSignal.timeout(3000),
+                });
+                judge0Ping = Date.now() - jStart;
+                judge0Status = res.ok ? 'operational' : 'down';
+            } catch {
+                judge0Status = 'down';
+            }
+        }
+
+        // Read recent errors from today's error log file if present
         let recentErrors: any[] = [];
         try {
             const dateStr = new Date().toISOString().split('T')[0];
             const logPath = path.join(process.cwd(), 'logs', `error-${dateStr}.log`);
             if (fs.existsSync(logPath)) {
                 const logs = fs.readFileSync(logPath, 'utf8').split('\n').filter(Boolean);
-                recentErrors = logs.slice(-10).map((log, idx) => {
-                    const parsed = JSON.parse(log);
-                    return {
-                        id: parsed.requestId || idx,
-                        service: parsed.service || 'Core API',
-                        message: parsed.message,
-                        time: parsed.timestamp,
-                        level: parsed.level === 'error' ? 'critical' : 'warning',
-                    };
+                recentErrors = logs.slice(-10).flatMap((log, idx) => {
+                    try {
+                        const parsed = JSON.parse(log);
+                        return [{
+                            id: parsed.requestId || idx,
+                            service: parsed.service || 'Core API',
+                            message: parsed.message,
+                            time: parsed.timestamp,
+                            level: parsed.level === 'error' ? 'critical' : 'warning',
+                        }];
+                    } catch {
+                        return [];
+                    }
                 }).reverse();
             }
-        } catch (e) {
+        } catch {
             logger.warn('Failed to read error logs for health monitor');
         }
 
-        // Generate synthetic or real response time data
-        // For a real production app, we would query Prometheus, DataDog or Redis metrics
-        const mockResponseTimes = Array.from({ length: 24 }).map((_, i) => {
-            const hour = new Date();
-            hour.setHours(hour.getHours() - (23 - i));
-            return {
-                time: `${hour.getHours()}:00`,
-                api: Math.floor(Math.random() * 50) + 20,
-                db: Math.floor(Math.random() * 20) + 5,
-                auth: Math.floor(Math.random() * 30) + 10,
-            };
-        });
-
-        const systemDegraded = dbStatus === 'down' || cacheStatus === 'down';
+        const systemDegraded = dbStatus === 'down' || cacheStatus === 'down' || judge0Status === 'down';
 
         return {
             status: systemDegraded ? 'degraded' : 'operational',
             services: [
-                { name: 'Core API', status: 'operational', uptime: '99.99%', ping: '12ms' }, // Node is running if this returns
-                { name: 'Database', status: dbStatus, uptime: '99.98%', ping: `${dbPing}ms` },
-                { name: 'Redis / Auth', status: cacheStatus, uptime: '99.99%', ping: `${cachePing}ms` },
+                { name: 'Core API', status: 'operational', uptime: formatUptime(process.uptime()), ping: '—' },
+                { name: 'Database', status: dbStatus, uptime: '—', ping: dbPing !== null ? `${dbPing}ms` : '—' },
+                { name: 'Redis / Cache', status: cacheStatus, uptime: '—', ping: cachePing !== null ? `${cachePing}ms` : '—' },
+                { name: 'Judge0', status: judge0Status, uptime: '—', ping: judge0Ping !== null ? `${judge0Ping}ms` : '—' },
             ],
             errors: recentErrors,
-            responseTimes: mockResponseTimes
+            responseTimes: [],
+            currentLatencyMs: {
+                db: dbPing,
+                redis: cachePing,
+                judge0: judge0Ping,
+            },
         };
     }
 }

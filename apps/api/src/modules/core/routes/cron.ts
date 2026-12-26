@@ -145,17 +145,38 @@ router.post('/week-xp-snapshot', async (req, res) => {
  */
 router.post('/purge-personal-data', async (req, res) => {
     if (!verifyCronSecret(req, res)) return;
-    const run = async (sql: string) => {
-        try { return (await pool.query(sql)).rowCount ?? 0; } catch (error: any) {
+    const runInTx = async (client: any, savepoint: string, sql: string): Promise<number> => {
+        await client.query(`SAVEPOINT ${savepoint}`);
+        try {
+            const result = await client.query(sql);
+            await client.query(`RELEASE SAVEPOINT ${savepoint}`);
+            return result.rowCount ?? 0;
+        } catch (error: any) {
+            await client.query(`ROLLBACK TO SAVEPOINT ${savepoint}`);
+            await client.query(`RELEASE SAVEPOINT ${savepoint}`);
             if (error?.code === '42P01' || error?.code === '3F000') return 0; // table or schema not there yet
             throw error;
         }
     };
-    const devices = await run(`delete from public.user_devices where last_seen_at < now() - interval '180 days'`);
-    const signIns = await run(`delete from public.account_events where kind = 'sign_in' and occurred_at < now() - interval '1 year'`);
-    const snapshots = await run(`delete from campus.proctoring_snapshots where taken_at < now() - interval '90 days'`);
-    logger.info('Personal data purge', { devices, signIns, snapshots });
-    return res.json({ success: true, devices, signIns, snapshots });
+
+    const client = await pool.connect();
+    try {
+        await client.query('BEGIN');
+        // Set before savepoints so ROLLBACK TO SAVEPOINT keeps the transaction-local flag active.
+        await client.query(`SET LOCAL app.allow_retention_purge = 'on'`);
+        const devices = await runInTx(client, 'sp_devices', `delete from public.user_devices where last_seen_at < now() - interval '180 days'`);
+        const signIns = await runInTx(client, 'sp_signins', `delete from public.account_events where kind = 'sign_in' and occurred_at < now() - interval '1 year'`);
+        const snapshots = await runInTx(client, 'sp_snapshots', `delete from campus.proctoring_snapshots where taken_at < now() - interval '90 days'`);
+        await client.query('COMMIT');
+        logger.info('Personal data purge', { devices, signIns, snapshots });
+        return res.json({ success: true, devices, signIns, snapshots });
+    } catch (error: any) {
+        await client.query('ROLLBACK').catch(() => {});
+        logger.error('Personal data purge cron error:', { error });
+        return res.status(500).json({ error: 'Failed to purge personal data' });
+    } finally {
+        client.release();
+    }
 });
 
 export default router;

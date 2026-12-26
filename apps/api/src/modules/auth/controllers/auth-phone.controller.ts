@@ -1,20 +1,69 @@
 import { Request, Response } from 'express';
-import { supabase } from '../../../config/database';
+import { createAuthClient, supabase } from '../../../config/database';
 import logger from '../../../config/logger';
 import crypto from 'crypto';
 import axios from 'axios';
 import { v4 as uuidv4 } from 'uuid';
-import jwt from 'jsonwebtoken';
 
-if (process.env.NODE_ENV === 'production' && !process.env.OTP_SALT) {
-    throw new Error('OTP_SALT environment variable is required in production');
-}
-const OTP_SALT = process.env.OTP_SALT || 'development-otp-salt-12345';
+/**
+ * NOTE: Phone OTP sessions are minted through Supabase Auth (admin.generateLink
+ * magiclink -> verifyOtp) so tokens are genuine Supabase JWTs accepted by
+ * middleware/auth.ts (JWKS/ES256 or HS256) and RLS in all environments.
+ * Never sign tokens locally with JWT_SECRET — middleware/auth.ts rejects local
+ * JWTs in production. For native SMS OTP without magiclink exchange, configure
+ * Supabase Phone Auth provider (e.g. Twilio/MSG91 Send SMS hook) in Supabase.
+ */
+
 const MSG91_API_KEY = process.env.MSG91_API_KEY;
 const MSG91_TEMPLATE_ID = process.env.MSG91_TEMPLATE_ID;
 
+class ConfigMissingError extends Error {
+    statusCode = 503;
+    constructor(message: string) {
+        super(message);
+        this.name = 'ConfigMissingError';
+    }
+}
+
+function getOtpSalt(): string {
+    const salt = process.env.OTP_SALT;
+    if (!salt) {
+        throw new ConfigMissingError('Phone OTP service is not configured (OTP_SALT is missing)');
+    }
+    return salt;
+}
+
 function generateOtpHash(phone: string, otp: string): string {
-    return crypto.createHash('sha256').update(`${phone}:${otp}:${OTP_SALT}`).digest('hex');
+    const salt = getOtpSalt();
+    return crypto.createHash('sha256').update(`${phone}:${otp}:${salt}`).digest('hex');
+}
+
+async function mintSupabaseSession(email: string): Promise<{ access_token: string; refresh_token: string }> {
+    if (!email) {
+        throw new ConfigMissingError('Supabase session requires an email or configured Supabase Phone Auth provider');
+    }
+    const { data: linkData, error: linkError } = await supabase.auth.admin.generateLink({
+        type: 'magiclink',
+        email,
+    });
+    const hashedToken = linkData?.properties?.hashed_token;
+    if (linkError || !hashedToken) {
+        logger.error('Failed to generate Supabase magiclink token for phone auth', { error: linkError?.message });
+        throw new ConfigMissingError('Could not create Supabase session; verify Supabase Auth configuration');
+    }
+    const authClient = createAuthClient();
+    const { data: sessionData, error: verifyError } = await authClient.auth.verifyOtp({
+        token_hash: hashedToken,
+        type: 'magiclink',
+    });
+    if (verifyError || !sessionData?.session?.access_token) {
+        logger.error('Failed to exchange magiclink token for Supabase session', { error: verifyError?.message });
+        throw new ConfigMissingError('Could not create Supabase session; verify Supabase Auth configuration');
+    }
+    return {
+        access_token: sessionData.session.access_token,
+        refresh_token: sessionData.session.refresh_token,
+    };
 }
 
 export const phoneSendOtp = async (req: Request, res: Response) => {
@@ -25,9 +74,13 @@ export const phoneSendOtp = async (req: Request, res: Response) => {
     }
 
     try {
+        // Fail closed before storing OTP records when OTP_SALT is unset.
+        const otp = crypto.randomInt(100000, 1000000).toString();
+        const otpHash = generateOtpHash(phone, otp);
+
         // 1. Rate limit check: max 3 per hour
         const oneHourAgo = new Date(Date.now() - 60 * 60 * 1000).toISOString();
-        const { data: attempts, error: countError } = await supabase
+        const { data: attempts, count, error: countError } = await supabase
             .from('otp_verifications')
             .select('id', { count: 'exact' })
             .eq('phone', phone)
@@ -35,29 +88,21 @@ export const phoneSendOtp = async (req: Request, res: Response) => {
 
         if (countError) throw countError;
 
-        // Due to the way PostgREST works, count comes back in a separate property usually, 
-        // but supabase-js v2 returns count if requested.
-        const attemptCount = attempts?.length || 0;
+        const attemptCount = count ?? attempts?.length ?? 0;
 
         if (attemptCount >= 3) {
             return res.status(429).json({ error: 'Too many attempts. Wait 1 hour.' });
         }
 
-        // 2. Generate 6-digit OTP
-        const otp = crypto.randomInt(100000, 1000000).toString();
-
-        // 3. Hash OTP
-        const otpHash = generateOtpHash(phone, otp);
+        // 2. Store hashed OTP in DB
         const expiresAt = new Date(Date.now() + 5 * 60 * 1000).toISOString();
-
-        // 4. Store in DB
         const { error: insertError } = await supabase
             .from('otp_verifications')
             .insert([{ phone, otp_hash: otpHash, expires_at: expiresAt }]);
 
         if (insertError) throw insertError;
 
-        // 5. Send via MSG91 or log in non-production only
+        // 3. Send via MSG91 or log in non-production only
         if (!MSG91_API_KEY) {
             if (process.env.NODE_ENV === 'production') {
                 logger.error('MSG91_API_KEY is missing in production; refusing phone OTP send');
@@ -66,7 +111,6 @@ export const phoneSendOtp = async (req: Request, res: Response) => {
             }
             logger.info(`[DEV] Phone: ${phone}, OTP: ${otp}`);
         } else {
-            // Call MSG91 API
             try {
                 await axios.post('https://api.msg91.com/api/v5/otp', null, {
                     params: {
@@ -78,14 +122,15 @@ export const phoneSendOtp = async (req: Request, res: Response) => {
                 });
             } catch (msgErr: any) {
                 logger.error(`MSG91 Send Error: ${msgErr.message}`);
-                // Proceed anyway so user can retry, or fail?
-                // Let's fail if in production
                 return res.status(500).json({ error: 'Failed to send SMS' });
             }
         }
 
         return res.json({ success: true, expires_in: 300 });
     } catch (err: any) {
+        if (err instanceof ConfigMissingError) {
+            return res.status(503).json({ error: err.message });
+        }
         logger.error('phoneSendOtp error:', err);
         return res.status(500).json({ error: 'Internal server error' });
     }
@@ -97,8 +142,13 @@ export const phoneVerifyOtp = async (req: Request, res: Response) => {
     if (!phone || !otp) {
         return res.status(400).json({ error: 'Phone and OTP are required' });
     }
+    if (!/^[6-9]\d{9}$/.test(String(phone)) || !/^\d{6}$/.test(String(otp))) {
+        return res.status(400).json({ error: 'Invalid phone number or OTP format' });
+    }
 
     try {
+        const incomingHash = generateOtpHash(phone, otp);
+
         // 1. Find latest unverified OTP
         const { data: records, error } = await supabase
             .from('otp_verifications')
@@ -116,7 +166,6 @@ export const phoneVerifyOtp = async (req: Request, res: Response) => {
         const record = records[0];
 
         // 2. Compare hash in constant time, and increment attempts atomically to prevent race bypass
-        const incomingHash = generateOtpHash(phone, otp);
         const expectedBuf = Buffer.from(String(record.otp_hash || ''), 'hex');
         const incomingBuf = Buffer.from(incomingHash, 'hex');
         const isMatch = expectedBuf.length === incomingBuf.length && crypto.timingSafeEqual(expectedBuf, incomingBuf);
@@ -129,18 +178,14 @@ export const phoneVerifyOtp = async (req: Request, res: Response) => {
                 .lt('attempts', 3)
                 .select('attempts')
                 .maybeSingle();
-            if (!bump) {
-                await supabase.from('otp_verifications').delete().eq('id', record.id);
-                return res.status(429).json({ error: 'Maximum attempts reached. Request a new OTP.' });
-            }
-            if (bump.attempts >= 3) {
+            if (!bump || bump.attempts >= 3) {
                 await supabase.from('otp_verifications').delete().eq('id', record.id);
                 return res.status(429).json({ error: 'Maximum attempts reached. Request a new OTP.' });
             }
             return res.status(400).json({ error: 'Incorrect OTP', attempts_left: Math.max(0, 3 - bump.attempts) });
         }
 
-        // 5. Correct OTP -> mark verified
+        // 3. Correct OTP -> mark verified
         await supabase
             .from('otp_verifications')
             .update({ verified: true })
@@ -154,21 +199,12 @@ export const phoneVerifyOtp = async (req: Request, res: Response) => {
             .single();
 
         if (user) {
-            // User exists, create session
-            const token = jwt.sign({
-                aud: 'authenticated',
-                exp: Math.floor(Date.now() / 1000) + (60 * 60 * 24 * 7),
-                sub: user.id,
-                email: user.email,
-                phone: user.phone,
-                app_metadata: { provider: 'phone', providers: ['phone'] },
-                user_metadata: {},
-                role: 'authenticated'
-            }, process.env.JWT_SECRET as string);
+            const session = await mintSupabaseSession(user.email);
 
             return res.json({
                 isNewUser: false,
-                token,
+                token: session.access_token,
+                refresh_token: session.refresh_token,
                 user: {
                     id: user.id,
                     email: user.email,
@@ -177,10 +213,12 @@ export const phoneVerifyOtp = async (req: Request, res: Response) => {
                 }
             });
         } else {
-            // New user
             return res.json({ isNewUser: true, phone, verification_id: record.id });
         }
     } catch (err: any) {
+        if (err instanceof ConfigMissingError) {
+            return res.status(503).json({ error: err.message });
+        }
         logger.error('phoneVerifyOtp error:', err);
         return res.status(500).json({ error: 'Internal server error' });
     }
@@ -247,27 +285,18 @@ export const phoneCompleteProfile = async (req: Request, res: Response) => {
 
         if (profileError) {
             logger.error('Error inserting into public.users:', profileError);
-            // Roll back auth user so we don't leave an orphaned auth account behind
             await supabase.auth.admin.deleteUser(userId).catch((cleanupErr) => {
                 logger.error('Failed to roll back auth user after profile insert failure:', cleanupErr);
             });
             return res.status(500).json({ error: 'Failed to create user profile' });
         }
 
-        // 4. Create session JWT
-        const token = jwt.sign({
-            aud: 'authenticated',
-            exp: Math.floor(Date.now() / 1000) + (60 * 60 * 24 * 7),
-            sub: userId,
-            email: pseudoEmail,
-            phone: phone,
-            app_metadata: { provider: 'phone', providers: ['phone'] },
-            user_metadata: { full_name: name },
-            role: 'authenticated'
-        }, process.env.JWT_SECRET as string);
+        // 3. Mint genuine Supabase session (never sign locally with JWT_SECRET)
+        const session = await mintSupabaseSession(pseudoEmail);
 
         return res.status(201).json({
-            token,
+            token: session.access_token,
+            refresh_token: session.refresh_token,
             user: {
                 id: userId,
                 email: pseudoEmail,
@@ -277,6 +306,9 @@ export const phoneCompleteProfile = async (req: Request, res: Response) => {
         });
 
     } catch (err: any) {
+        if (err instanceof ConfigMissingError) {
+            return res.status(503).json({ error: err.message });
+        }
         logger.error('phoneCompleteProfile error:', err);
         return res.status(500).json({ error: 'Internal server error' });
     }
