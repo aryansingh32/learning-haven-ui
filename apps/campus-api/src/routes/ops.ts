@@ -3,8 +3,8 @@ import { Request, Router } from 'express';
 import { z } from 'zod';
 import { userOf } from '../auth';
 import { asSystem, asUser, Db } from '../db';
-import { badRequest, conflict, forbidden, notFound } from '../errors';
-import { requireAnyPermission, requirePermission } from '../permissions';
+import { badRequest, conflict, forbidden, HttpError, notFound } from '../errors';
+import { hasPermission, requireAnyPermission, requirePermission } from '../permissions';
 
 export const opsRouter = Router({ mergeParams: true });
 
@@ -66,8 +66,56 @@ function generateCardNumber(now = new Date()): string {
   return `ADM-${y}${m}${d}-${rand}`;
 }
 
+async function isControllerOrOrgManager(userId: string, orgId: string): Promise<boolean> {
+  return asUser(userId, async (db) => {
+    const { rows } = await db.query<{ ok: boolean }>(
+      `select (
+         campus.has_org_permission($1, 'org.manage')
+         or campus.is_platform_admin()
+         or exists (
+           select 1 from campus.org_memberships m
+            where m.org_id = $1 and m.user_id = $2 and m.status = 'active'
+              and m.role in ('owner', 'admin', 'exam_controller')
+         )
+       ) as ok`,
+      [orgId, userId]
+    );
+    return rows[0]?.ok === true;
+  });
+}
+
+async function requireRescheduleOrReopenPerm(userId: string, orgId: string): Promise<void> {
+  const allowed = await asUser(userId, async (db) => {
+    if (await hasPermission(db, orgId, 'assessments.create') || await hasPermission(db, orgId, 'org.manage')) {
+      return true;
+    }
+    const { rows } = await db.query<{ ok: boolean }>(
+      `select (
+         campus.is_platform_admin()
+         or exists (
+           select 1 from campus.org_memberships m
+            where m.org_id = $1 and m.user_id = $2 and m.status = 'active'
+              and m.role in ('owner', 'admin', 'exam_controller')
+         )
+       ) as ok`,
+      [orgId, userId]
+    );
+    return rows[0]?.ok === true;
+  });
+  if (!allowed) {
+    throw forbidden('Only assessment creators, Exam Controllers, or org managers can reschedule sessions or reopen attempts.');
+  }
+}
+
+async function lockRooms(db: Db, orgId: string, roomIds: Array<string | null | undefined>): Promise<void> {
+  const unique = [...new Set(roomIds.filter((id): id is string => Boolean(id)))].sort();
+  for (const roomId of unique) {
+    await db.query(`select pg_advisory_xact_lock(hashtext($1))`, [`${orgId}:${roomId}`]);
+  }
+}
+
 function generateVerificationCode(): string {
-  return `FC-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
+  return `FC-${crypto.randomBytes(8).toString('hex').toUpperCase()}`;
 }
 
 interface ConflictReport {
@@ -472,6 +520,7 @@ opsRouter.post('/schedule/bulk', async (req, res) => {
   const body = bulkScheduleBody.parse(req.body);
 
   const result = await asUser(userId, async (db) => {
+    await lockRooms(db, orgId, body.sessions.map((s) => s.roomId));
     const conflicts: Array<{ index: number; sessionLabel: string; report: ConflictReport }> = [];
 
     // Check internal conflicts between items in the batch itself as well as DB conflicts
@@ -574,6 +623,7 @@ opsRouter.post('/sessions', async (req, res) => {
     .parse(req.body);
 
   const created = await asUser(userId, async (db) => {
+    await lockRooms(db, orgId, [body.roomId]);
     if (!body.ignoreConflicts) {
       const report = await detectScheduleConflicts(db, orgId, body);
       if (report.hasConflicts) throw conflict('Schedule conflicts detected.', report);
@@ -1495,12 +1545,25 @@ opsRouter.post('/assignments/:assignmentId/authorize-start', async (req, res) =>
       userId: uuid,
       authorized: z.boolean(),
       sessionId: uuid.nullable().optional(),
-      requireIdentityVerified: z.boolean().default(true),
+      requireIdentityVerified: z.boolean().optional(),
+      reason: z.string().trim().min(5).max(500).optional(),
     })
     .parse(req.body);
 
+  const wantsOverride = body.authorized && body.requireIdentityVerified === false;
+  if (wantsOverride) {
+    const canOverride = await isControllerOrOrgManager(userId, orgId);
+    if (!canOverride) {
+      throw forbidden('Only an Exam Controller or org manager may override identity verification.');
+    }
+    if (!body.reason) {
+      throw badRequest('A reason (at least 5 characters) is required to override identity verification.');
+    }
+  }
+
   const row = await asUser(userId, async (db) => {
-    if (body.authorized && body.requireIdentityVerified) {
+    let verifiedFlag = false;
+    if (body.authorized) {
       const existing = (
         await db.query<{ identity_verified: boolean }>(
           `select identity_verified from campus.exam_attendance
@@ -1508,31 +1571,46 @@ opsRouter.post('/assignments/:assignmentId/authorize-start', async (req, res) =>
           [orgId, assignmentId, body.userId]
         )
       ).rows[0];
-      if (!existing?.identity_verified) {
-        throw badRequest('Verify student identity before authorizing exam start.');
+      verifiedFlag = Boolean(existing?.identity_verified);
+      if (!verifiedFlag) {
+        if (!wantsOverride) {
+          throw badRequest('Verify student identity before authorizing exam start.');
+        }
+        await db.query(`select set_config('app.allow_auth_override', 'on', true)`);
       }
     }
 
-    return (
+    const saved = (
       await db.query(
         `insert into campus.exam_attendance
-           (org_id, assignment_id, session_id, user_id, status, checked_in_at, start_authorized, authorized_by, authorized_at)
-         values ($1, $2, $3, $4, case when $5 then 'present' else 'checked_in' end, now(), $5, case when $5 then $6 else null end, case when $5 then now() else null end)
+           (org_id, assignment_id, session_id, user_id, status, checked_in_at, identity_verified, start_authorized, authorized_by, authorized_at)
+         values ($1, $2, $3, $4, case when $5 then 'present' else 'checked_in' end, now(), $7, $5, case when $5 then $6::uuid else null end, case when $5 then now() else null end)
          on conflict (assignment_id, user_id) do update set
            session_id = coalesce(excluded.session_id, campus.exam_attendance.session_id),
            start_authorized = excluded.start_authorized,
-           authorized_by = case when excluded.start_authorized then $6 else null end,
+           authorized_by = case when excluded.start_authorized then $6::uuid else null end,
            authorized_at = case when excluded.start_authorized then now() else null end,
            status = case when excluded.start_authorized and campus.exam_attendance.status in ('expected', 'checked_in')
                          then 'present' else campus.exam_attendance.status end
          returning id, assignment_id as "assignmentId", user_id as "userId", status,
                    identity_verified as "identityVerified", start_authorized as "startAuthorized",
                    authorized_by as "authorizedBy", authorized_at as "authorizedAt"`,
-        [orgId, assignmentId, body.sessionId ?? null, body.userId, body.authorized, userId]
+        [orgId, assignmentId, body.sessionId ?? null, body.userId, body.authorized, userId, verifiedFlag]
       )
     ).rows[0];
+    return { saved, overrodeIdentity: wantsOverride && !saved.identityVerified };
   });
-  res.json(row);
+
+  if (row.overrodeIdentity) {
+    await asSystem((db) =>
+      db.query(
+        `insert into campus.audit_log (org_id, actor_id, action, entity, entity_id, summary, changes)
+         values ($1, $2, 'update', 'exam_attendance', $3, 'Identity verification override on start authorization', $4::jsonb)`,
+        [orgId, userId, row.saved.id, JSON.stringify({ userId: body.userId, assignmentId, reason: body.reason })]
+      )
+    );
+  }
+  res.json(row.saved);
 });
 
 opsRouter.post('/assignments/:assignmentId/mark-absentees', async (req, res) => {
@@ -1618,6 +1696,7 @@ opsRouter.post('/assignments/:assignmentId/admit-cards/generate', async (req, re
                (org_id, assignment_id, user_id, card_number, verification_code, room_label, seat_number, issued_by, issued_at, revoked_at)
              values ($1, $2, $3, $4, $5, $6, $7, $8, now(), null)
              on conflict (assignment_id, user_id) do update set
+               verification_code = excluded.verification_code,
                room_label = excluded.room_label,
                seat_number = excluded.seat_number,
                issued_by = excluded.issued_by,
@@ -1965,7 +2044,7 @@ opsRouter.post('/sessions/:sessionId/resume', async (req, res) => {
 opsRouter.post('/sessions/:sessionId/reschedule', async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
-  await requireAnyPermission(userId, orgId, [...OPS_WRITE_PERMS]);
+  await requireRescheduleOrReopenPerm(userId, orgId);
   const sessionId = uuid.parse(req.params.sessionId);
   const body = z
     .object({
@@ -1980,14 +2059,18 @@ opsRouter.post('/sessions/:sessionId/reschedule', async (req, res) => {
 
   const result = await asUser(userId, async (db) => {
     const existing = (
-      await db.query<{ assignment_id: string; room_id: string | null }>(
-        `select assignment_id, room_id from campus.exam_sessions where id = $1 and org_id = $2`,
+      await db.query<{ assignment_id: string; room_id: string | null; status: string }>(
+        `select assignment_id, room_id, status from campus.exam_sessions where id = $1 and org_id = $2 for update`,
         [sessionId, orgId]
       )
     ).rows[0];
     if (!existing) throw notFound('Exam session not found.');
+    if (existing.status === 'completed' || existing.status === 'cancelled') {
+      throw conflict(`Cannot reschedule a ${existing.status} exam session.`);
+    }
 
     const targetRoomId = body.roomId === undefined ? existing.room_id : body.roomId;
+    await lockRooms(db, orgId, [existing.room_id, targetRoomId]);
     if (!body.allowConflicts) {
       const report = await detectScheduleConflicts(db, orgId, {
         assignmentId: existing.assignment_id,
@@ -2009,12 +2092,13 @@ opsRouter.post('/sessions/:sessionId/reschedule', async (req, res) => {
                 delay_minutes = 0,
                 pause_reason = null,
                 overdue_flagged_at = null
-          where id = $1 and org_id = $2
+          where id = $1 and org_id = $2 and status not in ('completed', 'cancelled')
           returning id, assignment_id as "assignmentId", room_id as "roomId",
                     starts_at as "startsAt", ends_at as "endsAt", status`,
         [sessionId, orgId, body.startsAt, body.endsAt, targetRoomId]
       )
     ).rows[0];
+    if (!session) throw conflict('Exam session can no longer be rescheduled.');
 
     const interruption = (
       await db.query(
@@ -2035,7 +2119,7 @@ opsRouter.post('/sessions/:sessionId/reschedule', async (req, res) => {
 opsRouter.post('/attempts/:attemptId/reopen', async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
-  await requireAnyPermission(userId, orgId, [...OPS_WRITE_PERMS]);
+  await requireRescheduleOrReopenPerm(userId, orgId);
   const attemptId = uuid.parse(req.params.attemptId);
   const body = z
     .object({
@@ -2044,6 +2128,10 @@ opsRouter.post('/attempts/:attemptId/reopen', async (req, res) => {
       reopenedUntil: z.coerce.date().optional(),
     })
     .parse(req.body);
+
+  if (body.reopenedUntil && body.reopenedUntil.getTime() > Date.now() + 360 * 60_000) {
+    throw badRequest('Reopened expiry cannot exceed 360 minutes from now.');
+  }
 
   // First prove access via asUser (RLS checks org_id + permission)
   const target = await asUser(userId, async (db) => {
@@ -2073,24 +2161,32 @@ opsRouter.post('/attempts/:attemptId/reopen', async (req, res) => {
 
   // Execute explicit audited reopen inside a system transaction with SET LOCAL app.allow_reopen = 'on'
   const result = await asSystem(async (db) => {
+    const policy = (
+      await db.query<{ grade_locked: boolean }>(
+        `select grade_locked from campus.assignment_eval_policies where org_id = $1 and assignment_id = $2`,
+        [orgId, target.assignment_id]
+      )
+    ).rows[0];
+    if (policy?.grade_locked) {
+      throw new HttpError(423, 'Grades are locked for this assignment. Unlock grades before reopening an attempt.', undefined, 'GRADES_LOCKED');
+    }
+    const assign = (
+      await db.query<{ results_released_at: string | null }>(
+        `select results_released_at from campus.assignments where id = $1 and org_id = $2`,
+        [target.assignment_id, orgId]
+      )
+    ).rows[0];
+    if (assign?.results_released_at) {
+      throw conflict('Results have already been released for this assignment; attempts cannot be reopened.');
+    }
+
     await db.query(`select set_config('app.allow_reopen', 'on', true)`);
 
     const reopenedUntil = body.reopenedUntil ?? new Date(Date.now() + Math.max(body.extraMinutes, 5) * 60_000);
     const minValidExpiry = new Date(new Date(target.started_at).getTime() + 60_000);
     const finalExpiry = reopenedUntil > minValidExpiry ? reopenedUntil : minValidExpiry;
 
-    const reopening = (
-      await db.query(
-        `insert into campus.attempt_reopenings
-           (org_id, assignment_id, attempt_id, user_id, reason, extra_minutes, reopened_until, authorized_by)
-         values ($1, $2, $3, $4, $5, $6, $7, $8)
-         returning id, assignment_id as "assignmentId", attempt_id as "attemptId", user_id as "userId",
-                   reason, extra_minutes as "extraMinutes", reopened_until as "reopenedUntil",
-                   authorized_by as "authorizedBy", created_at as "createdAt"`,
-        [orgId, target.assignment_id, attemptId, target.user_id, body.reason, body.extraMinutes, finalExpiry, userId]
-      )
-    ).rows[0];
-
+    // Atomically transition attempt FIRST before writing reopen audit records.
     const attempt = (
       await db.query(
         `update public.test_attempts
@@ -2101,6 +2197,21 @@ opsRouter.post('/attempts/:attemptId/reopen', async (req, res) => {
           where id = $1 and org_id = $2 and status = 'completed'
           returning id, status, expires_at as "expiresAt"`,
         [attemptId, orgId, finalExpiry]
+      )
+    ).rows[0];
+    if (!attempt) {
+      throw conflict('This attempt is no longer completed and cannot be reopened.');
+    }
+
+    const reopening = (
+      await db.query(
+        `insert into campus.attempt_reopenings
+           (org_id, assignment_id, attempt_id, user_id, reason, extra_minutes, reopened_until, authorized_by)
+         values ($1, $2, $3, $4, $5, $6, $7, $8)
+         returning id, assignment_id as "assignmentId", attempt_id as "attemptId", user_id as "userId",
+                   reason, extra_minutes as "extraMinutes", reopened_until as "reopenedUntil",
+                   authorized_by as "authorizedBy", created_at as "createdAt"`,
+        [orgId, target.assignment_id, attemptId, target.user_id, body.reason, body.extraMinutes, finalExpiry, userId]
       )
     ).rows[0];
 
@@ -2410,6 +2521,10 @@ opsRouter.put('/assignments/:assignmentId/accommodations-v2/:studentId', async (
   const body = accommodationV2Body.parse(req.body);
 
   const row = await asUser(userId, async (db) => {
+    const exists = (await db.query(`select 1 from campus.assignments where id = $1 and org_id = $2`, [assignmentId, orgId])).rowCount;
+    if (!exists) throw notFound('Assignment not found.');
+    const enrolled = (await db.query(`select 1 from campus.assignment_students($1) where user_id = $2`, [assignmentId, studentId])).rowCount;
+    if (!enrolled) throw badRequest('That student is not assigned to this exam.');
     return (
       await db.query(
         `insert into campus.assignment_accommodations
@@ -2641,7 +2756,7 @@ opsRouter.get('/controller/overview', async (req, res) => {
       db.query<{ inProgress: number; completed: number; pendingEvaluations: number }>(
         `select count(*) filter (where status = 'in_progress')::int as "inProgress",
                 count(*) filter (where status = 'completed')::int as completed,
-                count(*) filter (where status = 'completed' and score is null)::int as "pendingEvaluations"
+                count(*) filter (where status = 'completed' and (score is null or grading_status in ('pending', 'partial')))::int as "pendingEvaluations"
            from public.test_attempts
           where org_id = $1`,
         [orgId]
@@ -2703,9 +2818,16 @@ opsRouter.get('/controller/overview', async (req, res) => {
           limit 20`,
         [orgId]
       ),
-      // Note: audit_log RLS only lets org.manage / members.manage / audit.view see rows; gracefully return [] if caller lacks audit.view.
-      db
-        .query<{
+      // Note: audit_log RLS only lets org.manage / members.manage / audit.view see rows; check up front so PG tx never aborts.
+      (async () => {
+        const canAudit =
+          (await hasPermission(db, orgId, 'audit.view'))
+          || (await hasPermission(db, orgId, 'org.manage'))
+          || (await hasPermission(db, orgId, 'members.manage'));
+        if (!canAudit) {
+          return { rows: [] as Array<{ id: string; actorId: string | null; action: string; entity: string; summary: string | null; createdAt: string }> };
+        }
+        return db.query<{
           id: string;
           actorId: string | null;
           action: string;
@@ -2724,8 +2846,8 @@ opsRouter.get('/controller/overview', async (req, res) => {
             order by created_at desc
             limit 20`,
           [orgId]
-        )
-        .catch(() => ({ rows: [] })),
+        );
+      })(),
     ]);
 
     return {

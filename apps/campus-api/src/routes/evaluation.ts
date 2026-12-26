@@ -598,7 +598,8 @@ evaluationRouter.get('/pending-queue', async (req, res) => {
         source,
         assignmentId,
         assignmentTitle,
-        attemptId,
+        attemptId: blind ? blindTokenOf(assignmentId, attemptId) : attemptId,
+        ...(blind ? { blindToken: blindTokenOf(assignmentId, attemptId) } : {}),
         blinded: blind,
         studentLabel: blind ? blindTokenOf(assignmentId, attemptId) : (identity.name ?? identity.email ?? 'Student'),
         rollNumber: blind ? null : (identity.rollNumber ?? null),
@@ -788,8 +789,8 @@ evaluationRouter.post('/assignments/:assignmentId/lock', async (req, res) => {
     );
     await db.query(
       `insert into campus.audit_log (org_id, actor_id, action, entity, entity_id, summary, changes)
-       values ($1, $2, 'lock', 'assignment_eval_policies', $3, $4, $5::jsonb)`,
-      [orgId, userId, assignmentId, 'Locked assignment grades', JSON.stringify({ reason: body.reason ?? 'Grades finalized and locked' })]
+       values ($1, $2, 'update', 'assignment_eval_policies', $3, $4, $5::jsonb)`,
+      [orgId, userId, assignmentId, 'Locked assignment grades', JSON.stringify({ event: 'grade_lock', reason: body.reason ?? 'Grades finalized and locked' })]
     );
     return loadPolicy(db, orgId, assignmentId);
   });
@@ -848,8 +849,8 @@ evaluationRouter.post('/assignments/:assignmentId/unlock', async (req, res) => {
     }
     await db.query(
       `insert into campus.audit_log (org_id, actor_id, action, entity, entity_id, summary, changes)
-       values ($1, $2, 'unlock', 'assignment_eval_policies', $3, $4, $5::jsonb)`,
-      [orgId, userId, assignmentId, 'Unlocked assignment grades', JSON.stringify({ reason: body.reason })]
+       values ($1, $2, 'update', 'assignment_eval_policies', $3, $4, $5::jsonb)`,
+      [orgId, userId, assignmentId, 'Unlocked assignment grades', JSON.stringify({ event: 'grade_unlock', reason: body.reason })]
     );
     return loadPolicy(db, orgId, assignmentId);
   });
@@ -1110,7 +1111,7 @@ evaluationRouter.get('/assignments/:assignmentId/evaluators', async (req, res) =
       gradeLocked: policy.gradeLocked,
       assignments: rows.map((r) => ({
         id: r.id,
-        attemptId: r.attempt_id,
+        attemptId: blind ? blindTokenOf(assignmentId, r.attempt_id) : r.attempt_id,
         evaluatorId: r.evaluator_id,
         evaluatorName: r.eval_name ?? r.eval_email,
         passNumber: r.pass_number,
@@ -1194,6 +1195,13 @@ evaluationRouter.get('/assignments/:assignmentId/scores', async (req, res) => {
   await requireAnyPermission(userId, orgId, [...STAFF_READ_PERMS]);
   const assignment = await ensureAssignmentInOrg(orgId, assignmentId);
 
+  const canSeeAllPasses = await asUser(userId, async (db) => (
+    (await hasPermission(db, orgId, 'assessments.create'))
+    || (await hasPermission(db, orgId, 'org.manage'))
+    || (await hasPermission(db, orgId, 'reports.view'))
+    || (await hasPermission(db, orgId, 'audit.view'))
+  ));
+
   const payload = await asSystem(async (db) => {
     const policy = await loadPolicy(db, orgId, assignmentId);
     const blind = policy.enforceBlind; // Server-side enforcement; ignore any client query param!
@@ -1258,6 +1266,9 @@ evaluationRouter.get('/assignments/:assignmentId/scores', async (req, res) => {
 
     const scoresByAttempt = new Map<string, typeof scores>();
     for (const s of scores) {
+      if (!canSeeAllPasses && s.evaluator_id !== userId && s.status !== 'approved' && s.status !== 'locked') {
+        continue;
+      }
       const list = scoresByAttempt.get(s.attempt_id) ?? [];
       list.push(s);
       scoresByAttempt.set(s.attempt_id, list);
@@ -1291,7 +1302,7 @@ evaluationRouter.get('/assignments/:assignmentId/scores', async (req, res) => {
       const varianceExceeded = variance > policy.varianceThreshold;
 
       return {
-        attemptId: a.id,
+        attemptId: blind ? blindTokenOf(assignmentId, a.id) : a.id,
         status: a.status,
         score: a.score !== null ? Number(a.score) : null,
         totalMarks: Number(a.total_marks),
@@ -1357,7 +1368,7 @@ evaluationRouter.post('/assignments/:assignmentId/scores', async (req, res) => {
       const criteria = await loadRubricCriteria(db, orgId, policy.rubricId);
       const calc = calculateRubricTotal(criteria, body.rubricBreakdown);
       if (calc.errors.length > 0) throw badRequest(calc.errors.join(' '));
-      marks = marks ?? Math.min(qInfo.maxMarks, calc.awardedMarks);
+      marks = Math.min(qInfo.maxMarks, calc.awardedMarks);
       normalizedBreakdown = calc.normalized;
     }
 
@@ -1561,6 +1572,29 @@ evaluationRouter.post('/assignments/:assignmentId/moderate', async (req, res) =>
     const policy = await loadPolicy(db, orgId, assignmentId);
     assertNotLocked(policy);
 
+    // Prevent self-moderation: actor cannot moderate or approve scores they authored.
+    const { rows: targetScores } = await db.query<{
+      id: string;
+      question_id: string;
+      pass_number: number;
+      evaluator_id: string;
+      marks: string;
+      feedback: string | null;
+    }>(
+      `select id, question_id, pass_number, evaluator_id, marks, feedback
+         from campus.evaluation_scores
+        where org_id = $1
+          and assignment_id = $2
+          and attempt_id = $3
+          and ($4::uuid is null or question_id = $4::uuid)
+          and ($5::int is null or pass_number = $5::int)
+        for update`,
+      [orgId, assignmentId, body.attemptId, body.questionId ?? null, body.passNumber ?? null]
+    );
+    if (targetScores.some((s) => s.evaluator_id === userId)) {
+      throw forbidden('You cannot moderate or approve evaluation scores that you authored.');
+    }
+
     let attemptScore: number | null = null;
     if (body.adjustedMarks !== undefined) {
       if (!body.questionId) throw badRequest('questionId is required when adjusting marks during moderation.');
@@ -1639,7 +1673,20 @@ evaluationRouter.post('/assignments/:assignmentId/moderate', async (req, res) =>
         throw notFound('No matching evaluation score rows found to moderate.');
       }
       if (body.action === 'approve') {
+        const byQuestion = new Map<string, Array<{ question_id: string; marks: string; feedback: string | null }>>();
         for (const r of updated.rows as Array<{ question_id: string; marks: string; feedback: string | null }>) {
+          const list = byQuestion.get(r.question_id) ?? [];
+          list.push(r);
+          byQuestion.set(r.question_id, list);
+        }
+        const ambiguous = [...byQuestion.entries()].find(([, list]) => list.length > 1);
+        if (ambiguous && !body.passNumber) {
+          throw conflict(
+            'Multiple evaluator passes exist for one or more questions. Reconcile them explicitly or specify passNumber and questionId before approving.'
+          );
+        }
+        for (const [, list] of byQuestion.entries()) {
+          const r = list[0];
           const synced = await syncAttemptManualScore(
             db,
             orgId,
@@ -1691,15 +1738,25 @@ async function resolveBulkGradeRows(
        from public.test_attempts ta
        join public.users u on u.id = ta.user_id
        left join campus.org_memberships m on m.org_id = ta.org_id and m.user_id = ta.user_id
-      where ta.org_id = $1 and ta.assignment_id = $2`,
+      where ta.org_id = $1 and ta.assignment_id = $2
+      order by (ta.status = 'completed') desc, ta.submitted_at desc nulls last, ta.created_at desc`,
     [orgId, assignmentId]
   );
 
-  const byAttemptId = new Map(attempts.map((a) => [a.id.toLowerCase(), a]));
-  const byEmail = new Map(attempts.map((a) => [a.email.toLowerCase(), a]));
-  const byRoll = new Map(attempts.filter((a) => a.roll_number).map((a) => [a.roll_number!.toLowerCase(), a]));
+  const byAttemptId = new Map<string, (typeof attempts)[number]>();
+  const byEmail = new Map<string, (typeof attempts)[number]>();
+  const byRoll = new Map<string, (typeof attempts)[number]>();
+  for (const a of attempts) {
+    byAttemptId.set(a.id.toLowerCase(), a);
+    const eKey = a.email.toLowerCase();
+    if (!byEmail.has(eKey)) byEmail.set(eKey, a);
+    if (a.roll_number) {
+      const rKey = a.roll_number.toLowerCase();
+      if (!byRoll.has(rKey)) byRoll.set(rKey, a);
+    }
+  }
 
-  const resolved: Array<{
+  const dedupedByKey = new Map<string, {
     line: number;
     attemptId: string;
     studentLabel: string;
@@ -1709,7 +1766,7 @@ async function resolveBulkGradeRows(
     maxMarks: number;
     feedback: string | null;
     reason: string | null;
-  }> = [];
+  }>();
   const unresolvedErrors: Array<{ line: number; message: string }> = [...parsed.errors];
 
   for (const row of parsed.rows) {
@@ -1727,7 +1784,7 @@ async function resolveBulkGradeRows(
       continue;
     }
     const prevAns = (attempt.answers ?? []).find((a) => a.question_id === row.questionId);
-    resolved.push({
+    dedupedByKey.set(`${attempt.id}:${row.questionId}`, {
       line: row.line,
       attemptId: attempt.id,
       studentLabel: policy.enforceBlind ? blindTokenOf(assignmentId, attempt.id) : (attempt.roll_number ?? attempt.email),
@@ -1739,6 +1796,7 @@ async function resolveBulkGradeRows(
       reason: row.reason,
     });
   }
+  const resolved = [...dedupedByKey.values()];
 
   return {
     enforceBlind: policy.enforceBlind,
@@ -1757,11 +1815,18 @@ evaluationRouter.post('/assignments/:assignmentId/bulk-grades/preview', async (r
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   const assignmentId = uuid.parse(req.params.assignmentId);
-  await requireAnyPermission(userId, orgId, [...SCORE_WRITE_PERMS]);
+  await requireAnyPermission(userId, orgId, [...POLICY_WRITE_PERMS]);
   const assignment = await ensureAssignmentInOrg(orgId, assignmentId);
 
   const body = z.object({ csv: z.string().min(1).max(2_000_000) }).parse(req.body);
   const preview = await asSystem((db) => resolveBulkGradeRows(db, orgId, assignmentId, assignment.test_id, body.csv));
+  if (preview.enforceBlind) {
+    res.json({
+      ...preview,
+      resolved: preview.resolved.map((r) => ({ ...r, attemptId: blindTokenOf(assignmentId, r.attemptId) })),
+    });
+    return;
+  }
   res.json(preview);
 });
 
@@ -1769,7 +1834,7 @@ evaluationRouter.post('/assignments/:assignmentId/bulk-grades', async (req, res)
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   const assignmentId = uuid.parse(req.params.assignmentId);
-  await requireAnyPermission(userId, orgId, [...SCORE_WRITE_PERMS]);
+  await requireAnyPermission(userId, orgId, [...POLICY_WRITE_PERMS]);
   const assignment = await ensureAssignmentInOrg(orgId, assignmentId);
 
   const body = z.object({
@@ -1780,6 +1845,9 @@ evaluationRouter.post('/assignments/:assignmentId/bulk-grades', async (req, res)
   const outcome = await asSystem(async (db) => {
     const policy = await loadPolicy(db, orgId, assignmentId);
     assertNotLocked(policy);
+    if (policy.evaluatorsRequired > 1 || policy.moderationRequired) {
+      await requireControllerOrOrgManage(userId, orgId);
+    }
 
     const preview = await resolveBulkGradeRows(db, orgId, assignmentId, assignment.test_id, body.csv);
     if (preview.resolved.length === 0) {
@@ -1866,7 +1934,8 @@ evaluationRouter.get('/assignments/:assignmentId/adjustments', async (req, res) 
       enforceBlind: policy.enforceBlind,
       adjustments: rows.map((r) => ({
         id: r.id,
-        attemptId: r.attempt_id,
+        attemptId: policy.enforceBlind ? blindTokenOf(assignmentId, r.attempt_id) : r.attempt_id,
+        ...(policy.enforceBlind ? { blindToken: blindTokenOf(assignmentId, r.attempt_id) } : {}),
         questionId: r.question_id,
         studentLabel: policy.enforceBlind ? blindTokenOf(assignmentId, r.attempt_id) : (r.student_name ?? r.student_email),
         oldMarks: r.old_marks !== null ? Number(r.old_marks) : null,
@@ -1893,20 +1962,24 @@ evaluationRouter.post('/attempts/:attemptId/adjust', async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   const attemptId = uuid.parse(req.params.attemptId);
-  await requireAnyPermission(userId, orgId, [...SCORE_WRITE_PERMS]);
+  await requireAnyPermission(userId, orgId, [...POLICY_WRITE_PERMS]);
 
   const body = adjustAttemptSchema.parse(req.body);
 
   const outcome = await asSystem(async (db) => {
-    const { rows: attRows } = await db.query<{ id: string; assignment_id: string | null; test_id: string }>(
-      `select id, assignment_id, test_id from public.test_attempts where id = $1 and org_id = $2`,
+    const { rows: attRows } = await db.query<{ id: string; assignment_id: string | null; test_id: string; status: string }>(
+      `select id, assignment_id, test_id, status from public.test_attempts where id = $1 and org_id = $2`,
       [attemptId, orgId]
     );
     const att = attRows[0];
     if (!att || !att.assignment_id) throw notFound('Attempt not found in this organization.');
+    if (att.status !== 'completed') throw conflict('Marks can only be adjusted after an attempt is completed.');
 
     const policy = await loadPolicy(db, orgId, att.assignment_id);
     assertNotLocked(policy);
+    if (policy.evaluatorsRequired > 1 || policy.moderationRequired) {
+      await requireControllerOrOrgManage(userId, orgId);
+    }
 
     const bounds = await loadAttemptQuestionBounds(db, orgId, att.assignment_id, att.test_id);
     const qInfo = bounds.get(body.questionId);
@@ -1956,6 +2029,15 @@ evaluationRouter.get('/assignments/:assignmentId/peer-reviews', async (req, res)
   await ensureAssignmentInOrg(orgId, assignmentId);
 
   const staff = await isStaffInOrg(userId, orgId);
+  if (!staff) {
+    const isActiveMember = await asUser(userId, async (db) => (
+      await db.query<{ ok: boolean }>(
+        `select campus.is_org_member($1) as ok`,
+        [orgId]
+      )
+    ).rows[0]?.ok === true);
+    if (!isActiveMember) throw forbidden();
+  }
 
   const data = await asSystem(async (db) => {
     const policy = await loadPolicy(db, orgId, assignmentId);
@@ -1995,7 +2077,7 @@ evaluationRouter.get('/assignments/:assignmentId/peer-reviews', async (req, res)
         const hideAuthor = r.is_anonymous || policy.enforceBlind;
         return {
           id: r.id,
-          submissionAttemptId: r.submission_attempt_id,
+          submissionAttemptId: hideAuthor ? blindTokenOf(assignmentId, r.submission_attempt_id) : r.submission_attempt_id,
           isAnonymous: r.is_anonymous,
           authorLabel: hideAuthor ? blindTokenOf(assignmentId, r.submission_attempt_id) : (r.owner_name ?? r.owner_email),
           reviewerLabel: staff ? (r.reviewer_name ?? r.reviewer_email) : (r.reviewer_user_id === userId ? 'You' : 'Anonymous Peer'),
@@ -2030,6 +2112,8 @@ evaluationRouter.post('/assignments/:assignmentId/peer-reviews', async (req, res
   const body = assignPeerReviewSchema.parse(req.body);
 
   const created = await asSystem(async (db) => {
+    const policy = await loadPolicy(db, orgId, assignmentId);
+    assertNotLocked(policy);
     let pairs: Array<{ submissionAttemptId: string; reviewerUserId: string }> = body.pairs ?? [];
 
     if (body.autoDistribute) {
@@ -2106,13 +2190,14 @@ evaluationRouter.post('/assignments/:assignmentId/peer-reviews/:reviewId/submit'
     if (pr.owner_user_id === userId) throw badRequest('Self-review is not allowed.');
 
     const policy = await loadPolicy(db, orgId, assignmentId);
+    assertNotLocked(policy);
     let marks = body.marks ?? 0;
     let breakdown: unknown[] = body.rubricBreakdown ?? [];
     if (body.rubricBreakdown?.length && policy.rubricId) {
       const criteria = await loadRubricCriteria(db, orgId, policy.rubricId);
       const calc = calculateRubricTotal(criteria, body.rubricBreakdown);
       if (calc.errors.length > 0) throw badRequest(calc.errors.join(' '));
-      marks = body.marks ?? calc.awardedMarks;
+      marks = calc.awardedMarks;
       breakdown = calc.normalized;
     }
 
@@ -2150,6 +2235,7 @@ evaluationRouter.get('/scorecards', async (req, res) => {
   const rows = await asSystem(async (db) => (await db.query<{
     id: string;
     assignment_id: string | null;
+    enforce_blind: boolean | null;
     student_id: string;
     student_name: string | null;
     student_email: string;
@@ -2168,12 +2254,13 @@ evaluationRouter.get('/scorecards', async (req, res) => {
     created_at: string;
     updated_at: string;
   }>(
-    `select sc.id, sc.assignment_id, sc.student_id, stu.full_name as student_name, stu.email as student_email,
+    `select sc.id, sc.assignment_id, p.enforce_blind, sc.student_id, stu.full_name as student_name, stu.email as student_email,
             m.roll_number, sc.team_label, sc.kind, sc.title, sc.rubric_id, r.name as rubric_name,
             sc.scores, sc.total_marks, sc.awarded_marks, sc.remarks, ev.full_name as evaluator_name,
             sc.status, sc.created_at, sc.updated_at
        from campus.scorecards sc
        join public.users stu on stu.id = sc.student_id
+       left join campus.assignment_eval_policies p on p.assignment_id = sc.assignment_id and p.org_id = sc.org_id
        left join campus.org_memberships m on m.org_id = sc.org_id and m.user_id = sc.student_id
        left join campus.rubrics r on r.id = sc.rubric_id and r.org_id = sc.org_id
        left join public.users ev on ev.id = sc.evaluator_id
@@ -2185,26 +2272,30 @@ evaluationRouter.get('/scorecards', async (req, res) => {
     [orgId, kind, assignmentId]
   )).rows);
 
-  res.json(rows.map((r) => ({
-    id: r.id,
-    assignmentId: r.assignment_id,
-    studentId: r.student_id,
-    studentName: r.student_name ?? r.student_email,
-    rollNumber: r.roll_number,
-    teamLabel: r.team_label,
-    kind: r.kind,
-    title: r.title,
-    rubricId: r.rubric_id,
-    rubricName: r.rubric_name,
-    scores: r.scores,
-    totalMarks: Number(r.total_marks),
-    awardedMarks: Number(r.awarded_marks),
-    remarks: r.remarks,
-    evaluatorName: r.evaluator_name,
-    status: r.status,
-    createdAt: r.created_at,
-    updatedAt: r.updated_at,
-  })));
+  res.json(rows.map((r) => {
+    const blind = Boolean(r.enforce_blind && r.assignment_id);
+    const token = blind ? blindTokenOf(r.assignment_id!, r.id) : null;
+    return {
+      id: r.id,
+      assignmentId: r.assignment_id,
+      blinded: blind,
+      ...(blind ? { blindToken: token } : { studentId: r.student_id, rollNumber: r.roll_number }),
+      studentName: blind ? token : (r.student_name ?? r.student_email),
+      teamLabel: blind ? null : r.team_label,
+      kind: r.kind,
+      title: r.title,
+      rubricId: r.rubric_id,
+      rubricName: r.rubric_name,
+      scores: r.scores,
+      totalMarks: Number(r.total_marks),
+      awardedMarks: Number(r.awarded_marks),
+      remarks: r.remarks,
+      evaluatorName: r.evaluator_name,
+      status: r.status,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at,
+    };
+  }));
 });
 
 const createScorecardSchema = z.object({
@@ -2242,7 +2333,9 @@ evaluationRouter.post('/scorecards', async (req, res) => {
       const calc = calculateRubricTotal(criteria, body.scores);
       if (calc.errors.length > 0) throw badRequest(calc.errors.join(' '));
       totalMarks = calc.totalMarks;
-      awardedMarks = body.awardedMarks !== undefined ? Math.min(totalMarks, round2(body.awardedMarks)) : calc.awardedMarks;
+      awardedMarks = body.scores.length > 0
+        ? Math.min(totalMarks, calc.awardedMarks)
+        : (body.awardedMarks !== undefined ? Math.min(totalMarks, round2(body.awardedMarks)) : calc.awardedMarks);
       normalizedScores = calc.normalized;
     }
 
@@ -2335,7 +2428,7 @@ evaluationRouter.patch('/scorecards/:scorecardId', async (req, res) => {
       const calc = calculateRubricTotal(criteria, body.scores);
       if (calc.errors.length > 0) throw badRequest(calc.errors.join(' '));
       nextTotal = calc.totalMarks;
-      nextAwarded = body.awardedMarks !== undefined ? Math.min(nextTotal, round2(body.awardedMarks)) : calc.awardedMarks;
+      nextAwarded = Math.min(nextTotal, calc.awardedMarks);
       nextScores = calc.normalized;
     }
 
@@ -2420,8 +2513,8 @@ evaluationRouter.post('/validate-submission-meta', async (req, res) => {
     z.object({
       kind: z.literal('file_upload'),
       meta: z.object({
-        name: z.string().optional(),
-        mimeType: z.string().optional(),
+        name: z.string().max(255).optional(),
+        mimeType: z.string().max(255).optional(),
         sizeBytes: z.number().finite().optional(),
       }),
       rule: z.object({

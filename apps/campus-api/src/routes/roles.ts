@@ -120,7 +120,10 @@ const SCOPE_TYPES = ['department', 'batch', 'subject', 'assignment'] as const;
 type ScopeType = (typeof SCOPE_TYPES)[number];
 
 const PERMISSION_AUDIT_ENTITIES = ['custom_roles', 'org_memberships', 'role_scopes', 'password_reset'] as const;
-const REDACTED_KEYS = new Set(['token', 'reset_token', 'recovery_token', 'password', 'email', 'secret']);
+const REDACTED_KEYS = new Set([
+  'token', 'reset_token', 'recovery_token', 'password', 'email', 'secret',
+  'cgpa', 'active_backlogs', 'tenth_percent', 'twelfth_percent',
+]);
 const STUDENT_ROLE_NOTE =
   'Students hold zero staff permissions, cannot be assigned custom roles (enforced by org_memberships_custom_role_staff), and are excluded from the staff portal workspace.';
 
@@ -176,10 +179,16 @@ export function resetPasswordResetLimiters(): void {
 // ── Shared helpers ──────────────────────────────────────────────────────────
 async function peopleInOrg(orgId: string, userIds: string[]) {
   const unique = [...new Set(userIds)];
-  if (unique.length === 0) return new Map<string, { fullName: string | null; email: string; role: string }>();
+  if (unique.length === 0) return new Map<string, { fullName: string | null; email: string | null; role: string }>();
   return asSystem(async (db) => {
-    const { rows } = await db.query<{ id: string; full_name: string | null; email: string; role: string | null }>(
-      `select u.id, u.full_name, u.email, m.role::text as role
+    const { rows } = await db.query<{
+      id: string;
+      full_name: string | null;
+      email: string;
+      role: string | null;
+      status: string | null;
+    }>(
+      `select u.id, u.full_name, u.email, m.role::text as role, m.status::text as status
          from public.users u
          left join campus.org_memberships m on m.user_id = u.id and m.org_id = $1
         where u.id = any($2::uuid[])
@@ -190,7 +199,12 @@ async function peopleInOrg(orgId: string, userIds: string[]) {
           )`,
       [orgId, unique]
     );
-    return new Map(rows.map((r) => [r.id, { fullName: r.full_name, email: r.email, role: r.role ?? 'member' }]));
+    return new Map(
+      rows.map((r) => [
+        r.id,
+        { fullName: r.full_name, email: r.status === 'active' ? r.email : null, role: r.role ?? 'member' },
+      ])
+    );
   });
 }
 
@@ -246,9 +260,16 @@ async function targetMemberInfo(orgId: string, targetUserId: string) {
       custom_role_id: string | null;
       email: string;
       perms: string[];
+      email_confirmed: boolean;
+      is_platform_admin: boolean;
+      owns_other_org: boolean;
     }>(
       `select m.role::text as role, m.status::text as status, m.custom_role_id, u.email,
-              campus.user_permissions($1, $2) as perms
+              campus.user_permissions($1, $2) as perms,
+              exists (select 1 from auth.users au where au.id = u.id and au.email_confirmed_at is not null) as email_confirmed,
+              u.role in ('admin', 'super_admin') as is_platform_admin,
+              exists (select 1 from campus.org_memberships om
+                       where om.user_id = u.id and om.org_id <> $1 and om.role = 'owner' and om.status = 'active') as owns_other_org
          from campus.org_memberships m
          join public.users u on u.id = m.user_id
         where m.org_id = $1 and m.user_id = $2`,
@@ -256,6 +277,30 @@ async function targetMemberInfo(orgId: string, targetUserId: string) {
     );
     return rows[0] ?? null;
   });
+}
+
+async function assertCallerCanDelegateScope(
+  callerId: string,
+  orgId: string,
+  targetUserId: string,
+  scopeType: ScopeType,
+  scopeId: string
+): Promise<void> {
+  const priv = await asUser(callerId, (db) => callerPrivilege(db, orgId));
+  if (priv.isPlatform || priv.isOwner) return;
+  if (targetUserId === callerId) {
+    throw forbidden('You cannot modify your own access scopes.');
+  }
+  const hasScope = await asSystem(async (db) => {
+    const { rows } = await db.query<{ ok: boolean }>(
+      `select campus.user_has_scope($1, $2, $3, $4) as ok`,
+      [orgId, callerId, scopeType, scopeId]
+    );
+    return rows[0]?.ok === true;
+  });
+  if (!hasScope) {
+    throw forbidden(`You do not hold scope over this ${scopeType}.`);
+  }
 }
 
 async function assertCallerCoversMember(
@@ -273,13 +318,14 @@ async function assertCallerCoversMember(
 }
 
 async function assertScopeTargetExists(db: Db, orgId: string, scopeType: ScopeType, scopeId: string): Promise<void> {
-  if (scopeType === 'subject') return; // W1 creates subjects table post-merge
   const table =
     scopeType === 'department'
       ? { sql: `select 1 from campus.departments where id = $1 and org_id = $2`, msg: 'Department not found in this college.' }
       : scopeType === 'batch'
         ? { sql: `select 1 from campus.batches where id = $1 and org_id = $2`, msg: 'Batch not found in this college.' }
-        : { sql: `select 1 from campus.assignments where id = $1 and org_id = $2`, msg: 'Assignment not found in this college.' };
+        : scopeType === 'subject'
+          ? { sql: `select 1 from campus.subjects where id = $1 and org_id = $2`, msg: 'Subject not found in this college.' }
+          : { sql: `select 1 from campus.assignments where id = $1 and org_id = $2`, msg: 'Assignment not found in this college.' };
   const { rowCount } = await db.query(table.sql, [scopeId, orgId]);
   if (!rowCount) throw badRequest(table.msg);
 }
@@ -290,6 +336,7 @@ async function resolveScopeNames(
 ): Promise<Map<string, string>> {
   const depts = rows.filter((r) => r.scope_type === 'department').map((r) => r.scope_id);
   const batches = rows.filter((r) => r.scope_type === 'batch').map((r) => r.scope_id);
+  const subjects = rows.filter((r) => r.scope_type === 'subject').map((r) => r.scope_id);
   const assignments = rows.filter((r) => r.scope_type === 'assignment').map((r) => r.scope_id);
   const out = new Map<string, string>();
   await asSystem(async (db) => {
@@ -306,6 +353,13 @@ async function resolveScopeNames(
         [orgId, batches]
       );
       for (const r of b) out.set(`batch:${r.id}`, r.name);
+    }
+    if (subjects.length > 0) {
+      const { rows: s } = await db.query<{ id: string; name: string; code: string }>(
+        `select id, name, code from campus.subjects where org_id = $1 and id = any($2::uuid[])`,
+        [orgId, subjects]
+      );
+      for (const r of s) out.set(`subject:${r.id}`, `${r.name} (${r.code})`);
     }
     if (assignments.length > 0) {
       const { rows: a } = await db.query<{ id: string; title: string }>(
@@ -381,11 +435,13 @@ async function loadCustomRoleCatalog(orgId: string) {
 }
 
 function redactChanges(changes: unknown): unknown {
-  if (!changes || typeof changes !== 'object' || Array.isArray(changes)) return changes;
+  if (changes === null || changes === undefined) return changes;
+  if (Array.isArray(changes)) return changes.map((item) => redactChanges(item));
+  if (typeof changes !== 'object') return changes;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(changes as Record<string, unknown>)) {
     if (REDACTED_KEYS.has(k.toLowerCase())) continue;
-    out[k] = v;
+    out[k] = redactChanges(v);
   }
   return out;
 }
@@ -535,6 +591,7 @@ rolesRouter.post('/scopes', async (req, res) => {
   const target = await targetMemberInfo(orgId, body.userId);
   if (!target) throw notFound('Member not found in this college.');
   await assertCallerCoversMember(callerId, orgId, target, 'manage scopes for');
+  await assertCallerCanDelegateScope(callerId, orgId, body.userId, body.scopeType, body.scopeId);
 
   const created = await asUser(callerId, async (db) => {
     await assertScopeTargetExists(db, orgId, body.scopeType, body.scopeId);
@@ -657,6 +714,7 @@ rolesRouter.post('/evaluator-assignments', async (req, res) => {
     throw badRequest('Selected member does not have grading permission (assessments.grade).');
   }
   await assertCallerCoversMember(callerId, orgId, target, 'assign evaluations to');
+  await assertCallerCanDelegateScope(callerId, orgId, body.userId, 'assignment', body.assignmentId);
 
   const created = await asUser(callerId, async (db) => {
     await assertScopeTargetExists(db, orgId, 'assignment', body.assignmentId);
@@ -738,6 +796,15 @@ rolesRouter.post('/password-reset', async (req, res) => {
 
   const target = await targetMemberInfo(orgId, targetUserId);
   if (!target) throw notFound('Member not found in this college.');
+  if (target.status !== 'active') {
+    throw badRequest('Password reset can only be sent to active members.');
+  }
+  if (!target.email_confirmed) {
+    throw badRequest('Password reset requires a verified email address.');
+  }
+  if (target.is_platform_admin || target.owns_other_org) {
+    throw forbidden('Campus administrators cannot trigger password resets for platform admins or owners of other organizations.');
+  }
   await assertCallerCoversMember(callerId, orgId, target, 'trigger a password reset for');
 
   const targetCheck = resetTargetLimiter.check(`${orgId}:${targetUserId}`);
@@ -746,7 +813,7 @@ rolesRouter.post('/password-reset', async (req, res) => {
     throw new HttpError(429, 'A password reset was recently requested for this member. Try again later.', undefined, 'RATE_LIMITED');
   }
 
-  const supabaseKey = process.env.SUPABASE_ANON_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const supabaseKey = process.env.SUPABASE_ANON_KEY;
   if (!supabaseKey) {
     await writePasswordResetAudit(orgId, callerId, targetUserId, 'unconfigured');
     return res.status(503).json({

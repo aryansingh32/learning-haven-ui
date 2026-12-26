@@ -6,7 +6,7 @@ import { userOf } from '../auth';
 import { requireOrgModule } from '../controls';
 import { asSystem, asUser, Db } from '../db';
 import { env } from '../env';
-import { badRequest, HttpError, notFound } from '../errors';
+import { badRequest, forbidden, HttpError, notFound } from '../errors';
 import { requireAnyPermission, requirePermission } from '../permissions';
 import { attemptProgress, AttemptRow, extendAttempt, forceSubmitAttempt, gradeCodingAnswers, markAnswer, markingQuestionsForAttempts, setAttemptFeedback } from '../services/attempts';
 import { judgeAvailable } from '../services/judge';
@@ -103,24 +103,118 @@ const assignmentBody = z.object({
   publish: z.boolean().default(false),
 }).refine((a) => a.closesAt > a.opensAt, { path: ['closesAt'], message: 'The test must close after it opens.' });
 
+async function canApprovePublish(db: Db, orgId: string, userId: string): Promise<boolean> {
+  const { rows } = await db.query<{ ok: boolean }>(
+    `select (
+       campus.has_org_permission($1, 'org.manage')
+       or campus.is_platform_admin()
+       or exists (
+         select 1 from campus.org_memberships m
+          where m.org_id = $1 and m.user_id = $2 and m.status = 'active'
+            and m.role in ('owner', 'admin', 'exam_controller')
+       )
+     ) as ok`,
+    [orgId, userId]
+  );
+  return rows[0]?.ok === true;
+}
+
+async function assertNoUnpublishableExtendedQuestions(db: Db, orgId: string, testId: string): Promise<void> {
+  const { rows } = await db.query<{ n: number }>(
+    `select count(*)::int as n
+       from public.test_questions tq
+       join campus.extended_question_specs es
+         on es.question_id = tq.question_id and es.org_id = $2
+      where tq.test_id = $1 and es.publishable = false`,
+    [testId, orgId]
+  );
+  if ((rows[0]?.n ?? 0) > 0) {
+    throw badRequest('This test contains draft-only extended question types that cannot be published yet.');
+  }
+}
+
+async function buildAssignmentConfigSnapshot(db: Db, orgId: string, assignmentId: string): Promise<{ configVersion: number; snapshot: Record<string, unknown> } | null> {
+  const row = (await db.query<Record<string, unknown>>(
+    `select id, title, status, exam_state as "examState", test_id as "testId", batch_id as "batchId",
+            section_id as "sectionId", opens_at as "opensAt", closes_at as "closesAt",
+            duration_seconds as "durationSeconds", max_attempts as "maxAttempts",
+            shuffle_questions as "shuffleQuestions", shuffle_options as "shuffleOptions",
+            result_release as "resultRelease", proctoring, eligibility, paper_versions as "paperVersions",
+            config_version as "configVersion"
+       from campus.assignments
+      where id = $1 and org_id = $2`,
+    [assignmentId, orgId]
+  )).rows[0];
+  if (!row) return null;
+  return {
+    configVersion: (row.configVersion as number) ?? 1,
+    snapshot: { exam: row, capturedAt: new Date().toISOString(), source: 'assignments_publish' },
+  };
+}
+
+async function persistAssignmentConfigSnapshot(
+  orgId: string,
+  assignmentId: string,
+  actorId: string,
+  payload: { configVersion: number; snapshot: Record<string, unknown> } | null
+): Promise<void> {
+  if (!payload) return;
+  await asSystem((db) =>
+    db.query(
+      `insert into campus.assignment_config_snapshots (org_id, assignment_id, config_version, snapshot, created_by)
+       values ($1, $2, $3, $4::jsonb, $5)`,
+      [orgId, assignmentId, payload.configVersion, JSON.stringify(payload.snapshot), actorId]
+    )
+  );
+}
+
+async function assertGradesNotLocked(orgId: string, assignmentId: string): Promise<void> {
+  const locked = await asSystem(async (db) => (
+    await db.query<{ grade_locked: boolean }>(
+      `select grade_locked from campus.assignment_eval_policies where org_id = $1 and assignment_id = $2`,
+      [orgId, assignmentId]
+    )
+  ).rows[0]?.grade_locked === true);
+  if (locked) {
+    throw new HttpError(423, 'Grades are locked for this assignment. Unlock with a reason before making changes.', undefined, 'GRADES_LOCKED');
+  }
+}
+
 assignmentsRouter.post('/', requireOrgModule('exam-builder'), async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   const a = assignmentBody.parse(req.body);
   await requirePermission(userId, orgId, 'assessments.create');
-  const created = await asUser(userId, async (db) => (await db.query(
-    `insert into campus.assignments
-       (org_id, batch_id, test_id, title, instructions, opens_at, closes_at, duration_seconds, max_attempts,
-        shuffle_questions, shuffle_options, result_release, proctoring, status, created_by, section_id, eligibility, paper_versions)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14, $15, $16, $17::jsonb, $18)
-     returning id, title, status`,
-    [orgId, a.batchId, a.testId, a.title, a.instructions ?? null, a.opensAt, a.closesAt,
-     a.durationMinutes ? a.durationMinutes * 60 : null, a.maxAttempts, a.shuffleQuestions, a.shuffleOptions,
-     a.resultRelease, JSON.stringify(normalizePolicy(a.proctoring)), a.publish ? 'published' : 'draft', userId,
-     a.sectionId ?? null, JSON.stringify(await withSubUnits(db, orgId, a.eligibility)), a.paperVersions]
-  )).rows[0]);
-  if (created.status === 'published') await notifyAssignmentPublished(created.id);
-  res.status(201).json(created);
+  const created = await asUser(userId, async (db) => {
+    if (a.publish) {
+      if (!(await canApprovePublish(db, orgId, userId))) {
+        throw forbidden('Only an Exam Controller, Admin, or Owner can publish an assignment.');
+      }
+      await assertNoUnpublishableExtendedQuestions(db, orgId, a.testId);
+      await db.query(`select set_config('app.allow_exam_state', 'on', true)`);
+    }
+    const row = (await db.query(
+      `insert into campus.assignments
+         (org_id, batch_id, test_id, title, instructions, opens_at, closes_at, duration_seconds, max_attempts,
+          shuffle_questions, shuffle_options, result_release, proctoring, status, exam_state,
+          approved_by, approved_at, created_by, section_id, eligibility, paper_versions)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13::jsonb, $14, $15,
+               $16, case when $17::boolean then now() else null end, $18, $19, $20::jsonb, $21)
+       returning id, title, status`,
+      [orgId, a.batchId, a.testId, a.title, a.instructions ?? null, a.opensAt, a.closesAt,
+       a.durationMinutes ? a.durationMinutes * 60 : null, a.maxAttempts, a.shuffleQuestions, a.shuffleOptions,
+       a.resultRelease, JSON.stringify(normalizePolicy(a.proctoring)), a.publish ? 'published' : 'draft',
+       a.publish ? 'published' : 'draft', a.publish ? userId : null, a.publish, userId,
+       a.sectionId ?? null, JSON.stringify(await withSubUnits(db, orgId, a.eligibility)), a.paperVersions]
+    )).rows[0];
+    const snapshotPayload = a.publish ? await buildAssignmentConfigSnapshot(db, orgId, row.id) : null;
+    return { row, snapshotPayload };
+  });
+  if (created.snapshotPayload) {
+    await persistAssignmentConfigSnapshot(orgId, created.row.id, userId, created.snapshotPayload);
+  }
+  if (created.row.status === 'published') await notifyAssignmentPublished(created.row.id);
+  res.status(201).json(created.row);
 });
 
 const assignmentPatch = z.object({
@@ -138,17 +232,36 @@ assignmentsRouter.patch('/:assignmentId', requireOrgModule('exam-builder'), asyn
   await requirePermission(userId, orgId, 'assessments.create');
   const assignmentId = uuid.parse(req.params.assignmentId);
   const updated = await asUser(userId, async (db) => {
+    const existing = (await db.query<{ opens_at: Date; closes_at: Date; test_id: string; status: string }>(
+      `select opens_at, closes_at, test_id, status from campus.assignments where id = $1 and org_id = $2`, [assignmentId, orgId])).rows[0];
+    if (!existing) return null;
     if (body.opensAt || body.closesAt) {
-      const existing = (await db.query<{ opens_at: Date; closes_at: Date }>(
-        `select opens_at, closes_at from campus.assignments where id = $1 and org_id = $2`, [assignmentId, orgId])).rows[0];
-      if (!existing) return null;
       const nextOpens = body.opensAt ?? new Date(existing.opens_at);
       const nextCloses = body.closesAt ?? new Date(existing.closes_at);
       if (nextCloses <= nextOpens) throw badRequest('The test must close after it opens.');
     }
-    return (await db.query(
+    const publishingNow = body.status === 'published' && existing.status !== 'published';
+    if (publishingNow) {
+      if (!(await canApprovePublish(db, orgId, userId))) {
+        throw forbidden('Only an Exam Controller, Admin, or Owner can publish an assignment.');
+      }
+      await assertNoUnpublishableExtendedQuestions(db, orgId, existing.test_id);
+      await db.query(`select set_config('app.allow_exam_state', 'on', true)`);
+    } else if (body.status) {
+      await db.query(`select set_config('app.allow_exam_state', 'on', true)`);
+    }
+    const row = (await db.query(
       `update campus.assignments set
           status = coalesce($3, status),
+          exam_state = case
+            when $8::boolean then 'published'
+            when $3 = 'archived' then 'archived'
+            when $3 = 'draft' then 'draft'
+            else exam_state
+          end,
+          approved_by = case when $8::boolean then $9 else approved_by end,
+          approved_at = case when $8::boolean then now() else approved_at end,
+          config_version = case when $8::boolean then config_version + 1 else config_version end,
           opens_at = coalesce($4, opens_at),
           closes_at = coalesce($5, closes_at),
           results_released_at = case when $6::boolean then coalesce(results_released_at, now()) else results_released_at end,
@@ -156,13 +269,19 @@ assignmentsRouter.patch('/:assignmentId', requireOrgModule('exam-builder'), asyn
         where id = $1 and org_id = $2
         returning id, status, opens_at as "opensAt", closes_at as "closesAt", results_released_at as "resultsReleasedAt"`,
       [assignmentId, orgId, body.status ?? null, body.opensAt ?? null, body.closesAt ?? null,
-       body.releaseResults === true, body.eligibility ? JSON.stringify(await withSubUnits(db, orgId, body.eligibility)) : null]
+       body.releaseResults === true, body.eligibility ? JSON.stringify(await withSubUnits(db, orgId, body.eligibility)) : null,
+       publishingNow, userId]
     )).rows[0];
+    const snapshotPayload = publishingNow && row ? await buildAssignmentConfigSnapshot(db, orgId, row.id) : null;
+    return { row, snapshotPayload };
   });
-  if (!updated) throw notFound('Assignment not found in this college.');
-  if (body.status === 'published') await notifyAssignmentPublished(updated.id);
-  if (body.releaseResults) await notifyResultsReleased(updated.id);
-  res.json(updated);
+  if (!updated?.row) throw notFound('Assignment not found in this college.');
+  if (updated.snapshotPayload) {
+    await persistAssignmentConfigSnapshot(orgId, updated.row.id, userId, updated.snapshotPayload);
+  }
+  if (body.status === 'published') await notifyAssignmentPublished(updated.row.id);
+  if (body.releaseResults) await notifyResultsReleased(updated.row.id);
+  res.json(updated.row);
 });
 
 const SUBMIT_REASON: Record<string, string> = {
@@ -757,7 +876,13 @@ assignmentsRouter.get('/:assignmentId/marking', requireOrgModule('evaluation'), 
   const orgId = orgIdOf(req);
   const assignmentId = uuid.parse(req.params.assignmentId);
   await requirePermission(userId, orgId, 'assessments.grade');
-  const blind = req.query.blind === '1';
+  const policyEnforceBlind = await asSystem(async (db) => (
+    await db.query<{ enforce_blind: boolean }>(
+      `select enforce_blind from campus.assignment_eval_policies where org_id = $1 and assignment_id = $2`,
+      [orgId, assignmentId]
+    )
+  ).rows[0]?.enforce_blind === true);
+  const blind = policyEnforceBlind || req.query.blind === '1';
   const data = await asUser(userId, async (db) => {
     const a = (await db.query<{ id: string; title: string; test_id: string }>(
       `select id, title, test_id from campus.assignments where id = $1 and org_id = $2`, [assignmentId, orgId])).rows[0];
@@ -832,6 +957,7 @@ assignmentsRouter.put('/:assignmentId/attempts/:attemptId/marks', requireOrgModu
   const body = markBody.parse(req.body);
   await requirePermission(userId, orgId, 'assessments.grade');
   const attempt = await resolveMarkingAttempt(userId, orgId, assignmentId, String(req.params.attemptId));
+  await assertGradesNotLocked(orgId, assignmentId);
   const { attempt: updated } = await markAnswer(attempt.id, body.questionId, { marks: body.marks, feedback: body.feedback }, { orgId, actorId: userId });
   await notifyFeedback(attempt.id, `${body.questionId}:${updated.score ?? ''}`);
   res.json({ score: Number(updated.score), totalMarks: Number(updated.total_marks) });
@@ -846,6 +972,7 @@ assignmentsRouter.put('/:assignmentId/attempts/:attemptId/feedback', requireOrgM
   const { feedback } = feedbackBody.parse(req.body);
   await requirePermission(userId, orgId, 'assessments.grade');
   const attempt = await resolveMarkingAttempt(userId, orgId, assignmentId, String(req.params.attemptId));
+  await assertGradesNotLocked(orgId, assignmentId);
   await setAttemptFeedback(attempt.id, feedback, { orgId, actorId: userId });
   if (feedback?.trim()) await notifyFeedback(attempt.id, `overall:${feedback.trim().slice(0, 32)}`);
   res.json({ ok: true });

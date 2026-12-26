@@ -9,10 +9,13 @@
 
 import crypto from 'crypto';
 import dns from 'dns/promises';
+import http from 'http';
+import https from 'https';
 import net from 'net';
 import zlib from 'zlib';
 import { Router } from 'express';
 import { z } from 'zod';
+import { MODULE_IDS } from '@repo/assessment-core';
 import { userOf } from '../auth';
 import { asSystem, asUser } from '../db';
 import { badRequest, forbidden, HttpError, notFound } from '../errors';
@@ -72,11 +75,8 @@ function sha256Hex(value: string): string {
 }
 
 function webhookMasterKey(): Buffer {
-  const raw =
-    process.env.WEBHOOK_SECRET_KEY ||
-    process.env.BLIND_TOKEN_SECRET ||
-    process.env.SUPABASE_JWT_SECRET;
-  if (!raw || raw.trim().length < 16) {
+  const raw = process.env.WEBHOOK_SECRET_KEY;
+  if (!raw || raw.trim().length < 32) {
     throw new HttpError(
       503,
       'Webhook encryption key is not configured. Set WEBHOOK_SECRET_KEY (min 32 chars) on campus-api.',
@@ -132,15 +132,66 @@ function isBlockedIpv4(ip: string): boolean {
   return false;
 }
 
+function parseIpv6ToBigInt(raw: string): bigint | null {
+  let normalized = raw.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const zoneIdx = normalized.indexOf('%');
+  if (zoneIdx !== -1) normalized = normalized.slice(0, zoneIdx);
+
+  // Convert trailing dotted-quad IPv4 (e.g. ::ffff:127.0.0.1) to two hex hextets.
+  const lastColon = normalized.lastIndexOf(':');
+  if (lastColon !== -1 && normalized.includes('.')) {
+    const v4Part = normalized.slice(lastColon + 1);
+    const octets = v4Part.split('.').map(Number);
+    if (octets.length !== 4 || octets.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return null;
+    const hi = ((octets[0] << 8) | octets[1]).toString(16);
+    const lo = ((octets[2] << 8) | octets[3]).toString(16);
+    normalized = `${normalized.slice(0, lastColon + 1)}${hi}:${lo}`;
+  }
+
+  const halves = normalized.split('::');
+  if (halves.length > 2) return null;
+  const left = halves[0] ? halves[0].split(':') : [];
+  const right = halves.length === 2 && halves[1] ? halves[1].split(':') : [];
+  let groups: string[];
+  if (halves.length === 2) {
+    const missing = 8 - (left.length + right.length);
+    if (missing < 0) return null;
+    groups = [...left, ...Array<string>(missing).fill('0'), ...right];
+  } else {
+    if (left.length !== 8) return null;
+    groups = left;
+  }
+
+  let value = 0n;
+  for (const g of groups) {
+    if (!/^[0-9a-f]{1,4}$/.test(g)) return null;
+    value = (value << 16n) | BigInt(parseInt(g, 16));
+  }
+  return value;
+}
+
+function uint32ToIpv4(n: bigint): string {
+  const v = Number(n & 0xffffffffn);
+  return `${(v >>> 24) & 255}.${(v >>> 16) & 255}.${(v >>> 8) & 255}.${v & 255}`;
+}
+
 export function isBlockedIp(rawIp: string): boolean {
-  const ip = rawIp.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  let ip = rawIp.trim().toLowerCase().replace(/^\[|\]$/g, '');
+  const zoneIdx = ip.indexOf('%');
+  if (zoneIdx !== -1) ip = ip.slice(0, zoneIdx);
   const version = net.isIP(ip);
   if (version === 4) return isBlockedIpv4(ip);
   if (version === 6) {
-    if (ip === '::' || ip === '::1') return true;
-    const mapped = ip.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/i);
-    if (mapped) return isBlockedIpv4(mapped[1]);
-    if (ip.startsWith('fe80:') || ip.startsWith('fc') || ip.startsWith('fd') || ip.startsWith('ff')) return true;
+    const addr = parseIpv6ToBigInt(ip);
+    if (addr === null) return true;
+    if (addr === 0n || addr === 1n) return true; // ::/128, ::1/128
+    const hi96 = addr >> 32n;
+    if (hi96 === 0xffffn) return isBlockedIpv4(uint32ToIpv4(addr)); // ::ffff:0:0/96 (both dotted & hex forms)
+    if (hi96 === 0x0064ff9b0000000000000000n) return isBlockedIpv4(uint32ToIpv4(addr)); // 64:ff9b::/96 NAT64
+    if ((addr >> 112n) === 0x2002n) return isBlockedIpv4(uint32ToIpv4((addr >> 80n) & 0xffffffffn)); // 2002::/16 6to4
+    if ((addr >> 118n) === 0x3fan) return true; // fe80::/10 link-local
+    if ((addr >> 121n) === 0x7en) return true; // fc00::/7 ULA
+    if ((addr >> 120n) === 0xffn) return true; // ff00::/8 multicast
     return false;
   }
   return true;
@@ -153,8 +204,18 @@ export function validateWebhookUrl(rawUrl: string): URL {
   } catch {
     throw badRequest('Webhook URL is not a valid URL.');
   }
+  const isProd = process.env.NODE_ENV === 'production';
+  if (isProd && parsed.protocol !== 'https:') {
+    throw badRequest('Webhook URL must use https:// in production.');
+  }
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
     throw badRequest('Webhook URL must use https:// or http://.');
+  }
+  if (parsed.port) {
+    const allowedPorts = isProd ? new Set(['443']) : new Set(['80', '443']);
+    if (!allowedPorts.has(parsed.port)) {
+      throw badRequest(isProd ? 'Webhook URL must use port 443 in production.' : 'Webhook URL port must be 80 or 443.');
+    }
   }
   if (parsed.username || parsed.password) {
     throw badRequest('Webhook URL must not embed credentials.');
@@ -177,11 +238,12 @@ export function validateWebhookUrl(rawUrl: string): URL {
   return parsed;
 }
 
-async function assertHostResolvesPublic(hostname: string): Promise<void> {
+async function resolvePublicIp(hostname: string): Promise<{ address: string; family: 4 | 6 }> {
   const host = hostname.trim().toLowerCase().replace(/^\[|\]$/g, '');
-  if (net.isIP(host)) {
+  const literalFamily = net.isIP(host);
+  if (literalFamily === 4 || literalFamily === 6) {
     if (isBlockedIp(host)) throw new Error('Blocked IP address');
-    return;
+    return { address: host, family: literalFamily };
   }
   const records = await dns.lookup(host, { all: true });
   if (records.length === 0) throw new Error('Hostname did not resolve');
@@ -190,6 +252,55 @@ async function assertHostResolvesPublic(hostname: string): Promise<void> {
       throw new Error(`Blocked destination IP (${r.address})`);
     }
   }
+  const chosen = records[0];
+  return { address: chosen.address, family: chosen.family === 6 ? 6 : 4 };
+}
+
+function postWebhookPinned(
+  parsed: URL,
+  pinned: { address: string; family: 4 | 6 },
+  headers: Record<string, string>,
+  bodyStr: string,
+  timeoutMs = 8000,
+): Promise<{ status: number }> {
+  return new Promise((resolve, reject) => {
+    const isHttps = parsed.protocol === 'https:';
+    const port = parsed.port ? Number(parsed.port) : isHttps ? 443 : 80;
+    const path = `${parsed.pathname}${parsed.search}`;
+    const bodyBuf = Buffer.from(bodyStr, 'utf8');
+    const hostname = parsed.hostname.replace(/^\[|\]$/g, '');
+
+    const reqFn = isHttps ? https.request : http.request;
+    const req = reqFn(
+      {
+        host: hostname,
+        port,
+        path,
+        method: 'POST',
+        headers: {
+          ...headers,
+          Host: parsed.host,
+          'Content-Length': String(bodyBuf.length),
+        },
+        lookup: (_host, _opts, cb) => {
+          cb(null, pinned.address, pinned.family);
+        },
+        ...(isHttps ? { servername: hostname } : {}),
+      },
+      (res) => {
+        // Drain and discard response body so sockets are always released safely.
+        res.resume();
+        resolve({ status: res.statusCode ?? 0 });
+      },
+    );
+
+    req.setTimeout(timeoutMs, () => {
+      req.destroy(new Error(`Webhook request timed out after ${timeoutMs}ms`));
+    });
+    req.on('error', reject);
+    req.write(bodyBuf);
+    req.end();
+  });
 }
 
 // -----------------------------------------------------------------------------
@@ -226,14 +337,18 @@ function escapeXml(value: string): string {
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, '');
 }
 
+function safeCodePoint(cp: number, fallback: string): string {
+  return Number.isInteger(cp) && cp >= 0 && cp <= 0x10ffff ? String.fromCodePoint(cp) : fallback;
+}
+
 function unescapeXml(value: string): string {
   return value
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
-    .replace(/&#x([0-9a-fA-F]+);/g, (_, h) => String.fromCodePoint(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (m, n) => safeCodePoint(Number(n), m))
+    .replace(/&#x([0-9a-fA-F]+);/g, (m, h) => safeCodePoint(parseInt(h, 16), m))
     .replace(/&amp;/g, '&');
 }
 
@@ -365,21 +480,29 @@ function unzipSafe(zipBuf: Buffer): Map<string, Buffer> {
     if (dataStart + compSize > zipBuf.length) {
       throw badRequest('Truncated .xlsx entry payload.');
     }
-    totalUncompressed += uncompSize;
-    if (totalUncompressed > MAX_XLSX_UNCOMPRESSED_BYTES) {
+    const remainingBudget = MAX_XLSX_UNCOMPRESSED_BYTES - totalUncompressed;
+    if (remainingBudget <= 0) {
       throw badRequest('Expanded .xlsx exceeds safety size limit.');
     }
     const compressedSlice = zipBuf.subarray(dataStart, dataStart + compSize);
     let data: Buffer;
     if (method === 0) {
+      if (compressedSlice.length > remainingBudget) {
+        throw badRequest('Expanded .xlsx exceeds safety size limit.');
+      }
       data = Buffer.from(compressedSlice);
     } else if (method === 8) {
-      data = zlib.inflateRawSync(compressedSlice, { maxOutputLength: MAX_XLSX_UNCOMPRESSED_BYTES });
+      try {
+        data = zlib.inflateRawSync(compressedSlice, { maxOutputLength: remainingBudget });
+      } catch {
+        throw badRequest('Expanded .xlsx exceeds safety size limit or contains corrupt compressed data.');
+      }
     } else {
       throw badRequest(`Unsupported compression method (${method}) inside .xlsx.`);
     }
-    if (data.length > MAX_XLSX_UNCOMPRESSED_BYTES) {
-      throw badRequest('Expanded .xlsx entry exceeds safety size limit.');
+    totalUncompressed += data.length;
+    if (totalUncompressed > MAX_XLSX_UNCOMPRESSED_BYTES) {
+      throw badRequest('Expanded .xlsx exceeds safety size limit.');
     }
     out.set(name, data);
   }
@@ -527,14 +650,16 @@ export function parseXlsx(zipBuf: Buffer): { headers: string[]; rows: string[][]
   const parsedRows: string[][] = [];
   for (const rowMatch of sheetXml.matchAll(/<row\b[^>]*>([\s\S]*?)<\/row>/g)) {
     const cells: string[] = [];
-    for (const cellMatch of rowMatch[1].matchAll(/<c\b([^>]*)>([\s\S]*?)<\/c>/g)) {
+    for (const cellMatch of rowMatch[1].matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
       const attrs = cellMatch[1];
-      const body = cellMatch[2];
+      const body = cellMatch[2] ?? '';
       const ref = attrs.match(/\br="([^"]+)"/)?.[1] ?? 'A1';
       const type = attrs.match(/\bt="([^"]+)"/)?.[1] ?? '';
       const col = colIndexFromRef(ref);
       let value = '';
-      if (type === 's') {
+      if (!body) {
+        value = '';
+      } else if (type === 's') {
         const idx = Number(body.match(/<v[^>]*>([\s\S]*?)<\/v>/)?.[1] ?? '-1');
         value = Number.isInteger(idx) && idx >= 0 ? (sharedStrings[idx] ?? '') : '';
       } else if (type === 'inlineStr') {
@@ -631,6 +756,8 @@ integrationsRouter.get('/api-keys', async (req, res) => {
       createdAt: k.created_at,
     })),
     availableScopes: API_KEY_SCOPES,
+    authMiddlewareStatus: 'pending',
+    note: 'Scoped API keys can be provisioned and revoked here, but X-API-Key authentication middleware is pending and keys are not yet accepted on public API endpoints.',
   });
 });
 
@@ -672,7 +799,8 @@ integrationsRouter.post('/api-keys', async (req, res) => {
     },
     // Returned ONCE at creation — never stored in plaintext.
     secret: rawKey,
-    warning: 'Copy this API key now. For security, it will never be shown again.',
+    authMiddlewareStatus: 'pending',
+    warning: 'Copy this API key now. For security, it will never be shown again. Note: X-API-Key authentication middleware is pending and keys are not yet accepted on public API endpoints.',
   });
 });
 
@@ -723,7 +851,7 @@ integrationsRouter.get('/webhooks', async (req, res) => {
     const { rows: list } = await db.query(
       `select e.id, e.name, e.url, e.secret_prefix, e.events, e.active, e.created_at, e.updated_at,
               (select count(*)::int from campus.webhook_deliveries d where d.endpoint_id = e.id and d.status = 'failed') as failed_count,
-              (select count(*)::int from campus.webhook_deliveries d where d.endpoint_id = e.id and d.status in ('queued', 'retrying')) as pending_count
+              (select count(*)::int from campus.webhook_deliveries d where d.endpoint_id = e.id and d.status in ('queued', 'sending', 'retrying')) as pending_count
          from campus.webhook_endpoints e
         where e.org_id = $1
         order by e.created_at desc`,
@@ -949,16 +1077,31 @@ integrationsRouter.post('/webhooks/dispatch-due', async (req, res) => {
       secret_ciphertext: string;
       active: boolean;
     }>(
-      `select d.id, d.endpoint_id, d.event_type, d.payload, d.attempts, d.max_attempts,
+      `with due as (
+         select d.id
+           from campus.webhook_deliveries d
+          where d.org_id = $1
+            and (
+              (d.status in ('queued', 'retrying') and d.next_run_at <= now())
+              or (d.status = 'sending' and d.locked_until < now())
+            )
+          order by d.next_run_at asc
+          limit $2
+          for update skip locked
+       ),
+       claimed as (
+         update campus.webhook_deliveries d
+            set status = 'sending',
+                locked_until = now() + interval '5 minutes',
+                attempts = d.attempts + 1
+           from due
+          where d.id = due.id
+          returning d.id, d.endpoint_id, d.event_type, d.payload, d.attempts, d.max_attempts, d.org_id
+       )
+       select c.id, c.endpoint_id, c.event_type, c.payload, c.attempts, c.max_attempts,
               e.url, e.secret_ciphertext, e.active
-         from campus.webhook_deliveries d
-         join campus.webhook_endpoints e on e.id = d.endpoint_id and e.org_id = d.org_id
-        where d.org_id = $1
-          and d.status in ('queued', 'retrying')
-          and d.next_run_at <= now()
-        order by d.next_run_at asc
-        limit $2
-        for update of d skip locked`,
+         from claimed c
+         join campus.webhook_endpoints e on e.id = c.endpoint_id and e.org_id = c.org_id`,
       [orgId, limit],
     );
     return rows;
@@ -967,7 +1110,7 @@ integrationsRouter.post('/webhooks/dispatch-due', async (req, res) => {
   const results: Array<{ id: string; status: string; httpStatus: number | null; error?: string }> = [];
 
   for (const job of due) {
-    const nextAttempt = job.attempts + 1;
+    const nextAttempt = job.attempts;
     let httpStatus: number | null = null;
     let errorMsg: string | null = null;
     let delivered = false;
@@ -977,7 +1120,7 @@ integrationsRouter.post('/webhooks/dispatch-due', async (req, res) => {
     } else {
       try {
         const parsed = validateWebhookUrl(job.url);
-        await assertHostResolvesPublic(parsed.hostname);
+        const pinned = await resolvePublicIp(parsed.hostname);
         const secret = decryptWebhookSecret(job.secret_ciphertext);
         const timestampSec = Math.floor(Date.now() / 1000);
         const bodyStr = JSON.stringify({
@@ -988,18 +1131,18 @@ integrationsRouter.post('/webhooks/dispatch-due', async (req, res) => {
         });
         const signature = signWebhookPayload(secret, timestampSec, bodyStr);
 
-        const response = await fetch(parsed.toString(), {
-          method: 'POST',
-          redirect: 'manual',
-          signal: AbortSignal.timeout(8000),
-          headers: {
+        const response = await postWebhookPinned(
+          parsed,
+          pinned,
+          {
             'Content-Type': 'application/json',
             'X-Forge-Event': job.event_type,
             'X-Forge-Delivery': job.id,
             'X-Forge-Signature': signature,
           },
-          body: bodyStr,
-        });
+          bodyStr,
+          8000,
+        );
         httpStatus = response.status;
         if (response.status >= 200 && response.status < 300) {
           delivered = true;
@@ -1025,6 +1168,7 @@ integrationsRouter.post('/webhooks/dispatch-due', async (req, res) => {
                 attempts = $3,
                 http_status = $4,
                 last_error = $5,
+                locked_until = null,
                 delivered_at = case when $2 = 'delivered' then now() else delivered_at end,
                 next_run_at = case when $2 = 'retrying' then now() + ($6::int * interval '1 second') else next_run_at end
           where id = $1`,
@@ -1095,6 +1239,7 @@ integrationsRouter.get('/export-xlsx', async (req, res) => {
   let sheets: XlsxSheet[];
 
   if (kind === 'members') {
+    await requirePermission(userId, orgId, 'reports.export');
     const rows = await asUser(userId, async (db) => {
       const { rows: list } = await db.query(
         `select m.user_id, u.full_name, u.email, m.role, m.status, m.roll_number, d.name as department
@@ -1227,7 +1372,12 @@ function buildOpenApiSpec(orgId: string) {
     components: {
       securitySchemes: {
         bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' },
-        apiKeyAuth: { type: 'apiKey', in: 'header', name: 'X-API-Key', description: 'Scoped college API key (`fc_live_...`)' },
+        apiKeyAuth: {
+          type: 'apiKey',
+          in: 'header',
+          name: 'X-API-Key',
+          description: 'Reserved for scoped college API keys (`fc_live_...`). Authentication middleware is pending — currently only Bearer JWT auth is active.',
+        },
       },
       schemas: {
         ErrorEnvelope: {
@@ -1355,18 +1505,18 @@ integrationsRouter.get('/queues/health', async (req, res) => {
       ),
       db.query(
         `select
-           count(*) filter (where emailed_at is null)::int as queued,
-           0::int as running,
+           count(*) filter (where status in ('queued', 'scheduled'))::int as queued,
+           count(*) filter (where status = 'sending')::int as running,
            0::int as retrying,
-           count(*) filter (where emailed_at is not null)::int as completed,
-           0::int as failed
-         from public.notifications where org_id = $1`,
+           count(*) filter (where status = 'sent')::int as completed,
+           count(*) filter (where status = 'failed')::int as failed
+         from campus.notification_jobs where org_id = $1`,
         [orgId],
       ),
       db.query(
         `select
            count(*) filter (where status = 'queued')::int as queued,
-           0::int as running,
+           count(*) filter (where status = 'sending')::int as running,
            count(*) filter (where status = 'retrying')::int as retrying,
            count(*) filter (where status = 'delivered')::int as completed,
            count(*) filter (where status = 'failed')::int as failed
@@ -1434,7 +1584,7 @@ integrationsRouter.get('/queues/health', async (req, res) => {
 const updatePlanSchema = z.object({
   planCode: z.enum(PLAN_CODES),
   seatLimit: z.number().int().min(1).max(1_000_000).nullable().optional(),
-  moduleBundle: z.array(z.string().trim().min(2).max(50)).min(1).optional(),
+  moduleBundle: z.array(z.enum(MODULE_IDS)).min(1).optional(),
   retentionDays: z.number().int().min(30).max(3650).optional().default(90),
   legalHold: z.boolean().optional().default(false),
   validUntil: z.string().datetime().nullable().optional(),

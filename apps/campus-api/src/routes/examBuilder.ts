@@ -579,6 +579,20 @@ async function expandDepartmentSubUnits(db: Db, orgId: string, ids?: string[]): 
   return rows.map((r) => r.id);
 }
 
+async function assertRequiredCoursesAvailable(orgId: string, courseIds: string[] | undefined): Promise<void> {
+  if (!courseIds?.length) return;
+  const rows = await asSystem(async (db) =>
+    (await db.query<{ id: string }>(
+      `select id from public.courses where id = any($1::uuid[]) and deleted_at is null
+          and (owner_org_id = $2 or (owner_org_id = $3 and visibility = 'public' and is_published))`,
+      [courseIds, orgId, FORGE_ORG_ID]
+    )).rows
+  );
+  if (rows.length !== new Set(courseIds).size) {
+    throw badRequest('One or more required courses are not available to this college.');
+  }
+}
+
 async function normalizeEligibility(db: Db, orgId: string, raw: ExtendedEligibility): Promise<ExtendedEligibility> {
   const out: ExtendedEligibility = { ...raw };
   if (out.departmentIds?.length) {
@@ -596,16 +610,6 @@ async function normalizeEligibility(db: Db, orgId: string, raw: ExtendedEligibil
       [out.previousExamId, orgId]
     )).rowCount;
     if (!ok) throw badRequest('Previous exam referenced in eligibility rules was not found in this college.');
-  }
-  if (out.requiredCourseIds?.length) {
-    const { rows } = await db.query<{ id: string }>(
-      `select id from public.courses where id = any($1::uuid[]) and deleted_at is null
-          and (owner_org_id = $2 or (owner_org_id = $3 and visibility = 'public' and is_published))`,
-      [out.requiredCourseIds, orgId, FORGE_ORG_ID]
-    );
-    if (rows.length !== new Set(out.requiredCourseIds).size) {
-      throw badRequest('One or more required courses are not available to this college.');
-    }
   }
   if (out.placementCriteria?.driveId) {
     const ok = (await db.query(
@@ -744,7 +748,7 @@ examBuilderRouter.get('/meta', async (req, res) => {
   const orgId = orgIdOf(req);
   await requireAnyPermission(userId, orgId, ['assessments.create', 'content.create', 'reports.view']);
   const data = await asUser(userId, async (db) => {
-    const [academicYears, semesters, departments, subjects, batches, staffRows, tests, courses, passages, settings] =
+    const [academicYears, semesters, departments, subjects, batches, staffRows, tests, passages, settings] =
       await Promise.all([
         db.query(`select id, name, is_current as "isCurrent", status from campus.academic_years where org_id = $1 and status = 'active' order by is_current desc, starts_on desc`, [orgId]),
         db.query(`select id, academic_year_id as "academicYearId", number, label, status from campus.semesters where org_id = $1 and status = 'active' order by starts_on desc, number`, [orgId]),
@@ -764,9 +768,8 @@ examBuilderRouter.get('/meta', async (req, res) => {
             order by (t.owner_org_id = $1) desc, t.created_at desc`,
           [orgId, FORGE_ORG_ID]
         ),
-        db.query(`select id, title, owner_org_id = $1 as "ownedByOrg" from public.courses where deleted_at is null and (owner_org_id = $1 or (owner_org_id = $2 and visibility = 'public' and is_published)) order by title`, [orgId, FORGE_ORG_ID]),
         db.query(`select id, title, left(stimulus, 200) as preview from public.question_groups where owner_org_id = $1 and archived_at is null order by created_at desc limit 200`, [orgId]),
-        db.query<{ defaults: Record<string, unknown> }>(`select defaults from campus.organizations where id = $1`, [orgId]),
+        db.query<{ settings: Record<string, unknown> }>(`select settings from campus.organizations where id = $1`, [orgId]),
       ]);
     return {
       academicYears: academicYears.rows,
@@ -776,11 +779,19 @@ examBuilderRouter.get('/meta', async (req, res) => {
       batches: batches.rows,
       staffRows: staffRows.rows,
       tests: tests.rows,
-      courses: courses.rows,
       passages: passages.rows,
-      defaults: settings.rows[0]?.defaults ?? {},
+      defaults: settings.rows[0]?.settings ?? {},
     };
   });
+
+  const coursesRows = await asSystem(async (db) =>
+    (await db.query(
+      `select id, title, owner_org_id = $1 as "ownedByOrg" from public.courses
+        where deleted_at is null and (owner_org_id = $1 or (owner_org_id = $2 and visibility = 'public' and is_published))
+        order by title`,
+      [orgId, FORGE_ORG_ID]
+    )).rows
+  );
 
   const userMap = await lookupUsers(data.staffRows.map((s) => s.user_id));
   const testCounts = new Map(
@@ -815,7 +826,7 @@ examBuilderRouter.get('/meta', async (req, res) => {
       source: t.owner_org_id === orgId ? 'college' : t.owner_org_id === FORGE_ORG_ID ? 'forge' : 'shared',
       questionCount: testCounts.get(t.id) ?? 0,
     })),
-    courses: data.courses,
+    courses: coursesRows,
     passages: data.passages,
     defaults: data.defaults,
   });
@@ -877,6 +888,7 @@ examBuilderRouter.post('/exams', async (req, res) => {
   const body = examCreateSchema.parse(req.body);
   await requirePermission(userId, orgId, 'assessments.create');
 
+  await assertRequiredCoursesAvailable(orgId, body.eligibility.requiredCourseIds);
   const p = presetMap.get(body.preset)!.defaults;
   const created = await asUser(userId, async (db) => {
     const eligibility = await normalizeEligibility(db, orgId, body.eligibility);
@@ -1070,6 +1082,17 @@ examBuilderRouter.get('/exams/:id', async (req, res) => {
   });
 });
 
+const MATERIAL_EDIT_FIELDS = [
+  'testId', 'batchId', 'sectionId', 'opensAt', 'closesAt', 'durationMinutes',
+  'passingMarks', 'maxAttempts', 'language', 'mode', 'paperVersions',
+  'isGroupExam', 'groupSize', 'groupConfig', 'navigationMode', 'allowBacktracking',
+  'allowReviewFlag', 'allowAnswerChanges', 'lockAfterSection', 'timerMode',
+  'lateGraceSeconds', 'rejectLateSubmissions', 'allowResume', 'autoSubmitOnExpiry',
+  'resultRelease', 'resultReleaseAt', 'answerKeyReleaseMode', 'answerKeyReleaseAt',
+  'feedbackTiming', 'shuffleQuestions', 'shuffleOptions', 'difficultyDistribution',
+  'optionalQuestionCount', 'eligibility', 'proctoring',
+] as const;
+
 examBuilderRouter.patch('/exams/:id', async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
@@ -1077,17 +1100,18 @@ examBuilderRouter.patch('/exams/:id', async (req, res) => {
   const body = examPatchSchema.parse(req.body);
   await requirePermission(userId, orgId, 'assessments.create');
 
+  await assertRequiredCoursesAvailable(orgId, body.eligibility?.requiredCourseIds);
   const updated = await asUser(userId, async (db) => {
     const existing = (await db.query<{
       id: string; exam_state: ExamState; opens_at: Date; closes_at: Date;
       is_group_exam: boolean; group_size: number | null;
       answer_key_release_mode: string; answer_key_release_at: Date | null;
       test_id: string; batch_id: string; proctoring: Record<string, unknown>;
-      group_config: Record<string, unknown>; attempts: number;
+      group_config: Record<string, unknown>; attempts: number; config_version: number;
     }>(
       `select a.id, a.exam_state, a.opens_at, a.closes_at, a.is_group_exam, a.group_size,
               a.answer_key_release_mode, a.answer_key_release_at, a.test_id, a.batch_id,
-              a.proctoring, a.group_config,
+              a.proctoring, a.group_config, a.config_version,
               (select count(*)::int from public.test_attempts ta where ta.assignment_id = a.id) as attempts
          from campus.assignments a where a.id = $1 and a.org_id = $2`,
       [examId, orgId]
@@ -1096,6 +1120,13 @@ examBuilderRouter.patch('/exams/:id', async (req, res) => {
     if (existing.exam_state === 'archived') {
       throw conflict('Restore this archived exam to draft before editing it.');
     }
+    const isMaterialEdit = MATERIAL_EDIT_FIELDS.some((field) => body[field] !== undefined);
+    const isLockedState = ['scheduled', 'published', 'active', 'completed'].includes(existing.exam_state);
+    const approver = isMaterialEdit && isLockedState ? await canApproveExam(db, orgId, userId) : false;
+    if (isMaterialEdit && existing.exam_state === 'completed' && !approver) {
+      throw forbidden('Completed exam configuration is locked. Only an Exam Controller, Admin, or Owner may amend it.');
+    }
+    const revertToReview = isMaterialEdit && isLockedState && !approver;
     if (body.testId && body.testId !== existing.test_id && existing.attempts > 0) {
       throw conflict('Cannot change the linked test after students have started attempts.');
     }
@@ -1184,16 +1215,40 @@ examBuilderRouter.patch('/exams/:id', async (req, res) => {
       sets.push(`results_released_at = coalesce(results_released_at, now())`);
     }
 
+    let snapshotPayload: { configVersion: number; snapshot: Record<string, unknown> } | null = null;
     if (sets.length > 0) {
+      if (revertToReview) {
+        await db.query(`select set_config('app.allow_exam_state', 'on', true)`);
+        sets.push(`exam_state = 'in_review'`, `status = 'draft'`, `approved_by = null`, `approved_at = null`);
+      }
       sets.push(`config_version = config_version + 1`);
       await db.query(`update campus.assignments set ${sets.join(', ')} where id = $1 and org_id = $2`, vals);
+      if (approver) {
+        const snap = await buildConfigSnapshot(db, orgId, examId);
+        if (snap) {
+          snapshotPayload = {
+            configVersion: (snap.exam.configVersion as number) ?? existing.config_version + 1,
+            snapshot: { ...snap, reason: 'material_edit_by_approver' },
+          };
+        }
+      }
     }
 
-    return (await db.query<Record<string, unknown>>(`${EXAM_SELECT} where a.id = $1 and a.org_id = $2`, [examId, orgId])).rows[0];
+    const exam = (await db.query<Record<string, unknown>>(`${EXAM_SELECT} where a.id = $1 and a.org_id = $2`, [examId, orgId])).rows[0];
+    return exam ? { exam, snapshotPayload } : null;
   });
 
   if (!updated) throw notFound('Exam not found in this college.');
-  res.json(mapExamNumericFields(updated));
+  if (updated.snapshotPayload) {
+    await asSystem((db) =>
+      db.query(
+        `insert into campus.assignment_config_snapshots (org_id, assignment_id, config_version, snapshot, created_by)
+         values ($1, $2, $3, $4::jsonb, $5)`,
+        [orgId, examId, updated.snapshotPayload!.configVersion, JSON.stringify(updated.snapshotPayload!.snapshot), userId]
+      )
+    );
+  }
+  res.json(mapExamNumericFields(updated.exam));
 });
 
 examBuilderRouter.post('/exams/:id/state', async (req, res) => {
@@ -1204,8 +1259,8 @@ examBuilderRouter.post('/exams/:id/state', async (req, res) => {
   await requirePermission(userId, orgId, 'assessments.create');
 
   const result = await asUser(userId, async (db) => {
-    const existing = (await db.query<{ id: string; exam_state: ExamState; approved_at: Date | null; config_version: number }>(
-      `select id, exam_state, approved_at, config_version from campus.assignments where id = $1 and org_id = $2`,
+    const existing = (await db.query<{ id: string; test_id: string; exam_state: ExamState; approved_at: Date | null; config_version: number }>(
+      `select id, test_id, exam_state, approved_at, config_version from campus.assignments where id = $1 and org_id = $2`,
       [examId, orgId]
     )).rows[0];
     if (!existing) return null;
@@ -1218,6 +1273,20 @@ examBuilderRouter.post('/exams/:id/state', async (req, res) => {
     const allowed = ALLOWED_TRANSITIONS[existing.exam_state] ?? [];
     if (!allowed.includes(body.state)) {
       throw conflict(`Cannot move exam from "${existing.exam_state}" to "${body.state}". Allowed next states: ${allowed.join(', ')}.`);
+    }
+
+    if (['scheduled', 'published', 'active'].includes(body.state)) {
+      const unpublishable = await db.query<{ n: number }>(
+        `select count(*)::int as n
+           from public.test_questions tq
+           join campus.extended_question_specs es
+             on es.question_id = tq.question_id and es.org_id = $2
+          where tq.test_id = $1 and es.publishable = false`,
+        [existing.test_id, orgId]
+      );
+      if ((unpublishable.rows[0]?.n ?? 0) > 0) {
+        throw badRequest('This test contains draft-only extended question types that cannot be scheduled or published yet.');
+      }
     }
 
     const needsApprover =
@@ -1236,6 +1305,7 @@ examBuilderRouter.post('/exams/:id/state', async (req, res) => {
         : ['published', 'active', 'completed'].includes(body.state) ? 'published'
           : 'draft';
 
+    await db.query(`select set_config('app.allow_exam_state', 'on', true)`);
     await db.query(
       `update campus.assignments set
          exam_state = $3,
@@ -1248,28 +1318,37 @@ examBuilderRouter.post('/exams/:id/state', async (req, res) => {
     );
 
     // Freeze an immutable config snapshot when scheduling, publishing, or activating.
-    let snapshotId: string | null = null;
+    let snapshotPayload: { configVersion: number; snapshot: Record<string, unknown> } | null = null;
     if (['scheduled', 'published', 'active'].includes(body.state)) {
       const snap = await buildConfigSnapshot(db, orgId, examId);
       if (snap) {
-        const ins = (await db.query<{ id: string }>(
-          `insert into campus.assignment_config_snapshots (org_id, assignment_id, config_version, snapshot, created_by)
-           values ($1, $2, $3, $4::jsonb, $5) returning id`,
-          [orgId, examId, (snap.exam.configVersion as number) ?? existing.config_version + 1, JSON.stringify({ ...snap, transition: { from: existing.exam_state, to: body.state, note: body.note ?? null } }), userId]
-        )).rows[0];
-        snapshotId = ins?.id ?? null;
+        snapshotPayload = {
+          configVersion: (snap.exam.configVersion as number) ?? existing.config_version + 1,
+          snapshot: { ...snap, transition: { from: existing.exam_state, to: body.state, note: body.note ?? null } },
+        };
       }
     }
 
     const exam = (await db.query<Record<string, unknown>>(`${EXAM_SELECT} where a.id = $1 and a.org_id = $2`, [examId, orgId])).rows[0];
-    return { exam, publishedNow: body.state === 'published', snapshotId };
+    return { exam, publishedNow: body.state === 'published', snapshotPayload };
   });
 
   if (!result) throw notFound('Exam not found in this college.');
+  let snapshotId: string | null = null;
+  if (result.snapshotPayload) {
+    const ins = await asSystem((db) =>
+      db.query<{ id: string }>(
+        `insert into campus.assignment_config_snapshots (org_id, assignment_id, config_version, snapshot, created_by)
+         values ($1, $2, $3, $4::jsonb, $5) returning id`,
+        [orgId, examId, result.snapshotPayload!.configVersion, JSON.stringify(result.snapshotPayload!.snapshot), userId]
+      )
+    );
+    snapshotId = ins.rows[0]?.id ?? null;
+  }
   if (result.publishedNow) {
     await notifyAssignmentPublished(examId).catch(() => undefined);
   }
-  res.json({ ...mapExamNumericFields(result.exam), snapshotId: result.snapshotId ?? null });
+  res.json({ ...mapExamNumericFields(result.exam), snapshotId });
 });
 
 examBuilderRouter.post('/exams/:id/duplicate', async (req, res) => {
@@ -1362,9 +1441,9 @@ examBuilderRouter.post('/exams/:id/snapshot-config', async (req, res) => {
   const { attemptId } = z.object({ attemptId: uuid.nullable().optional() }).parse(req.body ?? {});
   await requirePermission(userId, orgId, 'assessments.create');
 
-  const snapshot = await asUser(userId, async (db) => {
-    const snap = await buildConfigSnapshot(db, orgId, examId);
-    if (!snap) return null;
+  const snap = await asUser(userId, async (db) => {
+    const built = await buildConfigSnapshot(db, orgId, examId);
+    if (!built) return null;
     if (attemptId) {
       const ok = (await db.query(
         `select 1 from public.test_attempts where id = $1 and assignment_id = $2 and org_id = $3`,
@@ -1372,15 +1451,18 @@ examBuilderRouter.post('/exams/:id/snapshot-config', async (req, res) => {
       )).rowCount;
       if (!ok) throw badRequest('Attempt does not belong to this exam.');
     }
-    return (await db.query(
+    return built;
+  });
+
+  if (!snap) throw notFound('Exam not found in this college.');
+  const snapshot = await asSystem(async (db) =>
+    (await db.query(
       `insert into campus.assignment_config_snapshots (org_id, assignment_id, attempt_id, config_version, snapshot, created_by)
        values ($1, $2, $3, $4, $5::jsonb, $6)
        returning id, assignment_id as "assignmentId", attempt_id as "attemptId", config_version as "configVersion", snapshot, created_at as "createdAt"`,
       [orgId, examId, attemptId ?? null, snap.exam.configVersion as number, JSON.stringify(snap), userId]
-    )).rows[0];
-  });
-
-  if (!snapshot) throw notFound('Exam not found in this college.');
+    )).rows[0]
+  );
   res.status(201).json(snapshot);
 });
 
@@ -2166,6 +2248,18 @@ examBuilderRouter.post('/templates/:id/instantiate', async (req, res) => {
   const templateId = uuid.parse(req.params.id);
   const body = instantiateSchema.parse(req.body);
   await requirePermission(userId, orgId, 'assessments.create');
+
+  const tplPreview = await asUser(userId, async (db) =>
+    (await db.query<{ config: Record<string, unknown>; archived_at: string | null }>(
+      `select config, archived_at from campus.exam_templates where id = $1 and org_id = $2`,
+      [templateId, orgId]
+    )).rows[0] ?? null
+  );
+  if (!tplPreview) throw notFound('Template not found in this college.');
+  if (tplPreview.archived_at) throw conflict('Cannot create an exam from an archived template.');
+  const previewCfg = tplPreview.config as z.infer<typeof templateConfigSchema>;
+  const previewElig = previewCfg.eligibility ? extendedEligibilitySchema.parse(previewCfg.eligibility) : {};
+  await assertRequiredCoursesAvailable(orgId, previewElig.requiredCourseIds);
 
   const created = await asUser(userId, async (db) => {
     const tpl = (await db.query<{

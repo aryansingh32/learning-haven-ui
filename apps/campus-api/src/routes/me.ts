@@ -11,26 +11,28 @@ export const meRouter = Router();
  */
 meRouter.get('/', async (req, res) => {
   const userId = userOf(req);
-  const result = await asUser(userId, async (db) => {
-    const claimed = await db.query<{ n: number }>(`select campus.claim_roster_entries() as n`);
-    const memberships = await db.query(
-      `select o.id as "orgId", o.name as "orgName", o.slug, o.type, o.logo_url as "logoUrl", o.brand_color as "brandColor",
-              m.role, m.roll_number as "rollNumber", m.department_id as "departmentId",
-              m.custom_role_id as "customRoleId", (select cr.name from campus.custom_roles cr where cr.id = m.custom_role_id) as "customRoleName",
-              -- A custom role replaces the base role's permissions (same rule as campus.user_permissions).
-              coalesce(case when m.custom_role_id is not null
-                         then (select array(select unnest(cr.permissions) order by 1) from campus.custom_roles cr where cr.id = m.custom_role_id)
-                         else (select array_agg(rp.permission order by rp.permission) from campus.role_permissions rp where rp.role = m.role) end,
-                       '{}') as permissions
-         from campus.org_memberships m
-         join campus.organizations o on o.id = m.org_id
-        where m.user_id = $1 and m.status = 'active' and o.status = 'active'
-        order by o.name`,
-      [userId]
-    );
+  // Commit roster claims first so the follow-up asSystem read sees newly inserted memberships.
+  const { claimed, isPlatformAdmin } = await asUser(userId, async (db) => {
+    const c = await db.query<{ n: number }>(`select campus.claim_roster_entries() as n`);
     const admin = await db.query<{ ok: boolean }>(`select campus.is_platform_admin() as ok`);
-    return { claimed: claimed.rows[0].n, memberships: memberships.rows, isPlatformAdmin: admin.rows[0].ok };
+    return { claimed: c.rows[0].n, isPlatformAdmin: admin.rows[0].ok };
   });
+  const memberships = await asSystem(async (db) => (await db.query(
+    `select o.id as "orgId", o.name as "orgName", o.slug, o.type, o.logo_url as "logoUrl", o.brand_color as "brandColor",
+            m.role, m.roll_number as "rollNumber", m.department_id as "departmentId",
+            m.custom_role_id as "customRoleId", (select cr.name from campus.custom_roles cr where cr.id = m.custom_role_id) as "customRoleName",
+            -- A custom role replaces the base role's permissions (using effective_custom_role_permissions so inheritance matches campus.user_permissions).
+            coalesce(case when m.custom_role_id is not null
+                       then (select array(select unnest(campus.effective_custom_role_permissions(m.custom_role_id)) order by 1))
+                       else (select array_agg(rp.permission order by rp.permission) from campus.role_permissions rp where rp.role = m.role) end,
+                     '{}') as permissions
+       from campus.org_memberships m
+       join campus.organizations o on o.id = m.org_id
+      where m.user_id = $1 and m.status = 'active' and o.status = 'active'
+      order by o.name`,
+    [userId]
+  )).rows);
+  const result = { claimed, memberships, isPlatformAdmin };
   // Colleges the caller belongs to that Forge has suspended or archived (only their names, so the
   // apps can say why the college is missing). The caller's own memberships only.
   const unavailableColleges = await asSystem(async (db) => (await db.query(

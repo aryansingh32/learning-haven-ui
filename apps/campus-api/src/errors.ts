@@ -36,6 +36,7 @@ const requestIdOf = (req: Request, res: Response): string | undefined =>
 // Postgres errors that mean "the database refused this on purpose".
 const PG_ERRORS: Record<string, [number, string]> = {
   '42501': [403, 'You do not have access to this.'], // RLS / privilege
+  '23001': [409, 'This record cannot be changed because it is locked or referenced.'], // restrict_violation
   '23505': [409, 'That already exists.'],
   '23503': [400, 'That refers to something that does not exist or belongs to another college.'],
   '23514': [400, 'That value is not allowed.'],
@@ -66,10 +67,14 @@ export function errorHandler(err: unknown, req: Request, res: Response, next: Ne
   }
   const code = (err as { code?: string })?.code;
   if (code && PG_ERRORS[code]) {
-    const [status, message] = PG_ERRORS[code];
+    let [status, message] = PG_ERRORS[code];
     // Trigger messages (e.g. "This test is not available to this college") are written for people.
     const pgMessage = (err as { message?: string }).message;
-    const useOwn = code === '23514' && pgMessage && !pgMessage.includes('violates');
+    if (code === '23001' && pgMessage && /\block(?:ed)?\b/i.test(pgMessage)) {
+      status = 423;
+      message = pgMessage.includes('violates') ? 'This record is locked and cannot be modified.' : pgMessage;
+    }
+    const useOwn = (code === '23514' || (code === '23001' && status === 409)) && pgMessage && !pgMessage.includes('violates');
     return res.status(status).json({
       error: useOwn ? pgMessage : message,
       code: codeForStatus(status),

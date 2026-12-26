@@ -32,6 +32,8 @@ const schema = z.object({
   CRON_SECRET: z.string().min(16).optional(),
   // Dedicated HMAC secret for blind-marking opaque attempt tokens (min 32 chars).
   BLIND_TOKEN_SECRET: z.string().min(32).optional(),
+  // Dedicated encryption/signing secret for W14 outbound webhook secrets (min 32 chars).
+  WEBHOOK_SECRET_KEY: z.string().min(32).optional(),
   SCHEDULER_MINUTES: z.coerce.number().int().min(1).max(1440).optional(),
   RESEND_API_KEY: z.string().min(1).optional(),
   RESEND_FROM_EMAIL: z.string().default('Forge Campus <noreply@forge.dev>'),

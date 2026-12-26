@@ -348,6 +348,22 @@ async function assertNoHiddenHolderEscalation(
   }
 }
 
+/** Resolve effective permissions (including inherited role permissions) via asSystem after caller auth. */
+async function effectiveCustomRolePermissions(orgId: string, roleId: string): Promise<string[] | null> {
+  return asSystem(async (db) => {
+    const exists = (await db.query(
+      `select 1 from campus.custom_roles where id = $1 and org_id = $2`,
+      [roleId, orgId]
+    )).rowCount;
+    if (!exists) return null;
+    const { rows } = await db.query<{ perms: string[] }>(
+      `select campus.effective_custom_role_permissions($1) as perms`,
+      [roleId]
+    );
+    return rows[0]?.perms ?? [];
+  });
+}
+
 orgRouter.patch('/members/:memberId', async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
@@ -360,6 +376,12 @@ orgRouter.patch('/members/:memberId', async (req, res) => {
   const updatesRecord = body.record !== undefined && Object.values(body.record).some((v) => v !== undefined);
   if (updatesRecord) {
     await requirePermission(userId, orgId, 'records.view');
+  }
+  const effectiveCustomPerms = body.customRoleId
+    ? await effectiveCustomRolePermissions(orgId, body.customRoleId)
+    : null;
+  if (body.customRoleId && effectiveCustomPerms === null) {
+    throw badRequest('Custom role not found in this college.');
   }
   if (body.customRoleId === null && !body.role) {
     await assertNoHiddenHolderEscalation(
@@ -376,13 +398,8 @@ orgRouter.patch('/members/:memberId', async (req, res) => {
     if (body.role) {
       await assertPermissionCeiling(db, orgId, await rolePermissionsOf(db, body.role));
     }
-    if (body.customRoleId) {
-      const roleRow = (await db.query<{ permissions: string[] }>(
-        `select permissions from campus.custom_roles where id = $1 and org_id = $2`,
-        [body.customRoleId, orgId]
-      )).rows[0];
-      if (!roleRow) throw badRequest('Custom role not found in this college.');
-      await assertPermissionCeiling(db, orgId, roleRow.permissions);
+    if (effectiveCustomPerms) {
+      await assertPermissionCeiling(db, orgId, effectiveCustomPerms);
     } else if (body.customRoleId === null && !body.role) {
       // Clearing a custom role restores the member's base role permissions.
       const target = (await db.query<{ role: string }>(
@@ -592,7 +609,7 @@ orgRouter.patch('/settings', async (req, res) => {
   const orgId = orgIdOf(req);
   const body = settingsBody.parse(req.body);
   // The owner and college admins set exam defaults; faculty use them.
-  await requireAnyPermission(userId, orgId, ['org.manage', 'members.manage']);
+  await requireAnyPermission(userId, orgId, ['org.manage', 'members.manage', 'audit.view']);
   // Organisation rows are writable only by the owner under RLS; admins may
   // change just the defaults, so this one key is written after the check above.
   // Set request.jwt.claims locally so campus.organizations' audit_row trigger attributes actor_id.
@@ -746,6 +763,24 @@ orgRouter.post('/members/bulk', async (req, res) => {
   const ids = body.userIds.filter((id) => id !== userId);
   const batchAction = body.action === 'addToBatch' || body.action === 'removeFromBatch';
   await requirePermission(userId, orgId, batchAction ? 'batches.manage' : 'members.manage');
+  const effectiveCustomPerms =
+    body.action === 'customRole' && body.customRoleId
+      ? await effectiveCustomRolePermissions(orgId, body.customRoleId)
+      : null;
+  if (body.action === 'customRole' && body.customRoleId && effectiveCustomPerms === null) {
+    throw badRequest('Custom role not found in this college.');
+  }
+  if ((body.action === 'suspend' || body.action === 'activate') && ids.length > 0) {
+    await assertNoHiddenHolderEscalation(
+      orgId,
+      userId,
+      `select distinct p
+         from campus.org_memberships m,
+              unnest(campus.user_permissions($1, m.user_id)) as p
+        where m.org_id = $1 and m.user_id = any($2::uuid[]) and m.role <> 'owner'`,
+      [orgId, ids]
+    );
+  }
   if (body.action === 'customRole' && body.customRoleId === null && ids.length > 0) {
     await assertNoHiddenHolderEscalation(
       orgId,
@@ -768,13 +803,8 @@ orgRouter.post('/members/bulk', async (req, res) => {
                                       custom_role_id = case when $3 = 'student' then null else custom_role_id end
                                      where org_id = $1 and user_id = any($2::uuid[]) and role <> 'owner'`, [body.role])).rowCount;
       case 'customRole': {
-        if (body.customRoleId) {
-          const roleRow = (await db.query<{ permissions: string[] }>(
-            `select permissions from campus.custom_roles where id = $1 and org_id = $2`,
-            [body.customRoleId, orgId]
-          )).rows[0];
-          if (!roleRow) throw badRequest('Custom role not found in this college.');
-          await assertPermissionCeiling(db, orgId, roleRow.permissions);
+        if (effectiveCustomPerms) {
+          await assertPermissionCeiling(db, orgId, effectiveCustomPerms);
         }
         return (await q(`update campus.org_memberships set custom_role_id = $3 where org_id = $1 and user_id = any($2::uuid[])
                                            and role not in ('owner', 'student')`, [body.customRoleId])).rowCount;
@@ -814,7 +844,7 @@ orgRouter.get('/activity', async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   const q = activityQuery.parse(req.query);
-  await requireAnyPermission(userId, orgId, ['org.manage', 'members.manage']);
+  await requireAnyPermission(userId, orgId, ['org.manage', 'members.manage', 'audit.view']);
   const rows = await asUser(userId, async (db) => (await db.query<{
     id: string; actor_id: string | null; action: string; entity: string; entity_id: string | null; summary: string | null; changes: unknown; created_at: string;
   }>(

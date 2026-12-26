@@ -28,7 +28,9 @@ import { asSystem, asUser, Db } from '../db';
 import { recordDevice } from '../controls';
 import type { DeviceInfo } from '@repo/assessment-core';
 import { badRequest, HttpError, notFound } from '../errors';
+import { env } from '../env';
 import { JudgedLanguage, judgeCode, JudgeUnavailableError, languagesOf, StarterCode } from './judge';
+import { enqueueCodingGradeJob } from './judgeQueue';
 
 interface QuestionRow {
   id: string;
@@ -82,10 +84,17 @@ interface AttemptRow {
   total_questions: number;
   total_marks: string;
   attempt_number: number;
-  question_order: { questionIds: string[]; optionOrder: Record<string, string[]>; sections?: SnapshotSection[]; version?: string } | null;
+  question_order: {
+    questionIds: string[];
+    optionOrder: Record<string, string[]>;
+    sections?: SnapshotSection[];
+    version?: string;
+    adaptiveBranches?: Record<string, string | null>;
+  } | null;
   current_section: number;
   section_started_at: string | null;
   last_seen_at: string | null;
+  paused_at?: string | null;
   violation_count: number;
   device_id?: string | null;
   consent?: { at?: string; rules?: string[]; webcam?: boolean } | null;
@@ -304,6 +313,34 @@ function rescore(questions: QuestionRow[], answers: AnswerState[]) {
  * answers count as "grading pending" (0 marks) until the judge has run.
  * Idempotent under races: only the request that closes the attempt grades it.
  */
+function assertNotPaused(attempt: Pick<AttemptRow, 'paused_at'>) {
+  if (attempt.paused_at) {
+    throw new HttpError(423, 'Exam is paused by invigilator.');
+  }
+}
+
+export async function assertAttemptDevice(userId: string, attemptId: string, client?: ClientContext): Promise<AttemptRow> {
+  return guardDevice(await ownAttempt(userId, attemptId), client);
+}
+
+async function assertGradesNotLockedTx(db: Db, orgId: string, assignmentId: string | null | undefined): Promise<void> {
+  if (!assignmentId) return;
+  const locked = (
+    await db.query<{ grade_locked: boolean }>(
+      `select grade_locked from campus.assignment_eval_policies where org_id = $1 and assignment_id = $2`,
+      [orgId, assignmentId]
+    )
+  ).rows[0]?.grade_locked === true;
+  if (locked) {
+    throw new HttpError(
+      423,
+      'Grades are locked for this assignment. Unlock with a reason before making changes.',
+      undefined,
+      'GRADES_LOCKED'
+    );
+  }
+}
+
 async function finalize(attempt: AttemptRow, reason: 'manual' | 'timeout' | 'violations' | 'closed' | 'invigilator'): Promise<AttemptRow> {
   const closed = await asSystem(async (db) => {
     const questions = await loadAttemptQuestions(db, attempt);
@@ -316,16 +353,20 @@ async function finalize(attempt: AttemptRow, reason: 'manual' | 'timeout' | 'vio
     );
     if (!rows[0]) {
       const fresh = await db.query<AttemptRow>(`select * from public.test_attempts where id = $1`, [attempt.id]);
-      return { row: fresh.rows[0], closedNow: false, needsJudge: false };
+      return { row: fresh.rows[0], closedNow: false, needsJudge: false, codingAnswers: [] as Array<{ questionId: string; language: JudgedLanguage }> };
     }
     const coding = codingIds(questions);
     const written = new Set(questions.filter((q) => q.question_type === 'descriptive').map((q) => q.id));
     let needsJudge = false;
+    const codingAnswers: Array<{ questionId: string; language: JudgedLanguage }> = [];
     const answers = (rows[0].answers ?? []).map((a) => {
       // Written answers wait for an evaluator.
       if (written.has(a.question_id) && a.text_value?.trim()) return { ...a, grading: 'pending' as const };
       if (!coding.has(a.question_id) || !a.code?.trim()) return a;
       needsJudge = true;
+      if (a.language) {
+        codingAnswers.push({ questionId: a.question_id, language: a.language as JudgedLanguage });
+      }
       return { ...a, grading: 'pending' as const, tests_passed: null, tests_total: null };
     });
     const { totalScore, correctCount, totalMarks } = rescore(questions, answers);
@@ -337,9 +378,25 @@ async function finalize(attempt: AttemptRow, reason: 'manual' | 'timeout' | 'vio
         where id = $1 returning *`,
       [attempt.id, JSON.stringify(answers), totalScore, correctCount, totalMarks, receipt.code, receipt.hash]
     );
-    return { row: updated.rows[0], closedNow: true, needsJudge };
+    return { row: updated.rows[0], closedNow: true, needsJudge, codingAnswers };
   });
   if (!closed.closedNow || !closed.needsJudge) return closed.row;
+  if (env.JUDGE0_URL && closed.codingAnswers.length > 0) {
+    for (const item of closed.codingAnswers) {
+      try {
+        await enqueueCodingGradeJob({
+          orgId: closed.row.org_id,
+          attemptId: attempt.id,
+          questionId: item.questionId,
+          userId: closed.row.user_id,
+          language: item.language,
+        });
+      } catch (err) {
+        console.error('Enqueueing coding grade job failed', { attemptId: attempt.id, questionId: item.questionId, error: err instanceof Error ? err.message : String(err) });
+      }
+    }
+    return asSystem(async (db) => (await db.query<AttemptRow>(`select * from public.test_attempts where id = $1`, [attempt.id])).rows[0]);
+  }
   try {
     await gradeCodingAnswers(attempt.id);
   } catch (err) {
@@ -533,9 +590,20 @@ export async function startAttempt(
     throw new HttpError(400, 'Device identification (X-Device-Id) is required for this proctored exam.');
   }
 
+  const accommodationRow = await asSystem(async (db) => (
+    await db.query<{ extra_percent: number; extra_minutes_fixed: number; separate_attempt_allowed: boolean }>(
+      `select extra_percent, extra_minutes_fixed, separate_attempt_allowed
+         from campus.assignment_accommodations
+        where assignment_id = $1 and user_id = $2`,
+      [assignment.id, userId]
+    )
+  ).rows[0] ?? null);
+  const separateBonus = accommodationRow?.separate_attempt_allowed ? 1 : 0;
+  const maxAttemptsAllowed = assignment.max_attempts + separateBonus;
+
   const used = mine.length;
-  if (used >= assignment.max_attempts) {
-    throw new HttpError(409, assignment.max_attempts === 1 ? 'You have already taken this test.' : 'You have used all your attempts.');
+  if (used >= maxAttemptsAllowed) {
+    throw new HttpError(409, maxAttemptsAllowed === 1 ? 'You have already taken this test.' : 'You have used all your attempts.');
   }
 
   const attemptId = randomUUID();
@@ -586,10 +654,9 @@ export async function startAttempt(
     if (test.rows[0].draw_count) drawCounts.set('', test.rows[0].draw_count);
     const questions = drawFromPools(allQuestions, drawCounts, seed);
 
-    // Accommodation: extra time for this student, on the test and on each timed section.
-    const accommodation = await db.query<{ extra_percent: number }>(
-      `select extra_percent from campus.assignment_accommodations where assignment_id = $1 and user_id = $2`, [assignment.id, userId]);
-    const extraPercent = accommodation.rows[0]?.extra_percent ?? 0;
+    // Accommodation: extra time (% and/or fixed minutes) for this student, on the test and on each timed section.
+    const extraPercent = accommodationRow?.extra_percent ?? 0;
+    const extraFixedSeconds = (accommodationRow?.extra_minutes_fixed ?? 0) * 60;
     const stretch = (seconds: number) => Math.ceil(seconds * (1 + extraPercent / 100));
 
     let duration = assignment.duration_seconds ?? test.rows[0].duration_seconds;
@@ -600,15 +667,20 @@ export async function startAttempt(
     );
     if (version !== null) order.version = String.fromCharCode(65 + version);
     if (test.rows[0].section_time_locked) {
-      order.sections = (await timedSectionsFor(db, assignment.test_id, questions, order.questionIds))
-        .map((x) => ({ ...x, durationSeconds: stretch(x.durationSeconds) }));
+      const timed = await timedSectionsFor(db, assignment.test_id, questions, order.questionIds);
+      const perSectionFixed = timed.length > 0 ? Math.ceil(extraFixedSeconds / timed.length) : 0;
+      order.sections = timed.map((x) => ({ ...x, durationSeconds: stretch(x.durationSeconds) + perSectionFixed }));
       // A timed-section test lasts exactly as long as its sections.
       duration = order.sections.reduce((sum, x) => sum + x.durationSeconds, 0);
     } else {
-      duration = stretch(duration);
+      duration = stretch(duration) + extraFixedSeconds;
     }
-    // Extra time may run past the closing time by the same proportion.
-    const closesBy = new Date(new Date(assignment.closes_at).getTime() + Math.ceil(duration * extraPercent / (100 + extraPercent)) * 1000);
+    // Extra time may run past the closing time by the same proportion plus fixed accommodation minutes.
+    const baseWithoutFixed = Math.max(0, duration - extraFixedSeconds);
+    const closesBy = new Date(
+      new Date(assignment.closes_at).getTime()
+      + (Math.ceil(baseWithoutFixed * extraPercent / (100 + extraPercent)) + extraFixedSeconds) * 1000
+    );
     const initialAnswers: AnswerState[] = order.questionIds.map((id) => ({
       question_id: id, status: 'not_visited', selected_options: null, nat_value: null,
     }));
@@ -897,6 +969,7 @@ export async function saveAnswer(
 ) {
   const attempt = await guardDevice(await closeIfExpired(await ownAttempt(userId, attemptId)), client);
   if (attempt.status !== 'in_progress') throw new HttpError(409, 'Time is up — this attempt has been submitted.');
+  assertNotPaused(attempt);
 
   return asSystem(async (db) => {
     const locked = (await db.query<AttemptRow>(
@@ -905,6 +978,13 @@ export async function saveAnswer(
     )).rows[0];
     if (!locked || locked.status !== 'in_progress' || new Date(locked.expires_at) <= new Date()) {
       throw new HttpError(409, 'Time is up — this attempt has been submitted.');
+    }
+    assertNotPaused(locked);
+    if (
+      locked.question_order?.adaptiveBranches
+      && Object.prototype.hasOwnProperty.call(locked.question_order.adaptiveBranches, questionId)
+    ) {
+      throw new HttpError(423, 'This question has already been branched and its answer can no longer be changed.');
     }
     assertInCurrentSection(locked, questionId);
 
@@ -1016,6 +1096,7 @@ const lastRun = new Map<string, number>();
 export async function runSamples(userId: string, attemptId: string, questionId: string, payload: { code: string; language: string }, client?: ClientContext) {
   const attempt = await guardDevice(await closeIfExpired(await ownAttempt(userId, attemptId)), client);
   if (attempt.status !== 'in_progress') throw new HttpError(409, 'Time is up — this attempt has been submitted.');
+  assertNotPaused(attempt);
   if (!(attempt.answers ?? []).some((a) => a.question_id === questionId)) throw badRequest('That question is not part of this test.');
   assertInCurrentSection(attempt, questionId);
 
@@ -1140,6 +1221,7 @@ export async function saveSnapshot(userId: string, attemptId: string, image: Buf
 export async function finishCurrentSection(userId: string, attemptId: string, client?: ClientContext) {
   const attempt = await guardDevice(await closeIfExpired(await ownAttempt(userId, attemptId)), client);
   if (attempt.status !== 'in_progress') return getAttemptView(userId, attemptId, client);
+  assertNotPaused(attempt);
   if (!attempt.question_order?.sections?.length) throw badRequest('This test has no timed sections.');
   const now = new Date();
   const next = finishSection(
@@ -1177,6 +1259,7 @@ export async function markAnswer(
     const attempt = (await db.query<AttemptRow>(`select * from public.test_attempts where id = $1 for update`, [attemptId])).rows[0];
     if (!attempt) throw notFound('Attempt not found.');
     if (attempt.status !== 'completed') throw new HttpError(409, 'Marks can be given once the attempt is submitted.');
+    await assertGradesNotLockedTx(db, attempt.org_id, attempt.assignment_id);
     const questions = await loadAttemptQuestions(db, attempt);
     const q = questions.find((x) => x.id === questionId);
     if (!q) throw badRequest('That question is not part of this attempt.');
@@ -1213,6 +1296,12 @@ export async function markAnswer(
 
 export async function setAttemptFeedback(attemptId: string, feedback: string | null, audit?: { orgId: string; actorId: string }) {
   return asSystem(async (db) => {
+    const cur = (await db.query<{ org_id: string; assignment_id: string | null; status: string }>(
+      `select org_id, assignment_id, status from public.test_attempts where id = $1 for update`,
+      [attemptId]
+    )).rows[0];
+    if (!cur || cur.status !== 'completed') throw new HttpError(409, 'Feedback can be given once the attempt is submitted.');
+    await assertGradesNotLockedTx(db, cur.org_id, cur.assignment_id);
     const { rows } = await db.query<AttemptRow>(
       `update public.test_attempts set feedback = $2 where id = $1 and status = 'completed' returning *`, [attemptId, feedback?.trim() || null]);
     if (!rows[0]) throw new HttpError(409, 'Feedback can be given once the attempt is submitted.');

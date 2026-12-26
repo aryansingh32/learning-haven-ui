@@ -19,7 +19,7 @@ import { clientOf } from '../controls';
 import { asSystem, asUser } from '../db';
 import { badRequest, HttpError, notFound } from '../errors';
 import { requireAnyPermission } from '../permissions';
-import { getAttemptView, saveAnswer } from '../services/attempts';
+import { assertAttemptDevice, getAttemptView, saveAnswer } from '../services/attempts';
 import { JUDGED_LANGUAGES } from '../services/judge';
 import { getQueueOverview, GradeJobStatus, requeueFailedJob } from '../services/judgeQueue';
 
@@ -38,12 +38,16 @@ interface OwnedAttempt {
   started_at: string;
   expires_at: string;
   answers: AnswerState[];
-  question_order: { questionIds: string[]; optionOrder: Record<string, string[]> } | null;
+  question_order: {
+    questionIds: string[];
+    optionOrder: Record<string, string[]>;
+    adaptiveBranches?: Record<string, string | null>;
+  } | null;
   selected_language?: string;
   low_bandwidth?: boolean;
 }
 
-async function loadOwnedAttempt(userId: string, attemptId: string): Promise<OwnedAttempt> {
+async function loadOwnedAttempt(userId: string, attemptId: string, expectedOrgId?: string): Promise<OwnedAttempt> {
   const row = await asUser(userId, async (db) => {
     const { rows } = await db.query<OwnedAttempt>(
       `select id, user_id, org_id, assignment_id, status, started_at, expires_at,
@@ -55,6 +59,9 @@ async function loadOwnedAttempt(userId: string, attemptId: string): Promise<Owne
     return rows[0];
   });
   if (!row) throw notFound('Attempt not found.');
+  if (expectedOrgId && row.org_id !== uuid.parse(expectedOrgId)) {
+    throw notFound('Attempt not found.');
+  }
   return row;
 }
 
@@ -68,12 +75,17 @@ function orgIdParam(req: { params: Record<string, string | undefined> }): string
   return uuid.parse(raw);
 }
 
+function optionalOrgIdParam(req: { params: Record<string, string | undefined> }): string | undefined {
+  return req.params.orgId ? uuid.parse(req.params.orgId) : undefined;
+}
+
 // ── 1. Persistent rough-work scratchpad (student-only RLS) ──────────────────
 
 deliveryRouter.get('/attempts/:attemptId/scratchpad', async (req, res) => {
   const userId = userOf(req);
   const attemptId = uuid.parse(req.params.attemptId);
-  await loadOwnedAttempt(userId, attemptId);
+  await loadOwnedAttempt(userId, attemptId, optionalOrgIdParam(req));
+  await assertAttemptDevice(userId, attemptId, clientOf(req));
 
   const row = await asUser(userId, async (db) => {
     const { rows } = await db.query<{ content: string; updated_at: string }>(
@@ -98,8 +110,9 @@ deliveryRouter.put('/attempts/:attemptId/scratchpad', async (req, res) => {
   const userId = userOf(req);
   const attemptId = uuid.parse(req.params.attemptId);
   const body = scratchpadBody.parse(req.body ?? {});
-  const attempt = await loadOwnedAttempt(userId, attemptId);
-  if (attempt.status !== 'in_progress' || new Date(attempt.expires_at) <= new Date()) {
+  const attempt = await loadOwnedAttempt(userId, attemptId, optionalOrgIdParam(req));
+  const guarded = await assertAttemptDevice(userId, attemptId, clientOf(req));
+  if (guarded.status !== 'in_progress' || new Date(attempt.expires_at) <= new Date()) {
     throw new HttpError(409, 'This attempt has ended; scratchpad is read-only.');
   }
 
@@ -144,7 +157,7 @@ deliveryRouter.post('/attempts/:attemptId/sync-batch', async (req, res) => {
   const userId = userOf(req);
   const attemptId = uuid.parse(req.params.attemptId);
   const { items } = syncBatchBody.parse(req.body ?? {});
-  const attempt = await loadOwnedAttempt(userId, attemptId);
+  const attempt = await loadOwnedAttempt(userId, attemptId, optionalOrgIdParam(req));
   if (attempt.status !== 'in_progress' || new Date(attempt.expires_at) <= new Date()) {
     throw new HttpError(409, 'This attempt has already been submitted.');
   }
@@ -272,7 +285,8 @@ deliveryRouter.get('/attempts/:attemptId/question-timer/:questionId', async (req
   const userId = userOf(req);
   const attemptId = uuid.parse(req.params.attemptId);
   const questionId = uuid.parse(req.params.questionId);
-  const attempt = await loadOwnedAttempt(userId, attemptId);
+  const attempt = await loadOwnedAttempt(userId, attemptId, optionalOrgIdParam(req));
+  await assertAttemptDevice(userId, attemptId, clientOf(req));
   await ensureQuestionInAttempt(attempt, questionId);
 
   const timer = await asUser(userId, async (db) => {
@@ -334,8 +348,9 @@ deliveryRouter.post('/attempts/:attemptId/question-timer/:questionId', async (re
   const attemptId = uuid.parse(req.params.attemptId);
   const questionId = uuid.parse(req.params.questionId);
   const body = startTimerBody.parse(req.body ?? {});
-  const attempt = await loadOwnedAttempt(userId, attemptId);
-  if (attempt.status !== 'in_progress' || new Date(attempt.expires_at) <= new Date()) {
+  const attempt = await loadOwnedAttempt(userId, attemptId, optionalOrgIdParam(req));
+  const guarded = await assertAttemptDevice(userId, attemptId, clientOf(req));
+  if (guarded.status !== 'in_progress' || new Date(attempt.expires_at) <= new Date()) {
     throw new HttpError(409, 'This attempt has ended.');
   }
   await ensureQuestionInAttempt(attempt, questionId);
@@ -383,8 +398,9 @@ deliveryRouter.post('/attempts/:attemptId/language', async (req, res) => {
   const userId = userOf(req);
   const attemptId = uuid.parse(req.params.attemptId);
   const { language } = languageBody.parse(req.body ?? {});
-  const attempt = await loadOwnedAttempt(userId, attemptId);
-  if (attempt.status !== 'in_progress' || new Date(attempt.expires_at) <= new Date()) {
+  const attempt = await loadOwnedAttempt(userId, attemptId, optionalOrgIdParam(req));
+  const guarded = await assertAttemptDevice(userId, attemptId, clientOf(req));
+  if (guarded.status !== 'in_progress' || new Date(attempt.expires_at) <= new Date()) {
     throw new HttpError(409, 'This attempt has ended.');
   }
 
@@ -436,6 +452,7 @@ deliveryRouter.post('/attempts/:attemptId/language', async (req, res) => {
                from public.testseries_questions
               where translation_group_id = any($1::uuid[])
                 and archived_at is null
+                and (review_status = 'approved' or review_status is null)
                 and (owner_org_id = $2 or owner_org_id = $3)`,
             [groupIds, attempt.org_id, PLATFORM_ORG_ID]
           )
@@ -466,11 +483,14 @@ deliveryRouter.post('/attempts/:attemptId/language', async (req, res) => {
         ? byGroupLang.get(`${m.translation_group_id}:${language.toLowerCase()}`)
         : undefined;
 
-      // Preserve the snapshot's option IDs and per-attempt shuffled order so
-      // scoring and saved answers stay aligned across language switches.
+      // Match translation options strictly by option ID (never by positional index) so
+      // shuffled or mismatched keys can never scramble answer labels.
       let resolvedOptions: Array<{ id: string; text: string }> | null = baseOptions;
       if (tr?.options && baseOptions && tr.options.length === baseOptions.length) {
-        resolvedOptions = baseOptions.map((orig, idx) => ({ id: orig.id, text: tr.options![idx].text }));
+        const trById = new Map(tr.options.map((o) => [o.id, o.text]));
+        if (baseOptions.every((orig) => trById.has(orig.id))) {
+          resolvedOptions = baseOptions.map((orig) => ({ id: orig.id, text: trById.get(orig.id)! }));
+        }
       }
       const optOrder = orderMap[m.id];
       if (resolvedOptions && optOrder) {
@@ -510,7 +530,8 @@ deliveryRouter.get('/attempts/:attemptId/payload', async (req, res) => {
   const lbParam = String(req.query.lowBandwidth ?? '');
   const lowBandwidth = lbParam === '1' || lbParam.toLowerCase() === 'true';
 
-  const view = await getAttemptView(userId, attemptId, clientOf(req));
+  const attempt = await loadOwnedAttempt(userId, attemptId, optionalOrgIdParam(req));
+  const view = await getAttemptView(userId, attempt.id, clientOf(req));
 
   const selectedLanguage = await asSystem(async (db) => {
     if (lbParam === '1' || lbParam === '0' || lbParam.toLowerCase() === 'true' || lbParam.toLowerCase() === 'false') {
@@ -546,6 +567,7 @@ deliveryRouter.get('/attempts/:attemptId/payload', async (req, res) => {
     if (q.passage) out.passage = q.passage;
     if (q.maxWords) out.maxWords = q.maxWords;
     if (q.languages?.length) out.languages = q.languages;
+    if (q.starterCode && Object.keys(q.starterCode).length) out.starterCode = q.starterCode;
     if (q.samples?.length) out.samples = q.samples;
     return out;
   });
@@ -593,13 +615,37 @@ deliveryRouter.post('/attempts/:attemptId/adaptive-next', async (req, res) => {
   const userId = userOf(req);
   const attemptId = uuid.parse(req.params.attemptId);
   const { currentQuestionId } = adaptiveNextBody.parse(req.body ?? {});
-  const attempt = await loadOwnedAttempt(userId, attemptId);
-  if (attempt.status !== 'in_progress' || new Date(attempt.expires_at) <= new Date()) {
+  const attempt = await loadOwnedAttempt(userId, attemptId, optionalOrgIdParam(req));
+  const guarded = await assertAttemptDevice(userId, attemptId, clientOf(req));
+  if (guarded.status !== 'in_progress' || new Date(attempt.expires_at) <= new Date()) {
     throw new HttpError(409, 'This attempt has ended.');
   }
   await ensureQuestionInAttempt(attempt, currentQuestionId);
 
   const next = await asSystem(async (db) => {
+    const locked = (
+      await db.query<{
+        answers: AnswerState[];
+        question_order: OwnedAttempt['question_order'];
+      }>(
+        `select answers, question_order
+           from public.test_attempts
+          where id = $1 and status = 'in_progress'
+          for update`,
+        [attemptId]
+      )
+    ).rows[0];
+    if (!locked) throw new HttpError(409, 'This attempt has ended.');
+
+    const existingBranches = locked.question_order?.adaptiveBranches;
+    if (existingBranches && Object.prototype.hasOwnProperty.call(existingBranches, currentQuestionId)) {
+      const storedTarget = existingBranches[currentQuestionId] ?? null;
+      return {
+        nextQuestionId: storedTarget,
+        completed: storedTarget === null,
+      };
+    }
+
     const snapRows = (
       await db.query<{
         id: string;
@@ -620,8 +666,10 @@ deliveryRouter.post('/attempts/:attemptId/adaptive-next', async (req, res) => {
       )
     ).rows;
     const currentSnap = snapRows.find((s) => s.id === currentQuestionId);
-    const orderedIds = dealtQuestionIds(attempt, snapRows.map((s) => s.id));
-    const answers = attempt.answers ?? [];
+    const orderedIds = locked.question_order?.questionIds?.length
+      ? locked.question_order.questionIds
+      : snapRows.map((s) => s.id);
+    const answers = locked.answers ?? [];
     const answerByQ = new Map(answers.map((a) => [a.question_id, a]));
     const currentAnswer = answerByQ.get(currentQuestionId);
 
@@ -696,6 +744,18 @@ deliveryRouter.post('/attempts/:attemptId/adaptive-next', async (req, res) => {
         targetId = orderedIds[idx + 1];
       }
     }
+
+    await db.query(
+      `update public.test_attempts
+          set question_order = jsonb_set(
+            coalesce(question_order, '{}'::jsonb),
+            '{adaptiveBranches}',
+            coalesce(question_order->'adaptiveBranches', '{}'::jsonb) || jsonb_build_object($2::text, to_jsonb($3::text)),
+            true
+          )
+        where id = $1`,
+      [attemptId, currentQuestionId, targetId]
+    );
 
     return {
       nextQuestionId: targetId,

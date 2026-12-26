@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { userOf } from '../auth';
 import { asSystem, asUser, Db } from '../db';
 import { env } from '../env';
-import { badRequest, conflict, forbidden, notFound } from '../errors';
+import { badRequest, conflict, forbidden, HttpError, notFound } from '../errors';
+import { hasPermission } from '../permissions';
 
 export const AUDIENCE_TYPES = ['all', 'batch', 'department', 'staff', 'students'] as const;
 export type AudienceType = (typeof AUDIENCE_TYPES)[number];
@@ -96,8 +97,27 @@ function sanitizeErrorMessage(raw: unknown, secret?: string): string {
   return msg.slice(0, 500);
 }
 
+const MAX_BROADCAST_RECIPIENTS = 5_000;
+const MAX_EMAILS_PER_DAY_PER_ORG = 10_000;
+const BROADCAST_COOLDOWN_MS = 10_000;
+const ORG_WIDE_AUDIENCES = new Set<string>(['all', 'staff', 'students']);
+const SENSITIVE_EVENT_KINDS = new Set<NotificationEventKind>([
+  'result_published',
+  'admit_card',
+  'drive_announcement',
+]);
+const PERMANENT_RESEND_STATUSES = new Set([400, 401, 403, 422]);
+const broadcastRateMap = new Map<string, number>();
+
 function isSafeRelativeLink(link: string): boolean {
-  return link.startsWith('/') && !link.startsWith('//') && link.length <= 300;
+  return (
+    link.startsWith('/') &&
+    !link.startsWith('//') &&
+    !link.startsWith('/\\') &&
+    !link.includes('\\') &&
+    !/[\r\n]/.test(link) &&
+    link.length <= 300
+  );
 }
 
 function renderEmailHtml(subject: string, body: string, link?: string | null, appUrl = env.APP_URL): string {
@@ -123,7 +143,7 @@ const safeLinkSchema = z
   .string()
   .trim()
   .max(300)
-  .refine(isSafeRelativeLink, 'Link must be a relative path starting with / (not //).');
+  .refine(isSafeRelativeLink, 'Link must be a relative path starting with / (not // or /\\).');
 
 function parseOrgId(req: Request): string {
   const parsed = uuidSchema.safeParse(req.params.orgId);
@@ -151,6 +171,16 @@ async function requireNotificationManager(userId: string, orgId: string): Promis
     return Boolean(r.rows[0]?.ok);
   });
   if (!ok) throw forbidden('You do not have permission to manage notifications or announcements.');
+}
+
+async function canManageAllAnnouncements(userId: string, orgId: string): Promise<boolean> {
+  return asUser(userId, async (db) => {
+    const [orgManage, membersManage] = await Promise.all([
+      hasPermission(db, orgId, 'org.manage'),
+      hasPermission(db, orgId, 'members.manage'),
+    ]);
+    return orgManage || membersManage;
+  });
 }
 
 function emailConfig(overrideKey?: string) {
@@ -260,13 +290,28 @@ export async function enqueueExamEventNotification(
   };
   const legacyKind = EVENT_TO_LEGACY_KIND[eventKind];
 
+  // Collect batched rows for single multi-row INSERTs via unnest.
+  const jobChannels: string[] = [];
+  const jobEventKinds: string[] = [];
+  const jobRecipientIds: string[] = [];
+  const jobRecipientEmails: string[] = [];
+  const jobSubjects: string[] = [];
+  const jobBodies: string[] = [];
+  const jobTemplateData: string[] = [];
+  const jobScheduledFor: string[] = [];
+  const jobStatuses: string[] = [];
+  const jobAttempts: number[] = [];
+  const jobLastErrors: Array<string | null> = [];
+  const jobCreatedBy: Array<string | null> = [];
+  const jobSentAt: Array<string | null> = [];
+  const inAppPendingIdx: Array<{ recipientId: string; dedupeKey: string }> = [];
+
   let inAppSent = 0;
   let inAppScheduled = 0;
   let emailQueued = 0;
   let emailScheduled = 0;
   let skippedPreference = 0;
   let skippedUnconfigured = 0;
-  const jobIds: string[] = [];
 
   for (const r of recipients) {
     const muted = Array.isArray(r.muted_categories) && r.muted_categories.includes(eventKind);
@@ -305,46 +350,25 @@ export async function enqueueExamEventNotification(
         }
       }
 
-      const inserted = await db.query<{ id: string }>(
-        `insert into campus.notification_jobs (
-           org_id, channel, event_kind, recipient_user_id, recipient_email,
-           subject, body, template_data, scheduled_for, status,
-           attempts, next_run_at, last_error, created_by, sent_at
-         )
-         values (
-           $1, $2, $3, $4, $5,
-           $6, $7, $8::jsonb, $9::timestamptz, $10,
-           $11, $9::timestamptz, $12, $13, $14::timestamptz
-         )
-         returning id`,
-        [
-          orgId,
-          channel,
-          eventKind,
-          r.user_id,
-          r.email,
-          subject,
-          body,
-          JSON.stringify(templateData),
-          scheduledIso,
-          status,
-          attempts,
-          lastError,
-          input.createdBy ?? null,
-          sentAt,
-        ]
-      );
-      const jobId = inserted.rows[0].id;
-      jobIds.push(jobId);
+      jobChannels.push(channel);
+      jobEventKinds.push(eventKind);
+      jobRecipientIds.push(r.user_id);
+      jobRecipientEmails.push(r.email);
+      jobSubjects.push(subject);
+      jobBodies.push(body);
+      jobTemplateData.push(JSON.stringify(templateData));
+      jobScheduledFor.push(scheduledIso);
+      jobStatuses.push(status);
+      jobAttempts.push(attempts);
+      jobLastErrors.push(lastError);
+      jobCreatedBy.push(input.createdBy ?? null);
+      jobSentAt.push(sentAt);
 
       if (status === 'sent' && channel === 'in_app') {
-        const dedupeKey = input.dedupePrefix ? `${input.dedupePrefix}:${r.user_id}`.slice(0, 200) : `job:${jobId}`;
-        await db.query(
-          `insert into public.notifications (user_id, org_id, kind, title, body, link, dedupe_key)
-           values ($1, $2, $3, $4, $5, $6, $7)
-           on conflict (user_id, dedupe_key) where dedupe_key is not null do nothing`,
-          [r.user_id, orgId, legacyKind, titleForInbox, bodyForInbox, safeLink, dedupeKey]
-        );
+        inAppPendingIdx.push({
+          recipientId: r.user_id,
+          dedupeKey: input.dedupePrefix ? `${input.dedupePrefix}:${r.user_id}`.slice(0, 200) : '',
+        });
         inAppSent++;
       } else if (status === 'scheduled' && channel === 'in_app') {
         inAppScheduled++;
@@ -358,6 +382,87 @@ export async function enqueueExamEventNotification(
         skippedUnconfigured++;
       }
     }
+  }
+
+  const insertedRows = (
+    await db.query<{ id: string; channel: string; status: string; recipient_user_id: string }>(
+      `insert into campus.notification_jobs (
+         org_id, channel, event_kind, recipient_user_id, recipient_email,
+         subject, body, template_data, scheduled_for, status,
+         attempts, next_run_at, last_error, created_by, sent_at
+       )
+       select $1,
+              t.channel,
+              t.event_kind,
+              t.recipient_user_id,
+              t.recipient_email,
+              t.subject,
+              t.body,
+              t.template_data::jsonb,
+              t.scheduled_for::timestamptz,
+              t.status,
+              t.attempts,
+              t.scheduled_for::timestamptz,
+              t.last_error,
+              t.created_by,
+              t.sent_at::timestamptz
+         from unnest(
+           $2::text[],
+           $3::text[],
+           $4::uuid[],
+           $5::text[],
+           $6::text[],
+           $7::text[],
+           $8::text[],
+           $9::text[],
+           $10::text[],
+           $11::int[],
+           $12::text[],
+           $13::uuid[],
+           $14::text[]
+         ) as t(
+           channel, event_kind, recipient_user_id, recipient_email, subject, body,
+           template_data, scheduled_for, status, attempts, last_error, created_by, sent_at
+         )
+       returning id, channel, status, recipient_user_id`,
+      [
+        orgId,
+        jobChannels,
+        jobEventKinds,
+        jobRecipientIds,
+        jobRecipientEmails,
+        jobSubjects,
+        jobBodies,
+        jobTemplateData,
+        jobScheduledFor,
+        jobStatuses,
+        jobAttempts,
+        jobLastErrors,
+        jobCreatedBy,
+        jobSentAt,
+      ]
+    )
+  ).rows;
+
+  const jobIds = insertedRows.map((row) => row.id);
+  const inAppJobs = insertedRows.filter((row) => row.channel === 'in_app' && row.status === 'sent');
+  if (inAppJobs.length > 0) {
+    const dedupeByUser = new Map(inAppPendingIdx.map((x) => [x.recipientId, x.dedupeKey]));
+    await db.query(
+      `insert into public.notifications (user_id, org_id, kind, title, body, link, dedupe_key)
+       select t.user_id, $1, $2, $3, $4, $5, t.dedupe_key
+         from unnest($6::uuid[], $7::text[]) as t(user_id, dedupe_key)
+       on conflict (user_id, dedupe_key) where dedupe_key is not null do nothing`,
+      [
+        orgId,
+        legacyKind,
+        titleForInbox,
+        bodyForInbox,
+        safeLink,
+        inAppJobs.map((j) => j.recipient_user_id),
+        inAppJobs.map((j) => dedupeByUser.get(j.recipient_user_id) || `job:${j.id}`),
+      ]
+    );
   }
 
   return {
@@ -434,8 +539,10 @@ export async function dispatchDueNotificationJobs(opts: DispatchDueOptions = {})
       `with due as (
          select j.id
            from campus.notification_jobs j
-          where j.status in ('scheduled', 'queued')
-            and j.next_run_at <= $1::timestamptz
+          where (
+            (j.status in ('scheduled', 'queued') and j.next_run_at <= $1::timestamptz)
+            or (j.status = 'sending' and j.updated_at < $1::timestamptz - interval '5 minutes')
+          )
             and ($2::uuid is null or j.org_id = $2::uuid)
           order by j.next_run_at asc, j.created_at asc
           limit $3
@@ -582,7 +689,10 @@ export async function dispatchDueNotificationJobs(opts: DispatchDueOptions = {})
 
       if (!res.ok) {
         const text = await res.text().catch(() => '');
-        throw new Error(`Resend HTTP ${res.status}${text ? `: ${text.slice(0, 200)}` : ''}`);
+        const permanent = PERMANENT_RESEND_STATUSES.has(res.status);
+        const err = new Error(`Resend HTTP ${res.status}${text ? `: ${text.slice(0, 200)}` : ''}`) as Error & { permanent?: boolean };
+        if (permanent) err.permanent = true;
+        throw err;
       }
 
       await asSystem((db) =>
@@ -594,7 +704,8 @@ export async function dispatchDueNotificationJobs(opts: DispatchDueOptions = {})
       emailSent++;
     } catch (err) {
       const errorMsg = sanitizeErrorMessage(err, cfg.resendApiKey);
-      if (job.attempts >= job.max_attempts) {
+      const isPermanent = Boolean((err as { permanent?: boolean })?.permanent);
+      if (isPermanent || job.attempts >= job.max_attempts) {
         await asSystem((db) =>
           db.query(
             `update campus.notification_jobs set status = 'failed', last_error = $2, updated_at = now() where id = $1`,
@@ -872,6 +983,13 @@ notificationsV2Router.post('/announcements', async (req, res) => {
   await requireNotificationManager(userId, orgId);
   const b = announcementCreateSchema.parse(req.body);
 
+  if (ORG_WIDE_AUDIENCES.has(b.audienceType)) {
+    const canAll = await canManageAllAnnouncements(userId, orgId);
+    if (!canAll) {
+      throw forbidden('Only organization or member managers can publish org-wide announcements.');
+    }
+  }
+
   await ensureAudienceExists(orgId, b.audienceType, b.audienceId);
 
   const publishedAt = b.publishedAt !== undefined ? b.publishedAt : b.publishNow ? new Date().toISOString() : null;
@@ -936,42 +1054,57 @@ notificationsV2Router.patch('/announcements/:id', async (req, res) => {
   const id = parseUuid(req.params.id, 'announcement identifier');
   await requireNotificationManager(userId, orgId);
   const b = announcementPatchSchema.parse(req.body);
+  const canAll = await canManageAllAnnouncements(userId, orgId);
 
-  const updated = await asUser(userId, async (db) => {
-    const existing = (
+  const existing = await asUser(userId, async (db) => {
+    const row = (
       await db.query<{
         id: string;
         audience_type: AudienceType;
         audience_id: string | null;
         published_at: string | null;
         expires_at: string | null;
+        created_by: string | null;
       }>(
-        `select id, audience_type, audience_id, published_at, expires_at
+        `select id, audience_type, audience_id, published_at, expires_at, created_by
            from campus.announcements
           where id = $1 and org_id = $2`,
         [id, orgId]
       )
     ).rows[0];
-    if (!existing) throw notFound('Announcement not found.');
+    return row ?? null;
+  });
+  if (!existing) throw notFound('Announcement not found.');
 
-    const nextAudienceType = b.audienceType ?? existing.audience_type;
-    const needsId = nextAudienceType === 'batch' || nextAudienceType === 'department';
-    const nextAudienceId =
-      b.audienceId !== undefined ? b.audienceId : needsId ? existing.audience_id : null;
+  const nextAudienceType = b.audienceType ?? existing.audience_type;
+  if (
+    !canAll &&
+    (existing.created_by !== userId ||
+      ORG_WIDE_AUDIENCES.has(existing.audience_type) ||
+      ORG_WIDE_AUDIENCES.has(nextAudienceType))
+  ) {
+    throw forbidden('Only organization or member managers can modify this announcement.');
+  }
 
-    if (needsId && !nextAudienceId) {
-      throw badRequest('Select a target batch or department.');
-    }
-    if (!needsId && nextAudienceId) {
-      throw badRequest('audienceId must be null for this audience type.');
-    }
+  const needsId = nextAudienceType === 'batch' || nextAudienceType === 'department';
+  const nextAudienceId =
+    b.audienceId !== undefined ? b.audienceId : needsId ? existing.audience_id : null;
 
-    const nextPublishedAt = b.publishedAt !== undefined ? b.publishedAt : existing.published_at;
-    const nextExpiresAt = b.expiresAt !== undefined ? b.expiresAt : existing.expires_at;
-    if (nextPublishedAt && nextExpiresAt && new Date(nextExpiresAt) <= new Date(nextPublishedAt)) {
-      throw badRequest('Expiry must be after the publish time.');
-    }
+  if (needsId && !nextAudienceId) {
+    throw badRequest('Select a target batch or department.');
+  }
+  if (!needsId && nextAudienceId) {
+    throw badRequest('audienceId must be null for this audience type.');
+  }
+  await ensureAudienceExists(orgId, nextAudienceType, nextAudienceId);
 
+  const nextPublishedAt = b.publishedAt !== undefined ? b.publishedAt : existing.published_at;
+  const nextExpiresAt = b.expiresAt !== undefined ? b.expiresAt : existing.expires_at;
+  if (nextPublishedAt && nextExpiresAt && new Date(nextExpiresAt) <= new Date(nextPublishedAt)) {
+    throw badRequest('Expiry must be after the publish time.');
+  }
+
+  const updated = await asUser(userId, async (db) => {
     const r = await db.query<AnnouncementDbRow>(
       `update campus.announcements
           set title = coalesce($3, title),
@@ -1010,6 +1143,18 @@ notificationsV2Router.delete('/announcements/:id', async (req, res) => {
   const orgId = parseOrgId(req);
   const id = parseUuid(req.params.id, 'announcement identifier');
   await requireNotificationManager(userId, orgId);
+  const canAll = await canManageAllAnnouncements(userId, orgId);
+
+  const existing = await asUser(userId, async (db) =>
+    (await db.query<{ id: string; audience_type: AudienceType; created_by: string | null }>(
+      `select id, audience_type, created_by from campus.announcements where id = $1 and org_id = $2`,
+      [id, orgId]
+    )).rows[0] ?? null
+  );
+  if (!existing) throw notFound('Announcement not found.');
+  if (!canAll && (existing.created_by !== userId || ORG_WIDE_AUDIENCES.has(existing.audience_type))) {
+    throw forbidden('Only organization or member managers can delete this announcement.');
+  }
 
   const count = await asUser(userId, async (db) => {
     const r = await db.query(`delete from campus.announcements where id = $1 and org_id = $2`, [id, orgId]);
@@ -1065,6 +1210,22 @@ notificationsV2Router.post('/broadcast', async (req, res) => {
   await requireNotificationManager(userId, orgId);
   const b = broadcastSchema.parse(req.body);
 
+  if (ORG_WIDE_AUDIENCES.has(b.audienceType) || SENSITIVE_EVENT_KINDS.has(b.eventKind)) {
+    const canAll = await canManageAllAnnouncements(userId, orgId);
+    if (!canAll) {
+      throw forbidden('Only organization or member managers can send org-wide or official lifecycle broadcasts.');
+    }
+  }
+
+  // Per-org/per-user broadcast cooldown (check before DB work; stamp only after validation passes).
+  const rateKey = `${orgId}:${userId}`;
+  const nowMs = Date.now();
+  if (broadcastRateMap.size > 10_000) broadcastRateMap.clear();
+  const lastAt = broadcastRateMap.get(rateKey) ?? 0;
+  if (nowMs - lastAt < BROADCAST_COOLDOWN_MS) {
+    throw new HttpError(429, 'Please wait a few seconds before sending another broadcast.');
+  }
+
   await ensureAudienceExists(orgId, b.audienceType, b.audienceId);
 
   const result = await asSystem(async (db) => {
@@ -1077,6 +1238,24 @@ notificationsV2Router.post('/broadcast', async (req, res) => {
 
     if (members.length === 0) {
       throw badRequest('No active recipients match the selected audience.');
+    }
+    if (members.length > MAX_BROADCAST_RECIPIENTS) {
+      throw badRequest(`Broadcast exceeds maximum recipient batch size of ${MAX_BROADCAST_RECIPIENTS}.`);
+    }
+    broadcastRateMap.set(rateKey, nowMs);
+
+    if (b.channels.includes('email')) {
+      const sentToday = (
+        await db.query<{ n: number }>(
+          `select count(*)::int as n
+             from campus.notification_jobs
+            where org_id = $1 and channel = 'email' and created_at >= date_trunc('day', now())`,
+          [orgId]
+        )
+      ).rows[0]?.n ?? 0;
+      if (sentToday + members.length > MAX_EMAILS_PER_DAY_PER_ORG) {
+        throw new HttpError(429, `Daily email quota of ${MAX_EMAILS_PER_DAY_PER_ORG} emails exceeded for this college.`);
+      }
     }
 
     let announcementId: string | null = null;
@@ -1232,20 +1411,20 @@ notificationsV2Router.post('/jobs/:jobId/retry', async (req, res) => {
   const jobId = parseUuid(req.params.jobId, 'job identifier');
   await requireNotificationManager(userId, orgId);
 
-  const job = await asUser(userId, async (db) => {
-    const existing = (
-      await db.query<{ id: string; status: NotificationJobStatus; attempts: number; max_attempts: number }>(
-        `select id, status, attempts, max_attempts
-           from campus.notification_jobs
-          where id = $1 and org_id = $2`,
-        [jobId, orgId]
-      )
-    ).rows[0];
-    if (!existing) throw notFound('Notification job not found.');
-    if (existing.status !== 'failed' && existing.status !== 'skipped_unconfigured') {
-      throw conflict(`Cannot retry a job in status '${existing.status}'.`);
-    }
+  const existing = await asUser(userId, async (db) => (
+    await db.query<{ id: string; status: NotificationJobStatus; attempts: number; max_attempts: number }>(
+      `select id, status, attempts, max_attempts
+         from campus.notification_jobs
+        where id = $1 and org_id = $2`,
+      [jobId, orgId]
+    )
+  ).rows[0]);
+  if (!existing) throw notFound('Notification job not found.');
+  if (existing.status !== 'failed' && existing.status !== 'skipped_unconfigured') {
+    throw conflict(`Cannot retry a job in status '${existing.status}'.`);
+  }
 
+  const job = await asSystem(async (db) => {
     const r = await db.query(
       `update campus.notification_jobs
           set status = 'queued',

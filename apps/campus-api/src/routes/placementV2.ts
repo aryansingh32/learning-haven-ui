@@ -23,7 +23,7 @@ import { z } from 'zod';
 import { toCsv } from '@repo/assessment-core';
 import { userOf } from '../auth';
 import { asSystem, asUser, Db } from '../db';
-import { badRequest, conflict, notFound } from '../errors';
+import { badRequest, conflict, forbidden, notFound } from '../errors';
 import { hasPermission, requireAnyPermission, requirePermission } from '../permissions';
 import { logExport } from '../services/audit';
 
@@ -77,13 +77,25 @@ const READ_PERMS = ['placements.manage', 'reports.view', 'assessments.grade', 'a
 const TEMPLATE_READ_PERMS = ['placements.manage', 'assessments.create', 'reports.view'] as const;
 const TEMPLATE_WRITE_PERMS = ['placements.manage', 'assessments.create'] as const;
 const SCORE_WRITE_PERMS = ['placements.manage', 'assessments.grade'] as const;
-const READINESS_COMPUTE_PERMS = ['placements.manage', 'reports.view', 'org.manage'] as const;
+const READINESS_COMPUTE_PERMS = ['placements.manage', 'org.manage'] as const;
+
+const PLACEMENT_EVENT_KINDS = [
+  'applied',
+  'shortlisted',
+  'round_passed',
+  'round_rejected',
+  'interview_scheduled',
+  'interview_outcome',
+  'selected',
+  'rejected',
+  'offer_withdrawn',
+] as const;
 
 const STYLE_LABELS: Record<(typeof STYLE_FAMILIES)[number], string> = {
   tcs_nqt_style: 'National Qualifier Style (Original)',
   infosys_style: 'Systems Engineer Style (Original)',
   wipro_style: 'Project Engineer Style (Original)',
-  cognizant_style: 'GenC Style (Original)',
+  cognizant_style: 'Early-Career Tech Service Style (Original)',
   accenture_style: 'Cognitive & Technical Style (Original)',
   product_company: 'Product Engineering Blueprint (Original)',
   service_company: 'IT Services Blueprint (Original)',
@@ -340,7 +352,7 @@ placementV2Router.get('/options', async (req, res) => {
   const orgId = orgIdOf(req);
   await requireAnyPermission(userId, orgId, [...READ_PERMS]);
 
-  const [drives, assignments, members] = await asUser(userId, async (db) => {
+  const [drives, assignments, canViewMembers, canManagePlacements] = await asUser(userId, async (db) => {
     const dRows = (await db.query<{
       id: string; company: string; role_title: string; status: string; ctc: string | null; location: string | null; apply_by: string | null;
     }>(
@@ -358,25 +370,28 @@ placementV2Router.get('/options', async (req, res) => {
         limit 200`,
       [orgId]
     )).rows;
-    const canViewMembers = await hasPermission(db, orgId, 'members.view');
-    return [dRows, aRows, canViewMembers] as const;
+    const canMem = await hasPermission(db, orgId, 'members.view');
+    const canPl = await hasPermission(db, orgId, 'placements.manage');
+    return [dRows, aRows, canMem, canPl] as const;
   });
 
-  const directory = await asSystem(async (db) => {
-    const rows = (await db.query<{
-      user_id: string; role: string; roll_number: string | null; full_name: string | null; email: string; department: string | null;
-    }>(
-      `select m.user_id, m.role, m.roll_number, u.full_name, u.email, d.name as department
-         from campus.org_memberships m
-         join public.users u on u.id = m.user_id
-         left join campus.departments d on d.id = m.department_id
-        where m.org_id = $1 and m.status = 'active'
-        order by m.role, u.full_name nulls last, u.email
-        limit 1000`,
-      [orgId]
-    )).rows;
-    return rows;
-  });
+  const directory = canViewMembers || canManagePlacements
+    ? await asSystem(async (db) => {
+        const rows = (await db.query<{
+          user_id: string; role: string; roll_number: string | null; full_name: string | null; email: string; department: string | null;
+        }>(
+          `select m.user_id, m.role, m.roll_number, u.full_name, u.email, d.name as department
+             from campus.org_memberships m
+             join public.users u on u.id = m.user_id
+             left join campus.departments d on d.id = m.department_id
+            where m.org_id = $1 and m.status = 'active'
+            order by m.role, u.full_name nulls last, u.email
+            limit 1000`,
+          [orgId]
+        )).rows;
+        return rows;
+      })
+    : [];
 
   res.json({
     drives: drives.map((d) => ({
@@ -394,7 +409,7 @@ placementV2Router.get('/options', async (req, res) => {
       .map((m) => ({
         userId: m.user_id,
         name: m.full_name,
-        email: members ? m.email : '',
+        email: canViewMembers ? m.email : '',
         rollNumber: m.roll_number,
         department: m.department,
       })),
@@ -403,7 +418,7 @@ placementV2Router.get('/options', async (req, res) => {
       .map((m) => ({
         userId: m.user_id,
         name: m.full_name,
-        email: members ? m.email : '',
+        email: canViewMembers ? m.email : '',
         role: m.role,
       })),
   });
@@ -758,7 +773,7 @@ placementV2Router.get('/drives/:driveId/round-scores', async (req, res) => {
   const roundId = typeof req.query.roundId === 'string' && req.query.roundId ? uuid.parse(req.query.roundId) : null;
   await requireAnyPermission(userId, orgId, [...READ_PERMS]);
 
-  const rows = await asUser(userId, async (db) => {
+  const { rows, canViewMembers } = await asUser(userId, async (db) => {
     await verifyDriveInOrg(db, orgId, driveId);
     const params: unknown[] = [orgId, driveId];
     let sql = `select s.id, s.drive_id, s.round_id, r.round_number, r.name as round_name, r.kind as round_kind,
@@ -772,11 +787,13 @@ placementV2Router.get('/drives/:driveId/round-scores', async (req, res) => {
       sql += ` and s.round_id = $${params.length}`;
     }
     sql += ` order by r.round_number asc, s.percent desc, s.updated_at desc`;
-    return (await db.query<{
+    const list = (await db.query<{
       id: string; drive_id: string; round_id: string; round_number: number; round_name: string; round_kind: string;
       cutoff_percent: string | null; student_id: string; score: string; max_score: string; percent: string;
       outcome: string; notes: string | null; evaluated_by: string | null; updated_at: string;
     }>(sql, params)).rows;
+    const canMem = await hasPermission(db, orgId, 'members.view');
+    return { rows: list, canViewMembers: canMem };
   });
 
   const people = await fetchPeopleMap(orgId, rows.flatMap((r) => [r.student_id, ...(r.evaluated_by ? [r.evaluated_by] : [])]));
@@ -794,7 +811,7 @@ placementV2Router.get('/drives/:driveId/round-scores', async (req, res) => {
       cutoffPercent: toNum(r.cutoff_percent),
       studentId: r.student_id,
       studentName: stu?.name ?? null,
-      studentEmail: stu?.email ?? null,
+      studentEmail: canViewMembers ? (stu?.email ?? null) : null,
       rollNumber: stu?.rollNumber ?? null,
       department: stu?.department ?? null,
       score: Number(r.score),
@@ -830,6 +847,10 @@ placementV2Router.post('/drives/:driveId/round-scores', async (req, res) => {
   await requireAnyPermission(userId, orgId, [...SCORE_WRITE_PERMS]);
 
   const saved = await asUser(userId, async (db) => {
+    const canManage = await hasPermission(db, orgId, 'placements.manage');
+    if (!canManage && b.entries.some((e) => e.outcome === 'selected')) {
+      throw forbidden('Only placement managers can mark candidates as selected.');
+    }
     const drive = await verifyDriveInOrg(db, orgId, driveId);
     const round = (await db.query<{ id: string; name: string }>(
       `select id, name from campus.drive_rounds_v2 where id = $1 and drive_id = $2 and org_id = $3`,
@@ -862,7 +883,7 @@ placementV2Router.post('/drives/:driveId/round-scores', async (req, res) => {
         outcome: row.outcome,
       });
 
-      if (outcome !== 'pending') {
+      if (canManage && outcome !== 'pending') {
         const eventKind =
           outcome === 'selected' ? 'selected'
             : outcome === 'shortlisted' ? 'shortlisted'
@@ -981,9 +1002,9 @@ placementV2Router.get('/drives/:driveId/interviews', async (req, res) => {
   const driveId = uuid.parse(req.params.driveId);
   await requireAnyPermission(userId, orgId, [...READ_PERMS]);
 
-  const rows = await asUser(userId, async (db) => {
+  const { rows, canViewMembers } = await asUser(userId, async (db) => {
     await verifyDriveInOrg(db, orgId, driveId);
-    return (await db.query<{
+    const list = (await db.query<{
       id: string; drive_id: string; round_id: string | null; round_name: string | null; student_id: string;
       interviewer_id: string | null; scheduled_at: string; duration_minutes: number; location_or_link: string | null;
       outcome: string; score: string | null; feedback: string | null; created_at: string; updated_at: string;
@@ -997,6 +1018,8 @@ placementV2Router.get('/drives/:driveId/interviews', async (req, res) => {
         order by i.scheduled_at asc`,
       [orgId, driveId]
     )).rows;
+    const canMem = await hasPermission(db, orgId, 'members.view');
+    return { rows: list, canViewMembers: canMem };
   });
 
   const people = await fetchPeopleMap(
@@ -1014,7 +1037,7 @@ placementV2Router.get('/drives/:driveId/interviews', async (req, res) => {
       roundName: r.round_name,
       studentId: r.student_id,
       studentName: stu?.name ?? null,
-      studentEmail: stu?.email ?? null,
+      studentEmail: canViewMembers ? (stu?.email ?? null) : null,
       rollNumber: stu?.rollNumber ?? null,
       interviewerId: r.interviewer_id,
       interviewerName: iv?.name ?? null,
@@ -1120,14 +1143,30 @@ async function handleInterviewPatch(req: Request, res: Response, explicitIntervi
   const interviewId = explicitInterviewId ? uuid.parse(explicitInterviewId) : b.id;
   if (!interviewId) throw badRequest('Interview id is required.');
 
-  // Allowed for placements.manage or the assigned interviewer (enforced by RLS too).
+  // Allowed for placements.manage or the assigned interviewer (score & feedback only).
   const updated = await asUser(userId, async (db) => {
+    const canManage = await hasPermission(db, orgId, 'placements.manage');
     const drive = await verifyDriveInOrg(db, orgId, driveId);
-    const existing = (await db.query<{ id: string; student_id: string; round_id: string | null; outcome: string }>(
-      `select id, student_id, round_id, outcome from campus.drive_interviews where id = $1 and drive_id = $2 and org_id = $3`,
+    const existing = (await db.query<{ id: string; student_id: string; round_id: string | null; interviewer_id: string | null; outcome: string }>(
+      `select id, student_id, round_id, interviewer_id, outcome from campus.drive_interviews where id = $1 and drive_id = $2 and org_id = $3`,
       [interviewId, driveId, orgId]
     )).rows[0];
     if (!existing) throw notFound('Interview not found.');
+
+    if (!canManage) {
+      if (existing.interviewer_id !== userId) {
+        throw forbidden('You do not have permission to update this interview.');
+      }
+      if (
+        b.interviewerId !== undefined ||
+        b.scheduledAt !== undefined ||
+        b.durationMinutes !== undefined ||
+        b.locationOrLink !== undefined ||
+        b.outcome !== undefined
+      ) {
+        throw forbidden('Assigned interviewers may only update score and feedback.');
+      }
+    }
 
     const row = (await db.query<{
       id: string; drive_id: string; round_id: string | null; student_id: string; interviewer_id: string | null;
@@ -1146,36 +1185,33 @@ async function handleInterviewPatch(req: Request, res: Response, explicitIntervi
         returning id, drive_id, round_id, student_id, interviewer_id, scheduled_at, duration_minutes, location_or_link, outcome, score, feedback, updated_at`,
       [
         interviewId, driveId, orgId,
-        b.interviewerId !== undefined, b.interviewerId ?? null,
-        b.scheduledAt ?? null,
-        b.durationMinutes ?? null,
-        b.locationOrLink !== undefined, b.locationOrLink ?? null,
-        b.outcome ?? null,
+        canManage && b.interviewerId !== undefined, b.interviewerId ?? null,
+        canManage ? (b.scheduledAt ?? null) : null,
+        canManage ? (b.durationMinutes ?? null) : null,
+        canManage && b.locationOrLink !== undefined, b.locationOrLink ?? null,
+        canManage ? (b.outcome ?? null) : null,
         b.score !== undefined, b.score ?? null,
         b.feedback !== undefined, b.feedback ?? null,
       ]
     )).rows[0];
     if (!row) throw notFound('You do not have permission to update this interview.');
 
-    if (b.outcome && b.outcome !== existing.outcome) {
-      const canManage = await hasPermission(db, orgId, 'placements.manage');
+    if (canManage && b.outcome && b.outcome !== existing.outcome) {
       const roundName = row.round_id
-        ? (await db.query<{ name: string }>(`select name from campus.drive_rounds_v2 where id = $1`, [row.round_id])).rows[0]?.name ?? 'Interview'
+        ? (await db.query<{ name: string }>(`select name from campus.drive_rounds_v2 where id = $1 and org_id = $2`, [row.round_id, orgId])).rows[0]?.name ?? 'Interview'
         : 'Interview';
-      if (canManage) {
-        const eventKind = row.outcome === 'selected' ? 'selected' : row.outcome === 'rejected' ? 'rejected' : 'interview_outcome';
+      const eventKind = row.outcome === 'selected' ? 'selected' : row.outcome === 'rejected' ? 'rejected' : 'interview_outcome';
+      await db.query(
+        `insert into campus.placement_history (org_id, drive_id, student_id, company, role_title, round_name, event_kind, outcome, ctc, notes, actor_id)
+         values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [orgId, driveId, row.student_id, drive.company, drive.role_title, roundName, eventKind, row.outcome, drive.ctc, row.feedback ?? (row.score !== null ? `Interview score: ${row.score}/100` : null), userId]
+      );
+      if (row.outcome === 'selected' || row.outcome === 'rejected') {
         await db.query(
-          `insert into campus.placement_history (org_id, drive_id, student_id, company, role_title, round_name, event_kind, outcome, ctc, notes, actor_id)
-           values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-          [orgId, driveId, row.student_id, drive.company, drive.role_title, roundName, eventKind, row.outcome, drive.ctc, row.feedback ?? (row.score !== null ? `Interview score: ${row.score}/100` : null), userId]
+          `update campus.drive_registrations set status = $4, updated_at = now()
+            where drive_id = $1 and org_id = $2 and user_id = $3 and status <> 'withdrawn'`,
+          [driveId, orgId, row.student_id, row.outcome]
         );
-        if (row.outcome === 'selected' || row.outcome === 'rejected') {
-          await db.query(
-            `update campus.drive_registrations set status = $4, updated_at = now()
-              where drive_id = $1 and org_id = $2 and user_id = $3 and status <> 'withdrawn'`,
-            [driveId, orgId, row.student_id, row.outcome]
-          );
-        }
       }
     }
     return row;
@@ -1208,10 +1244,12 @@ placementV2Router.get('/history', async (req, res) => {
 
   const studentId = typeof req.query.studentId === 'string' && req.query.studentId ? uuid.parse(req.query.studentId) : null;
   const driveId = typeof req.query.driveId === 'string' && req.query.driveId ? uuid.parse(req.query.driveId) : null;
-  const eventKind = typeof req.query.eventKind === 'string' && req.query.eventKind ? req.query.eventKind : null;
+  const eventKind = typeof req.query.eventKind === 'string' && req.query.eventKind
+    ? z.enum(PLACEMENT_EVENT_KINDS).parse(req.query.eventKind)
+    : null;
   const limit = Math.min(500, Math.max(1, Number(req.query.limit ?? 200) || 200));
 
-  const rows = await asUser(userId, async (db) => {
+  const { rows, canViewMembers } = await asUser(userId, async (db) => {
     const params: unknown[] = [orgId];
     let sql = `select id, drive_id, student_id, company, role_title, round_name, event_kind, outcome, ctc, notes, actor_id, recorded_at
                  from campus.placement_history
@@ -1230,10 +1268,12 @@ placementV2Router.get('/history', async (req, res) => {
     }
     params.push(limit);
     sql += ` order by recorded_at desc limit $${params.length}`;
-    return (await db.query<{
+    const list = (await db.query<{
       id: string; drive_id: string | null; student_id: string; company: string; role_title: string; round_name: string | null;
       event_kind: string; outcome: string; ctc: string | null; notes: string | null; actor_id: string | null; recorded_at: string;
     }>(sql, params)).rows;
+    const canMem = await hasPermission(db, orgId, 'members.view');
+    return { rows: list, canViewMembers: canMem };
   });
 
   const people = await fetchPeopleMap(
@@ -1249,7 +1289,7 @@ placementV2Router.get('/history', async (req, res) => {
       driveId: r.drive_id,
       studentId: r.student_id,
       studentName: stu?.name ?? null,
-      studentEmail: stu?.email ?? null,
+      studentEmail: canViewMembers ? (stu?.email ?? null) : null,
       rollNumber: stu?.rollNumber ?? null,
       company: r.company,
       roleTitle: r.role_title,
@@ -1279,6 +1319,7 @@ placementV2Router.get('/drives/:driveId/employer-report', async (req, res) => {
   const data = await asUser(userId, async (db) => {
     const drive = await verifyDriveInOrg(db, orgId, driveId);
     const canViewRecords = await hasPermission(db, orgId, 'records.view');
+    const canViewMembers = await hasPermission(db, orgId, 'members.view');
     const rounds = (await db.query<{ id: string; round_number: number; name: string; kind: string; cutoff_percent: string | null }>(
       `select id, round_number, name, kind, cutoff_percent from campus.drive_rounds_v2 where org_id = $1 and drive_id = $2 order by round_number asc`,
       [orgId, driveId]
@@ -1299,7 +1340,7 @@ placementV2Router.get('/drives/:driveId/employer-report', async (req, res) => {
       `select student_id, overall_score from campus.readiness_profiles where org_id = $1`,
       [orgId]
     )).rows;
-    return { drive, canViewRecords, rounds, regs, scores, interviews, readiness };
+    return { drive, canViewRecords, canViewMembers, rounds, regs, scores, interviews, readiness };
   });
 
   const candidateIds = [...new Set([
@@ -1331,7 +1372,7 @@ placementV2Router.get('/drives/:driveId/employer-report', async (req, res) => {
         studentId: sid,
         rollNumber: p?.rollNumber ?? null,
         name: p?.name ?? null,
-        email: p?.email ?? null,
+        email: data.canViewMembers ? (p?.email ?? null) : null,
         department: p?.department ?? null,
         ...(data.canViewRecords ? { cgpa: p?.cgpa ?? null, activeBacklogs: p?.activeBacklogs ?? null } : {}),
         applicationStatus: reg?.status ?? 'unregistered',
@@ -1474,7 +1515,20 @@ async function computeReadinessForStudent(orgId: string, studentId: string): Pro
           and ta.status = 'completed'
           and ta.score is not null
           and ta.total_marks > 0
-          and (ta.org_id = $2 or ta.org_id is null)`,
+          and (
+            ta.org_id is null
+            or (
+              ta.org_id = $2
+              and a.results_released_at is not null
+              and not exists (
+                select 1 from campus.result_records rr
+                 where rr.org_id = ta.org_id
+                   and rr.assignment_id = ta.assignment_id
+                   and rr.student_id = ta.user_id
+                   and rr.withheld = true
+              )
+            )
+          )`,
       [studentId, orgId]
     )).rows;
 
@@ -1506,7 +1560,7 @@ async function computeReadinessForStudent(orgId: string, studentId: string): Pro
     const resultRecords = (await db.query<{ percent: string }>(
       `select percent
          from campus.result_records
-        where org_id = $1 and student_id = $2 and withheld = false and is_absent = false and percent is not null`,
+        where org_id = $1 and student_id = $2 and published_at is not null and withheld = false and is_absent = false and percent is not null`,
       [orgId, studentId]
     )).rows;
 
@@ -1745,18 +1799,22 @@ placementV2Router.get('/readiness', async (req, res) => {
   const orgId = orgIdOf(req);
   await requireAnyPermission(userId, orgId, [...READ_PERMS]);
 
-  const rows = await asUser(userId, async (db) => (await db.query<{
-    org_id: string; student_id: string; aptitude_score: string | null; coding_score: string | null; dsa_score: string | null;
-    technical_score: string | null; communication_score: string | null; subject_score: string | null; overall_score: string | null;
-    company_fit: unknown; evidence_summary: unknown; computed_at: string;
-  }>(
-    `select org_id, student_id, aptitude_score, coding_score, dsa_score, technical_score, communication_score, subject_score,
-            overall_score, company_fit, evidence_summary, computed_at
-       from campus.readiness_profiles
-      where org_id = $1
-      order by overall_score desc nulls last, computed_at desc`,
-    [orgId]
-  )).rows);
+  const { rows, canViewMembers } = await asUser(userId, async (db) => {
+    const list = (await db.query<{
+      org_id: string; student_id: string; aptitude_score: string | null; coding_score: string | null; dsa_score: string | null;
+      technical_score: string | null; communication_score: string | null; subject_score: string | null; overall_score: string | null;
+      company_fit: unknown; evidence_summary: unknown; computed_at: string;
+    }>(
+      `select org_id, student_id, aptitude_score, coding_score, dsa_score, technical_score, communication_score, subject_score,
+              overall_score, company_fit, evidence_summary, computed_at
+         from campus.readiness_profiles
+        where org_id = $1
+        order by overall_score desc nulls last, computed_at desc`,
+      [orgId]
+    )).rows;
+    const canMem = await hasPermission(db, orgId, 'members.view');
+    return { rows: list, canViewMembers: canMem };
+  });
 
   const people = await fetchPeopleMap(orgId, rows.map((r) => r.student_id));
   res.json(rows.map((r) => {
@@ -1764,7 +1822,7 @@ placementV2Router.get('/readiness', async (req, res) => {
     return {
       ...formatReadinessRow(r),
       studentName: stu?.name ?? null,
-      studentEmail: stu?.email ?? null,
+      studentEmail: canViewMembers ? (stu?.email ?? null) : null,
       rollNumber: stu?.rollNumber ?? null,
       department: stu?.department ?? null,
     };
@@ -1969,7 +2027,8 @@ placementV2Router.get('/readiness/:studentId', async (req, res) => {
         limit 30`,
       [orgId, studentId]
     )).rows;
-    return { profile, history };
+    const canViewMembers = await hasPermission(db, orgId, 'members.view');
+    return { profile, history, canViewMembers };
   });
 
   if (!stored.profile) throw notFound('No readiness profile has been computed for this student yet.');
@@ -1981,7 +2040,7 @@ placementV2Router.get('/readiness/:studentId', async (req, res) => {
     student: {
       userId: studentId,
       name: stu?.name ?? null,
-      email: stu?.email ?? null,
+      email: stored.canViewMembers ? (stu?.email ?? null) : null,
       rollNumber: stu?.rollNumber ?? null,
       department: stu?.department ?? null,
     },

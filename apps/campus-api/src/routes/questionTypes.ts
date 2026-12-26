@@ -20,16 +20,23 @@ import {
 } from '@repo/assessment-core/dist/questionTypes';
 import { userOf } from '../auth';
 import { asUser } from '../db';
-import { badRequest, notFound } from '../errors';
-import { requireAnyPermission } from '../permissions';
+import { badRequest, forbidden, notFound } from '../errors';
+import { hasPermission, requireAnyPermission } from '../permissions';
 
 export const questionTypesRouter = Router({ mergeParams: true });
 
 const uuid = z.string().uuid();
 const orgIdOf = (req: { params: Record<string, string> }) => uuid.parse(req.params.orgId);
 
-const VIEW_PERMS = ['content.create', 'assessments.create', 'assessments.grade', 'reports.view'] as const;
+const VIEW_PERMS = ['content.create', 'assessments.create', 'assessments.grade'] as const;
 const AUTHOR_PERMS = ['content.create', 'assessments.create'] as const;
+
+async function canAuthorOrReview(userId: string, orgId: string): Promise<boolean> {
+  return asUser(userId, async (db) => (
+    (await hasPermission(db, orgId, 'content.create'))
+    || (await hasPermission(db, orgId, 'assessments.create'))
+  ));
+}
 const CATEGORIES = ['objective', 'written_visual', 'technical', 'interactive'] as const;
 const extendedTypeSchema = z.enum(EXTENDED_QUESTION_TYPES as [ExtendedQuestionType, ...ExtendedQuestionType[]]);
 
@@ -55,7 +62,7 @@ interface SpecRow {
   topic?: string | null;
 }
 
-function serializeSpec(row: SpecRow, forStudent = false) {
+function serializeSpec(row: SpecRow, forStudent = false, includeSensitive = true) {
   if (forStudent) {
     const stripped = stripExtendedSpecForStudent({
       id: row.id,
@@ -83,9 +90,8 @@ function serializeSpec(row: SpecRow, forStudent = false) {
     extendedType: row.extended_type,
     publishable: row.publishable,
     definition: row.definition,
-    answerKey: row.answer_key,
+    ...(includeSensitive ? { answerKey: row.answer_key, parametricTemplate: row.parametric_template } : {}),
     rubricSpec: row.rubric_spec,
-    parametricTemplate: row.parametric_template,
     createdBy: row.created_by,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -166,7 +172,8 @@ questionTypesRouter.get('/specs', async (req, res) => {
     return out;
   });
 
-  res.json({ specs: rows.map((r) => serializeSpec(r, studentView)) });
+  const includeSensitive = !studentView && (await canAuthorOrReview(userId, orgId));
+  res.json({ specs: rows.map((r) => serializeSpec(r, studentView, includeSensitive)) });
 });
 
 // ── GET /specs/:id ───────────────────────────────────────────────────────────
@@ -188,7 +195,8 @@ questionTypesRouter.get('/specs/:id', async (req, res) => {
     return rows[0] ?? null;
   });
   if (!row) throw notFound('Extended question spec not found.');
-  res.json(serializeSpec(row, studentView));
+  const includeSensitive = !studentView && (await canAuthorOrReview(userId, orgId));
+  res.json(serializeSpec(row, studentView, includeSensitive));
 });
 
 // ── POST /specs ──────────────────────────────────────────────────────────────
@@ -238,6 +246,51 @@ questionTypesRouter.post('/specs', async (req, res) => {
 
   const created = await asUser(userId, async (db) => {
     let qid = body.questionId;
+    if (qid) {
+      const target = (
+        await db.query<{
+          id: string;
+          visibility_scope: string;
+          author_id: string | null;
+          department_id: string | null;
+          review_status: string;
+        }>(
+          `select id, visibility_scope, author_id, department_id, review_status
+             from public.testseries_questions
+            where id = $1 and owner_org_id = $2`,
+          [qid, orgId]
+        )
+      ).rows[0];
+      if (!target) throw notFound('Question not found in this college.');
+      const isOrgManager = await hasPermission(db, orgId, 'org.manage');
+      const canReview = await hasPermission(db, orgId, 'assessments.create');
+      let allowed =
+        isOrgManager
+        || target.visibility_scope === 'org'
+        || (target.author_id !== null && target.author_id === userId)
+        || (canReview && target.review_status === 'in_review');
+      if (!allowed && target.visibility_scope === 'department') {
+        const deptCheck = await db.query<{ ok: boolean }>(
+          `with recursive my_depts as (
+             select m.department_id as id
+               from campus.org_memberships m
+              where m.org_id = $1 and m.user_id = $2 and m.status = 'active' and m.department_id is not null
+             union
+             select d.id from campus.departments d join my_depts md on d.parent_id = md.id where d.org_id = $1
+           )
+           select (
+             ($4::uuid is not null and $4::uuid in (select id from my_depts))
+             or exists (
+               select 1 from campus.question_shares qs
+                where qs.org_id = $1 and qs.question_id = $3 and qs.department_id in (select id from my_depts)
+             )
+           ) as ok`,
+          [orgId, userId, qid, target.department_id]
+        );
+        allowed = deptCheck.rows[0]?.ok === true;
+      }
+      if (!allowed) throw forbidden('You do not have access to link this question.');
+    }
     if (!qid && body.createQuestion) {
       const cq = body.createQuestion;
       const insertedQ = await db.query<{ id: string }>(
@@ -489,21 +542,41 @@ questionTypesRouter.post('/specs/:id/generate-variant', async (req, res) => {
   }
 
   let persistedId: string | null = null;
+  let resolvedPrompt = variant.resolvedPrompt;
+  let resolvedKey = variant.resolvedKey;
+  let resolvedSeed = variant.seed;
   if (body.persistForAttemptId) {
     await requireAnyPermission(userId, orgId, [...AUTHOR_PERMS]);
-    persistedId = await asUser(userId, async (db) => {
-      const { rows: inst } = await db.query<{ id: string }>(
+    const persisted = await asUser(userId, async (db) => {
+      const { rows: inst } = await db.query<{ id: string; seed: string; resolved_prompt: string; resolved_key: Record<string, unknown> }>(
         `insert into campus.parametric_instances (org_id, attempt_id, question_id, seed, resolved_prompt, resolved_key)
          values ($1, $2, $3, $4, $5, $6::jsonb)
          on conflict (attempt_id, question_id) do nothing
-         returning id`,
+         returning id, seed, resolved_prompt, resolved_key`,
         [orgId, body.persistForAttemptId, row.question_id, variant.seed, variant.resolvedPrompt, JSON.stringify(variant.resolvedKey)]
       );
-      return inst[0]?.id ?? null;
+      if (inst[0]) return inst[0];
+      const { rows: existing } = await db.query<{ id: string; seed: string; resolved_prompt: string; resolved_key: Record<string, unknown> }>(
+        `select id, seed, resolved_prompt, resolved_key
+           from campus.parametric_instances
+          where org_id = $1 and attempt_id = $2 and question_id = $3`,
+        [orgId, body.persistForAttemptId, row.question_id]
+      );
+      return existing[0] ?? null;
     });
+    if (persisted) {
+      persistedId = persisted.id;
+      resolvedSeed = persisted.seed;
+      resolvedPrompt = persisted.resolved_prompt;
+      resolvedKey = persisted.resolved_key;
+    }
   }
 
-  res.json({ ...variant, persistedInstanceId: persistedId });
+  const includeSensitive = await canAuthorOrReview(userId, orgId);
+  const payload = includeSensitive
+    ? { ...variant, seed: resolvedSeed, resolvedPrompt, resolvedKey, persistedInstanceId: persistedId }
+    : { ok: variant.ok, seed: resolvedSeed, resolvedPrompt, persistedInstanceId: persistedId };
+  res.json(payload);
 });
 
 // ── POST /parametric/preview (unsaved template preview) ──────────────────────
@@ -521,6 +594,10 @@ questionTypesRouter.post('/parametric/preview', async (req, res) => {
   const variant = generateParametricVariant(body.template as unknown as ParametricTemplate, body.seed);
   if (!variant.ok) {
     throw badRequest(variant.error ?? 'Invalid parametric template.');
+  }
+  const includeSensitive = await canAuthorOrReview(userId, orgId);
+  if (!includeSensitive) {
+    return res.json({ ok: variant.ok, seed: variant.seed, resolvedPrompt: variant.resolvedPrompt });
   }
   res.json(variant);
 });

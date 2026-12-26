@@ -163,7 +163,7 @@ api.use('/orgs/:orgId/analytics', requireOrgModule('analytics'), analyticsRouter
 api.use('/orgs/:orgId/analytics-v2', requireOrgModule('analytics'), analyticsV2Router);
 api.use('/orgs/:orgId/drives', requireOrgModule('placement'), drivesRouter);
 api.use('/orgs/:orgId/placement-v2', requireOrgModule('placement'), placementV2Router);
-api.use('/orgs/:orgId/notifications', notificationsV2Router);
+api.use('/orgs/:orgId/notifications', requireOrgModule('notifications'), notificationsV2Router);
 api.use('/orgs/:orgId/integrations', requireOrgModule('integrations'), integrationsRouter);
 api.use('/orgs/:orgId/compliance', complianceRouter);
 api.use('/orgs/:orgId/course-assignments', courseAssignmentsRouter);

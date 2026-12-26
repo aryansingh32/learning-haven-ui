@@ -154,7 +154,7 @@ async function loadEvalOverrides(orgId: string, attemptIds: string[]): Promise<M
            from campus.evaluation_scores
           where org_id = $1
             and attempt_id = any($2::uuid[])
-            and status in ('submitted', 'final', 'reconciled')
+            and status in ('submitted', 'moderated', 'approved', 'locked')
           group by attempt_id, question_id`,
         [orgId, attemptIds],
       )
@@ -705,7 +705,7 @@ analyticsV2Router.get('/assignments/:assignmentId/psychometrics', async (req, re
       const override = evalOverrides.get(`${att.id}:${r.questionId}`);
       const earned = override !== undefined ? override : r.marksAwarded;
       const isCorrect = r.isCorrect === true || (override !== undefined && maxM > 0 && override >= maxM);
-      scoreByQ.set(r.questionId, { marks: Math.max(0, earned), binary: isCorrect ? 1 : 0 });
+      scoreByQ.set(r.questionId, { marks: earned, binary: isCorrect ? 1 : 0 });
 
       const acc = itemAccum.get(r.questionId) ?? {
         dealt: 0,
@@ -722,7 +722,7 @@ analyticsV2Router.get('/assignments/:assignmentId/psychometrics', async (req, re
       if (isCorrect) acc.correct += 1;
       acc.totalMarksEarned += earned;
       acc.discRecords.push({ score: Math.max(0, earned), totalPercent: totalPct, maxScore: maxM > 0 ? maxM : 1 });
-      acc.pbRecords.push({ itemScore: Math.max(0, earned), totalScore: totalRaw });
+      acc.pbRecords.push({ itemScore: earned, totalScore: totalRaw - earned });
       if (snap.options && snap.options.length > 0) {
         acc.distractorResponses.push({
           selectedOptionIds: answersByQ.get(r.questionId)?.selected_options ?? [],
@@ -993,7 +993,7 @@ analyticsV2Router.get('/weak-students', async (req, res) => {
     ).rows;
 
     const assignIds = assignments.map((a) => a.id);
-    const [members, attempts, attendance] = await Promise.all([
+    const [members, attempts, attendance, eligible] = await Promise.all([
       db.query<{ user_id: string; roll_number: string | null; department: string | null }>(
         `select m.user_id, m.roll_number, d.name as department
            from campus.org_memberships m
@@ -1018,27 +1018,48 @@ analyticsV2Router.get('/weak-students', async (req, res) => {
               where org_id = $1 and assignment_id = any($2::uuid[])`,
             [orgId, assignIds],
           ),
+      assignIds.length === 0
+        ? Promise.resolve({ rows: [] as Array<{ assignment_id: string; user_id: string }> })
+        : db.query<{ assignment_id: string; user_id: string }>(
+            `select a.id as assignment_id, st.user_id
+               from campus.assignments a
+               cross join lateral campus.assignment_students(a.id) st
+              where a.id = any($1::uuid[]) and a.org_id = $2`,
+            [assignIds, orgId],
+          ),
     ]);
-    return { assignments, members: members.rows, attempts: attempts.rows, attendance: attendance.rows };
+    return { assignments, members: members.rows, attempts: attempts.rows, attendance: attendance.rows, eligible: eligible.rows };
   });
 
   const profiles = await fetchUserProfiles(data.members.map((m) => m.user_id), orgId);
-  const assignIdsSet = new Set(data.assignments.map((a) => a.id));
+  const eligibleByStudent = new Map<string, Set<string>>();
+  for (const row of data.eligible) {
+    let set = eligibleByStudent.get(row.user_id);
+    if (!set) {
+      set = new Set<string>();
+      eligibleByStudent.set(row.user_id, set);
+    }
+    set.add(row.assignment_id);
+  }
   const presentStatuses = new Set(['present', 'checked_in', 'late']);
 
   const rows = data.members.map((m) => {
-    const myAttempts = data.attempts.filter((a) => a.user_id === m.user_id && assignIdsSet.has(a.assignment_id));
+    const eligibleSet = eligibleByStudent.get(m.user_id) ?? new Set<string>();
+    const eligibleAssignments = data.assignments.filter((asn) => eligibleSet.has(asn.id));
+    if (eligibleAssignments.length === 0) return null;
+
+    const myAttempts = data.attempts.filter((a) => a.user_id === m.user_id && eligibleSet.has(a.assignment_id));
     const bestByAsn = new Map<string, number>();
     for (const a of myAttempts) {
       const p = pctOf(a.score, a.total_marks);
       const prev = bestByAsn.get(a.assignment_id);
       if (prev === undefined || p > prev) bestByAsn.set(a.assignment_id, p);
     }
-    const scores = data.assignments.map((asn) => bestByAsn.get(asn.id) ?? null);
+    const scores = eligibleAssignments.map((asn) => bestByAsn.get(asn.id) ?? null);
     const taken = scores.filter((s): s is number => s !== null);
     const avg = taken.length > 0 ? roundStat(taken.reduce((s, x) => s + x, 0) / taken.length, 1) : null;
-    const missed = data.assignments.length - taken.length;
-    const myAtt = data.attendance.filter((r) => r.user_id === m.user_id);
+    const missed = eligibleAssignments.length - taken.length;
+    const myAtt = data.attendance.filter((r) => r.user_id === m.user_id && eligibleSet.has(r.assignment_id));
     const attRate = myAtt.length > 0
       ? roundStat((100 * myAtt.filter((r) => presentStatuses.has(r.status)).length) / myAtt.length, 1)
       : null;
@@ -1054,7 +1075,7 @@ analyticsV2Router.get('/weak-students', async (req, res) => {
       name: p?.name ?? null,
       email: p?.email ?? null,
       department: m.department,
-      examsConsidered: data.assignments.length,
+      examsConsidered: eligibleAssignments.length,
       taken: taken.length,
       missed,
       averagePercent: avg,
@@ -1135,7 +1156,7 @@ const createRemedialBody = z.object({
 analyticsV2Router.post('/remedial-plans', async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
-  await requireAnyPermission(userId, orgId, ['reports.view', 'assessments.create', 'assessments.grade', 'org.manage']);
+  await requireAnyPermission(userId, orgId, ['assessments.create', 'assessments.grade', 'org.manage']);
   const body = createRemedialBody.parse(req.body);
   const uniqueStudents = [...new Set(body.studentIds)];
   const status = body.status ?? (body.scheduledFor ? 'scheduled' : 'draft');
@@ -1180,7 +1201,7 @@ analyticsV2Router.patch('/remedial-plans/:planId', async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
   const planId = uuid.parse(req.params.planId);
-  await requireAnyPermission(userId, orgId, ['reports.view', 'assessments.create', 'assessments.grade', 'org.manage']);
+  await requireAnyPermission(userId, orgId, ['assessments.create', 'assessments.grade', 'org.manage']);
   const body = patchRemedialBody.parse(req.body);
 
   const row = await asUser(userId, async (db) => {
@@ -1371,7 +1392,17 @@ async function computeSubjectCoAttainment(dbUserId: string, orgId: string, subje
     return { outcomes, mappings, attempts };
   });
 
-  const bestAttempts = base.attempts;
+  // Deduplicate multiple completed attempts per student per assignment (keep best attempt).
+  const attemptsByAsn = new Map<string, AttemptRow[]>();
+  for (const a of base.attempts) {
+    const arr = attemptsByAsn.get(a.assignment_id);
+    if (arr) arr.push(a);
+    else attemptsByAsn.set(a.assignment_id, [a]);
+  }
+  const bestAttempts: AttemptRow[] = [];
+  for (const group of attemptsByAsn.values()) {
+    bestAttempts.push(...bestCompletedByStudent(group));
+  }
   const attemptIds = bestAttempts.map((a) => a.id);
   const mappedQIds = [...new Set(base.mappings.map((m) => m.question_id))];
 
@@ -1613,7 +1644,7 @@ analyticsV2Router.get('/institution/overview', async (req, res) => {
       }>(
         `select
            (select count(*)::int from campus.org_memberships where org_id = $1 and role = 'student' and status = 'active') as students,
-           (select count(*)::int from campus.org_memberships where org_id = $1 and role in ('faculty', 'hod', 'admin', 'controller') and status = 'active') as faculty,
+           (select count(*)::int from campus.org_memberships where org_id = $1 and role in ('faculty', 'hod', 'admin', 'exam_controller', 'owner') and status = 'active') as faculty,
            (select count(*)::int from campus.departments where org_id = $1 and status = 'active') as departments,
            (select count(*)::int from campus.assignments where org_id = $1 and status = 'published') as published_exams,
            (select count(*)::int from public.test_attempts where org_id = $1 and status = 'completed') as completed_attempts,
@@ -1675,59 +1706,131 @@ analyticsV2Router.get('/institution/compare', async (req, res) => {
 
   const sqlByGroup: Record<typeof groupBy, string> = {
     department: `
+      with attempt_agg as (
+        select assignment_id,
+               count(*)::int as attempts,
+               count(distinct user_id)::int as students_tested,
+               sum(case when total_marks > 0 then (score / total_marks) * 100 else 0 end) as pct_sum,
+               count(*) filter (where total_marks > 0)::int as pct_cnt
+          from public.test_attempts
+         where org_id = $1 and status = 'completed'
+         group by assignment_id
+      ),
+      result_agg as (
+        select assignment_id,
+               count(*) filter (where passed and not is_absent)::int as passed_cnt,
+               count(*) filter (where not is_absent)::int as graded_cnt
+          from campus.result_records
+         where org_id = $1
+         group by assignment_id
+      )
       select d.id::text as id, d.name as label, d.code as code,
              count(distinct a.id)::int as exams,
-             count(distinct t.user_id)::int as students_tested,
-             count(t.id)::int as attempts,
-             round(avg(case when t.total_marks > 0 then (t.score / t.total_marks) * 100 else null end)::numeric, 1) as avg_percent,
-             round((count(rr.id) filter (where rr.passed) * 100.0 / nullif(count(rr.id) filter (where not rr.is_absent), 0))::numeric, 1) as pass_rate
+             coalesce(sum(aa.students_tested), 0)::int as students_tested,
+             coalesce(sum(aa.attempts), 0)::int as attempts,
+             round((sum(aa.pct_sum) / nullif(sum(aa.pct_cnt), 0))::numeric, 1) as avg_percent,
+             round((sum(ra.passed_cnt) * 100.0 / nullif(sum(ra.graded_cnt), 0))::numeric, 1) as pass_rate
         from campus.departments d
         left join campus.assignments a on a.org_id = d.org_id and a.department_id = d.id
-        left join public.test_attempts t on t.org_id = d.org_id and t.assignment_id = a.id and t.status = 'completed'
-        left join campus.result_records rr on rr.org_id = d.org_id and rr.assignment_id = a.id and rr.student_id = t.user_id
+        left join attempt_agg aa on aa.assignment_id = a.id
+        left join result_agg ra on ra.assignment_id = a.id
        where d.org_id = $1
        group by d.id, d.name, d.code
        order by avg_percent desc nulls last, d.name`,
     branch: `
+      with attempt_agg as (
+        select assignment_id,
+               count(*)::int as attempts,
+               count(distinct user_id)::int as students_tested,
+               sum(case when total_marks > 0 then (score / total_marks) * 100 else 0 end) as pct_sum,
+               count(*) filter (where total_marks > 0)::int as pct_cnt
+          from public.test_attempts
+         where org_id = $1 and status = 'completed'
+         group by assignment_id
+      ),
+      result_agg as (
+        select assignment_id,
+               count(*) filter (where passed and not is_absent)::int as passed_cnt,
+               count(*) filter (where not is_absent)::int as graded_cnt
+          from campus.result_records
+         where org_id = $1
+         group by assignment_id
+      )
       select p.id::text as id, p.name as label, p.code as code,
              count(distinct a.id)::int as exams,
-             count(distinct t.user_id)::int as students_tested,
-             count(t.id)::int as attempts,
-             round(avg(case when t.total_marks > 0 then (t.score / t.total_marks) * 100 else null end)::numeric, 1) as avg_percent,
-             round((count(rr.id) filter (where rr.passed) * 100.0 / nullif(count(rr.id) filter (where not rr.is_absent), 0))::numeric, 1) as pass_rate
+             coalesce(sum(aa.students_tested), 0)::int as students_tested,
+             coalesce(sum(aa.attempts), 0)::int as attempts,
+             round((sum(aa.pct_sum) / nullif(sum(aa.pct_cnt), 0))::numeric, 1) as avg_percent,
+             round((sum(ra.passed_cnt) * 100.0 / nullif(sum(ra.graded_cnt), 0))::numeric, 1) as pass_rate
         from campus.programs p
         left join campus.batches b on b.org_id = p.org_id and b.program_id = p.id
         left join campus.assignments a on a.org_id = p.org_id and a.batch_id = b.id
-        left join public.test_attempts t on t.org_id = p.org_id and t.assignment_id = a.id and t.status = 'completed'
-        left join campus.result_records rr on rr.org_id = p.org_id and rr.assignment_id = a.id and rr.student_id = t.user_id
+        left join attempt_agg aa on aa.assignment_id = a.id
+        left join result_agg ra on ra.assignment_id = a.id
        where p.org_id = $1
        group by p.id, p.name, p.code
        order by avg_percent desc nulls last, p.name`,
     semester: `
+      with attempt_agg as (
+        select assignment_id,
+               count(*)::int as attempts,
+               count(distinct user_id)::int as students_tested,
+               sum(case when total_marks > 0 then (score / total_marks) * 100 else 0 end) as pct_sum,
+               count(*) filter (where total_marks > 0)::int as pct_cnt
+          from public.test_attempts
+         where org_id = $1 and status = 'completed'
+         group by assignment_id
+      ),
+      result_agg as (
+        select assignment_id,
+               count(*) filter (where passed and not is_absent)::int as passed_cnt,
+               count(*) filter (where not is_absent)::int as graded_cnt
+          from campus.result_records
+         where org_id = $1
+         group by assignment_id
+      )
       select s.id::text as id, s.label as label, ('S' || s.number::text) as code,
              count(distinct a.id)::int as exams,
-             count(distinct t.user_id)::int as students_tested,
-             count(t.id)::int as attempts,
-             round(avg(case when t.total_marks > 0 then (t.score / t.total_marks) * 100 else null end)::numeric, 1) as avg_percent,
-             round((count(rr.id) filter (where rr.passed) * 100.0 / nullif(count(rr.id) filter (where not rr.is_absent), 0))::numeric, 1) as pass_rate
+             coalesce(sum(aa.students_tested), 0)::int as students_tested,
+             coalesce(sum(aa.attempts), 0)::int as attempts,
+             round((sum(aa.pct_sum) / nullif(sum(aa.pct_cnt), 0))::numeric, 1) as avg_percent,
+             round((sum(ra.passed_cnt) * 100.0 / nullif(sum(ra.graded_cnt), 0))::numeric, 1) as pass_rate
         from campus.semesters s
         left join campus.assignments a on a.org_id = s.org_id and a.semester_id = s.id
-        left join public.test_attempts t on t.org_id = s.org_id and t.assignment_id = a.id and t.status = 'completed'
-        left join campus.result_records rr on rr.org_id = s.org_id and rr.assignment_id = a.id and rr.student_id = t.user_id
+        left join attempt_agg aa on aa.assignment_id = a.id
+        left join result_agg ra on ra.assignment_id = a.id
        where s.org_id = $1
        group by s.id, s.label, s.number
        order by s.number, s.label`,
     academic_year: `
+      with attempt_agg as (
+        select assignment_id,
+               count(*)::int as attempts,
+               count(distinct user_id)::int as students_tested,
+               sum(case when total_marks > 0 then (score / total_marks) * 100 else 0 end) as pct_sum,
+               count(*) filter (where total_marks > 0)::int as pct_cnt
+          from public.test_attempts
+         where org_id = $1 and status = 'completed'
+         group by assignment_id
+      ),
+      result_agg as (
+        select assignment_id,
+               count(*) filter (where passed and not is_absent)::int as passed_cnt,
+               count(*) filter (where not is_absent)::int as graded_cnt
+          from campus.result_records
+         where org_id = $1
+         group by assignment_id
+      )
       select y.id::text as id, y.name as label, null::text as code,
              count(distinct a.id)::int as exams,
-             count(distinct t.user_id)::int as students_tested,
-             count(t.id)::int as attempts,
-             round(avg(case when t.total_marks > 0 then (t.score / t.total_marks) * 100 else null end)::numeric, 1) as avg_percent,
-             round((count(rr.id) filter (where rr.passed) * 100.0 / nullif(count(rr.id) filter (where not rr.is_absent), 0))::numeric, 1) as pass_rate
+             coalesce(sum(aa.students_tested), 0)::int as students_tested,
+             coalesce(sum(aa.attempts), 0)::int as attempts,
+             round((sum(aa.pct_sum) / nullif(sum(aa.pct_cnt), 0))::numeric, 1) as avg_percent,
+             round((sum(ra.passed_cnt) * 100.0 / nullif(sum(ra.graded_cnt), 0))::numeric, 1) as pass_rate
         from campus.academic_years y
         left join campus.assignments a on a.org_id = y.org_id and a.academic_year_id = y.id
-        left join public.test_attempts t on t.org_id = y.org_id and t.assignment_id = a.id and t.status = 'completed'
-        left join campus.result_records rr on rr.org_id = y.org_id and rr.assignment_id = a.id and rr.student_id = t.user_id
+        left join attempt_agg aa on aa.assignment_id = a.id
+        left join result_agg ra on ra.assignment_id = a.id
        where y.org_id = $1
        group by y.id, y.name
        order by y.name desc`,
@@ -1795,7 +1898,7 @@ analyticsV2Router.get('/institution/faculty-activity', async (req, res) => {
            left join campus.departments d on d.id = m.department_id
           where m.org_id = $1
             and m.status = 'active'
-            and m.role in ('faculty', 'hod', 'admin', 'controller')`,
+            and m.role in ('faculty', 'hod', 'admin', 'exam_controller', 'owner')`,
         [orgId],
       )
     ).rows,
@@ -1910,17 +2013,41 @@ analyticsV2Router.get('/accreditation-report', async (req, res) => {
         pass_rate: string | null;
         attendance_rate: string | null;
       }>(
-        `select d.name as department,
+        `with attempt_agg as (
+           select assignment_id,
+                  sum(case when total_marks > 0 then (score / total_marks) * 100 else 0 end) as pct_sum,
+                  count(*) filter (where total_marks > 0)::int as pct_cnt
+             from public.test_attempts
+            where org_id = $1 and status = 'completed'
+            group by assignment_id
+         ),
+         result_agg as (
+           select assignment_id,
+                  count(*) filter (where passed and not is_absent)::int as passed_cnt,
+                  count(*) filter (where not is_absent)::int as graded_cnt
+             from campus.result_records
+            where org_id = $1
+            group by assignment_id
+         ),
+         attendance_agg as (
+           select assignment_id,
+                  count(*) filter (where status in ('present', 'checked_in', 'late'))::int as present_cnt,
+                  count(*)::int as total_cnt
+             from campus.exam_attendance
+            where org_id = $1
+            group by assignment_id
+         )
+         select d.name as department,
                 (select count(*)::int from campus.org_memberships m where m.org_id = $1 and m.department_id = d.id and m.role = 'student' and m.status = 'active') as students,
                 count(distinct a.id)::int as exams,
-                round(avg(case when t.total_marks > 0 then (t.score / t.total_marks) * 100 else null end)::numeric, 1) as avg_percent,
-                round((count(rr.id) filter (where rr.passed) * 100.0 / nullif(count(rr.id) filter (where not rr.is_absent), 0))::numeric, 1) as pass_rate,
-                round((count(ea.id) filter (where ea.status in ('present', 'checked_in', 'late')) * 100.0 / nullif(count(ea.id), 0))::numeric, 1) as attendance_rate
+                round((sum(aa.pct_sum) / nullif(sum(aa.pct_cnt), 0))::numeric, 1) as avg_percent,
+                round((sum(ra.passed_cnt) * 100.0 / nullif(sum(ra.graded_cnt), 0))::numeric, 1) as pass_rate,
+                round((sum(att.present_cnt) * 100.0 / nullif(sum(att.total_cnt), 0))::numeric, 1) as attendance_rate
            from campus.departments d
            left join campus.assignments a on a.org_id = d.org_id and a.department_id = d.id
-           left join public.test_attempts t on t.org_id = d.org_id and t.assignment_id = a.id and t.status = 'completed'
-           left join campus.result_records rr on rr.org_id = d.org_id and rr.assignment_id = a.id and rr.student_id = t.user_id
-           left join campus.exam_attendance ea on ea.org_id = d.org_id and ea.assignment_id = a.id
+           left join attempt_agg aa on aa.assignment_id = a.id
+           left join result_agg ra on ra.assignment_id = a.id
+           left join attendance_agg att on att.assignment_id = a.id
           where d.org_id = $1
           group by d.id, d.name order by d.name`,
         [orgId],

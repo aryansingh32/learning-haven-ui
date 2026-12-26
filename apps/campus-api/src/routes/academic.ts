@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { userOf } from '../auth';
 import { asSystem, asUser, Db } from '../db';
 import { badRequest, conflict, forbidden, notFound } from '../errors';
-import { requireAnyPermission, requirePermission } from '../permissions';
+import { hasPermission, requireAnyPermission, requirePermission } from '../permissions';
 
 export const academicRouter = Router({ mergeParams: true });
 
@@ -12,24 +12,50 @@ const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD format.'
 const nonEmptyTrim = (min: number, max: number) => z.string().trim().min(min).max(max);
 const orgIdOf = (req: { params: Record<string, string> }) => uuid.parse(req.params.orgId);
 
-const STAFF_ROLES = ['admin', 'placement_officer', 'faculty', 'evaluator', 'invigilator'] as const;
+const STAFF_ROLES = ['admin', 'principal', 'exam_controller', 'hod', 'auditor', 'placement_officer', 'faculty', 'evaluator', 'invigilator'] as const;
 const ASSIGNABLE_ROLES = [...STAFF_ROLES, 'student'] as const;
 const SUBJECT_TYPES = ['theory', 'lab', 'project', 'elective'] as const;
 const ARCHIVABLE_STATUS = ['active', 'archived'] as const;
 const UNIT_KINDS = ['school', 'department', 'branch'] as const;
 const PROMOTION_ACTIONS = ['promoted', 'retained', 'graduated', 'archived'] as const;
 
-/** Enrich user ids already returned by RLS-scoped queries with display name and email. */
-async function people(userIds: Array<string | null | undefined>) {
+/** Enrich user ids already returned by RLS-scoped queries, strictly scoped to members of this org. */
+async function people(orgId: string, userIds: Array<string | null | undefined>, includeEmail = true) {
   const unique = [...new Set(userIds.filter((id): id is string => Boolean(id)))];
-  if (unique.length === 0) return new Map<string, { fullName: string | null; email: string }>();
+  if (unique.length === 0) return new Map<string, { fullName: string | null; email: string | null }>();
   return asSystem(async (db) => {
     const { rows } = await db.query<{ id: string; full_name: string | null; email: string }>(
-      `select id, full_name, email from public.users where id = any($1::uuid[])`,
-      [unique]
+      `select u.id, u.full_name, u.email
+         from campus.org_memberships m
+         join public.users u on u.id = m.user_id
+        where m.org_id = $1 and m.user_id = any($2::uuid[])`,
+      [orgId, unique]
     );
-    return new Map(rows.map((r) => [r.id, { fullName: r.full_name, email: r.email }]));
+    return new Map(rows.map((r) => [r.id, { fullName: r.full_name, email: includeEmail ? r.email : null }]));
   });
+}
+
+async function assertActiveAcademicYear(db: Db, orgId: string, academicYearId: string): Promise<void> {
+  const ay = (await db.query<{ status: string }>(
+    `select status from campus.academic_years where id = $1 and org_id = $2`,
+    [academicYearId, orgId]
+  )).rows[0];
+  if (!ay) throw badRequest('Academic year not found in this college.');
+  if (ay.status === 'archived') throw badRequest('Cannot reference an archived academic year.');
+}
+
+async function assertActiveSemester(db: Db, orgId: string, semesterId: string): Promise<void> {
+  const sem = (await db.query<{ status: string; ay_status: string }>(
+    `select s.status, ay.status as ay_status
+       from campus.semesters s
+       join campus.academic_years ay on ay.id = s.academic_year_id and ay.org_id = s.org_id
+      where s.id = $1 and s.org_id = $2`,
+    [semesterId, orgId]
+  )).rows[0];
+  if (!sem) throw badRequest('Semester not found in this college.');
+  if (sem.status === 'archived' || sem.ay_status === 'archived') {
+    throw badRequest('Cannot reference an archived semester or a semester in an archived academic year.');
+  }
 }
 
 async function rolePermissionsOf(db: Db, role: string): Promise<string[]> {
@@ -240,7 +266,7 @@ academicRouter.get('/departments', async (req, res) => {
       order by d.status, d.kind, d.name`,
     [orgId]
   )).rows);
-  const leaders = await people(rows.flatMap((r) => [r.dean_user_id, r.head_user_id]));
+  const leaders = await people(orgId, rows.flatMap((r) => [r.dean_user_id, r.head_user_id]), false);
   res.json(rows.map((r) => ({
     id: r.id,
     name: r.name,
@@ -842,6 +868,9 @@ academicRouter.post('/batches', async (req, res) => {
   const body = batchCreateSchema.parse(req.body);
   await requirePermission(userId, orgId, 'batches.manage');
   res.status(201).json(await asUser(userId, async (db) => {
+    if (body.academicYearId) {
+      await assertActiveAcademicYear(db, orgId, body.academicYearId);
+    }
     if (body.programId && body.currentSemester) {
       const prog = (await db.query<{ total_semesters: number }>(
         `select total_semesters from campus.programs where id = $1 and org_id = $2`,
@@ -879,6 +908,9 @@ academicRouter.patch('/batches/:batchId', async (req, res) => {
       [batchId, orgId]
     )).rows[0];
     if (!existing) return null;
+    if (body.academicYearId) {
+      await assertActiveAcademicYear(db, orgId, body.academicYearId);
+    }
     const nextProgramId = body.programId !== undefined ? body.programId : existing.program_id;
     const nextSemester = body.currentSemester !== undefined ? body.currentSemester : existing.current_semester;
     if (nextProgramId && nextSemester) {
@@ -934,18 +966,21 @@ academicRouter.get('/batches/:batchId/members', async (req, res) => {
   const orgId = orgIdOf(req);
   const batchId = uuid.parse(req.params.batchId);
   await requireAnyPermission(userId, orgId, ['members.view', 'batches.manage', 'org.manage']);
-  const rows = await asUser(userId, async (db) => (await db.query<{
-    user_id: string; roll_number: string | null; registration_number: string | null; section_id: string | null; section_name: string | null; status: string;
-  }>(
-    `select bm.user_id, m.roll_number, m.registration_number, bm.section_id, s.name as section_name, m.status::text
-       from campus.batch_members bm
-       join campus.org_memberships m on m.org_id = bm.org_id and m.user_id = bm.user_id
-       left join campus.sections s on s.id = bm.section_id and s.org_id = bm.org_id
-      where bm.org_id = $1 and bm.batch_id = $2
-      order by m.roll_number nulls last, m.registration_number nulls last`,
-    [orgId, batchId]
-  )).rows);
-  const names = await people(rows.map((r) => r.user_id));
+  const { rows, canViewMembers } = await asUser(userId, async (db) => ({
+    canViewMembers: await hasPermission(db, orgId, 'members.view'),
+    rows: (await db.query<{
+      user_id: string; roll_number: string | null; registration_number: string | null; section_id: string | null; section_name: string | null; status: string;
+    }>(
+      `select bm.user_id, m.roll_number, m.registration_number, bm.section_id, s.name as section_name, m.status::text
+         from campus.batch_members bm
+         join campus.org_memberships m on m.org_id = bm.org_id and m.user_id = bm.user_id
+         left join campus.sections s on s.id = bm.section_id and s.org_id = bm.org_id
+        where bm.org_id = $1 and bm.batch_id = $2
+        order by m.roll_number nulls last, m.registration_number nulls last`,
+      [orgId, batchId]
+    )).rows,
+  }));
+  const names = await people(orgId, rows.map((r) => r.user_id), canViewMembers);
   res.json(rows.map((r) => ({
     userId: r.user_id,
     rollNumber: r.roll_number,
@@ -991,31 +1026,38 @@ academicRouter.post('/batches/:batchId/promote', async (req, res) => {
     if (batch.status === 'archived') throw conflict('Cannot promote students from an archived batch.');
 
     if (body.toAcademicYearId) {
-      const ay = (await db.query<{ status: string }>(
-        `select status from campus.academic_years where id = $1 and org_id = $2`,
-        [body.toAcademicYearId, orgId]
-      )).rows[0];
-      if (!ay) throw badRequest('Target academic year not found in this college.');
-      if (ay.status === 'archived') throw badRequest('Target academic year is archived.');
+      await assertActiveAcademicYear(db, orgId, body.toAcademicYearId);
+    } else if (batch.academic_year_id) {
+      await assertActiveAcademicYear(db, orgId, batch.academic_year_id);
     }
     if (body.toSemesterId) {
-      const sem = (await db.query<{ status: string; academic_year_id: string }>(
-        `select status, academic_year_id from campus.semesters where id = $1 and org_id = $2`,
+      const sem = (await db.query<{ status: string; academic_year_id: string; ay_status: string }>(
+        `select s.status, s.academic_year_id, ay.status as ay_status
+           from campus.semesters s
+           join campus.academic_years ay on ay.id = s.academic_year_id and ay.org_id = s.org_id
+          where s.id = $1 and s.org_id = $2`,
         [body.toSemesterId, orgId]
       )).rows[0];
       if (!sem) throw badRequest('Target semester not found in this college.');
-      if (sem.status === 'archived') throw badRequest('Target semester is archived.');
+      if (sem.status === 'archived' || sem.ay_status === 'archived') {
+        throw badRequest('Target semester or its academic year is archived.');
+      }
       if (body.toAcademicYearId && sem.academic_year_id !== body.toAcademicYearId) {
         throw badRequest('Target semester does not belong to the selected academic year.');
       }
     }
+    let targetBatchTotalSemesters: number | null = null;
     if (body.toBatchId && body.toBatchId !== batchId) {
-      const target = (await db.query<{ status: string }>(
-        `select status from campus.batches where id = $1 and org_id = $2`,
+      const target = (await db.query<{ status: string; total_semesters: number | null }>(
+        `select b.status, p.total_semesters
+           from campus.batches b
+           left join campus.programs p on p.id = b.program_id and p.org_id = b.org_id
+          where b.id = $1 and b.org_id = $2`,
         [body.toBatchId, orgId]
       )).rows[0];
       if (!target) throw badRequest('Target batch not found in this college.');
       if (target.status === 'archived') throw badRequest('Target batch is archived.');
+      targetBatchTotalSemesters = target.total_semesters;
     }
 
     const fromSemester = batch.current_semester;
@@ -1025,8 +1067,13 @@ academicRouter.post('/batches/:batchId/promote', async (req, res) => {
         ? fromSemester
         : null;
 
-    if (body.action === 'promoted' && toSemester !== null && batch.total_semesters && toSemester > batch.total_semesters && !body.toBatchId) {
-      throw badRequest(`Semester ${toSemester} exceeds this program's total semesters (${batch.total_semesters}). Use action "graduated" instead.`);
+    if (body.action === 'promoted' && toSemester !== null) {
+      const effectiveMaxSemesters = body.toBatchId && body.toBatchId !== batchId
+        ? targetBatchTotalSemesters
+        : batch.total_semesters;
+      if (effectiveMaxSemesters && toSemester > effectiveMaxSemesters) {
+        throw badRequest(`Semester ${toSemester} exceeds the target program's total semesters (${effectiveMaxSemesters}). Use action "graduated" instead.`);
+      }
     }
 
     const members = (await db.query<{ user_id: string; section_id: string | null }>(
@@ -1127,30 +1174,33 @@ academicRouter.post('/batches/:batchId/promote', async (req, res) => {
 });
 
 async function fetchHistory(userId: string, orgId: string, whereSql: string, params: unknown[]) {
-  const rows = await asUser(userId, async (db) => (await db.query<{
-    id: string; user_id: string; academic_year_id: string | null; academic_year_name: string | null;
-    semester_id: string | null; semester_label: string | null; batch_id: string | null; batch_name: string | null;
-    section_id: string | null; section_name: string | null; from_semester: number | null; to_semester: number | null;
-    action: string; actor_id: string | null; note: string | null; created_at: string;
-  }>(
-    `select ah.id, ah.user_id, ah.academic_year_id, ay.name as academic_year_name,
-            ah.semester_id, s.label as semester_label, ah.batch_id, b.name as batch_name,
-            ah.section_id, sec.name as section_name, ah.from_semester, ah.to_semester,
-            ah.action, ah.actor_id, ah.note, ah.created_at
-       from campus.academic_history ah
-       left join campus.academic_years ay on ay.id = ah.academic_year_id and ay.org_id = ah.org_id
-       left join campus.semesters s on s.id = ah.semester_id and s.org_id = ah.org_id
-       left join campus.batches b on b.id = ah.batch_id and b.org_id = ah.org_id
-       left join campus.sections sec on sec.id = ah.section_id and sec.org_id = ah.org_id
-      where ah.org_id = $1 and ${whereSql}
-      order by ah.created_at desc`,
-    [orgId, ...params]
-  )).rows);
-  const directory = await people(rows.flatMap((r) => [r.user_id, r.actor_id]));
+  const { rows, canViewMembers } = await asUser(userId, async (db) => ({
+    canViewMembers: await hasPermission(db, orgId, 'members.view'),
+    rows: (await db.query<{
+      id: string; user_id: string; academic_year_id: string | null; academic_year_name: string | null;
+      semester_id: string | null; semester_label: string | null; batch_id: string | null; batch_name: string | null;
+      section_id: string | null; section_name: string | null; from_semester: number | null; to_semester: number | null;
+      action: string; actor_id: string | null; note: string | null; created_at: string;
+    }>(
+      `select ah.id, ah.user_id, ah.academic_year_id, ay.name as academic_year_name,
+              ah.semester_id, s.label as semester_label, ah.batch_id, b.name as batch_name,
+              ah.section_id, sec.name as section_name, ah.from_semester, ah.to_semester,
+              ah.action, ah.actor_id, ah.note, ah.created_at
+         from campus.academic_history ah
+         left join campus.academic_years ay on ay.id = ah.academic_year_id and ay.org_id = ah.org_id
+         left join campus.semesters s on s.id = ah.semester_id and s.org_id = ah.org_id
+         left join campus.batches b on b.id = ah.batch_id and b.org_id = ah.org_id
+         left join campus.sections sec on sec.id = ah.section_id and sec.org_id = ah.org_id
+        where ah.org_id = $1 and ${whereSql}
+        order by ah.created_at desc`,
+      [orgId, ...params]
+    )).rows,
+  }));
+  const directory = await people(orgId, rows.flatMap((r) => [r.user_id, r.actor_id]), canViewMembers);
   return rows.map((r) => ({
     id: r.id,
     userId: r.user_id,
-    studentName: directory.get(r.user_id)?.fullName ?? directory.get(r.user_id)?.email ?? null,
+    studentName: directory.get(r.user_id)?.fullName ?? (canViewMembers ? directory.get(r.user_id)?.email ?? null : null),
     academicYearId: r.academic_year_id,
     academicYearName: r.academic_year_name,
     semesterId: r.semester_id,
@@ -1163,7 +1213,7 @@ async function fetchHistory(userId: string, orgId: string, whereSql: string, par
     toSemester: r.to_semester,
     action: r.action,
     actorId: r.actor_id,
-    actorName: r.actor_id ? directory.get(r.actor_id)?.fullName ?? directory.get(r.actor_id)?.email ?? null : 'System',
+    actorName: r.actor_id ? directory.get(r.actor_id)?.fullName ?? (canViewMembers ? directory.get(r.actor_id)?.email ?? null : null) : 'System',
     note: r.note,
     createdAt: r.created_at,
   }));
@@ -1223,13 +1273,16 @@ academicRouter.post('/class-groups', async (req, res) => {
   const orgId = orgIdOf(req);
   const body = classGroupCreateSchema.parse(req.body);
   await requireAnyPermission(userId, orgId, ['batches.manage', 'org.manage']);
-  res.status(201).json(await asUser(userId, async (db) => (await db.query(
-    `insert into campus.class_groups (org_id, name, subject_id, semester_id, batch_id)
-     values ($1, $2, $3, $4, $5)
-     returning id, name, subject_id as "subjectId", semester_id as "semesterId",
-               batch_id as "batchId", status, archived_at as "archivedAt"`,
-    [orgId, body.name, body.subjectId ?? null, body.semesterId ?? null, body.batchId ?? null]
-  )).rows[0]));
+  res.status(201).json(await asUser(userId, async (db) => {
+    if (body.semesterId) await assertActiveSemester(db, orgId, body.semesterId);
+    return (await db.query(
+      `insert into campus.class_groups (org_id, name, subject_id, semester_id, batch_id)
+       values ($1, $2, $3, $4, $5)
+       returning id, name, subject_id as "subjectId", semester_id as "semesterId",
+                 batch_id as "batchId", status, archived_at as "archivedAt"`,
+      [orgId, body.name, body.subjectId ?? null, body.semesterId ?? null, body.batchId ?? null]
+    )).rows[0];
+  }));
 });
 
 academicRouter.patch('/class-groups/:groupId', async (req, res) => {
@@ -1238,29 +1291,32 @@ academicRouter.patch('/class-groups/:groupId', async (req, res) => {
   const groupId = uuid.parse(req.params.groupId);
   const body = classGroupPatchSchema.parse(req.body);
   await requireAnyPermission(userId, orgId, ['batches.manage', 'org.manage']);
-  const row = await asUser(userId, async (db) => (await db.query(
-    `update campus.class_groups set
-        name = coalesce($3, name),
-        subject_id = case when $4::boolean then $5::uuid else subject_id end,
-        semester_id = case when $6::boolean then $7::uuid else semester_id end,
-        batch_id = case when $8::boolean then $9::uuid else batch_id end,
-        status = coalesce($10, status),
-        archived_at = case
-          when $10 = 'archived' then coalesce(archived_at, now())
-          when $10 = 'active' then null
-          else archived_at
-        end
-      where id = $1 and org_id = $2
-      returning id, name, subject_id as "subjectId", semester_id as "semesterId",
-                batch_id as "batchId", status, archived_at as "archivedAt"`,
-    [
-      groupId, orgId, body.name ?? null,
-      body.subjectId !== undefined, body.subjectId ?? null,
-      body.semesterId !== undefined, body.semesterId ?? null,
-      body.batchId !== undefined, body.batchId ?? null,
-      body.status ?? null,
-    ]
-  )).rows[0]);
+  const row = await asUser(userId, async (db) => {
+    if (body.semesterId) await assertActiveSemester(db, orgId, body.semesterId);
+    return (await db.query(
+      `update campus.class_groups set
+          name = coalesce($3, name),
+          subject_id = case when $4::boolean then $5::uuid else subject_id end,
+          semester_id = case when $6::boolean then $7::uuid else semester_id end,
+          batch_id = case when $8::boolean then $9::uuid else batch_id end,
+          status = coalesce($10, status),
+          archived_at = case
+            when $10 = 'archived' then coalesce(archived_at, now())
+            when $10 = 'active' then null
+            else archived_at
+          end
+        where id = $1 and org_id = $2
+        returning id, name, subject_id as "subjectId", semester_id as "semesterId",
+                  batch_id as "batchId", status, archived_at as "archivedAt"`,
+      [
+        groupId, orgId, body.name ?? null,
+        body.subjectId !== undefined, body.subjectId ?? null,
+        body.semesterId !== undefined, body.semesterId ?? null,
+        body.batchId !== undefined, body.batchId ?? null,
+        body.status ?? null,
+      ]
+    )).rows[0];
+  });
   if (!row) throw notFound('Class group not found in this college.');
   res.json(row);
 });
@@ -1270,17 +1326,20 @@ academicRouter.get('/class-groups/:groupId/members', async (req, res) => {
   const orgId = orgIdOf(req);
   const groupId = uuid.parse(req.params.groupId);
   await requireAnyPermission(userId, orgId, ['members.view', 'batches.manage', 'org.manage']);
-  const rows = await asUser(userId, async (db) => (await db.query<{
-    user_id: string; roll_number: string | null; registration_number: string | null; added_at: string;
-  }>(
-    `select cgm.user_id, m.roll_number, m.registration_number, cgm.added_at
-       from campus.class_group_members cgm
-       join campus.org_memberships m on m.org_id = cgm.org_id and m.user_id = cgm.user_id
-      where cgm.org_id = $1 and cgm.group_id = $2
-      order by m.roll_number nulls last, m.registration_number nulls last`,
-    [orgId, groupId]
-  )).rows);
-  const names = await people(rows.map((r) => r.user_id));
+  const { rows, canViewMembers } = await asUser(userId, async (db) => ({
+    canViewMembers: await hasPermission(db, orgId, 'members.view'),
+    rows: (await db.query<{
+      user_id: string; roll_number: string | null; registration_number: string | null; added_at: string;
+    }>(
+      `select cgm.user_id, m.roll_number, m.registration_number, cgm.added_at
+         from campus.class_group_members cgm
+         join campus.org_memberships m on m.org_id = cgm.org_id and m.user_id = cgm.user_id
+        where cgm.org_id = $1 and cgm.group_id = $2
+        order by m.roll_number nulls last, m.registration_number nulls last`,
+      [orgId, groupId]
+    )).rows,
+  }));
+  const names = await people(orgId, rows.map((r) => r.user_id), canViewMembers);
   res.json(rows.map((r) => ({
     userId: r.user_id,
     rollNumber: r.roll_number,
@@ -1347,23 +1406,26 @@ academicRouter.get('/members', async (req, res) => {
     ? req.query.role
     : null;
   await requireAnyPermission(userId, orgId, ['members.view', 'members.manage', 'batches.manage', 'org.manage']);
-  const rows = await asUser(userId, async (db) => (await db.query<{
-    user_id: string; role: string; status: string; roll_number: string | null;
-    registration_number: string | null; designation: string | null;
-    department_id: string | null; department_name: string | null; batches: string[] | null;
-  }>(
-    `select m.user_id, m.role::text, m.status::text, m.roll_number, m.registration_number, m.designation,
-            m.department_id, d.name as department_name,
-            (select array_agg(b.name order by b.name) from campus.batch_members bm
-               join campus.batches b on b.id = bm.batch_id and b.org_id = bm.org_id
-              where bm.org_id = m.org_id and bm.user_id = m.user_id) as batches
-       from campus.org_memberships m
-       left join campus.departments d on d.id = m.department_id and d.org_id = m.org_id
-      where m.org_id = $1 and ($2::text is null or m.role::text = $2)
-      order by m.role, m.roll_number nulls last, m.registration_number nulls last`,
-    [orgId, role]
-  )).rows);
-  const directory = await people(rows.map((r) => r.user_id));
+  const { rows, canViewMembers } = await asUser(userId, async (db) => ({
+    canViewMembers: await hasPermission(db, orgId, 'members.view'),
+    rows: (await db.query<{
+      user_id: string; role: string; status: string; roll_number: string | null;
+      registration_number: string | null; designation: string | null;
+      department_id: string | null; department_name: string | null; batches: string[] | null;
+    }>(
+      `select m.user_id, m.role::text, m.status::text, m.roll_number, m.registration_number, m.designation,
+              m.department_id, d.name as department_name,
+              (select array_agg(b.name order by b.name) from campus.batch_members bm
+                 join campus.batches b on b.id = bm.batch_id and b.org_id = bm.org_id
+                where bm.org_id = m.org_id and bm.user_id = m.user_id) as batches
+         from campus.org_memberships m
+         left join campus.departments d on d.id = m.department_id and d.org_id = m.org_id
+        where m.org_id = $1 and ($2::text is null or m.role::text = $2)
+        order by m.role, m.roll_number nulls last, m.registration_number nulls last`,
+      [orgId, role]
+    )).rows,
+  }));
+  const directory = await people(orgId, rows.map((r) => r.user_id), canViewMembers);
   res.json(rows.map((r) => ({
     userId: r.user_id,
     role: r.role,
@@ -1403,6 +1465,9 @@ academicRouter.post('/members/individual', async (req, res) => {
   const normalizedEmail = body.email.toLowerCase();
 
   await requirePermission(userId, orgId, 'members.manage');
+  if (body.role !== 'student' && (body.batchId || body.sectionId)) {
+    throw badRequest('Batches and sections can only be assigned to student members.');
+  }
   if (body.batchId) {
     await requirePermission(userId, orgId, 'batches.manage');
   }
@@ -1411,22 +1476,20 @@ academicRouter.post('/members/individual', async (req, res) => {
     await requirePermission(userId, orgId, 'records.view');
   }
 
-  // After caller authorization, resolve whether email already maps to an account and check seat capacity.
+  // Only inspect org-local membership + seats to eliminate Forge-wide email enumeration.
   const lookup = await asSystem(async (db) => {
-    const userRow = (await db.query<{ id: string }>(
-      `select id from public.users where lower(email) = $1 limit 1`,
-      [normalizedEmail]
-    )).rows[0];
-    const existingMember = userRow
-      ? (await db.query<{ exists: boolean }>(
-          `select exists(select 1 from campus.org_memberships where org_id = $1 and user_id = $2) as exists`,
-          [orgId, userRow.id]
-        )).rows[0]?.exists === true
-      : false;
+    const existingMember = (await db.query<{ exists: boolean }>(
+      `select exists(
+         select 1 from campus.org_memberships m
+           join public.users u on u.id = m.user_id
+          where m.org_id = $1 and lower(u.email) = $2
+       ) as exists`,
+      [orgId, normalizedEmail]
+    )).rows[0]?.exists === true;
     const seatsLeft = body.role === 'student'
       ? (await db.query<{ n: number | null }>(`select campus.seats_available($1) as n`, [orgId])).rows[0]?.n ?? null
       : null;
-    return { existingUserId: userRow?.id ?? null, existingMember, seatsLeft };
+    return { existingMember, seatsLeft };
   });
 
   if (lookup.existingMember) {
@@ -1441,15 +1504,13 @@ academicRouter.post('/members/individual', async (req, res) => {
     await assertPermissionCeiling(db, orgId, await rolePermissionsOf(db, body.role));
 
     let sectionName: string | null = null;
-    let batchMeta: { academic_year_id: string | null; current_semester: number | null } | null = null;
     if (body.batchId) {
-      const b = (await db.query<{ status: string; academic_year_id: string | null; current_semester: number | null }>(
-        `select status, academic_year_id, current_semester from campus.batches where id = $1 and org_id = $2`,
+      const b = (await db.query<{ status: string }>(
+        `select status from campus.batches where id = $1 and org_id = $2`,
         [body.batchId, orgId]
       )).rows[0];
       if (!b) throw badRequest('Batch not found in this college.');
       if (b.status === 'archived') throw badRequest('Cannot add a member to an archived batch.');
-      batchMeta = { academic_year_id: b.academic_year_id, current_semester: b.current_semester };
     }
     if (body.sectionId) {
       if (!body.batchId) throw badRequest('Select a batch before choosing a section.');
@@ -1461,51 +1522,8 @@ academicRouter.post('/members/individual', async (req, res) => {
       sectionName = sec.name;
     }
 
-    if (lookup.existingUserId) {
-      const member = (await db.query<{ user_id: string }>(
-        `insert into campus.org_memberships (
-           org_id, user_id, role, status, department_id, roll_number, registration_number, designation,
-           invited_by, joined_at, cgpa, active_backlogs, tenth_percent, twelfth_percent
-         )
-         values ($1, $2, $3::campus.org_role, 'active', $4, $5, $6, $7, $8, now(), $9, $10, $11, $12)
-         returning user_id`,
-        [
-          orgId, lookup.existingUserId, body.role,
-          body.departmentId ?? null, body.rollNumber ?? null, body.registrationNumber ?? null,
-          body.designation ?? null, userId,
-          body.record?.cgpa ?? null, body.record?.backlogs ?? null,
-          body.record?.tenthPercent ?? null, body.record?.twelfthPercent ?? null,
-        ]
-      )).rows[0];
-
-      if (body.role === 'student' && body.batchId) {
-        await db.query(
-          `insert into campus.batch_members (batch_id, org_id, user_id, section_id)
-           values ($1, $2, $3, $4) on conflict do nothing`,
-          [body.batchId, orgId, member.user_id, body.sectionId ?? null]
-        );
-        await db.query(
-          `insert into campus.academic_history (
-             org_id, user_id, academic_year_id, batch_id, section_id, to_semester, action, actor_id, note
-           )
-           values ($1, $2, $3, $4, $5, $6, 'enrolled', $7, 'Individual enrollment')`,
-          [orgId, member.user_id, batchMeta?.academic_year_id ?? null, body.batchId, body.sectionId ?? null, batchMeta?.current_semester ?? null, userId]
-        );
-      }
-
-      return {
-        kind: 'member' as const,
-        userId: member.user_id,
-        email: normalizedEmail,
-        fullName: body.fullName,
-        role: body.role,
-        status: 'active' as const,
-        rollNumber: body.rollNumber ?? null,
-        registrationNumber: body.registrationNumber ?? null,
-        designation: body.designation ?? null,
-      };
-    }
-
+    // Always queue via pending roster entry (claimed only once auth.users.email_confirmed_at is set).
+    // Never silently attach existing/unverified/cross-org users and never expose a Forge-wide oracle.
     const existingRoster = (await db.query<{ id: string; status: string }>(
       `select id, status from campus.roster_entries where org_id = $1 and email = $2 for update`,
       [orgId, normalizedEmail]
@@ -1578,6 +1596,30 @@ academicRouter.post('/members/bulk-status', async (req, res) => {
 
   const uniqueIds = [...new Set(body.userIds)];
   const eligibleIds = uniqueIds.filter((id) => id !== userId);
+  if (eligibleIds.length > 0) {
+    const callerIsPlatformAdmin = await asUser(userId, async (db) => (await db.query<{ ok: boolean }>(
+      `select campus.is_platform_admin() as ok`
+    )).rows[0]?.ok === true);
+    const heldPerms = await asSystem(async (db) => {
+      const isOwner = (await db.query<{ ok: boolean }>(
+        `select exists (select 1 from campus.org_memberships m
+                         where m.org_id = $1 and m.user_id = $2 and m.role = 'owner' and m.status = 'active') as ok`,
+        [orgId, userId]
+      )).rows[0]?.ok === true;
+      if (isOwner || callerIsPlatformAdmin) return [] as string[];
+      const { rows } = await db.query<{ permission: string }>(
+        `select distinct p
+           from campus.org_memberships m,
+                unnest(campus.user_permissions($1, m.user_id)) as p
+          where m.org_id = $1 and m.user_id = any($2::uuid[]) and m.role <> 'owner'`,
+        [orgId, eligibleIds]
+      );
+      return rows.map((r) => r.permission);
+    });
+    if (heldPerms.length > 0) {
+      await asUser(userId, (db) => assertPermissionCeiling(db, orgId, heldPerms));
+    }
+  }
   const changed = eligibleIds.length === 0
     ? 0
     : await asUser(userId, async (db) => (await db.query(
@@ -1684,28 +1726,31 @@ academicRouter.get('/faculty-assignments', async (req, res) => {
   const semesterId = typeof req.query.semesterId === 'string' ? uuid.parse(req.query.semesterId) : null;
   await requireAnyPermission(userId, orgId, ['members.view', 'batches.manage', 'reports.view', 'org.manage']);
 
-  const rows = await asUser(userId, async (db) => (await db.query<{
-    id: string; batch_id: string; batch_name: string; user_id: string; designation: string | null; role: string;
-    subject_id: string | null; subject_code: string | null; subject_name: string | null;
-    semester_id: string | null; semester_label: string | null; role_label: string | null; added_at: string;
-  }>(
-    `select bf.id, bf.batch_id, b.name as batch_name, bf.user_id, m.designation, m.role::text,
-            bf.subject_id, s.code as subject_code, s.name as subject_name,
-            bf.semester_id, sem.label as semester_label, bf.role_label, bf.added_at
-       from campus.batch_faculty bf
-       join campus.batches b on b.id = bf.batch_id and b.org_id = bf.org_id
-       join campus.org_memberships m on m.org_id = bf.org_id and m.user_id = bf.user_id
-       left join campus.subjects s on s.id = bf.subject_id and s.org_id = bf.org_id
-       left join campus.semesters sem on sem.id = bf.semester_id and sem.org_id = bf.org_id
-      where bf.org_id = $1
-        and ($2::uuid is null or bf.batch_id = $2)
-        and ($3::uuid is null or bf.user_id = $3)
-        and ($4::uuid is null or bf.subject_id = $4)
-        and ($5::uuid is null or bf.semester_id = $5)
-      order by b.name, s.code nulls last, bf.added_at desc`,
-    [orgId, batchId, facultyId, subjectId, semesterId]
-  )).rows);
-  const directory = await people(rows.map((r) => r.user_id));
+  const { rows, canViewMembers } = await asUser(userId, async (db) => ({
+    canViewMembers: await hasPermission(db, orgId, 'members.view'),
+    rows: (await db.query<{
+      id: string; batch_id: string; batch_name: string; user_id: string; designation: string | null; role: string;
+      subject_id: string | null; subject_code: string | null; subject_name: string | null;
+      semester_id: string | null; semester_label: string | null; role_label: string | null; added_at: string;
+    }>(
+      `select bf.id, bf.batch_id, b.name as batch_name, bf.user_id, m.designation, m.role::text,
+              bf.subject_id, s.code as subject_code, s.name as subject_name,
+              bf.semester_id, sem.label as semester_label, bf.role_label, bf.added_at
+         from campus.batch_faculty bf
+         join campus.batches b on b.id = bf.batch_id and b.org_id = bf.org_id
+         join campus.org_memberships m on m.org_id = bf.org_id and m.user_id = bf.user_id
+         left join campus.subjects s on s.id = bf.subject_id and s.org_id = bf.org_id
+         left join campus.semesters sem on sem.id = bf.semester_id and sem.org_id = bf.org_id
+        where bf.org_id = $1
+          and ($2::uuid is null or bf.batch_id = $2)
+          and ($3::uuid is null or bf.user_id = $3)
+          and ($4::uuid is null or bf.subject_id = $4)
+          and ($5::uuid is null or bf.semester_id = $5)
+        order by b.name, s.code nulls last, bf.added_at desc`,
+      [orgId, batchId, facultyId, subjectId, semesterId]
+    )).rows,
+  }));
+  const directory = await people(orgId, rows.map((r) => r.user_id), canViewMembers);
   res.json(rows.map((r) => ({
     id: r.id,
     batchId: r.batch_id,
@@ -1733,6 +1778,7 @@ academicRouter.post('/faculty-assignments', async (req, res) => {
 
   const row = await asUser(userId, async (db) => {
     await assertNotStudent(db, orgId, body.userId, 'Faculty member');
+    if (body.semesterId) await assertActiveSemester(db, orgId, body.semesterId);
     return (await db.query(
       `insert into campus.batch_faculty (org_id, batch_id, user_id, subject_id, semester_id, role_label)
        values ($1, $2, $3, $4, $5, $6)

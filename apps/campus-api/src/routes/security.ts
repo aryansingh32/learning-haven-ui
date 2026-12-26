@@ -17,6 +17,7 @@
 
 import { Router } from 'express';
 import { z } from 'zod';
+import { AnswerState, QuestionType, scoreQuestion, ScoringQuestion } from '@repo/assessment-core';
 import {
   calculateRiskScore,
   canTransitionIncident,
@@ -40,13 +41,84 @@ import {
   type WrongAnswerSubmission,
 } from '@repo/assessment-core/dist/integrityV2';
 import { userOf } from '../auth';
-import { requireOrgModule } from '../controls';
+import { clientOf, requireOrgModule } from '../controls';
 import { asSystem, asUser, Db } from '../db';
 import { badRequest, conflict, forbidden, HttpError, notFound } from '../errors';
 import { hasPermission, requireAnyPermission } from '../permissions';
-import { forceSubmitAttempt } from '../services/attempts';
+import { assertAttemptDevice, forceSubmitAttempt } from '../services/attempts';
 
 export const securityRouter = Router({ mergeParams: true });
+
+// Gate all non-similarity routes behind the 'proctoring' org module.
+// Similarity routes keep their explicit requireOrgModule('integrity') guard.
+const requireProctoringModule = requireOrgModule('proctoring');
+securityRouter.use((req, res, next) => {
+  if (/\/similarity(\/|$)/.test(req.path)) return next();
+  return requireProctoringModule(req, res, next);
+});
+
+const signalRateMap = new Map<string, { windowStart: number; count: number }>();
+const revisionRateMap = new Map<string, number>();
+const MAX_SIGNALS_PER_MIN = 30;
+const REVISION_MIN_INTERVAL_MS = 2_000;
+const MAX_REVISIONS_PER_QUESTION = 50;
+const MAX_REVISIONS_PER_ATTEMPT = 500;
+const ACTIVE_SESSION_HIJACK_WINDOW_MS = 2 * 60_000;
+const MAX_RESUME_PAUSE_SECONDS = 4 * 60 * 60;
+const MAX_SIMILARITY_QUESTIONS = 20;
+const MAX_SIMILARITY_CHARS = 25_000;
+const MAX_SIMILARITY_PAIRS_PER_Q = 2_000;
+const SIMILARITY_INSERT_BATCH = 200;
+
+async function batchInsertSimilarityPairs(
+  db: Db,
+  rows: Array<{
+    orgId: string;
+    jobId: string;
+    assignmentId: string;
+    attemptA: string;
+    attemptB: string;
+    questionId: string;
+    kind: 'code' | 'written' | 'answers';
+    score: number;
+    sharedFragments: unknown[];
+    timingDeltaSeconds: number | null;
+  }>,
+): Promise<number> {
+  if (rows.length === 0) return 0;
+  let inserted = 0;
+  for (let i = 0; i < rows.length; i += SIMILARITY_INSERT_BATCH) {
+    const chunk = rows.slice(i, i + SIMILARITY_INSERT_BATCH);
+    const valuesSql: string[] = [];
+    const params: unknown[] = [];
+    for (const r of chunk) {
+      const base = params.length;
+      params.push(
+        r.orgId,
+        r.jobId,
+        r.assignmentId,
+        r.attemptA,
+        r.attemptB,
+        r.questionId,
+        r.kind,
+        r.score,
+        JSON.stringify(r.sharedFragments),
+        r.timingDeltaSeconds,
+      );
+      valuesSql.push(
+        `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8}, $${base + 9}::jsonb, $${base + 10})`,
+      );
+    }
+    await db.query(
+      `insert into campus.similarity_pairs
+         (org_id, job_id, assignment_id, attempt_a, attempt_b, question_id, kind, score, shared_fragments, timing_delta_seconds)
+       values ${valuesSql.join(', ')}`,
+      params,
+    );
+    inserted += chunk.length;
+  }
+  return inserted;
+}
 
 const uuid = z.string().uuid();
 const STAFF_READ_PERMS = ['assessments.invigilate', 'reports.view', 'audit.view', 'org.manage'] as const;
@@ -274,11 +346,12 @@ securityRouter.put('/assignments/:assignmentId/security-settings', async (req, r
 // Student-safe disclosure & delivery mode read.
 securityRouter.get('/my/assignments/:assignmentId/security-settings', async (req, res) => {
   const userId = userOf(req);
+  const orgId = orgIdOf(req);
   const assignmentId = uuid.parse(req.params.assignmentId);
   const row = await asUser(userId, async (db) => {
     const assign = (await db.query<{ org_id: string }>(
-      `select org_id from campus.assignments where id = $1 and status = 'published' and campus.is_assignment_target($1)`,
-      [assignmentId],
+      `select org_id from campus.assignments where id = $1 and org_id = $2 and status = 'published' and campus.is_assignment_target($1)`,
+      [assignmentId, orgId],
     )).rows[0];
     if (!assign) return null;
     const settings = (await db.query(
@@ -300,6 +373,7 @@ const sessionCheckSchema = z.object({
 
 securityRouter.post('/attempts/:attemptId/session-check', async (req, res) => {
   const userId = userOf(req);
+  const orgId = orgIdOf(req);
   const attemptId = uuid.parse(req.params.attemptId);
   const { sessionToken, claim } = sessionCheckSchema.parse(req.body);
   const tokenHash = sha256Hex(sessionToken);
@@ -314,8 +388,8 @@ securityRouter.post('/attempts/:attemptId/session-check', async (req, res) => {
     }>(
       `select id, org_id, assignment_id, user_id, status
          from public.test_attempts
-        where id = $1 and user_id = $2 and assignment_id is not null`,
-      [attemptId, userId],
+        where id = $1 and org_id = $2 and user_id = $3 and assignment_id is not null`,
+      [attemptId, orgId, userId],
     );
     return rows[0] ?? null;
   });
@@ -334,14 +408,15 @@ securityRouter.post('/attempts/:attemptId/session-check', async (req, res) => {
   const outcome = await asSystem(async (db) => {
     const locked = (await db.query<{
       active_session_token_hash: string | null;
+      active_session_updated_at: string | null;
       single_active_session: boolean | null;
     }>(
-      `select ta.active_session_token_hash, ss.single_active_session
+      `select ta.active_session_token_hash, ta.active_session_updated_at, ss.single_active_session
          from public.test_attempts ta
          left join campus.assignment_security_settings ss on ss.assignment_id = ta.assignment_id
-        where ta.id = $1
+        where ta.id = $1 and ta.org_id = $2
         for update of ta`,
-      [attemptId],
+      [attemptId, orgId],
     )).rows[0];
 
     const enforceSingle = locked?.single_active_session ?? true;
@@ -355,7 +430,7 @@ securityRouter.post('/attempts/:attemptId/session-check', async (req, res) => {
           where id = $1`,
         [attemptId, tokenHash],
       );
-      return { conflict: false, incidentId: null as string | null };
+      return { conflict: false, reclaimed: false, incidentId: null as string | null };
     }
 
     if (!enforceSingle) {
@@ -363,47 +438,68 @@ securityRouter.post('/attempts/:attemptId/session-check', async (req, res) => {
         `update public.test_attempts set active_session_updated_at = now() where id = $1`,
         [attemptId],
       );
-      return { conflict: false, incidentId: null as string | null };
+      return { conflict: false, reclaimed: false, incidentId: null as string | null };
     }
 
-    const risk = calculateRiskScore([{ category: 'multiple_active_session', count: 1 }]);
-    const inc = (await db.query<{ id: string }>(
-      `insert into campus.incidents
-         (org_id, incident_code, assignment_id, attempt_id, student_id, category, severity,
-          risk_score, confidence, source, evidence, review_status)
-       values ($1, '', $2, $3, $4, 'multiple_active_session', $5, $6, $7, 'system', $8::jsonb, 'open')
-       returning id`,
-      [
-        attempt.org_id,
-        attempt.assignment_id,
-        attemptId,
-        userId,
-        risk.severity,
-        risk.score,
-        risk.confidence === 'high' ? 85 : risk.confidence === 'medium' ? 65 : 40,
-        JSON.stringify({
-          claimRequested: claim,
-          previousTokenPrefix: existingHash.slice(0, 12),
-          incomingTokenPrefix: tokenHash.slice(0, 12),
-          humanReviewRequired: true,
-          disclaimer: INTEGRITY_REVIEW_DISCLAIMER,
-        }),
-      ],
+    // Prevent silent hijack of a recently active session even when claim: true is passed.
+    const lastActiveMs = locked?.active_session_updated_at ? new Date(locked.active_session_updated_at).getTime() : 0;
+    const existingRecentlyActive = Date.now() - lastActiveMs < ACTIVE_SESSION_HIJACK_WINDOW_MS;
+    const allowReclaim = claim && !existingRecentlyActive;
+
+    // 10-second deduplication for multiple_active_session incidents per attempt.
+    const recentInc = (await db.query<{ id: string }>(
+      `select id from campus.incidents
+        where org_id = $1 and attempt_id = $2 and category = 'multiple_active_session'
+          and created_at > now() - interval '10 seconds'
+        order by created_at desc limit 1`,
+      [attempt.org_id, attemptId],
     )).rows[0];
 
-    await appendIncidentHistory(db, {
-      orgId: attempt.org_id,
-      incidentId: inc.id,
-      fromStatus: null,
-      toStatus: 'open',
-      action: 'multiple_session_detected',
-      actorId: userId,
-      note: claim
-        ? 'Concurrent session token differed; student reclaimed active session.'
-        : 'Concurrent session token differed from active session.',
-    });
+    let incidentId = recentInc?.id ?? null;
+    if (!incidentId) {
+      const risk = calculateRiskScore([{ category: 'multiple_active_session', count: 1 }]);
+      const inc = (await db.query<{ id: string }>(
+        `insert into campus.incidents
+           (org_id, incident_code, assignment_id, attempt_id, student_id, category, severity,
+            risk_score, confidence, source, evidence, review_status)
+         values ($1, '', $2, $3, $4, 'multiple_active_session', $5, $6, $7, 'system', $8::jsonb, 'open')
+         returning id`,
+        [
+          attempt.org_id,
+          attempt.assignment_id,
+          attemptId,
+          userId,
+          risk.severity,
+          risk.score,
+          risk.confidence === 'high' ? 85 : risk.confidence === 'medium' ? 65 : 40,
+          JSON.stringify({
+            claimRequested: claim,
+            reclaimed: allowReclaim,
+            previousTokenPrefix: existingHash.slice(0, 12),
+            incomingTokenPrefix: tokenHash.slice(0, 12),
+            humanReviewRequired: true,
+            disclaimer: INTEGRITY_REVIEW_DISCLAIMER,
+          }),
+        ],
+      )).rows[0];
+      incidentId = inc.id;
 
-    if (claim) {
+      await appendIncidentHistory(db, {
+        orgId: attempt.org_id,
+        incidentId: inc.id,
+        fromStatus: null,
+        toStatus: 'open',
+        action: 'multiple_session_detected',
+        actorId: userId,
+        note: allowReclaim
+          ? 'Previous session expired; student reclaimed active session.'
+          : claim
+            ? 'Blocked reclaim attempt while another session is still active.'
+            : 'Concurrent session token differed from active session.',
+      });
+    }
+
+    if (allowReclaim) {
       await db.query(
         `update public.test_attempts
             set active_session_token_hash = $2,
@@ -413,14 +509,14 @@ securityRouter.post('/attempts/:attemptId/session-check', async (req, res) => {
       );
     }
 
-    return { conflict: true, incidentId: inc.id };
+    return { conflict: true, reclaimed: allowReclaim, incidentId };
   });
 
-  res.status(outcome.conflict && !claim ? 409 : 200).json({
-    ok: !outcome.conflict || claim,
+  res.status(outcome.conflict && !outcome.reclaimed ? 409 : 200).json({
+    ok: !outcome.conflict || outcome.reclaimed,
     conflict: outcome.conflict,
     multipleActiveSession: outcome.conflict,
-    reclaimed: outcome.conflict && claim,
+    reclaimed: outcome.reclaimed,
     incidentId: outcome.incidentId,
     humanReviewRequired: true,
     disclaimer: INTEGRITY_REVIEW_DISCLAIMER,
@@ -449,6 +545,7 @@ const browserSignalSchema = z.object({
 
 securityRouter.post('/attempts/:attemptId/browser-signal', async (req, res) => {
   const userId = userOf(req);
+  const orgId = orgIdOf(req);
   const attemptId = uuid.parse(req.params.attemptId);
   const body = browserSignalSchema.parse(req.body);
 
@@ -456,14 +553,28 @@ securityRouter.post('/attempts/:attemptId/browser-signal', async (req, res) => {
     const { rows } = await db.query<{ org_id: string; assignment_id: string; status: string }>(
       `select org_id, assignment_id, status
          from public.test_attempts
-        where id = $1 and user_id = $2 and assignment_id is not null`,
-      [attemptId, userId],
+        where id = $1 and org_id = $2 and user_id = $3 and assignment_id is not null`,
+      [attemptId, orgId, userId],
     );
     return rows[0] ?? null;
   });
   if (!attempt) throw notFound('Attempt not found.');
   if (attempt.status !== 'in_progress') {
     throw conflict('Attempt is no longer in progress.');
+  }
+
+  await assertAttemptDevice(userId, attemptId, clientOf(req));
+
+  // Per-attempt rate limit: max 30 signals per minute.
+  const nowMs = Date.now();
+  if (signalRateMap.size > 10_000) signalRateMap.clear();
+  const bucket = signalRateMap.get(attemptId);
+  if (!bucket || nowMs - bucket.windowStart > 60_000) {
+    signalRateMap.set(attemptId, { windowStart: nowMs, count: 1 });
+  } else if (bucket.count >= MAX_SIGNALS_PER_MIN) {
+    throw new HttpError(429, 'Too many browser signals logged. Please slow down.');
+  } else {
+    bucket.count += 1;
   }
 
   // Permission acknowledgement is honest telemetry only — never a violation.
@@ -479,6 +590,16 @@ securityRouter.post('/attempts/:attemptId/browser-signal', async (req, res) => {
 
   const risk = calculateRiskScore([{ category: body.signal, count: 1, detail: body.detail }]);
   const incident = await asSystem(async (db) => {
+    // 10-second deduplication per attempt + signal category.
+    const dup = (await db.query<{ id: string; incident_code: string }>(
+      `select id, incident_code from campus.incidents
+        where org_id = $1 and attempt_id = $2 and category = $3
+          and created_at > now() - interval '10 seconds'
+        order by created_at desc limit 1`,
+      [attempt.org_id, attemptId, body.signal],
+    )).rows[0];
+    if (dup) return { ...dup, deduplicated: true };
+
     const row = (await db.query<{ id: string; incident_code: string }>(
       `insert into campus.incidents
          (org_id, incident_code, assignment_id, attempt_id, student_id, duration_seconds,
@@ -512,11 +633,12 @@ securityRouter.post('/attempts/:attemptId/browser-signal', async (req, res) => {
       actorId: userId,
       note: body.detail ?? body.signal,
     });
-    return row;
+    return { ...row, deduplicated: false };
   });
 
-  res.status(201).json({
+  res.status(incident.deduplicated ? 200 : 201).json({
     logged: true,
+    deduplicated: incident.deduplicated,
     signal: body.signal,
     incidentId: incident.id,
     incidentCode: incident.incident_code,
@@ -646,6 +768,24 @@ securityRouter.post('/incidents', async (req, res) => {
   await requireAnyPermission(userId, orgId, [...STAFF_WRITE_PERMS]);
   await ensureAssignmentInOrg(userId, orgId, body.assignmentId);
 
+  // Verify student belongs to this college even when attemptId is null.
+  const memberCheck = await asSystem(async (db) => (await db.query<{ ok: boolean }>(
+    `select exists (select 1 from campus.org_memberships where org_id = $1 and user_id = $2) as ok`,
+    [orgId, body.studentId],
+  )).rows[0]?.ok === true);
+  if (!memberCheck) throw badRequest('Student does not belong to this college.');
+
+  if (body.attemptId) {
+    const attCheck = await asSystem(async (db) => (await db.query<{ assignment_id: string; user_id: string }>(
+      `select assignment_id, user_id from public.test_attempts where id = $1 and org_id = $2`,
+      [body.attemptId, orgId],
+    )).rows[0]);
+    if (!attCheck) throw notFound('Attempt not found in this college.');
+    if (attCheck.assignment_id !== body.assignmentId || attCheck.user_id !== body.studentId) {
+      throw badRequest('Attempt does not match the specified assignment and student.');
+    }
+  }
+
   const signalList: RiskSignalInput[] = body.signals?.length
     ? body.signals
     : [{ category: body.category, count: 1, detail: body.note }];
@@ -732,7 +872,7 @@ securityRouter.get('/incidents/:id', async (req, res) => {
               i.created_at as "createdAt", i.updated_at as "updatedAt"
          from campus.incidents i
          join campus.assignments a on a.id = i.assignment_id and a.org_id = i.org_id
-         join public.users u on u.id = i.student_id
+         left join public.users u on u.id = i.student_id
          left join campus.org_memberships m on m.org_id = i.org_id and m.user_id = i.student_id
          left join public.users rev on rev.id = i.assigned_reviewer_id
          left join public.users dec on dec.id = i.decided_by
@@ -768,6 +908,44 @@ securityRouter.get('/incidents/:id', async (req, res) => {
   });
 
   if (!data) throw notFound('Incident not found.');
+  // Enrich display names strictly for IDs already authorized on this incident (RLS on public.users hides peers).
+  const lookupIds = [...new Set([
+    data.incident.studentId,
+    data.incident.assignedReviewerId,
+    data.incident.decidedBy,
+    ...data.history.map((h: { actorId: string | null }) => h.actorId),
+    ...data.appeals.map((ap: { decidedBy: string | null }) => ap.decidedBy),
+  ].filter((x): x is string => Boolean(x)))];
+  if (lookupIds.length > 0) {
+    const people = await asSystem(async (db) => (await db.query<{ id: string; full_name: string | null; email: string }>(
+      `select id, full_name, email from public.users where id = any($1::uuid[])`,
+      [lookupIds],
+    )).rows);
+    const byId = new Map(people.map((p) => [p.id, p]));
+    const st = byId.get(data.incident.studentId);
+    if (st) {
+      data.incident.studentName = st.full_name ?? st.email;
+      data.incident.studentEmail = st.email;
+    }
+    if (data.incident.assignedReviewerId) {
+      data.incident.assignedReviewerName = byId.get(data.incident.assignedReviewerId)?.full_name ?? data.incident.assignedReviewerName;
+    }
+    if (data.incident.decidedBy) {
+      data.incident.decidedByName = byId.get(data.incident.decidedBy)?.full_name ?? data.incident.decidedByName;
+    }
+    for (const h of data.history) {
+      if (h.actorId) {
+        const p = byId.get(h.actorId);
+        if (p) h.actorName = p.full_name ?? p.email;
+      }
+    }
+    for (const ap of data.appeals) {
+      if (ap.decidedBy) {
+        const p = byId.get(ap.decidedBy);
+        if (p) ap.decidedByName = p.full_name ?? p.email;
+      }
+    }
+  }
   res.json({
     ...data,
     humanReviewRequired: true,
@@ -879,6 +1057,7 @@ securityRouter.post('/incidents/:id/transition', async (req, res) => {
 
 securityRouter.get('/my/incidents', async (req, res) => {
   const userId = userOf(req);
+  const orgId = orgIdOf(req);
   const rows = await asUser(userId, async (db) => (await db.query(
     `select i.id, i.org_id as "orgId", i.incident_code as "incidentCode",
             i.assignment_id as "assignmentId", a.title as "assignmentTitle",
@@ -888,24 +1067,25 @@ securityRouter.get('/my/incidents', async (req, res) => {
             i.decided_at as "decidedAt"
        from campus.incidents i
        join campus.assignments a on a.id = i.assignment_id and a.org_id = i.org_id
-      where i.student_id = $1
+      where i.org_id = $1 and i.student_id = $2
       order by i.occurred_at desc`,
-    [userId],
+    [orgId, userId],
   )).rows);
   res.json({ incidents: rows });
 });
 
 securityRouter.get('/my/incidents/:incidentId/appeal', async (req, res) => {
   const userId = userOf(req);
+  const orgId = orgIdOf(req);
   const incidentId = uuid.parse(req.params.incidentId);
   const rows = await asUser(userId, async (db) => (await db.query(
     `select id, incident_id as "incidentId", appeal_text as "appealText",
             evidence_note as "evidenceNote", status, decision_note as "decisionNote",
             created_at as "createdAt", decided_at as "decidedAt"
        from campus.incident_appeals
-      where incident_id = $1 and student_id = $2
+      where org_id = $1 and incident_id = $2 and student_id = $3
       order by created_at desc`,
-    [incidentId, userId],
+    [orgId, incidentId, userId],
   )).rows);
   res.json({ appeals: rows });
 });
@@ -917,18 +1097,28 @@ const createAppealSchema = z.object({
 
 securityRouter.post('/my/incidents/:incidentId/appeal', async (req, res) => {
   const userId = userOf(req);
+  const orgId = orgIdOf(req);
   const incidentId = uuid.parse(req.params.incidentId);
   const body = createAppealSchema.parse(req.body);
 
-  // Verify student owns this notified incident and RLS allows inserting the appeal.
+  // Verify student owns this notified incident in this org and RLS allows inserting the appeal.
   const created = await asUser(userId, async (db) => {
     const inc = (await db.query<{ org_id: string; review_status: IncidentReviewStatus }>(
-      `select org_id, review_status from campus.incidents where id = $1 and student_id = $2`,
-      [incidentId, userId],
+      `select org_id, review_status from campus.incidents where id = $1 and org_id = $2 and student_id = $3`,
+      [incidentId, orgId, userId],
     )).rows[0];
     if (!inc) throw notFound('Incident not found.');
     if (!['warning_issued', 'confirmed_violation'].includes(inc.review_status)) {
       throw conflict('Only issued warnings or confirmed decisions can be appealed.');
+    }
+    const existingOpen = (await db.query<{ id: string }>(
+      `select id from campus.incident_appeals
+        where org_id = $1 and incident_id = $2 and student_id = $3 and status in ('submitted', 'under_review')
+        limit 1`,
+      [orgId, incidentId, userId],
+    )).rows[0];
+    if (existingOpen) {
+      throw conflict('An open appeal already exists for this incident.');
     }
     const appeal = (await db.query(
       `insert into campus.incident_appeals (org_id, incident_id, student_id, appeal_text, evidence_note, status)
@@ -941,8 +1131,21 @@ securityRouter.post('/my/incidents/:incidentId/appeal', async (req, res) => {
     return { appeal, prevStatus: inc.review_status, orgId: inc.org_id };
   });
 
-  // Transition incident & write immutable audit history as system after RLS proved ownership.
+  // Transition incident & write immutable audit history atomically as system after RLS proved ownership.
   await asSystem(async (db) => {
+    const locked = (await db.query<{ review_status: IncidentReviewStatus }>(
+      `select review_status from campus.incidents where id = $1 and org_id = $2 for update`,
+      [incidentId, created.orgId],
+    )).rows[0];
+    const openCount = (await db.query<{ n: number }>(
+      `select count(*)::int as n from campus.incident_appeals
+        where org_id = $1 and incident_id = $2 and student_id = $3 and status in ('submitted', 'under_review')`,
+      [created.orgId, incidentId, userId],
+    )).rows[0]?.n ?? 0;
+    if (openCount > 1) {
+      await db.query(`delete from campus.incident_appeals where id = $1`, [created.appeal.id]);
+      throw conflict('An open appeal already exists for this incident.');
+    }
     await db.query(
       `update campus.incidents set review_status = 'appealed' where id = $1 and org_id = $2`,
       [incidentId, created.orgId],
@@ -950,7 +1153,7 @@ securityRouter.post('/my/incidents/:incidentId/appeal', async (req, res) => {
     await appendIncidentHistory(db, {
       orgId: created.orgId,
       incidentId,
-      fromStatus: created.prevStatus,
+      fromStatus: locked?.review_status ?? created.prevStatus,
       toStatus: 'appealed',
       action: 'appeal_submitted',
       actorId: userId,
@@ -1208,22 +1411,37 @@ securityRouter.post('/attempts/:attemptId/actions', async (req, res) => {
   const attempt = await ensureAttemptInOrg(userId, orgId, attemptId, STAFF_WRITE_PERMS);
 
   if (body.action === 'terminate') {
-    await forceSubmitAttempt(attemptId, {
-      orgId,
-      actorId: userId,
-      reason: body.message ?? 'Terminated by invigilator',
-    });
+    if (attempt.status !== 'in_progress') throw conflict('Only in-progress attempts can be terminated.');
   } else if (body.action === 'pause') {
     if (attempt.status !== 'in_progress') throw conflict('Only in-progress attempts can be paused.');
     await asSystem((db) =>
-      db.query(`update public.test_attempts set paused_at = now(), paused_by = $2 where id = $1`, [attemptId, userId]),
+      db.query(
+        `update public.test_attempts
+            set paused_at = coalesce(paused_at, now()),
+                paused_by = $2
+          where id = $1 and org_id = $3 and status = 'in_progress'`,
+        [attemptId, userId, orgId],
+      ),
     );
   } else if (body.action === 'resume') {
+    if (attempt.status !== 'in_progress') throw conflict('Only in-progress attempts can be resumed.');
     await asSystem((db) =>
-      db.query(`update public.test_attempts set paused_at = null, paused_by = null where id = $1`, [attemptId]),
+      db.query(
+        `update public.test_attempts
+            set expires_at = case
+                  when paused_at is not null
+                    then expires_at + (least($3::numeric, greatest(0::numeric, extract(epoch from (now() - paused_at)))) * interval '1 second')
+                  else expires_at
+                end,
+                paused_at = null,
+                paused_by = null
+          where id = $1 and org_id = $2 and status = 'in_progress'`,
+        [attemptId, orgId, MAX_RESUME_PAUSE_SECONDS],
+      ),
     );
   }
 
+  // Record audit row before terminating so RLS/audit failures never leave an unaudited force submit.
   const created = await asUser(userId, async (db) => {
     const actionRow = (await db.query(
       `insert into campus.invigilator_actions
@@ -1234,8 +1452,30 @@ securityRouter.post('/attempts/:attemptId/actions', async (req, res) => {
                  created_at as "createdAt"`,
       [orgId, attempt.assignment_id, attemptId, userId, body.action, body.message ?? null, body.evidenceRef ?? null],
     )).rows[0];
+    return { actionRow, escalatedIncidentId: null as string | null };
+  });
 
-    // Mirror student-facing interventions (NEVER internal 'note', 'escalate', or 'manual_id_check').
+  if (body.action === 'terminate') {
+    try {
+      await forceSubmitAttempt(attemptId, {
+        orgId,
+        actorId: userId,
+        reason: body.message ?? 'Terminated by invigilator',
+      });
+    } catch (err) {
+      await asSystem((db) =>
+        db.query(
+          `insert into campus.invigilator_actions (org_id, assignment_id, attempt_id, actor_id, action, message)
+           values ($1, $2, $3, $4, 'note', $5)`,
+          [orgId, attempt.assignment_id, attemptId, userId, `Termination did not complete: ${err instanceof Error ? err.message : 'error'}`],
+        ),
+      ).catch(() => {});
+      throw err;
+    }
+  }
+
+  // Mirror student-facing interventions & escalations (never internal notes).
+  await asUser(userId, async (db) => {
     if (body.action in DEFAULT_STUDENT_ACTION_MSG) {
       await db.query(
         `insert into campus.proctor_messages (org_id, assignment_id, attempt_id, sender_id, sender_role, body)
@@ -1244,7 +1484,6 @@ securityRouter.post('/attempts/:attemptId/actions', async (req, res) => {
       );
     }
 
-    let escalatedIncidentId: string | null = null;
     if (body.action === 'escalate') {
       const risk = calculateRiskScore([{ category: 'invigilator_flag', count: 1, detail: body.message ?? undefined }]);
       const inc = (await db.query<{ id: string }>(
@@ -1262,7 +1501,7 @@ securityRouter.post('/attempts/:attemptId/actions', async (req, res) => {
           risk.score,
           risk.confidence === 'high' ? 85 : risk.confidence === 'medium' ? 65 : 40,
           JSON.stringify({
-            actionId: actionRow.id,
+            actionId: created.actionRow.id,
             evidenceRef: body.evidenceRef ?? null,
             note: body.message ?? null,
             humanReviewRequired: true,
@@ -1270,7 +1509,7 @@ securityRouter.post('/attempts/:attemptId/actions', async (req, res) => {
           }),
         ],
       )).rows[0];
-      escalatedIncidentId = inc.id;
+      created.escalatedIncidentId = inc.id;
       await appendIncidentHistory(db, {
         orgId,
         incidentId: inc.id,
@@ -1281,11 +1520,9 @@ securityRouter.post('/attempts/:attemptId/actions', async (req, res) => {
         note: body.message ?? 'Escalated by invigilator.',
       });
     }
-
-    return { action: actionRow, escalatedIncidentId };
   });
 
-  res.status(201).json(created);
+  res.status(201).json({ action: created.actionRow, escalatedIncidentId: created.escalatedIncidentId });
 });
 
 const optionalOrgIdOf = (req: { params: Record<string, string | string[] | undefined> }): string | null => {
@@ -1300,8 +1537,10 @@ securityRouter.get('/attempts/:attemptId/messages', async (req, res) => {
 
   const messages = await asUser(userId, async (db) => {
     const attempt = (await db.query<{ id: string }>(
-      `select id from public.test_attempts where id = $1`,
-      [attemptId],
+      maybeOrgId
+        ? `select id from public.test_attempts where id = $1 and org_id = $2`
+        : `select id from public.test_attempts where id = $1`,
+      maybeOrgId ? [attemptId, maybeOrgId] : [attemptId],
     )).rows[0];
     if (!attempt) {
       if (!maybeOrgId) throw notFound('Attempt not found.');
@@ -1312,17 +1551,40 @@ securityRouter.get('/attempts/:attemptId/messages', async (req, res) => {
       }
       if (!allowed) throw forbidden();
     }
-    return (await db.query(
-      `select pm.id, pm.assignment_id as "assignmentId", pm.attempt_id as "attemptId",
-              pm.sender_id as "senderId", coalesce(u.full_name, u.email) as "senderName",
-              pm.sender_role as "senderRole", pm.body, pm.created_at as "createdAt"
-         from campus.proctor_messages pm
-         join public.users u on u.id = pm.sender_id
-        where pm.attempt_id = $1
-        order by pm.created_at asc`,
-      [attemptId],
+    return (await db.query<{
+      id: string; assignmentId: string; attemptId: string; senderId: string;
+      senderName: string | null; senderRole: string; body: string; createdAt: string;
+    }>(
+      maybeOrgId
+        ? `select pm.id, pm.assignment_id as "assignmentId", pm.attempt_id as "attemptId",
+                  pm.sender_id as "senderId", coalesce(u.full_name, u.email) as "senderName",
+                  pm.sender_role as "senderRole", pm.body, pm.created_at as "createdAt"
+             from campus.proctor_messages pm
+             left join public.users u on u.id = pm.sender_id
+            where pm.attempt_id = $1 and pm.org_id = $2
+            order by pm.created_at asc`
+        : `select pm.id, pm.assignment_id as "assignmentId", pm.attempt_id as "attemptId",
+                  pm.sender_id as "senderId", coalesce(u.full_name, u.email) as "senderName",
+                  pm.sender_role as "senderRole", pm.body, pm.created_at as "createdAt"
+             from campus.proctor_messages pm
+             left join public.users u on u.id = pm.sender_id
+            where pm.attempt_id = $1
+            order by pm.created_at asc`,
+      maybeOrgId ? [attemptId, maybeOrgId] : [attemptId],
     )).rows;
   });
+  // Resolve sender names strictly for messages already returned for this authorized attempt.
+  const senderIds = [...new Set(messages.map((m) => m.senderId).filter(Boolean))];
+  if (senderIds.length > 0 && messages.some((m) => !m.senderName)) {
+    const names = await asSystem(async (db) => (await db.query<{ id: string; full_name: string | null; email: string }>(
+      `select id, full_name, email from public.users where id = any($1::uuid[])`,
+      [senderIds],
+    )).rows);
+    const byId = new Map(names.map((n) => [n.id, n.full_name ?? (n.email ? n.email.split('@')[0] : 'Staff')]));
+    for (const m of messages) {
+      if (!m.senderName) m.senderName = byId.get(m.senderId) ?? (m.senderRole === 'student' ? 'Student' : 'Invigilator');
+    }
+  }
   res.json({ messages });
 });
 
@@ -1384,20 +1646,61 @@ const revisionSchema = z.object({
 
 securityRouter.post('/attempts/:attemptId/revisions', async (req, res) => {
   const userId = userOf(req);
+  const orgId = orgIdOf(req);
   const attemptId = uuid.parse(req.params.attemptId);
   const body = revisionSchema.parse(req.body);
 
   const attempt = await asUser(userId, async (db) => {
-    const { rows } = await db.query<{ org_id: string; user_id: string; status: string }>(
-      `select org_id, user_id, status from public.test_attempts where id = $1 and user_id = $2 and assignment_id is not null`,
-      [attemptId, userId],
+    const { rows } = await db.query<{
+      org_id: string;
+      user_id: string;
+      status: string;
+      question_order: { questionIds?: string[] } | null;
+    }>(
+      `select org_id, user_id, status, question_order from public.test_attempts
+        where id = $1 and org_id = $2 and user_id = $3 and assignment_id is not null`,
+      [attemptId, orgId, userId],
     );
     return rows[0] ?? null;
   });
   if (!attempt) throw notFound('Attempt not found.');
   if (attempt.status !== 'in_progress') throw conflict('Attempt is no longer in progress.');
 
+  await assertAttemptDevice(userId, attemptId, clientOf(req));
+
+  // Minimal per-attempt+question rate limit.
+  const rateKey = `${attemptId}:${body.questionId}`;
+  const nowMs = Date.now();
+  if (revisionRateMap.size > 20_000) revisionRateMap.clear();
+  const lastAt = revisionRateMap.get(rateKey) ?? 0;
+  if (nowMs - lastAt < REVISION_MIN_INTERVAL_MS) {
+    throw new HttpError(429, 'Revisions are being saved too frequently. Please wait a moment.');
+  }
+  revisionRateMap.set(rateKey, nowMs);
+
   const saved = await asSystem(async (db) => {
+    const inOrder = Array.isArray(attempt.question_order?.questionIds)
+      && attempt.question_order!.questionIds!.includes(body.questionId);
+    if (!inOrder) {
+      const inSnap = (await db.query<{ ok: boolean }>(
+        `select exists (select 1 from public.test_attempt_questions where attempt_id = $1 and question_id = $2) as ok`,
+        [attemptId, body.questionId],
+      )).rows[0]?.ok === true;
+      if (!inSnap) throw badRequest('Question does not belong to this attempt.');
+    }
+
+    const counts = (await db.query<{ per_q: number; per_att: number }>(
+      `select
+         count(*) filter (where question_id = $2)::int as per_q,
+         count(*)::int as per_att
+       from campus.answer_revisions
+       where attempt_id = $1 and org_id = $3`,
+      [attemptId, body.questionId, attempt.org_id],
+    )).rows[0];
+    if ((counts?.per_q ?? 0) >= MAX_REVISIONS_PER_QUESTION || (counts?.per_att ?? 0) >= MAX_REVISIONS_PER_ATTEMPT) {
+      throw new HttpError(429, 'Maximum revision snapshot limit reached for this attempt.');
+    }
+
     const prev = (await db.query<{ content_snapshot: string }>(
       `select content_snapshot from campus.answer_revisions
         where attempt_id = $1 and question_id = $2
@@ -1458,7 +1761,8 @@ securityRouter.get('/assignments/:assignmentId/revisions', async (req, res) => {
               r.content_kind as "contentKind", r.content_hash as "contentHash",
               r.char_count as "charCount", r.word_count as "wordCount",
               r.chars_added as "charsAdded", r.chars_removed as "charsRemoved",
-              r.large_insert as "largeInsert", r.content_snapshot as "contentSnapshot",
+              r.large_insert as "largeInsert",
+              octet_length(r.content_snapshot)::int as "contentLength",
               r.created_at as "createdAt"
          from campus.answer_revisions r
          join public.test_attempts ta on ta.id = r.attempt_id and ta.org_id = r.org_id
@@ -1471,6 +1775,32 @@ securityRouter.get('/assignments/:assignmentId/revisions', async (req, res) => {
   });
 
   res.json({ revisions: rows, humanReviewRequired: true, disclaimer: INTEGRITY_REVIEW_DISCLAIMER });
+});
+
+securityRouter.get('/assignments/:assignmentId/revisions/:revisionId', async (req, res) => {
+  const userId = userOf(req);
+  const orgId = orgIdOf(req);
+  const assignmentId = uuid.parse(req.params.assignmentId);
+  const revisionId = uuid.parse(req.params.revisionId);
+  await requireAnyPermission(userId, orgId, [...STAFF_READ_PERMS]);
+  await ensureAssignmentInOrg(userId, orgId, assignmentId);
+
+  const row = await asUser(userId, async (db) => (await db.query(
+    `select r.id, r.attempt_id as "attemptId", r.question_id as "questionId",
+            r.student_id as "studentId", coalesce(u.full_name, u.email) as "studentName",
+            r.content_kind as "contentKind", r.content_hash as "contentHash",
+            r.char_count as "charCount", r.word_count as "wordCount",
+            r.chars_added as "charsAdded", r.chars_removed as "charsRemoved",
+            r.large_insert as "largeInsert", r.content_snapshot as "contentSnapshot",
+            r.created_at as "createdAt"
+       from campus.answer_revisions r
+       join public.test_attempts ta on ta.id = r.attempt_id and ta.org_id = r.org_id
+       join public.users u on u.id = r.student_id
+      where r.id = $1 and r.org_id = $2 and ta.assignment_id = $3`,
+    [revisionId, orgId, assignmentId],
+  )).rows[0]);
+  if (!row) throw notFound('Revision not found.');
+  res.json({ revision: row, humanReviewRequired: true, disclaimer: INTEGRITY_REVIEW_DISCLAIMER });
 });
 
 // ── 7. Internal Similarity Jobs & Findings (G6.*, G7.*) ──────────────────────
@@ -1551,27 +1881,27 @@ securityRouter.post('/assignments/:assignmentId/similarity/run', requireOrgModul
         attempts.filter((a) => a.assignment_id === assignmentId).map((a) => a.id),
       );
       const attemptIds = attempts.map((a) => a.id);
-      const qIds = [...new Set(attempts.flatMap((a) => (a.answers ?? []).map((x) => x.question_id)))];
+      const qIds = [...new Set(attempts.flatMap((a) => (a.answers ?? []).map((x) => x.question_id)))]
+        .slice(0, MAX_SIMILARITY_QUESTIONS);
 
-      const snapMap = new Map<
-        string,
-        { question_type: string; starter_code: Record<string, string> | null; correct_options: string[] | null; nat_answer: number | null }
-      >();
-      const fallbackQ = new Map<
-        string,
-        { question_type: string; starter_code: Record<string, string> | null; correct_options: string[] | null; nat_answer: number | null }
-      >();
+      type SimQMeta = {
+        question_type: string;
+        starter_code: Record<string, string> | null;
+        correct_options: string[] | null;
+        nat_answer: number | null;
+        nat_tolerance: number | null;
+        marks: number | null;
+        negative_marks: number | null;
+        text_answers: string[] | null;
+        judge_config: { caseSensitive?: boolean } | null;
+      };
+      const snapMap = new Map<string, SimQMeta>();
+      const fallbackQ = new Map<string, SimQMeta>();
 
       if (attemptIds.length > 0 && qIds.length > 0) {
-        const snaps = (await db.query<{
-          attempt_id: string;
-          question_id: string;
-          question_type: string;
-          starter_code: Record<string, string> | null;
-          correct_options: string[] | null;
-          nat_answer: number | null;
-        }>(
-          `select attempt_id, question_id, question_type, starter_code, correct_options, nat_answer
+        const snaps = (await db.query<SimQMeta & { attempt_id: string; question_id: string }>(
+          `select attempt_id, question_id, question_type, starter_code, correct_options,
+                  nat_answer, nat_tolerance, marks, negative_marks, text_answers, judge_config
              from public.test_attempt_questions
             where attempt_id = any($1::uuid[]) and question_id = any($2::uuid[])`,
           [attemptIds, qIds],
@@ -1583,17 +1913,12 @@ securityRouter.post('/assignments/:assignmentId/similarity/run', requireOrgModul
 
         const missingQIds = qIds.filter((id) => !fallbackQ.has(id));
         if (missingQIds.length > 0) {
-          const live = (await db.query<{
-            id: string;
-            question_type: string;
-            starter_code: Record<string, string> | null;
-            correct_options: string[] | null;
-            nat_answer: number | null;
-          }>(
-            `select id, question_type, starter_code, correct_options, nat_answer
+          const live = (await db.query<SimQMeta & { id: string }>(
+            `select id, question_type, starter_code, correct_options,
+                    nat_answer, nat_tolerance, marks, negative_marks, text_answers, judge_config
                from public.testseries_questions
-              where id = any($1::uuid[])`,
-            [missingQIds],
+              where id = any($1::uuid[]) and owner_org_id = $2`,
+            [missingQIds, orgId],
           )).rows;
           for (const q of live) fallbackQ.set(q.id, q);
         }
@@ -1611,14 +1936,14 @@ securityRouter.post('/assignments/:assignmentId/similarity/run', requireOrgModul
             if (!ans?.code || ans.code.trim().length === 0) return [];
             const meta = snapMap.get(`${att.id}:${qId}`) ?? fallbackQ.get(qId);
             if (meta && meta.question_type !== 'coding') return [];
-            const starter = meta?.starter_code ? Object.values(meta.starter_code).join('\n') : null;
+            const starter = meta?.starter_code ? Object.values(meta.starter_code).join('\n').slice(0, MAX_SIMILARITY_CHARS) : null;
             return [{
               id: `${att.id}:${qId}`,
               attemptId: att.id,
               studentId: att.user_id,
               assignmentId: att.assignment_id,
               batchId: att.batch_id,
-              content: ans.code,
+              content: ans.code.slice(0, MAX_SIMILARITY_CHARS),
               starterCode: starter,
               submittedAt: att.submitted_at,
             }];
@@ -1626,19 +1951,25 @@ securityRouter.post('/assignments/:assignmentId/similarity/run', requireOrgModul
           if (items.length < 2) continue;
 
           duplicateHashes.push(...findDuplicateContentHashes(items));
-          const pairs = findSimilarCodePairs(items, { threshold: body.threshold ?? 70, minTokens: 20, minFingerprints: 4 });
-          for (const p of pairs) {
-            if (!p.attemptA || !p.attemptB) continue;
-            // Ensure cross-batch/historical findings relate back to this target assignment.
-            if (!targetAttemptIds.has(p.attemptA) && !targetAttemptIds.has(p.attemptB)) continue;
-            await db.query(
-              `insert into campus.similarity_pairs
-                 (org_id, job_id, assignment_id, attempt_a, attempt_b, question_id, kind, score, shared_fragments, timing_delta_seconds)
-               values ($1, $2, $3, $4, $5, $6, 'code', $7, $8::jsonb, $9)`,
-              [orgId, job.id, assignmentId, p.attemptA, p.attemptB, qId, p.score, JSON.stringify(p.sharedFragments), p.timingDeltaSeconds],
-            );
-            pairsFlagged++;
-          }
+          const pairs = findSimilarCodePairs(items, { threshold: body.threshold ?? 70, minTokens: 20, minFingerprints: 4 })
+            .filter((p) => p.attemptA && p.attemptB && (targetAttemptIds.has(p.attemptA) || targetAttemptIds.has(p.attemptB)))
+            .sort((a, b) => b.score - a.score)
+            .slice(0, MAX_SIMILARITY_PAIRS_PER_Q);
+          pairsFlagged += await batchInsertSimilarityPairs(
+            db,
+            pairs.map((p) => ({
+              orgId,
+              jobId: job.id,
+              assignmentId,
+              attemptA: p.attemptA!,
+              attemptB: p.attemptB!,
+              questionId: qId,
+              kind: 'code' as const,
+              score: p.score,
+              sharedFragments: p.sharedFragments,
+              timingDeltaSeconds: p.timingDeltaSeconds,
+            })),
+          );
         }
       } else if (body.kind === 'written') {
         for (const qId of qIds) {
@@ -1651,39 +1982,63 @@ securityRouter.post('/assignments/:assignmentId/similarity/run', requireOrgModul
               studentId: att.user_id,
               assignmentId: att.assignment_id,
               batchId: att.batch_id,
-              content: ans.text_value,
+              content: ans.text_value.slice(0, MAX_SIMILARITY_CHARS),
               submittedAt: att.submitted_at,
             }];
           });
           if (items.length < 2) continue;
 
           duplicateHashes.push(...findDuplicateContentHashes(items));
-          const pairs = findSimilarWrittenPairs(items, { threshold: body.threshold ?? 65, minWords: 15, minShingles: 4 });
-          for (const p of pairs) {
-            if (!p.attemptA || !p.attemptB) continue;
-            if (!targetAttemptIds.has(p.attemptA) && !targetAttemptIds.has(p.attemptB)) continue;
-            await db.query(
-              `insert into campus.similarity_pairs
-                 (org_id, job_id, assignment_id, attempt_a, attempt_b, question_id, kind, score, shared_fragments, timing_delta_seconds)
-               values ($1, $2, $3, $4, $5, $6, 'written', $7, $8::jsonb, $9)`,
-              [orgId, job.id, assignmentId, p.attemptA, p.attemptB, qId, p.score, JSON.stringify(p.sharedFragments), p.timingDeltaSeconds],
-            );
-            pairsFlagged++;
-          }
+          const pairs = findSimilarWrittenPairs(items, { threshold: body.threshold ?? 65, minWords: 15, minShingles: 4 })
+            .filter((p) => p.attemptA && p.attemptB && (targetAttemptIds.has(p.attemptA) || targetAttemptIds.has(p.attemptB)))
+            .sort((a, b) => b.score - a.score)
+            .slice(0, MAX_SIMILARITY_PAIRS_PER_Q);
+          pairsFlagged += await batchInsertSimilarityPairs(
+            db,
+            pairs.map((p) => ({
+              orgId,
+              jobId: job.id,
+              assignmentId,
+              attemptA: p.attemptA!,
+              attemptB: p.attemptB!,
+              questionId: qId,
+              kind: 'written' as const,
+              score: p.score,
+              sharedFragments: p.sharedFragments,
+              timingDeltaSeconds: p.timingDeltaSeconds,
+            })),
+          );
         }
       } else {
+        const qIdSet = new Set(qIds);
         const wrongSubs: WrongAnswerSubmission[] = [];
         for (const att of attempts) {
           for (const ans of att.answers ?? []) {
+            if (!qIdSet.has(ans.question_id)) continue;
             const meta = snapMap.get(`${att.id}:${ans.question_id}`) ?? fallbackQ.get(ans.question_id);
+            if (!meta) continue;
+            if (meta.question_type === 'coding' || meta.question_type === 'descriptive') continue;
+            const scoringQ: ScoringQuestion = {
+              id: ans.question_id,
+              question_type: meta.question_type as QuestionType,
+              correct_options: meta.correct_options,
+              nat_answer: meta.nat_answer !== null && meta.nat_answer !== undefined ? Number(meta.nat_answer) : null,
+              nat_tolerance: Number(meta.nat_tolerance ?? 0),
+              marks: Number(meta.marks ?? 1),
+              negative_marks: Number(meta.negative_marks ?? 0),
+              text_answers: meta.text_answers,
+              case_sensitive: meta.judge_config?.caseSensitive === true,
+            };
+            const answerState: AnswerState = {
+              question_id: ans.question_id,
+              status: 'answered',
+              selected_options: Array.isArray(ans.selected_options) ? ans.selected_options.map(String) : null,
+              nat_value: ans.nat_value !== null && ans.nat_value !== undefined && Number.isFinite(Number(ans.nat_value)) ? Number(ans.nat_value) : null,
+              text_value: ans.text_value ?? null,
+            };
+            const scored = scoreQuestion(scoringQ, answerState);
+            if (scored.isCorrect === null) continue;
             const selected = Array.isArray(ans.selected_options) ? ans.selected_options.map(String) : null;
-            const correct = Array.isArray(meta?.correct_options) ? meta!.correct_options!.map(String) : null;
-            let isCorrect = false;
-            if (selected && correct && correct.length > 0) {
-              const sSorted = [...new Set(selected)].sort().join('|');
-              const cSorted = [...new Set(correct)].sort().join('|');
-              isCorrect = sSorted === cSorted;
-            }
             const answerText = ans.text_value ?? (ans.nat_value !== null && ans.nat_value !== undefined ? String(ans.nat_value) : null);
             wrongSubs.push({
               attemptId: att.id,
@@ -1691,44 +2046,44 @@ securityRouter.post('/assignments/:assignmentId/similarity/run', requireOrgModul
               questionId: ans.question_id,
               selectedOptions: selected,
               answerText,
-              isCorrect,
+              isCorrect: scored.isCorrect,
               submittedAt: att.submitted_at,
             });
           }
         }
 
         wrongAnswerClusters = detectWrongAnswerClusters(wrongSubs);
+        const answerPairRows: Parameters<typeof batchInsertSimilarityPairs>[1] = [];
         for (const cluster of wrongAnswerClusters) {
-          for (let i = 0; i < cluster.students.length; i++) {
-            for (let j = i + 1; j < cluster.students.length; j++) {
+          let perQ = 0;
+          for (let i = 0; i < cluster.students.length && perQ < MAX_SIMILARITY_PAIRS_PER_Q; i++) {
+            for (let j = i + 1; j < cluster.students.length && perQ < MAX_SIMILARITY_PAIRS_PER_Q; j++) {
               const a = cluster.students[i];
               const b = cluster.students[j];
               if (a.attemptId === b.attemptId) continue;
               if (!targetAttemptIds.has(a.attemptId) && !targetAttemptIds.has(b.attemptId)) continue;
-              await db.query(
-                `insert into campus.similarity_pairs
-                   (org_id, job_id, assignment_id, attempt_a, attempt_b, question_id, kind, score, shared_fragments)
-                 values ($1, $2, $3, $4, $5, $6, 'answers', $7, $8::jsonb)`,
-                [
-                  orgId,
-                  job.id,
-                  assignmentId,
-                  a.attemptId,
-                  b.attemptId,
-                  cluster.questionId,
-                  Math.round(cluster.rarityScore * 10000) / 100,
-                  JSON.stringify([{
-                    type: 'identical_unusual_wrong_answer',
-                    answer: cluster.displayAnswer,
-                    cohortShare: cluster.cohortShare,
-                    cohortSize: cluster.cohortSize,
-                  }]),
-                ],
-              );
-              pairsFlagged++;
+              answerPairRows.push({
+                orgId,
+                jobId: job.id,
+                assignmentId,
+                attemptA: a.attemptId,
+                attemptB: b.attemptId,
+                questionId: cluster.questionId,
+                kind: 'answers',
+                score: Math.round(cluster.rarityScore * 10000) / 100,
+                sharedFragments: [{
+                  type: 'identical_unusual_wrong_answer',
+                  answer: cluster.displayAnswer,
+                  cohortShare: cluster.cohortShare,
+                  cohortSize: cluster.cohortSize,
+                }],
+                timingDeltaSeconds: null,
+              });
+              perQ++;
             }
           }
         }
+        pairsFlagged += await batchInsertSimilarityPairs(db, answerPairRows);
 
         timingClusters = detectTimingClusters(
           attempts

@@ -287,6 +287,28 @@ function canViewRow(row: RawQuestionRow, viewer: ViewerContext, sharedDeptIds: s
   return false;
 }
 
+async function assertCanViewQuestion(db: Db, orgId: string, row: RawQuestionRow, viewer: ViewerContext): Promise<string[]> {
+  const sharedDepts = (
+    await db.query<{ department_id: string }>(
+      `select department_id from campus.question_shares where question_id = $1 and org_id = $2`,
+      [row.id, orgId]
+    )
+  ).rows.map((r) => r.department_id);
+  if (!canViewRow(row, viewer, sharedDepts)) {
+    throw forbidden('You do not have access to this question.');
+  }
+  return sharedDepts;
+}
+
+function quoteCsvCell(value: unknown): string {
+  const s = value === null || value === undefined ? '' : String(value);
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function toPlainRfc4180Csv(headers: string[], rows: unknown[][]): string {
+  return [headers, ...rows].map((row) => row.map(quoteCsvCell).join(',')).join('\n');
+}
+
 // ── DTO mapping & version snapshot helpers ───────────────────────────────────
 function mapQuestion(
   row: RawQuestionRow,
@@ -673,6 +695,13 @@ function parseExtendedSheet(csv: string) {
   if (rawRows.length === 0) {
     return { questions: [] as SheetQuestion[], errors: [{ line: 1, message: 'The file is empty.' }], byLine };
   }
+  if (rawRows.length - 1 > 500) {
+    return {
+      questions: [] as SheetQuestion[],
+      errors: [{ line: 1, message: 'Import at most 500 questions at a time.' }],
+      byLine,
+    };
+  }
 
   const norm = (h: string) => h.toLowerCase().replace(/[^a-z0-9]/g, '');
   const headers = rawRows[0].map(norm);
@@ -816,7 +845,7 @@ function parseExtendedSheet(csv: string) {
     return clone;
   });
 
-  const normalizedCsv = toCsv(sanitizedRows[0], sanitizedRows.slice(1));
+  const normalizedCsv = toPlainRfc4180Csv(sanitizedRows[0], sanitizedRows.slice(1));
   const parsed = parseQuestionSheet(normalizedCsv);
   // Safe LaTeX check on imported rows
   const questions = parsed.questions.map((q) => {
@@ -1274,7 +1303,7 @@ questionBankRouter.post('/import', async (req, res) => {
 questionBankRouter.get('/export', async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
-  await requireAnyPermission(userId, orgId, ['content.create', 'assessments.create', 'reports.export']);
+  await requireAnyPermission(userId, orgId, ['content.create', 'assessments.create']);
 
   const { clauses, params, viewer } = await buildFilterQuery(userId, orgId, req.query as Record<string, unknown>);
   const idsRaw = typeof req.query.ids === 'string' ? req.query.ids.split(',').map((s) => s.trim()).filter(Boolean) : [];
@@ -1551,7 +1580,7 @@ questionBankRouter.get('/preview-test/:testId', async (req, res) => {
                 qg.title as group_title, qg.stimulus as group_stimulus
            from public.test_questions tq
            join public.testseries_questions q on q.id = tq.question_id
-           left join public.question_groups qg on qg.id = q.question_group_id
+           left join public.question_groups qg on qg.id = q.question_group_id and qg.owner_org_id = q.owner_org_id
           where tq.test_id = $1
           order by tq.sort_order, q.created_at`,
         [testId]
@@ -1818,7 +1847,7 @@ questionBankRouter.get('/', async (req, res) => {
     ).rows[0];
 
     return {
-      items: rows.map((r) => mapQuestion(r)),
+      items: rows.map((r) => mapQuestion(r, undefined, { includeSensitive: viewer.canAuthor || viewer.canReview })),
       total,
       page,
       pageSize,
@@ -2070,7 +2099,7 @@ questionBankRouter.get('/:id', async (req, res) => {
       : [];
 
     return {
-      ...mapQuestion(row, cases),
+      ...mapQuestion(row, cases, { includeSensitive: viewer.canAuthor || viewer.canReview }),
       shares: shares.map((s) => ({
         id: s.id,
         departmentId: s.department_id,
@@ -2263,23 +2292,31 @@ questionBankRouter.patch('/:id', async (req, res) => {
         : {};
     const contentHash = computeContentHash(nextType, merged.body, merged.options);
 
-    // Substantive content changes send approved/rejected items back to draft for fresh review.
+    // Substantive content changes send in-review/approved/rejected items back to draft for fresh review.
     const substantiveChanged =
       patch.type !== undefined ||
       patch.body !== undefined ||
+      patch.instructions !== undefined ||
+      patch.groupId !== undefined ||
+      patch.clearGroup === true ||
       patch.options !== undefined ||
       patch.correct !== undefined ||
       patch.natAnswer !== undefined ||
       patch.natTolerance !== undefined ||
       patch.answerTrue !== undefined ||
       patch.acceptedAnswers !== undefined ||
+      patch.caseSensitive !== undefined ||
+      patch.compare !== undefined ||
+      patch.partialCreditConfig !== undefined ||
+      patch.difficulty !== undefined ||
       patch.rubric !== undefined ||
+      patch.maxWords !== undefined ||
       patch.starterCode !== undefined ||
       patch.tests !== undefined ||
       patch.marks !== undefined ||
       patch.negativeMarks !== undefined;
     const nextReviewStatus =
-      substantiveChanged && (existing.review_status === 'approved' || existing.review_status === 'rejected')
+      substantiveChanged && (existing.review_status === 'in_review' || existing.review_status === 'approved' || existing.review_status === 'rejected')
         ? 'draft'
         : existing.review_status;
 
@@ -2426,6 +2463,8 @@ questionBankRouter.post('/:id/archive', async (req, res) => {
       )
     ).rows[0];
     if (!existing) throw notFound('Question not found in this college.');
+    const viewer = await getViewerContext(db, orgId, userId);
+    await assertCanViewQuestion(db, orgId, existing, viewer);
     if (existing.archived_at) return { archived: true, alreadyArchived: true };
     await db.query(
       `update public.testseries_questions set archived_at = now(), review_status = 'archived' where id = $1 and owner_org_id = $2`,
@@ -2452,6 +2491,8 @@ questionBankRouter.post('/:id/restore', async (req, res) => {
       )
     ).rows[0];
     if (!existing) throw notFound('Question not found in this college.');
+    const viewer = await getViewerContext(db, orgId, userId);
+    await assertCanViewQuestion(db, orgId, existing, viewer);
     if (!existing.archived_at) return { restored: true, alreadyActive: true };
     await db.query(
       `update public.testseries_questions set archived_at = null, review_status = 'draft' where id = $1 and owner_org_id = $2`,
@@ -2496,6 +2537,8 @@ async function cloneQuestionRow(
     )
   ).rows[0];
   if (!src) throw notFound('Source question not found in this college.');
+  const viewer = await getViewerContext(db, orgId, actorId);
+  await assertCanViewQuestion(db, orgId, src, viewer);
 
   let groupUuid: string | null = null;
   if (options.linkColumn) {
@@ -2728,6 +2771,8 @@ questionBankRouter.post('/:id/submit-review', async (req, res) => {
       )
     ).rows[0];
     if (!existing) throw notFound('Question not found in this college.');
+    const viewer = await getViewerContext(db, orgId, userId);
+    await assertCanViewQuestion(db, orgId, existing, viewer);
     if (existing.archived_at) throw conflict('Archived questions cannot be submitted for review.');
     if (!['draft', 'rejected'].includes(existing.review_status)) {
       throw conflict(`Cannot submit a question with status "${existing.review_status}".`);
@@ -2767,7 +2812,7 @@ questionBankRouter.post('/:id/review', async (req, res) => {
     })
     .parse(req.body);
 
-  const isOrgManager = await asUser(userId, (db) => getViewerContext(db, orgId, userId).then((v) => v.isOrgManager));
+  const canOrgManage = await asUser(userId, (db) => hasPermission(db, orgId, 'org.manage'));
 
   const result = await asSystem(async (db) => {
     const existing = (
@@ -2784,7 +2829,7 @@ questionBankRouter.post('/:id/review', async (req, res) => {
 
     let selfApproved = false;
     if (existing.author_id && existing.author_id === userId) {
-      if (body.decision === 'approve' && (!isOrgManager || !body.allowSelfApproval)) {
+      if (body.decision === 'approve' && (!canOrgManage || !body.allowSelfApproval)) {
         throw conflict('Authors cannot approve their own question. Ask another reviewer or use an org admin override.');
       }
       selfApproved = body.decision === 'approve';
@@ -2893,10 +2938,15 @@ questionBankRouter.post('/:id/shares', async (req, res) => {
 
   const created = await asUser(userId, async (db) => {
     await ensureDepartmentBelongsToOrg(db, orgId, departmentId);
-    const exists = (
-      await db.query(`select 1 from public.testseries_questions where id = $1 and owner_org_id = $2`, [questionId, orgId])
-    ).rowCount;
-    if (!exists) throw notFound('Question not found in this college.');
+    const qRow = (
+      await db.query<RawQuestionRow>(
+        `select * from public.testseries_questions where id = $1 and owner_org_id = $2`,
+        [questionId, orgId]
+      )
+    ).rows[0];
+    if (!qRow) throw notFound('Question not found in this college.');
+    const viewer = await getViewerContext(db, orgId, userId);
+    await assertCanViewQuestion(db, orgId, qRow, viewer);
     let inserted = (
       await db.query<{ id: string; created_at: string }>(
         `insert into campus.question_shares (question_id, org_id, department_id, shared_by)
@@ -2940,6 +2990,15 @@ questionBankRouter.delete('/:id/shares/:departmentId', async (req, res) => {
   await requirePermission(userId, orgId, 'content.create');
 
   const n = await asUser(userId, async (db) => {
+    const qRow = (
+      await db.query<RawQuestionRow>(
+        `select * from public.testseries_questions where id = $1 and owner_org_id = $2`,
+        [questionId, orgId]
+      )
+    ).rows[0];
+    if (!qRow) throw notFound('Question not found in this college.');
+    const viewer = await getViewerContext(db, orgId, userId);
+    await assertCanViewQuestion(db, orgId, qRow, viewer);
     return (
       await db.query(
         `delete from campus.question_shares where question_id = $1 and org_id = $2 and department_id = $3`,

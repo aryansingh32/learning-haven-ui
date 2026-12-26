@@ -22,8 +22,9 @@ import { Request, Router } from 'express';
 import { z } from 'zod';
 import { AnswerState, scoreQuestion, ScoringQuestion, toCsv } from '@repo/assessment-core';
 import { userOf } from '../auth';
+import { getOrgModuleState } from '../controls';
 import { asSystem, asUser, Db } from '../db';
-import { badRequest, conflict, forbidden, notFound } from '../errors';
+import { badRequest, conflict, forbidden, HttpError, notFound } from '../errors';
 import { requireAnyPermission, requirePermission } from '../permissions';
 import { logExport } from '../services/audit';
 
@@ -36,7 +37,7 @@ const GRADE_PERMS = ['assessments.grade', 'assessments.create', 'org.manage'] as
 const SCALE_WRITE_PERMS = ['org.manage', 'assessments.create'] as const;
 const PUBLISH_PERMS = ['assessments.create', 'org.manage'] as const;
 
-const FORMULA_LEAD_RE = /^[=+\-@\t\r]/;
+const FORMULA_LEAD_RE = /^[=+\-@\t\r\n|]/;
 const PURE_NUMBER_RE = /^-?\d+(?:\.\d+)?$/;
 
 function optionalOrgIdParam(req: Request): string | undefined {
@@ -68,6 +69,8 @@ export function neutralizeSpreadsheetCell(value: unknown): string {
 
 export function xmlEscape(value: string): string {
   return value
+    // eslint-disable-next-line no-control-regex
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
@@ -796,6 +799,176 @@ async function loadScale(orgId: string, requestedScaleId?: string): Promise<{ id
   });
 }
 
+async function isOrgResultsActive(orgId: string): Promise<boolean> {
+  const status = await asSystem(async (db) =>
+    (await db.query<{ status: string }>(`select status from campus.organizations where id = $1`, [orgId])).rows[0]?.status
+  );
+  if (status !== 'active') return false;
+  const state = await getOrgModuleState(orgId, 'results');
+  return state.enabled;
+}
+
+async function assertOrgResultsActive(orgId: string): Promise<void> {
+  const status = await asSystem(async (db) =>
+    (await db.query<{ status: string }>(`select status from campus.organizations where id = $1`, [orgId])).rows[0]?.status
+  );
+  if (status && status !== 'active') {
+    throw forbidden(
+      status === 'suspended'
+        ? 'This college is suspended. Contact Forge to restore access.'
+        : 'This college is archived.'
+    );
+  }
+  const state = await getOrgModuleState(orgId, 'results');
+  if (!state.enabled) {
+    throw new HttpError(503, 'The Results module is currently disabled for this college.');
+  }
+}
+
+async function assertGradesNotLocked(orgId: string, assignmentId: string): Promise<void> {
+  const locked = await asSystem(async (db) =>
+    (await db.query<{ grade_locked: boolean }>(
+      `select grade_locked from campus.assignment_eval_policies where org_id = $1 and assignment_id = $2`,
+      [orgId, assignmentId]
+    )).rows[0]?.grade_locked === true
+  );
+  if (locked) {
+    throw new HttpError(
+      423,
+      'Grades are locked for this assignment. Unlock with a reason before making changes.',
+      undefined,
+      'GRADES_LOCKED'
+    );
+  }
+}
+
+async function questionBelongsToAssignment(
+  orgId: string,
+  assignmentId: string,
+  testId: string,
+  questionId: string,
+  attemptId?: string | null
+): Promise<boolean> {
+  return asSystem(async (db) => {
+    const { rows } = await db.query<{ ok: boolean }>(
+      `select exists (
+         select 1 from public.test_questions where test_id = $1 and question_id = $2
+       ) or exists (
+         select 1 from public.test_attempt_questions taq
+           join public.test_attempts ta on ta.id = taq.attempt_id
+          where ta.assignment_id = $3 and ta.org_id = $4
+            and ($5::uuid is null or ta.id = $5)
+            and taq.question_id = $2
+       ) as ok`,
+      [testId, questionId, assignmentId, orgId, attemptId ?? null]
+    );
+    return rows[0]?.ok === true;
+  });
+}
+
+async function recomputeStudentSemesterSummariesFrom(
+  db: Db,
+  orgId: string,
+  studentId: string,
+  fromSemesterId: string
+): Promise<void> {
+  const originSem = (await db.query<{ starts_on: string; number: number }>(
+    `select starts_on, number from campus.semesters where id = $1 and org_id = $2`,
+    [fromSemesterId, orgId]
+  )).rows[0];
+  if (!originSem) return;
+
+  const affected = (await db.query<{ id: string; academic_year_id: string; starts_on: string; number: number }>(
+    `select distinct s.id, s.academic_year_id, s.starts_on, s.number
+       from campus.semesters s
+       left join campus.semester_summaries ss
+         on ss.org_id = s.org_id and ss.semester_id = s.id and ss.student_id = $2
+      where s.org_id = $1
+        and (s.id = $3 or (ss.id is not null and (s.starts_on > $4::date or (s.starts_on = $4::date and s.number >= $5))))
+      order by s.starts_on asc, s.number asc`,
+    [orgId, studentId, fromSemesterId, originSem.starts_on, originSem.number]
+  )).rows;
+
+  for (const sem of affected) {
+    const stuSem = (await db.query<{
+      assignment_id: string;
+      subject_id: string | null;
+      credits: string;
+      grade_point: string;
+      passed: boolean;
+      is_absent: boolean;
+      is_backlog: boolean;
+      withheld: boolean;
+      updated_at: string;
+    }>(
+      `select assignment_id, subject_id, credits, grade_point, passed, is_absent, is_backlog, withheld, updated_at
+         from campus.result_records
+        where org_id = $1 and student_id = $2 and semester_id = $3
+        order by updated_at desc`,
+      [orgId, studentId, sem.id]
+    )).rows;
+
+    const dedupSem = new Map<string, (typeof stuSem)[number]>();
+    for (const r of stuSem) {
+      const key = r.subject_id ? `sub:${r.subject_id}` : `asg:${r.assignment_id}`;
+      if (!dedupSem.has(key)) dedupSem.set(key, r);
+    }
+    const semCourses = [...dedupSem.values()];
+    const anyWithheld = semCourses.some((r) => r.withheld);
+    const totalCredits = round2(semCourses.reduce((s, r) => s + Number(r.credits), 0));
+    const earnedCredits = round2(
+      semCourses.filter((r) => r.passed && !r.is_absent && !r.withheld).reduce((s, r) => s + Number(r.credits), 0)
+    );
+    const weightedPts = semCourses.reduce((s, r) => s + Number(r.credits) * Number(r.grade_point), 0);
+    const sgpa = !anyWithheld && totalCredits > 0 ? round2(weightedPts / totalCredits) : null;
+    const backlogs = semCourses.filter((r) => r.is_backlog).length;
+    const status: 'pass' | 'backlog' | 'withheld' | 'pending' = anyWithheld
+      ? 'withheld'
+      : semCourses.length === 0
+        ? 'pending'
+        : backlogs > 0
+          ? 'backlog'
+          : 'pass';
+
+    const stuAll = (await db.query<{
+      assignment_id: string;
+      subject_id: string | null;
+      credits: string;
+      grade_point: string;
+    }>(
+      `select rr.assignment_id, rr.subject_id, rr.credits, rr.grade_point
+         from campus.result_records rr
+         left join campus.semesters s on s.id = rr.semester_id and s.org_id = rr.org_id
+        where rr.org_id = $1 and rr.student_id = $2 and not rr.withheld
+          and (rr.semester_id = $3 or (s.starts_on <= $4::date))
+        order by s.starts_on asc nulls last, s.number asc nulls last, rr.updated_at asc`,
+      [orgId, studentId, sem.id, sem.starts_on]
+    )).rows;
+    const dedupAll = new Map<string, (typeof stuAll)[number]>();
+    for (const r of stuAll) {
+      const key = r.subject_id ? `sub:${r.subject_id}` : `asg:${r.assignment_id}`;
+      dedupAll.set(key, r);
+    }
+    const allCourses = [...dedupAll.values()];
+    const cumCredits = allCourses.reduce((s, r) => s + Number(r.credits), 0);
+    const cumWeighted = allCourses.reduce((s, r) => s + Number(r.credits) * Number(r.grade_point), 0);
+    const cgpa = !anyWithheld && cumCredits > 0 ? round2(cumWeighted / cumCredits) : null;
+
+    await db.query(
+      `update campus.semester_summaries
+          set total_credits = $4,
+              earned_credits = $5,
+              sgpa = $6,
+              cgpa = $7,
+              backlogs = $8,
+              status = $9,
+              computed_at = now()
+        where org_id = $1 and student_id = $2 and semester_id = $3`,
+      [orgId, studentId, sem.id, totalCredits, earnedCredits, sgpa, cgpa, backlogs, status]
+    );
+  }
+}
+
 async function computeAssignmentResults(params: {
   orgId: string;
   actorId: string;
@@ -810,10 +983,19 @@ async function computeAssignmentResults(params: {
   const { orgId, actorId, assignmentId, eventType } = params;
   const meta = await asUser(actorId, (db) => loadAssignmentMeta(db, orgId, assignmentId));
   if (!meta) throw notFound('Assignment not found in this college.');
+  await assertGradesNotLocked(orgId, assignmentId);
 
   const scale = await loadScale(orgId, params.gradeScaleId);
 
   const computed = await asSystem(async (db) => {
+    const lockedPolicy = (await db.query<{ grade_locked: boolean }>(
+      `select grade_locked from campus.assignment_eval_policies where org_id = $1 and assignment_id = $2 for share`,
+      [orgId, assignmentId]
+    )).rows[0];
+    if (lockedPolicy?.grade_locked === true) {
+      throw new HttpError(423, 'Grades are locked for this assignment. Unlock with a reason before making changes.', undefined, 'GRADES_LOCKED');
+    }
+
     const targetRows = (await db.query<{ user_id: string }>(
       `select distinct user_id from campus.assignment_students($1)`,
       [assignmentId]
@@ -867,7 +1049,8 @@ async function computeAssignmentResults(params: {
     }>(
       `select id, student_id, internal_marks, credits, withheld, withheld_reason, version, published_at
          from campus.result_records
-        where org_id = $1 and assignment_id = $2`,
+        where org_id = $1 and assignment_id = $2
+        for update`,
       [orgId, assignmentId]
     )).rows;
     const existingByStudent = new Map(existingRecords.map((r) => [r.student_id, r]));
@@ -994,7 +1177,25 @@ async function computeAssignmentResults(params: {
           const fullReeval = reevalFullByAttempt.get(a.id);
 
           if (fullReeval !== undefined) {
-            candidateScore = fullReeval;
+            const droppedSet = new Set(
+              amendments.filter((am) => am.action === 'withdraw_drop_total').map((am) => am.question_id)
+            );
+            const bonusTotal = amendments
+              .filter((am) => am.action === 'bonus_marks' && !droppedSet.has(am.question_id))
+              .reduce((s, am) => s + Math.max(0, Number(am.amended_key?.bonus ?? 0) || 0), 0);
+            const minBound = snap.length > 0
+              ? -snap
+                  .filter((q) => !droppedSet.has(q.question_id))
+                  .reduce((s, q) => s + Math.abs(Number(q.negative_marks) || 0), 0)
+              : 0;
+            const maxBase = snap.length > 0
+              ? snap
+                  .filter((q) => !droppedSet.has(q.question_id))
+                  .reduce((s, q) => s + (Number(q.marks) || 0), 0)
+              : candidateMax;
+            const maxBound = maxBase + bonusTotal;
+            candidateScore = Math.max(minBound, Math.min(maxBound, fullReeval));
+            candidateMax = maxBase;
           } else if (snap.length > 0 && (amendments.length > 0 || reevalByAttemptQ.has(a.id))) {
             const rescored = scoreSnapshotWithAmendments(
               snap,
@@ -1091,7 +1292,7 @@ async function computeAssignmentResults(params: {
 
     for (const p of prepared) {
       const rp = rankMap.get(p.studentId) ?? { rank: null, percentile: null };
-      const { rows } = await db.query<{ id: string }>(
+      const { rows } = await db.query<{ id: string; version: number }>(
         `insert into campus.result_records (
            org_id, assignment_id, student_id, academic_year_id, semester_id, subject_id, batch_id,
            attempt_id, grade_scale_id, internal_marks, final_marks, total_marks, max_marks,
@@ -1125,7 +1326,7 @@ async function computeAssignmentResults(params: {
            percentile       = excluded.percentile,
            version          = campus.result_records.version + 1,
            published_at     = coalesce(campus.result_records.published_at, excluded.published_at)
-         returning id`,
+         returning id, version`,
         [
           orgId, assignmentId, p.studentId, meta.academic_year_id, meta.semester_id, meta.subject_id, meta.batch_id,
           p.attemptId, scale.id, p.internalMarks, p.finalMarks, p.totalMarks, p.maxMarks,
@@ -1134,6 +1335,7 @@ async function computeAssignmentResults(params: {
         ]
       );
       const recordId = rows[0].id;
+      const savedVersion = rows[0].version;
 
       await db.query(
         `insert into campus.result_history (
@@ -1144,7 +1346,7 @@ async function computeAssignmentResults(params: {
           recordId,
           assignmentId,
           p.studentId,
-          p.nextVersion,
+          savedVersion,
           p.eventType,
           JSON.stringify({
             internalMarks: p.internalMarks,
@@ -1185,7 +1387,7 @@ async function computeAssignmentResults(params: {
         withheld: p.withheld,
         rank: rp.rank,
         percentile: rp.percentile,
-        version: p.nextVersion,
+        version: savedVersion,
       });
     }
 
@@ -1207,8 +1409,8 @@ async function buildMarksheetData(orgId: string, studentId: string, semesterId: 
     const orgRow = (await db.query<{ name: string }>(`select name from campus.organizations where id = $1`, [orgId])).rows[0];
     if (!orgRow) throw notFound('College not found.');
 
-    const semRow = (await db.query<{ id: string; label: string; academic_year_id: string; academic_year_name: string }>(
-      `select s.id, s.label, s.academic_year_id, ay.name as academic_year_name
+    const semRow = (await db.query<{ id: string; label: string; academic_year_id: string; academic_year_name: string; starts_on: string }>(
+      `select s.id, s.label, s.academic_year_id, ay.name as academic_year_name, s.starts_on
          from campus.semesters s
          join campus.academic_years ay on ay.id = s.academic_year_id and ay.org_id = s.org_id
         where s.id = $1 and s.org_id = $2`,
@@ -1225,12 +1427,12 @@ async function buildMarksheetData(orgId: string, studentId: string, semesterId: 
     }>(
       `select u.full_name, u.email, m.roll_number, m.registration_number, d.name as department_name
          from public.users u
-         left join campus.org_memberships m on m.org_id = $1 and m.user_id = u.id
+         inner join campus.org_memberships m on m.org_id = $1 and m.user_id = u.id
          left join campus.departments d on d.id = m.department_id and d.org_id = m.org_id
         where u.id = $2`,
       [orgId, studentId]
     )).rows[0];
-    if (!personRow) throw notFound('Student not found.');
+    if (!personRow) throw notFound('Student not found in this college.');
 
     const summaryRow = (await db.query<{
       total_credits: string;
@@ -1286,6 +1488,10 @@ async function buildMarksheetData(orgId: string, studentId: string, semesterId: 
       [orgId, studentId, semesterId]
     )).rows;
 
+    let useStoredSummary = Boolean(summaryRow);
+    let computedSgpa: number | null = null;
+    let computedCgpa: number | null = null;
+
     if (studentOnlyPublished) {
       if (summaryRow?.status === 'withheld') {
         throw forbidden('This semester marksheet is currently withheld.');
@@ -1293,14 +1499,68 @@ async function buildMarksheetData(orgId: string, studentId: string, semesterId: 
       if (recordRows.length === 0) {
         throw notFound('No published results are available for this semester.');
       }
+      const hiddenCheck = (await db.query<{ has_hidden: boolean }>(
+        `select exists (
+           select 1 from campus.result_records
+            where org_id = $1 and student_id = $2 and semester_id = $3
+              and (published_at is null or withheld)
+         ) as has_hidden`,
+        [orgId, studentId, semesterId]
+      )).rows[0];
+      if (hiddenCheck?.has_hidden) {
+        useStoredSummary = false;
+      }
     }
 
-    const totalCredits = summaryRow ? Number(summaryRow.total_credits) : round2(recordRows.reduce((s, r) => s + Number(r.credits), 0));
-    const earnedCredits = summaryRow ? Number(summaryRow.earned_credits) : round2(recordRows.filter((r) => r.passed && !r.is_absent && !r.withheld).reduce((s, r) => s + Number(r.credits), 0));
-    const backlogs = summaryRow ? summaryRow.backlogs : recordRows.filter((r) => r.is_backlog).length;
-    const status = summaryRow?.status ?? (recordRows.some((r) => r.withheld) ? 'withheld' : recordRows.length === 0 ? 'pending' : backlogs > 0 ? 'backlog' : 'pass');
+    if (!useStoredSummary && recordRows.length > 0) {
+      const pubTotalCredits = round2(recordRows.reduce((s, r) => s + Number(r.credits), 0));
+      const pubWeighted = recordRows.reduce((s, r) => s + Number(r.credits) * Number(r.grade_point), 0);
+      computedSgpa = pubTotalCredits > 0 ? round2(pubWeighted / pubTotalCredits) : null;
+      const cumRows = (await db.query<{
+        assignment_id: string;
+        subject_id: string | null;
+        credits: string;
+        grade_point: string;
+      }>(
+        `select rr.assignment_id, rr.subject_id, rr.credits, rr.grade_point
+           from campus.result_records rr
+           left join campus.semesters s on s.id = rr.semester_id and s.org_id = rr.org_id
+          where rr.org_id = $1 and rr.student_id = $2
+            ${studentOnlyPublished ? 'and rr.published_at is not null and not rr.withheld' : 'and not rr.withheld'}
+            and (rr.semester_id = $3 or (s.starts_on <= $4::date))
+          order by s.starts_on asc nulls last, s.number asc nulls last, rr.updated_at asc`,
+        [orgId, studentId, semesterId, semRow.starts_on]
+      )).rows;
+      const dedupCum = new Map<string, (typeof cumRows)[number]>();
+      for (const r of cumRows) {
+        dedupCum.set(r.subject_id ? `sub:${r.subject_id}` : `asg:${r.assignment_id}`, r);
+      }
+      const cumCourses = [...dedupCum.values()];
+      const cumCredits = cumCourses.reduce((s, r) => s + Number(r.credits), 0);
+      const cumWeighted = cumCourses.reduce((s, r) => s + Number(r.credits) * Number(r.grade_point), 0);
+      computedCgpa = cumCredits > 0 ? round2(cumWeighted / cumCredits) : null;
+    }
+
+    const totalCredits = useStoredSummary && summaryRow
+      ? Number(summaryRow.total_credits)
+      : round2(recordRows.reduce((s, r) => s + Number(r.credits), 0));
+    const earnedCredits = useStoredSummary && summaryRow
+      ? Number(summaryRow.earned_credits)
+      : round2(recordRows.filter((r) => r.passed && !r.is_absent && !r.withheld).reduce((s, r) => s + Number(r.credits), 0));
+    const backlogs = useStoredSummary && summaryRow
+      ? summaryRow.backlogs
+      : recordRows.filter((r) => r.is_backlog).length;
+    const status = useStoredSummary && summaryRow
+      ? summaryRow.status
+      : (recordRows.some((r) => r.withheld) ? 'withheld' : recordRows.length === 0 ? 'pending' : backlogs > 0 ? 'backlog' : 'pass');
+    const sgpaOut = useStoredSummary && summaryRow
+      ? (summaryRow.sgpa !== null && summaryRow.sgpa !== undefined ? Number(summaryRow.sgpa) : null)
+      : computedSgpa;
+    const cgpaOut = useStoredSummary && summaryRow
+      ? (summaryRow.cgpa !== null && summaryRow.cgpa !== undefined ? Number(summaryRow.cgpa) : null)
+      : computedCgpa;
     const maxVersion = recordRows.reduce((m, r) => Math.max(m, r.version), 0);
-    const issuedAt = summaryRow?.computed_at ?? new Date().toISOString();
+    const issuedAt = (useStoredSummary && summaryRow?.computed_at) || new Date().toISOString();
     const verificationCode = `MK-${crypto.createHash('sha256').update(`${orgId}:${studentId}:${semesterId}:v${maxVersion}`).digest('hex').slice(0, 10).toUpperCase()}`;
 
     return {
@@ -1325,8 +1585,8 @@ async function buildMarksheetData(orgId: string, studentId: string, semesterId: 
       summary: {
         totalCredits,
         earnedCredits,
-        sgpa: summaryRow?.sgpa !== null && summaryRow?.sgpa !== undefined ? Number(summaryRow.sgpa) : null,
-        cgpa: summaryRow?.cgpa !== null && summaryRow?.cgpa !== undefined ? Number(summaryRow.cgpa) : null,
+        sgpa: sgpaOut,
+        cgpa: cgpaOut,
         backlogs,
         status,
       },
@@ -2035,6 +2295,13 @@ resultsRouter.post('/records/:id/withhold', async (req, res) => {
   const body = withholdSchema.parse(req.body ?? {});
 
   const updated = await asUser(userId, async (db) => {
+    const existing = (await db.query<{ id: string; assignment_id: string }>(
+      `select id, assignment_id from campus.result_records where id = $1 and org_id = $2`,
+      [recordId, orgId]
+    )).rows[0];
+    if (!existing) throw notFound('Result record not found.');
+    await assertGradesNotLocked(orgId, existing.assignment_id);
+
     const { rows } = await db.query<{
       id: string;
       assignment_id: string;
@@ -2071,17 +2338,12 @@ resultsRouter.post('/records/:id/withhold', async (req, res) => {
       ]
     );
 
-    if (body.withheld && rows[0].semester_id) {
-      await db.query(
-        `update campus.semester_summaries
-            set status = 'withheld', sgpa = null, cgpa = null, computed_at = now()
-          where org_id = $1 and student_id = $2 and semester_id = $3`,
-        [orgId, rows[0].student_id, rows[0].semester_id]
-      );
-    }
-
     return rows[0];
   });
+
+  if (updated.semester_id) {
+    await asSystem((db) => recomputeStudentSemesterSummariesFrom(db, orgId, updated.student_id, updated.semester_id!));
+  }
 
   res.json({
     id: updated.id,
@@ -2106,6 +2368,7 @@ resultsRouter.post('/assignments/:assignmentId/publish-schedule', async (req, re
 
   const meta = await asUser(userId, (db) => loadAssignmentMeta(db, orgId, assignmentId));
   if (!meta) throw notFound('Assignment not found in this college.');
+  await assertGradesNotLocked(orgId, assignmentId);
 
   const statusMap = {
     draft: 'draft',
@@ -2350,6 +2613,9 @@ resultsRouter.get('/marksheet/:studentId/:semesterId', async (req, res) => {
   const semesterId = uuid.parse(req.params.semesterId);
   await requireAnyPermission(userId, orgId, [...READ_PERMS]);
   const format = z.enum(['json', 'pdf']).default('json').parse(req.query.format);
+  if (format === 'pdf') {
+    await requirePermission(userId, orgId, 'reports.export');
+  }
 
   const marksheet = await buildMarksheetData(orgId, studentId, semesterId, false);
   if (format === 'pdf') {
@@ -2547,6 +2813,9 @@ resultsRouter.get('/assignments/:assignmentId/objections', async (req, res) => {
   const assignmentId = uuid.parse(req.params.assignmentId);
   await requireAnyPermission(userId, orgId, [...READ_PERMS]);
 
+  const meta = await asUser(userId, (db) => loadAssignmentMeta(db, orgId, assignmentId));
+  if (!meta) throw notFound('Assignment not found in this college.');
+
   const rows = await asUser(userId, async (db) => (await db.query<{
     id: string;
     assignment_id: string;
@@ -2573,8 +2842,18 @@ resultsRouter.get('/assignments/:assignmentId/objections', async (req, res) => {
 
   const qBodies = rows.length === 0 ? new Map<string, string>() : await asSystem(async (db) =>
     new Map((await db.query<{ id: string; body: string }>(
-      `select id, body from public.testseries_questions where id = any($1::uuid[])`,
-      [[...new Set(rows.map((r) => r.question_id))]]
+      `select q.id, q.body
+         from public.testseries_questions q
+        where q.id = any($1::uuid[])
+          and (
+            exists (select 1 from public.test_questions tq where tq.test_id = $2 and tq.question_id = q.id)
+            or exists (
+              select 1 from public.test_attempt_questions taq
+                join public.test_attempts ta on ta.id = taq.attempt_id
+               where ta.assignment_id = $3 and ta.org_id = $4 and taq.question_id = q.id
+            )
+          )`,
+      [[...new Set(rows.map((r) => r.question_id))], meta.test_id, assignmentId, orgId]
     )).rows.map((q) => [q.id, q.body])));
 
   const people = await peopleMap(orgId, rows.flatMap((r) => [r.student_id, r.reviewed_by ?? '']));
@@ -2614,7 +2893,21 @@ resultsRouter.post('/assignments/:assignmentId/objections', async (req, res) => 
     // Staff path
     const orgId = staffOrgId;
     await requireAnyPermission(userId, orgId, [...GRADE_PERMS]);
+    const meta = await asUser(userId, (db) => loadAssignmentMeta(db, orgId, assignmentId));
+    if (!meta) throw notFound('Assignment not found in this college.');
     const targetStudentId = body.studentId ?? userId;
+    if (body.attemptId) {
+      const attOk = await asSystem(async (db) => (await db.query<{ user_id: string }>(
+        `select user_id from public.test_attempts where id = $1 and org_id = $2 and assignment_id = $3`,
+        [body.attemptId, orgId, assignmentId]
+      )).rows[0]);
+      if (!attOk) throw notFound('Attempt not found for this assignment.');
+      if (body.studentId && attOk.user_id !== body.studentId) {
+        throw badRequest('studentId does not match the attempt owner.');
+      }
+    }
+    const belongs = await questionBelongsToAssignment(orgId, assignmentId, meta.test_id, body.questionId, body.attemptId ?? null);
+    if (!belongs) throw badRequest('Question does not belong to this assignment.');
     const row = await asUser(userId, async (db) => {
       const { rows } = await db.query(
         `insert into campus.question_objections (
@@ -2632,8 +2925,8 @@ resultsRouter.post('/assignments/:assignmentId/objections', async (req, res) => 
 
   // Student self-service path (/my/assignments/:assignmentId/objections)
   const access = await asUser(userId, async (db) => {
-    const asg = (await db.query<{ id: string; org_id: string }>(
-      `select id, org_id from campus.assignments
+    const asg = (await db.query<{ id: string; org_id: string; test_id: string }>(
+      `select id, org_id, test_id from campus.assignments
         where id = $1 and status = 'published' and campus.is_assignment_target(id)`,
       [assignmentId]
     )).rows[0];
@@ -2658,17 +2951,21 @@ resultsRouter.post('/assignments/:assignmentId/objections', async (req, res) => 
           [userId, assignmentId]
         )).rows[0];
 
-    return { orgId: asg.org_id, releases, attemptId: myAttempt?.id ?? null };
+    return { orgId: asg.org_id, testId: asg.test_id, releases, attemptId: myAttempt?.id ?? null };
   });
 
   if (!access) throw notFound('Assignment not found.');
+  await assertOrgResultsActive(access.orgId);
   if (access.releases.length === 0) {
     throw forbidden('Objections open only after the provisional answer key is released.');
   }
-  const openWindow = access.releases.some((r) => !r.objection_deadline || new Date(r.objection_deadline) >= new Date());
+  const latestRelease = access.releases[0];
+  const openWindow = !latestRelease.objection_deadline || new Date(latestRelease.objection_deadline) >= new Date();
   if (!openWindow) {
     throw badRequest('The objection submission deadline has closed for this exam.');
   }
+  const belongs = await questionBelongsToAssignment(access.orgId, assignmentId, access.testId, body.questionId, access.attemptId);
+  if (!belongs) throw badRequest('Question does not belong to this assignment.');
 
   const inserted = await asUser(userId, async (db) => {
     const { rows } = await db.query(
@@ -2778,11 +3075,18 @@ resultsRouter.post('/assignments/:assignmentId/reevaluations', async (req, res) 
     const orgId = staffOrgId;
     await requireAnyPermission(userId, orgId, [...GRADE_PERMS]);
 
-    const att = await asSystem(async (db) => (await db.query<{ user_id: string; score: string | null }>(
-      `select user_id, score from public.test_attempts where id = $1 and org_id = $2 and assignment_id = $3`,
+    const att = await asSystem(async (db) => (await db.query<{ user_id: string; score: string | null; test_id: string }>(
+      `select user_id, score, test_id from public.test_attempts where id = $1 and org_id = $2 and assignment_id = $3`,
       [body.attemptId, orgId, assignmentId]
     )).rows[0]);
     if (!att) throw notFound('Attempt not found for this assignment.');
+    if (body.studentId && body.studentId !== att.user_id) {
+      throw badRequest('studentId does not match the attempt owner.');
+    }
+    if (body.questionId) {
+      const qOk = await questionBelongsToAssignment(orgId, assignmentId, att.test_id, body.questionId, body.attemptId);
+      if (!qOk) throw badRequest('Question does not belong to this assignment.');
+    }
 
     const row = await asUser(userId, async (db) => {
       const { rows } = await db.query(
@@ -2792,7 +3096,7 @@ resultsRouter.post('/assignments/:assignmentId/reevaluations', async (req, res) 
          returning id, assignment_id as "assignmentId", attempt_id as "attemptId",
                    student_id as "studentId", question_id as "questionId", reason, status,
                    old_marks::float as "oldMarks", created_at as "createdAt"`,
-        [orgId, assignmentId, body.attemptId, body.studentId ?? att.user_id, body.questionId ?? null, body.reason, body.questionId ? null : (att.score !== null ? Number(att.score) : null)]
+        [orgId, assignmentId, body.attemptId, att.user_id, body.questionId ?? null, body.reason, body.questionId ? null : (att.score !== null ? Number(att.score) : null)]
       );
       return rows[0];
     });
@@ -2809,6 +3113,7 @@ resultsRouter.post('/assignments/:assignmentId/reevaluations', async (req, res) 
     return att ?? null;
   });
   if (!access) throw notFound('Completed attempt not found.');
+  await assertOrgResultsActive(access.org_id);
 
   const row = await asUser(userId, async (db) => {
     const { rows } = await db.query(
@@ -2837,15 +3142,71 @@ resultsRouter.patch('/reevaluations/:id/resolve', async (req, res) => {
     const existing = (await db.query<{
       id: string;
       assignment_id: string;
+      attempt_id: string;
+      question_id: string | null;
       student_id: string;
       old_marks: string | null;
     }>(
-      `select id, assignment_id, student_id, old_marks
+      `select id, assignment_id, attempt_id, question_id, student_id, old_marks
          from campus.reevaluation_requests
         where id = $1 and org_id = $2`,
       [id, orgId]
     )).rows[0];
     if (!existing) throw notFound('Re-evaluation request not found.');
+    await assertGradesNotLocked(orgId, existing.assignment_id);
+
+    if (body.newMarks !== undefined && body.newMarks !== null) {
+      const bounds = await asSystem(async (sys) => {
+        if (existing.question_id) {
+          const snapQ = (await sys.query<{ marks: string; negative_marks: string }>(
+            `select marks, negative_marks from public.test_attempt_questions
+              where attempt_id = $1 and question_id = $2`,
+            [existing.attempt_id, existing.question_id]
+          )).rows[0];
+          const baseQ = snapQ ?? (await sys.query<{ marks: string; negative_marks: string }>(
+            `select coalesce(tq.marks_override, q.marks) as marks, q.negative_marks
+               from public.test_attempts ta
+               join public.test_questions tq on tq.test_id = ta.test_id
+               join public.testseries_questions q on q.id = tq.question_id
+              where ta.id = $1 and ta.org_id = $2 and tq.question_id = $3`,
+            [existing.attempt_id, orgId, existing.question_id]
+          )).rows[0];
+          const bonusRow = (await sys.query<{ bonus: string }>(
+            `select coalesce(sum((amended_key->>'bonus')::numeric), 0) as bonus
+               from campus.answer_key_amendments
+              where org_id = $1 and assignment_id = $2 and question_id = $3 and action = 'bonus_marks'`,
+            [orgId, existing.assignment_id, existing.question_id]
+          )).rows[0];
+          const maxM = Number(baseQ?.marks ?? 0) + Math.max(0, Number(bonusRow?.bonus ?? 0));
+          const minM = -Math.abs(Number(baseQ?.negative_marks ?? 0));
+          return { minM, maxM, found: Boolean(baseQ) };
+        }
+        const snapAll = (await sys.query<{ marks: string; negative_marks: string }>(
+          `select marks, negative_marks from public.test_attempt_questions where attempt_id = $1`,
+          [existing.attempt_id]
+        )).rows;
+        const attRow = (await sys.query<{ total_marks: string }>(
+          `select total_marks from public.test_attempts where id = $1 and org_id = $2`,
+          [existing.attempt_id, orgId]
+        )).rows[0];
+        const bonusRow = (await sys.query<{ bonus: string }>(
+          `select coalesce(sum((amended_key->>'bonus')::numeric), 0) as bonus
+             from campus.answer_key_amendments
+            where org_id = $1 and assignment_id = $2 and action = 'bonus_marks'`,
+          [orgId, existing.assignment_id]
+        )).rows[0];
+        const maxBase = snapAll.length > 0
+          ? snapAll.reduce((s, q) => s + (Number(q.marks) || 0), 0)
+          : Number(attRow?.total_marks ?? 0);
+        const minM = snapAll.length > 0
+          ? -snapAll.reduce((s, q) => s + Math.abs(Number(q.negative_marks) || 0), 0)
+          : 0;
+        return { minM, maxM: maxBase + Math.max(0, Number(bonusRow?.bonus ?? 0)), found: Boolean(attRow) };
+      });
+      if (!bounds.found || body.newMarks < bounds.minM - 1e-9 || body.newMarks > bounds.maxM + 1e-9) {
+        throw badRequest(`newMarks must be within [${round2(bounds.minM)}, ${round2(bounds.maxM)}].`);
+      }
+    }
 
     const { rows } = await db.query(
       `update campus.reevaluation_requests
@@ -2865,7 +3226,9 @@ resultsRouter.patch('/reevaluations/:id/resolve', async (req, res) => {
 
     if (body.status === 'completed') {
       const rec = (await db.query<{ id: string; version: number }>(
-        `select id, version from campus.result_records where org_id = $1 and assignment_id = $2 and student_id = $3`,
+        `select id, version from campus.result_records
+          where org_id = $1 and assignment_id = $2 and student_id = $3
+          for update`,
         [orgId, existing.assignment_id, existing.student_id]
       )).rows[0];
       if (rec) {
@@ -2933,11 +3296,21 @@ resultsRouter.get('/results-overview', async (req, res) => {
            join campus.semesters sem on sem.id = ss.semester_id and sem.org_id = ss.org_id
            left join campus.academic_years ay on ay.id = ss.academic_year_id and ay.org_id = ss.org_id
           where ss.student_id = $1 and ss.status <> 'withheld'
+            and exists (
+              select 1 from campus.result_records rr
+               where rr.org_id = ss.org_id and rr.student_id = ss.student_id and rr.semester_id = ss.semester_id
+                 and rr.published_at is not null and not rr.withheld
+            )
+            and not exists (
+              select 1 from campus.result_records rr2
+               where rr2.org_id = ss.org_id and rr2.student_id = ss.student_id and rr2.semester_id = ss.semester_id
+                 and (rr2.published_at is null or rr2.withheld)
+            )
           order by sem.starts_on desc`,
         [userId]
       ),
       db.query(
-        `select qo.id, qo.assignment_id as "assignmentId", a.title as "assignmentTitle",
+        `select qo.id, qo.org_id as "orgId", qo.assignment_id as "assignmentId", a.title as "assignmentTitle",
                 qo.question_id as "questionId", qo.claim_text as "claimText", qo.evidence_url as "evidenceUrl",
                 qo.status, qo.reviewer_note as "reviewerNote", qo.committee_decision as "committeeDecision",
                 qo.decided_at as "decidedAt", qo.created_at as "createdAt"
@@ -2948,7 +3321,7 @@ resultsRouter.get('/results-overview', async (req, res) => {
         [userId]
       ),
       db.query(
-        `select rr.id, rr.assignment_id as "assignmentId", a.title as "assignmentTitle",
+        `select rr.id, rr.org_id as "orgId", rr.assignment_id as "assignmentId", a.title as "assignmentTitle",
                 rr.attempt_id as "attemptId", rr.question_id as "questionId", rr.reason, rr.status,
                 rr.old_marks::float as "oldMarks", rr.new_marks::float as "newMarks",
                 rr.decision_note as "decisionNote", rr.created_at as "createdAt", rr.resolved_at as "resolvedAt"
@@ -2959,7 +3332,7 @@ resultsRouter.get('/results-overview', async (req, res) => {
         [userId]
       ),
       db.query(
-        `select r.assignment_id as "assignmentId", a.title as "assignmentTitle", r.kind,
+        `select r.org_id as "orgId", r.assignment_id as "assignmentId", a.title as "assignmentTitle", r.kind,
                 r.released_at as "releasedAt", r.objection_deadline as "objectionDeadline", r.notes
            from campus.answer_key_releases r
            join campus.assignments a on a.id = r.assignment_id and a.org_id = r.org_id
@@ -2978,7 +3351,27 @@ resultsRouter.get('/results-overview', async (req, res) => {
     };
   });
 
-  res.json(data);
+  const orgIds = new Set<string>([
+    ...data.records.map((r) => String(r.orgId)),
+    ...data.semesterSummaries.map((r) => String(r.orgId)),
+    ...data.objections.map((r) => String(r.orgId)),
+    ...data.reevaluations.map((r) => String(r.orgId)),
+    ...data.releasedAnswerKeys.map((r) => String(r.orgId)),
+  ]);
+  const enabledOrgs = new Set<string>();
+  await Promise.all(
+    [...orgIds].map(async (oid) => {
+      if (await isOrgResultsActive(oid)) enabledOrgs.add(oid);
+    })
+  );
+
+  res.json({
+    records: data.records.filter((r) => enabledOrgs.has(String(r.orgId))),
+    semesterSummaries: data.semesterSummaries.filter((r) => enabledOrgs.has(String(r.orgId))),
+    objections: data.objections.filter((r) => enabledOrgs.has(String(r.orgId))),
+    reevaluations: data.reevaluations.filter((r) => enabledOrgs.has(String(r.orgId))),
+    releasedAnswerKeys: data.releasedAnswerKeys.filter((r) => enabledOrgs.has(String(r.orgId))),
+  });
 });
 
 resultsRouter.get('/assignments/:assignmentId/response-sheet', async (req, res) => {
@@ -3021,12 +3414,20 @@ resultsRouter.get('/assignments/:assignmentId/response-sheet', async (req, res) 
   });
 
   if (!ctx) throw notFound('Assignment not found.');
+  await assertOrgResultsActive(ctx.asg.org_id);
   if (ctx.releases.length === 0) {
     throw forbidden('The answer key for this exam has not been released yet.');
   }
   if (!ctx.attempt) {
     throw notFound('No completed attempt found for this exam.');
   }
+
+  const isWithheld = await asSystem(async (db) =>
+    (await db.query<{ withheld: boolean }>(
+      `select withheld from campus.result_records where org_id = $1 and assignment_id = $2 and student_id = $3`,
+      [ctx.asg.org_id, assignmentId, userId]
+    )).rows[0]?.withheld === true
+  );
 
   // Only AFTER asUser verified target membership + released key + owned completed attempt:
   const snapshot = await asSystem(async (db) => (await db.query<SnapshotQuestionRow>(
@@ -3042,7 +3443,7 @@ resultsRouter.get('/assignments/:assignmentId/response-sheet', async (req, res) 
   const answers: AnswerState[] = Array.isArray(ctx.attempt.answers) ? ctx.attempt.answers : [];
   const answerMap = new Map(answers.map((a) => [a.question_id, a]));
   const scored = scoreSnapshotWithAmendments(snapshot, answers, ctx.amendments);
-  const canObject = ctx.releases.some((r) => !r.objection_deadline || new Date(r.objection_deadline) >= new Date());
+  const canObject = !ctx.releases[0].objection_deadline || new Date(ctx.releases[0].objection_deadline) >= new Date();
 
   res.json({
     assignmentId: ctx.asg.id,
@@ -3053,8 +3454,9 @@ resultsRouter.get('/assignments/:assignmentId/response-sheet', async (req, res) 
     releasedAt: ctx.releases[0].released_at,
     objectionDeadline: ctx.releases[0].objection_deadline,
     canSubmitObjection: canObject,
-    effectiveScore: scored.finalMarks,
-    effectiveMaxMarks: scored.maxMarks,
+    withheld: isWithheld,
+    effectiveScore: isWithheld ? null : scored.finalMarks,
+    effectiveMaxMarks: isWithheld ? null : scored.maxMarks,
     items: snapshot.map((q, idx) => {
       const a = answerMap.get(q.question_id);
       const pq = scored.perQuestion[idx];
@@ -3073,8 +3475,8 @@ resultsRouter.get('/assignments/:assignmentId/response-sheet', async (req, res) 
           textValue: a.text_value ?? null,
         } : null,
         officialKey: pq.effectiveKey,
-        marksAwarded: pq.marksAwarded,
-        isCorrect: pq.isCorrect,
+        marksAwarded: isWithheld ? null : pq.marksAwarded,
+        isCorrect: isWithheld ? null : pq.isCorrect,
         dropped: pq.dropped,
         amendmentActions: pq.amendmentActions,
       };
@@ -3097,6 +3499,7 @@ resultsRouter.get('/marksheet/:semesterId', async (req, res) => {
     [userId, semesterId]
   )).rows[0]);
   if (!owned) throw notFound('No published marksheet found for this semester.');
+  await assertOrgResultsActive(owned.org_id);
 
   const marksheet = await buildMarksheetData(owned.org_id, userId, semesterId, true);
   if (format === 'pdf') {

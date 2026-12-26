@@ -376,7 +376,13 @@ export async function claimNextJobs(limit = 5): Promise<GradeJobRow[]> {
  * Atomically merges one coding verdict into public.test_attempts.answers without
  * ever overwriting manual_marks, feedback, or any other question's answer.
  */
-async function mergeVerdictIntoAttempt(db: Db, job: GradeJobRow, verdict: JobVerdict): Promise<void> {
+async function mergeVerdictIntoAttempt(
+  db: Db,
+  job: GradeJobRow,
+  verdict: JobVerdict,
+  options?: { markJudged?: boolean },
+): Promise<void> {
+  const markJudged = options?.markJudged ?? true;
   const attempt = (
     await db.query<{ id: string; status: string; answers: AnswerState[]; test_id: string }>(
       `select id, status, answers, test_id from public.test_attempts where id = $1 for update`,
@@ -414,9 +420,9 @@ async function mergeVerdictIntoAttempt(db: Db, job: GradeJobRow, verdict: JobVer
     if (a.manual_marks !== null && a.manual_marks !== undefined) return a;
     return {
       ...a,
-      grading: 'judged',
-      tests_passed: verdict.passed,
-      tests_total: verdict.total,
+      grading: markJudged ? 'judged' : 'pending',
+      tests_passed: markJudged ? verdict.passed : null,
+      tests_total: markJudged ? verdict.total : a.tests_total ?? null,
     };
   });
 
@@ -517,16 +523,18 @@ export async function processCodingGradeJobs(options?: {
           timeMs: 0,
           message: 'Completed attempt or coding question snapshot was not found.',
         };
-        await asSystem(async (db) => {
-          await db.query(
+        const won = await asSystem(async (db) => {
+          const upd = await db.query(
             `update campus.coding_grade_jobs
                 set status = 'failed', last_error = $2, verdict = $3::jsonb, completed_at = now()
-              where id = $1`,
-            [job.id, verdict.message, JSON.stringify(verdict)]
+              where id = $1 and status = 'running' and attempts = $4`,
+            [job.id, verdict.message, JSON.stringify(verdict), job.attempts]
           );
+          if (upd.rowCount !== 1) return false;
           await refreshAttemptGradingStatus(db, job.attempt_id);
+          return true;
         });
-        failed++;
+        if (won) failed++;
         continue;
       }
 
@@ -541,16 +549,18 @@ export async function processCodingGradeJobs(options?: {
             ? `Language ${job.language} is not enabled for this question.`
             : 'No code was submitted for this question.',
         };
-        await asSystem(async (db) => {
-          await db.query(
+        const won = await asSystem(async (db) => {
+          const upd = await db.query(
             `update campus.coding_grade_jobs
                 set status = 'completed', verdict = $2::jsonb, last_error = null, completed_at = now()
-              where id = $1`,
-            [job.id, JSON.stringify(verdict)]
+              where id = $1 and status = 'running' and attempts = $3`,
+            [job.id, JSON.stringify(verdict), job.attempts]
           );
+          if (upd.rowCount !== 1) return false;
           await mergeVerdictIntoAttempt(db, job, verdict);
+          return true;
         });
-        completed++;
+        if (won) completed++;
         continue;
       }
 
@@ -564,32 +574,36 @@ export async function processCodingGradeJobs(options?: {
       });
 
       const verdict = classifyJudgeResult(result, job);
-      await asSystem(async (db) => {
-        await db.query(
+      const won = await asSystem(async (db) => {
+        const upd = await db.query(
           `update campus.coding_grade_jobs
               set status = 'completed', verdict = $2::jsonb, last_error = null, completed_at = now()
-            where id = $1`,
-          [job.id, JSON.stringify(verdict)]
+            where id = $1 and status = 'running' and attempts = $3`,
+          [job.id, JSON.stringify(verdict), job.attempts]
         );
+        if (upd.rowCount !== 1) return false;
         await mergeVerdictIntoAttempt(db, job, verdict);
+        return true;
       });
-      completed++;
+      if (won) completed++;
     } catch (err) {
       const cls = classifyJudgeError(err);
       if (cls.retryable && job.attempts < job.max_attempts) {
         const delaySec = backoffSeconds(job.attempts);
-        await asSystem(async (db) => {
-          await db.query(
+        const won = await asSystem(async (db) => {
+          const upd = await db.query(
             `update campus.coding_grade_jobs
                 set status = 'retrying',
                     last_error = $2,
                     next_run_at = now() + make_interval(secs => $3::int)
-              where id = $1`,
-            [job.id, cls.message, delaySec]
+              where id = $1 and status = 'running' and attempts = $4`,
+            [job.id, cls.message, delaySec, job.attempts]
           );
+          if (upd.rowCount !== 1) return false;
           await refreshAttemptGradingStatus(db, job.attempt_id);
+          return true;
         });
-        retrying++;
+        if (won) retrying++;
       } else {
         const verdict: JobVerdict = {
           status: cls.retryable ? 'Judge Unavailable' : cls.failureClass,
@@ -599,23 +613,25 @@ export async function processCodingGradeJobs(options?: {
           timeMs: 0,
           message: cls.message,
         };
-        await asSystem(async (db) => {
-          await db.query(
+        const won = await asSystem(async (db) => {
+          const upd = await db.query(
             `update campus.coding_grade_jobs
                 set status = 'failed',
                     last_error = $2,
                     verdict = $3::jsonb,
                     completed_at = now()
-              where id = $1`,
-            [job.id, cls.message, JSON.stringify(verdict)]
+              where id = $1 and status = 'running' and attempts = $4`,
+            [job.id, cls.message, JSON.stringify(verdict), job.attempts]
           );
+          if (upd.rowCount !== 1) return false;
           if (!cls.retryable) {
-            await mergeVerdictIntoAttempt(db, job, verdict);
+            await mergeVerdictIntoAttempt(db, job, verdict, { markJudged: false });
           } else {
             await refreshAttemptGradingStatus(db, job.attempt_id);
           }
+          return true;
         });
-        failed++;
+        if (won) failed++;
       }
     }
   }
@@ -652,6 +668,7 @@ export async function requeueFailedJob(orgId: string, jobId: string): Promise<Qu
               attempts = 0,
               next_run_at = now(),
               last_error = null,
+              verdict = null,
               completed_at = null
         where id = $1 and org_id = $2
         returning *`,

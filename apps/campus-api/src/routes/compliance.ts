@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { userOf } from '../auth';
 import { asSystem, asUser } from '../db';
 import { badRequest, conflict, forbidden, notFound } from '../errors';
-import { hasPermission, requireAnyPermission } from '../permissions';
+import { hasPermission, requireAnyPermission, requirePermission } from '../permissions';
 import { logExport } from '../services/audit';
 
 export const complianceRouter = Router({ mergeParams: true });
@@ -446,8 +446,7 @@ complianceRouter.get('/data-requests', async (req, res) => {
     if (!canSeeAll) params.push(userId);
     const { rows: list } = await db.query(
       `select r.id, r.user_id, u.full_name, u.email, r.kind, r.scope, r.status,
-              (r.export_payload is not null) as has_export,
-              r.export_payload, r.reason, r.handled_by, r.created_at, r.completed_at, r.updated_at
+              r.reason, r.handled_by, r.created_at, r.completed_at, r.updated_at
          from campus.data_requests r
          left join public.users u on u.id = r.user_id
         where ${where}
@@ -458,6 +457,19 @@ complianceRouter.get('/data-requests', async (req, res) => {
     return list;
   });
 
+  // Check export_payload presence via asSystem only for the proven authorized row IDs
+  // (authenticated lacks SELECT on export_payload column; full bundle is served on /:id/export).
+  const reqIds = rows.map((r) => String(r.id));
+  const exportIds = reqIds.length === 0
+    ? new Set<string>()
+    : await asSystem(async (db) => {
+        const { rows: found } = await db.query<{ id: string }>(
+          `select id from campus.data_requests where org_id = $1 and id = any($2::uuid[]) and export_payload is not null`,
+          [orgId, reqIds],
+        );
+        return new Set(found.map((f) => String(f.id)));
+      });
+
   res.json({
     requests: rows.map((r) => ({
       id: r.id,
@@ -467,14 +479,52 @@ complianceRouter.get('/data-requests', async (req, res) => {
       kind: r.kind,
       scope: r.scope,
       status: r.status,
-      hasExport: r.has_export,
-      exportPayload: r.export_payload,
+      hasExport: exportIds.has(String(r.id)),
       reason: r.reason,
       handledBy: r.handled_by,
       createdAt: r.created_at,
       completedAt: r.completed_at,
       updatedAt: r.updated_at,
     })),
+  });
+});
+
+// Audited single-request export payload download.
+complianceRouter.get('/data-requests/:id/export', async (req, res) => {
+  const orgId = orgIdOf(req);
+  const userId = userOf(req);
+  const requestId = uuid.parse(req.params.id);
+
+  const meta = await asUser(userId, async (db) => {
+    const canSeeAll =
+      (await hasPermission(db, orgId, 'org.manage')) ||
+      (await hasPermission(db, orgId, 'audit.view'));
+    const { rows } = await db.query<{ id: string; user_id: string; kind: string; status: string; completed_at: string | null }>(
+      canSeeAll
+        ? `select id, user_id, kind, status, completed_at from campus.data_requests where id = $1 and org_id = $2`
+        : `select id, user_id, kind, status, completed_at from campus.data_requests where id = $1 and org_id = $2 and user_id = $3`,
+      canSeeAll ? [requestId, orgId] : [requestId, orgId, userId],
+    );
+    return rows[0] ?? null;
+  });
+  if (!meta) throw notFound('Data request not found.');
+
+  const payload = await asSystem(async (db) => {
+    const { rows } = await db.query<{ export_payload: Record<string, unknown> | null }>(
+      `select export_payload from campus.data_requests where id = $1 and org_id = $2`,
+      [meta.id, orgId],
+    );
+    return rows[0]?.export_payload ?? null;
+  });
+  if (!payload) throw notFound('No export payload is available for this request.');
+
+  await logExport(orgId, userId, 'data_request_export_download', `Downloaded DPDP export payload for request ${meta.id}`);
+  res.json({
+    id: meta.id,
+    userId: meta.user_id,
+    kind: meta.kind,
+    completedAt: meta.completed_at,
+    exportPayload: payload,
   });
 });
 
@@ -485,8 +535,16 @@ complianceRouter.post('/data-requests', async (req, res) => {
 
   const targetUserId = parsed.userId ?? userId;
   if (targetUserId !== userId) {
-    await requireAnyPermission(userId, orgId, ['org.manage', 'audit.view']);
+    await requirePermission(userId, orgId, 'org.manage');
   }
+
+  const isMember = await asSystem(async (db) =>
+    (await db.query<{ ok: boolean }>(
+      `select exists (select 1 from campus.org_memberships where org_id = $1 and user_id = $2) as ok`,
+      [orgId, targetUserId],
+    )).rows[0]?.ok === true,
+  );
+  if (!isMember) throw notFound('Target user is not a member of this college.');
 
   const created = await asUser(userId, async (db) => {
     const { rows } = await db.query(
@@ -515,7 +573,7 @@ complianceRouter.post('/data-requests/:id/process', async (req, res) => {
   const orgId = orgIdOf(req);
   const userId = userOf(req);
   const requestId = uuid.parse(req.params.id);
-  await requireAnyPermission(userId, orgId, ['org.manage', 'audit.view']);
+  await requirePermission(userId, orgId, 'org.manage');
   const parsed = processDataRequestSchema.parse(req.body);
 
   const existing = await asUser(userId, async (db) => {
@@ -540,6 +598,15 @@ complianceRouter.post('/data-requests/:id/process', async (req, res) => {
     throw conflict(`Data request is already ${existing.status}.`);
   }
 
+  // Verify target user belongs to this org before any asSystem() read of public.users.
+  const isMember = await asSystem(async (db) =>
+    (await db.query<{ ok: boolean }>(
+      `select exists (select 1 from campus.org_memberships where org_id = $1 and user_id = $2) as ok`,
+      [orgId, existing.user_id],
+    )).rows[0]?.ok === true,
+  );
+  if (!isMember) throw notFound('Target user is not a member of this college.');
+
   if (parsed.action === 'reject') {
     const updated = await asUser(userId, async (db) => {
       const { rows } = await db.query(
@@ -547,12 +614,13 @@ complianceRouter.post('/data-requests/:id/process', async (req, res) => {
             set status = 'rejected', handled_by = $3,
                 reason = case when $4 <> '' then $4 else reason end,
                 completed_at = now()
-          where id = $1 and org_id = $2
+          where id = $1 and org_id = $2 and status in ('requested', 'approved')
           returning id, status, handled_by, reason, completed_at`,
         [requestId, orgId, userId, parsed.note],
       );
-      return rows[0];
+      return rows[0] ?? null;
     });
+    if (!updated) throw conflict('Data request could not be rejected because its status changed.');
     return res.json({ request: updated });
   }
 
@@ -562,92 +630,144 @@ complianceRouter.post('/data-requests/:id/process', async (req, res) => {
         `update campus.data_requests
             set status = 'approved', handled_by = $3,
                 reason = case when $4 <> '' then $4 else reason end
-          where id = $1 and org_id = $2
+          where id = $1 and org_id = $2 and status = 'requested'
           returning id, status, handled_by, reason, updated_at`,
         [requestId, orgId, userId, parsed.note],
       );
-      return rows[0];
+      return rows[0] ?? null;
     });
+    if (!updated) throw conflict('Data request could not be approved because its status changed.');
     return res.json({ request: updated });
   }
 
-  // approve_complete: execute real export bundle or non-destructive DPDP anonymisation
-  let exportPayload: Record<string, unknown> | null = null;
-  let nextScope = { ...existing.scope };
-
-  if (existing.kind === 'export') {
-    exportPayload = await asSystem(async (db) => {
-      const [profile, membership, batches, attempts, consents, exceptions] = await Promise.all([
-        db.query(`select id, full_name, email, phone, college_name, year_of_study, created_at from public.users where id = $1`, [existing.user_id]),
-        db.query(`select role, status, roll_number, department_id, registration_number, designation, joined_at from campus.org_memberships where org_id = $1 and user_id = $2`, [orgId, existing.user_id]),
-        db.query(`select b.id, b.name, bm.joined_at from campus.batch_members bm join campus.batches b on b.id = bm.batch_id where b.org_id = $1 and bm.user_id = $2`, [orgId, existing.user_id]),
-        db.query(`select id, assignment_id, attempt_number, status, started_at, submitted_at, score, max_score, grading_status from public.test_attempts where org_id = $1 and user_id = $2 order by started_at desc`, [orgId, existing.user_id]),
-        db.query(`select consent_type, policy_version, granted, disclosure_snapshot, created_at from campus.consent_records where org_id = $1 and user_id = $2 order by created_at desc`, [orgId, existing.user_id]),
-        db.query(`select exception_type, justification, valid_from, valid_until, created_at from campus.accessibility_exceptions where org_id = $1 and user_id = $2`, [orgId, existing.user_id]),
-      ]);
-      return {
-        exportedAt: new Date().toISOString(),
-        orgId,
-        userId: existing.user_id,
-        profile: profile.rows[0] ?? null,
-        membership: membership.rows[0] ?? null,
-        batches: batches.rows,
-        attempts: attempts.rows,
-        consents: consents.rows,
-        accessibilityExceptions: exceptions.rows,
-      };
-    });
-    await logExport(orgId, userId, 'data_request_export', `Completed DPDP export for user ${existing.user_id}`);
-  } else if (existing.kind === 'erasure') {
-    const anonTag = `erased-${existing.user_id.slice(0, 8)}`;
-    const summary = await asSystem(async (db) => {
-      const { rows: mem } = await db.query<{ email: string | null }>(
-        `select u.email from public.users u where u.id = $1`,
-        [existing.user_id],
-      );
-      const userEmail = mem[0]?.email ?? null;
-
-      const memRes = await db.query(
-        `update campus.org_memberships
-            set status = 'suspended',
-                roll_number = null,
-                registration_number = null,
-                designation = null,
-                cgpa = null,
-                active_backlogs = null,
-                tenth_percent = null,
-                twelfth_percent = null
-          where org_id = $1 and user_id = $2`,
-        [orgId, existing.user_id],
-      );
-
-      let rosterScrubbed = 0;
-      if (userEmail) {
-        const rosterRes = await db.query(
-          `update campus.roster_entries
-              set full_name = 'Erased User',
-                  roll_number = null,
-                  status = 'revoked',
-                  email = $3
-            where org_id = $1 and lower(email) = lower($2)`,
-          [orgId, userEmail, `${anonTag}@erased.invalid`],
-        );
-        rosterScrubbed = rosterRes.rowCount ?? 0;
-      }
-
-      return {
-        strategy: 'non_destructive_org_anonymisation',
-        anonymizedTag: anonTag,
-        membershipRowsUpdated: memRes.rowCount ?? 0,
-        rosterEntriesAnonymised: rosterScrubbed,
-        preservedImmutableRecords: ['consent_records', 'audit_log', 'evidence_access_logs', 'test_attempts_stats'],
-        executedAt: new Date().toISOString(),
-      };
-    });
-    nextScope = { ...nextScope, erasureSummary: summary };
+  if (existing.kind === 'rectification' && parsed.note.trim().length < 5) {
+    throw badRequest('Provide a note (min 5 characters) describing the manual rectification action taken.');
   }
 
-  const completed = await asUser(userId, async (db) => {
+  // Atomically claim the request before executing export/erasure to prevent concurrent races.
+  const claimed = await asSystem(async (db) => {
+    const { rows } = await db.query<{
+      id: string;
+      status: string;
+      scope: Record<string, unknown>;
+    }>(
+      `update campus.data_requests
+          set status = 'processing',
+              handled_by = $3,
+              updated_at = now()
+        where id = $1 and org_id = $2 and status in ('requested', 'approved')
+        returning id, status, scope`,
+      [requestId, orgId, userId],
+    );
+    return rows[0] ?? null;
+  });
+  if (!claimed) throw conflict('Data request is already being processed or has already finished.');
+
+  // approve_complete: execute real export bundle, non-destructive DPDP anonymisation, or documented rectification
+  let exportPayload: Record<string, unknown> | null = null;
+  let nextScope = { ...(claimed.scope ?? existing.scope) };
+
+  try {
+    if (existing.kind === 'export') {
+      exportPayload = await asSystem(async (db) => {
+        const [profile, membership, batches, attempts, consents, exceptions] = await Promise.all([
+          db.query(`select id, full_name, email, phone, college_name, year_of_study, created_at from public.users where id = $1`, [existing.user_id]),
+          db.query(`select role, status, roll_number, department_id, registration_number, designation, joined_at from campus.org_memberships where org_id = $1 and user_id = $2`, [orgId, existing.user_id]),
+          db.query(`select b.id, b.name, bm.added_at from campus.batch_members bm join campus.batches b on b.id = bm.batch_id where b.org_id = $1 and bm.user_id = $2`, [orgId, existing.user_id]),
+          db.query(`select id, assignment_id, attempt_number, status, started_at, submitted_at, score, total_marks, grading_status from public.test_attempts where org_id = $1 and user_id = $2 order by started_at desc`, [orgId, existing.user_id]),
+          db.query(`select consent_type, policy_version, granted, disclosure_snapshot, created_at from campus.consent_records where org_id = $1 and user_id = $2 order by created_at desc`, [orgId, existing.user_id]),
+          db.query(`select exception_type, justification, valid_from, valid_until, created_at from campus.accessibility_exceptions where org_id = $1 and user_id = $2`, [orgId, existing.user_id]),
+        ]);
+        return {
+          exportedAt: new Date().toISOString(),
+          orgId,
+          userId: existing.user_id,
+          profile: profile.rows[0] ?? null,
+          membership: membership.rows[0] ?? null,
+          batches: batches.rows,
+          attempts: attempts.rows,
+          consents: consents.rows,
+          accessibilityExceptions: exceptions.rows,
+        };
+      });
+      await logExport(orgId, userId, 'data_request_export', `Completed DPDP export for user ${existing.user_id}`);
+    } else if (existing.kind === 'erasure') {
+      const anonTag = `erased-${existing.user_id.slice(0, 8)}`;
+      const erasedEmail = `${anonTag}@erased.invalid`;
+      const summary = await asSystem(async (db) => {
+        const { rows: mem } = await db.query<{ email: string | null }>(
+          `select u.email from public.users u where u.id = $1`,
+          [existing.user_id],
+        );
+        const userEmail = mem[0]?.email ?? null;
+
+        const memRes = await db.query(
+          `update campus.org_memberships
+              set status = 'suspended',
+                  roll_number = null,
+                  registration_number = null,
+                  designation = null,
+                  cgpa = null,
+                  active_backlogs = null,
+                  tenth_percent = null,
+                  twelfth_percent = null
+            where org_id = $1 and user_id = $2`,
+          [orgId, existing.user_id],
+        );
+
+        let rosterScrubbed = 0;
+        if (userEmail) {
+          const rosterRes = await db.query(
+            `update campus.roster_entries
+                set full_name = 'Erased User',
+                    roll_number = null,
+                    status = 'revoked',
+                    email = $3
+              where org_id = $1 and lower(email) = lower($2)`,
+            [orgId, userEmail, erasedEmail],
+          );
+          rosterScrubbed = rosterRes.rowCount ?? 0;
+        }
+
+        const notifScrubRes = await db.query(
+          `update campus.notification_jobs
+              set recipient_email = $3
+            where org_id = $1 and recipient_user_id = $2 and recipient_email is not null`,
+          [orgId, existing.user_id, erasedEmail],
+        );
+
+        return {
+          strategy: 'non_destructive_org_anonymisation',
+          anonymizedTag: anonTag,
+          membershipRowsUpdated: memRes.rowCount ?? 0,
+          rosterEntriesAnonymised: rosterScrubbed,
+          notificationEmailsScrubbed: notifScrubRes.rowCount ?? 0,
+          preservedImmutableRecords: ['consent_records', 'audit_log', 'evidence_access_logs', 'test_attempts_stats'],
+          executedAt: new Date().toISOString(),
+        };
+      });
+      nextScope = { ...nextScope, erasureSummary: summary };
+    } else if (existing.kind === 'rectification') {
+      nextScope = {
+        ...nextScope,
+        rectificationSummary: {
+          note: parsed.note.trim(),
+          recordedBy: userId,
+          executedAt: new Date().toISOString(),
+        },
+      };
+    }
+  } catch (err) {
+    await asSystem((db) =>
+      db.query(
+        `update campus.data_requests set status = $3, updated_at = now() where id = $1 and org_id = $2 and status = 'processing'`,
+        [requestId, orgId, existing.status],
+      ),
+    ).catch(() => {});
+    throw err;
+  }
+
+  const completed = await asSystem(async (db) => {
     const { rows } = await db.query(
       `update campus.data_requests
           set status = 'completed',
@@ -741,13 +861,21 @@ complianceRouter.get('/accessibility-exceptions', async (req, res) => {
 complianceRouter.post('/accessibility-exceptions', async (req, res) => {
   const orgId = orgIdOf(req);
   const userId = userOf(req);
-  await requireAnyPermission(userId, orgId, ['org.manage', 'audit.view', 'assessments.create']);
+  await requireAnyPermission(userId, orgId, ['org.manage', 'assessments.create']);
 
   const parsed = createA11ySchema.parse(req.body);
   const validFrom = parsed.validFrom ?? new Date().toISOString();
   if (parsed.validUntil && new Date(parsed.validUntil).getTime() <= new Date(validFrom).getTime()) {
     throw badRequest('validUntil must be later than validFrom.');
   }
+
+  const isMember = await asSystem(async (db) =>
+    (await db.query<{ ok: boolean }>(
+      `select exists (select 1 from campus.org_memberships where org_id = $1 and user_id = $2) as ok`,
+      [orgId, parsed.userId],
+    )).rows[0]?.ok === true,
+  );
+  if (!isMember) throw notFound('Target user is not a member of this college.');
 
   const created = await asUser(userId, async (db) => {
     const { rows } = await db.query(
@@ -788,7 +916,7 @@ complianceRouter.delete('/accessibility-exceptions/:id', async (req, res) => {
   const orgId = orgIdOf(req);
   const userId = userOf(req);
   const exceptionId = uuid.parse(req.params.id);
-  await requireAnyPermission(userId, orgId, ['org.manage', 'audit.view']);
+  await requirePermission(userId, orgId, 'org.manage');
 
   const ok = await asUser(userId, async (db) => {
     const { rowCount } = await db.query(
@@ -860,7 +988,7 @@ complianceRouter.get('/privacy-incidents', async (req, res) => {
 complianceRouter.post('/privacy-incidents', async (req, res) => {
   const orgId = orgIdOf(req);
   const userId = userOf(req);
-  await requireAnyPermission(userId, orgId, ['org.manage', 'audit.view']);
+  await requirePermission(userId, orgId, 'org.manage');
 
   const parsed = createIncidentSchema.parse(req.body);
   const created = await asUser(userId, async (db) => {
@@ -894,7 +1022,7 @@ complianceRouter.patch('/privacy-incidents/:id', async (req, res) => {
   const orgId = orgIdOf(req);
   const userId = userOf(req);
   const incidentId = uuid.parse(req.params.id);
-  await requireAnyPermission(userId, orgId, ['org.manage', 'audit.view']);
+  await requirePermission(userId, orgId, 'org.manage');
 
   const parsed = patchIncidentSchema.parse(req.body);
   const updated = await asUser(userId, async (db) => {
@@ -961,10 +1089,13 @@ complianceRouter.get('/privacy-audit', async (req, res) => {
       db.query(`select count(*)::int as total from campus.org_memberships where org_id = $1 and role = 'student' and status = 'active'`, [orgId]),
       db.query(
         `select count(*)::int as total_records,
-                count(distinct user_id)::int as unique_users,
-                count(*) filter (where granted = true)::int as granted_count,
-                max(created_at) as latest_at
-           from campus.consent_records where org_id = $1`,
+                count(distinct c.user_id) filter (where m.user_id is not null)::int as unique_users,
+                count(*) filter (where c.granted = true)::int as granted_count,
+                max(c.created_at) as latest_at
+           from campus.consent_records c
+           left join campus.org_memberships m
+             on m.org_id = c.org_id and m.user_id = c.user_id and m.role = 'student' and m.status = 'active'
+          where c.org_id = $1`,
         [orgId],
       ),
       db.query(
