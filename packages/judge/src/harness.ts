@@ -126,7 +126,7 @@ def __forge_main():
     fn = __forge_find(${JSON.stringify(hint)})
     for i, inp in enumerate(inputs):
         if fn is None:
-            print(marker + 'E' + str(i) + ':No function named ${hint || 'solution'} found in your code.')
+            print(marker + 'E' + str(i) + ':' + ${JSON.stringify('No function named ' + (hint || 'solution') + ' found in your code.')})
             continue
         try:
             cleaned = __forge_re.sub(r'[a-zA-Z_][a-zA-Z0-9_]*\\s*=\\s*', '', inp).strip()

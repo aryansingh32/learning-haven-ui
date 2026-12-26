@@ -1,8 +1,18 @@
 import { Client } from 'pg';
+import dotenv from 'dotenv';
+import path from 'path';
+
+dotenv.config({ path: path.join(__dirname, '../.env') });
+dotenv.config({ path: path.join(__dirname, '../../../.env') });
 
 async function fix() {
+  const connectionString = process.env.DATABASE_URL;
+  if (!connectionString) {
+    console.error('Missing DATABASE_URL. Set DATABASE_URL in apps/api/.env or the environment before running this script.');
+    process.exit(1);
+  }
   const client = new Client({
-    connectionString: "postgresql://postgres:adminDSAOSsupabase@db.wxrxnqhjkwlxvmaopvlv.supabase.co:5432/postgres"
+    connectionString,
   });
   await client.connect();
 

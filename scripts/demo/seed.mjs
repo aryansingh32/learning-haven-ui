@@ -7,10 +7,19 @@
 import { createRequire } from 'node:module';
 const pg = createRequire(new URL('../../apps/api/package.json', import.meta.url))('pg');
 
-const SB = 'http://127.0.0.1:54321';
+const SB = process.env.LOCAL_SUPABASE_URL || 'http://127.0.0.1:54321';
 const SERVICE = process.env.SB_SERVICE_KEY, ANON = process.env.SB_ANON_KEY;
-const CAMPUS = 'http://127.0.0.1:5100/campus/v1';
-const db = new pg.Client({ connectionString: 'postgresql://postgres:postgres@127.0.0.1:54322/postgres' });
+const CAMPUS = process.env.LOCAL_CAMPUS_API_URL || 'http://127.0.0.1:5100/campus/v1';
+const LOCAL_DB = process.env.LOCAL_DATABASE_URL || process.env.DATABASE_URL;
+if (!SERVICE || !ANON || !LOCAL_DB) {
+  console.error('Missing SB_SERVICE_KEY, SB_ANON_KEY, or LOCAL_DATABASE_URL (or DATABASE_URL). Set them in your environment or a gitignored .env file.');
+  process.exit(1);
+}
+if (/supabase\.(co|com)/i.test(LOCAL_DB)) {
+  console.error('Refusing to run demo seed against a Supabase URL. Use a local disposable Postgres URL.');
+  process.exit(1);
+}
+const db = new pg.Client({ connectionString: LOCAL_DB });
 const PASSWORD = 'Demo@12345';
 const log = (...a) => console.log('•', ...a);
 

@@ -1,8 +1,33 @@
+import crypto from 'crypto';
 import { Request, Response } from 'express';
 import { WhatsAppService } from '../services/whatsapp.service';
 import logger from '../../../config/logger';
 
-const WEBHOOK_VERIFY_TOKEN = process.env.WHATSAPP_VERIFY_TOKEN || 'dsaos_webhook_secret';
+function safeEqual(a: string, b: string): boolean {
+    const ab = Buffer.from(a);
+    const bb = Buffer.from(b);
+    return ab.length === bb.length && crypto.timingSafeEqual(ab, bb);
+}
+
+function verifyMetaSignature(req: Request): { ok: boolean; status: number; error: string } {
+    const appSecret = process.env.WHATSAPP_APP_SECRET;
+    if (!appSecret) {
+        return { ok: false, status: 503, error: 'WhatsApp webhook secret is not configured' };
+    }
+    const header = req.headers['x-hub-signature-256'];
+    if (typeof header !== 'string' || !header.startsWith('sha256=')) {
+        return { ok: false, status: 401, error: 'Missing webhook signature' };
+    }
+    const rawBody = (req as Request & { rawBody?: Buffer }).rawBody;
+    if (!rawBody || !Buffer.isBuffer(rawBody)) {
+        return { ok: false, status: 401, error: 'Missing raw request body for signature verification' };
+    }
+    const expected = 'sha256=' + crypto.createHmac('sha256', appSecret).update(rawBody).digest('hex');
+    if (!safeEqual(header, expected)) {
+        return { ok: false, status: 401, error: 'Invalid webhook signature' };
+    }
+    return { ok: true, status: 200, error: '' };
+}
 
 export class WhatsAppController {
     /**
@@ -10,11 +35,16 @@ export class WhatsAppController {
      * Required by Meta to verify the webhook during setup.
      */
     static verifyWebhook(req: Request, res: Response) {
+        const verifyToken = process.env.WHATSAPP_VERIFY_TOKEN;
+        if (!verifyToken) {
+            logger.error('WHATSAPP_VERIFY_TOKEN is not set; rejecting webhook verification.');
+            return res.status(503).json({ error: 'WhatsApp verify token is not configured' });
+        }
         const mode = req.query['hub.mode'];
         const token = req.query['hub.verify_token'];
         const challenge = req.query['hub.challenge'];
 
-        if (mode === 'subscribe' && token === WEBHOOK_VERIFY_TOKEN) {
+        if (mode === 'subscribe' && typeof token === 'string' && safeEqual(token, verifyToken)) {
             logger.info('WhatsApp webhook verified successfully.');
             return res.status(200).send(challenge);
         }
@@ -26,7 +56,13 @@ export class WhatsAppController {
      * Receives messages from WhatsApp Cloud API.
      */
     static async handleWebhook(req: Request, res: Response) {
-        // Always respond 200 immediately to avoid retries
+        const sig = verifyMetaSignature(req);
+        if (!sig.ok) {
+            logger.warn('Rejected WhatsApp webhook request', { status: sig.status, reason: sig.error });
+            return res.status(sig.status).json({ error: sig.error });
+        }
+
+        // Signature verified — respond 200 immediately to avoid retries
         res.sendStatus(200);
 
         try {

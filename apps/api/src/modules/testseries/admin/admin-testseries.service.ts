@@ -316,8 +316,19 @@ export class AdminTestsService {
   }
 
   static async removeSection(sectionId: string) {
-    const result = await pool.query(`DELETE FROM public.test_sections WHERE id = $1 RETURNING id`, [sectionId]);
-    if (result.rows.length === 0) throw new Error('Section not found');
+    const section = await pool.query(`SELECT test_id FROM public.test_sections WHERE id = $1`, [sectionId]);
+    if (section.rows.length === 0) throw new Error('Section not found');
+    const used = await pool.query(
+      `SELECT 1 FROM public.test_attempts WHERE test_id = $1
+       UNION ALL
+       SELECT 1 FROM campus.assignments WHERE test_id = $1 AND status <> 'draft'
+       LIMIT 1`,
+      [section.rows[0].test_id]
+    );
+    if (used.rows.length > 0) {
+      throw new Error('Cannot remove section from a test that already has attempts or a published or archived assignment');
+    }
+    await pool.query(`DELETE FROM public.test_sections WHERE id = $1`, [sectionId]);
   }
 
   // ── Question assignment ──
@@ -338,6 +349,16 @@ export class AdminTestsService {
   }
 
   static async detachQuestion(testId: string, questionId: string) {
+    const used = await pool.query(
+      `SELECT 1 FROM public.test_attempts WHERE test_id = $1
+       UNION ALL
+       SELECT 1 FROM campus.assignments WHERE test_id = $1 AND status <> 'draft'
+       LIMIT 1`,
+      [testId]
+    );
+    if (used.rows.length > 0) {
+      throw new Error('Cannot remove question from a test that already has attempts or a published or archived assignment');
+    }
     const result = await pool.query(
       `DELETE FROM public.test_questions WHERE test_id = $1 AND question_id = $2 RETURNING id`,
       [testId, questionId]
@@ -510,6 +531,19 @@ export class AdminQuestionBankService {
   }
 
   static async remove(id: string) {
+    const used = await pool.query(
+      `SELECT 1 FROM public.test_questions tq
+       WHERE tq.question_id = $1
+         AND (
+           EXISTS (SELECT 1 FROM public.test_attempts a WHERE a.test_id = tq.test_id)
+           OR EXISTS (SELECT 1 FROM campus.assignments a WHERE a.test_id = tq.test_id AND a.status <> 'draft')
+         )
+       LIMIT 1`,
+      [id]
+    );
+    if (used.rows.length > 0) {
+      throw new Error('Cannot delete a question used by a test that already has attempts or a published or archived assignment');
+    }
     const result = await pool.query(`DELETE FROM public.testseries_questions WHERE id = $1 RETURNING id`, [id]);
     if (result.rows.length === 0) throw new Error('Question not found');
   }

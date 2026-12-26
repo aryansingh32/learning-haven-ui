@@ -18,7 +18,22 @@ export class SubmissionsService {
     return data;
   }
 
-  static async getTestStages(submissionId: string) {
+  static async getTestStages(submissionId: string, userId: string) {
+    const { data: owner, error: ownerErr } = await supabaseAdmin
+      .from('apprenticeship_submissions')
+      .select('id')
+      .eq('id', submissionId)
+      .eq('user_id', userId)
+      .maybeSingle();
+
+    if (ownerErr) {
+      logger.error(`Error verifying ownership for submission ${submissionId}:`, ownerErr);
+      throw new Error('Failed to fetch test stages');
+    }
+    if (!owner) {
+      return null;
+    }
+
     const { data, error } = await supabaseAdmin
       .from('apprenticeship_test_stages')
       .select('*')

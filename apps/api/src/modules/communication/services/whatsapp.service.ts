@@ -5,7 +5,7 @@ import { AIService } from '../../execution/services/ai.service';
 import logger from '../../../config/logger';
 
 const WA_API_URL = process.env.WHATSAPP_API_URL || '';
-const WA_TOKEN = process.env.WHATSAPP_TOKEN || '';
+const WA_TOKEN = process.env.WHATSAPP_TOKEN || process.env.WHATSAPP_ACCESS_TOKEN || '';
 const WA_PHONE_ID = process.env.WHATSAPP_PHONE_ID || '';
 
 export class WhatsAppService {

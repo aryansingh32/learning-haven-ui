@@ -122,6 +122,13 @@ export class MockTestService {
         if (attempt.status === 'completed') {
             throw new Error('Mock test already submitted');
         }
+        // Reject submissions after deadline + small network grace window (30s).
+        if (attempt.started_at && attempt.duration_seconds) {
+            const deadlineMs = new Date(attempt.started_at).getTime() + (Number(attempt.duration_seconds) + 30) * 1000;
+            if (Date.now() > deadlineMs) {
+                throw new Error('Mock test time limit has expired');
+            }
+        }
 
         const snapshot: SnapshotQuestion[] = attempt.questions_snapshot || [];
         const answerByIndex = new Map<number, number>();
@@ -151,7 +158,7 @@ export class MockTestService {
         const scorePercent = snapshot.length > 0 ? Math.round((correctCount / snapshot.length) * 100) : 0;
         const now = new Date().toISOString();
 
-        const { error: updateError } = await supabase
+        const { data: updated, error: updateError } = await supabase
             .from('mock_test_attempts')
             .update({
                 status: 'completed',
@@ -160,11 +167,17 @@ export class MockTestService {
                 answers: answersDetail,
                 submitted_at: now,
             })
-            .eq('id', testId);
+            .eq('id', testId)
+            .eq('user_id', userId)
+            .eq('status', 'in_progress')
+            .select('id');
 
         if (updateError) {
             logger.error('Submit mock test error:', { userId, testId, updateError });
             throw new Error('Failed to submit mock test');
+        }
+        if (!updated || updated.length === 0) {
+            throw new Error('Mock test already submitted');
         }
 
         return {

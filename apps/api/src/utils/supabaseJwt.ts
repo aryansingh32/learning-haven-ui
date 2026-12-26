@@ -29,10 +29,18 @@ export function verifySupabaseAccessToken(token: string): VerifiedSupabaseUser |
   }
 
   const jwksRaw = process.env.SUPABASE_JWT_JWKS;
+  const issuer = process.env.SUPABASE_JWT_ISSUER;
+  const audience = process.env.SUPABASE_JWT_AUDIENCE;
+  const verifyOpts: jwt.VerifyOptions = {
+    ...(issuer ? { issuer } : {}),
+    ...(audience ? { audience } : {}),
+  };
   if (jwksRaw) {
     try {
+      const headerSeg = token.split('.')[0];
+      const header = headerSeg ? (JSON.parse(Buffer.from(headerSeg, 'base64url').toString('utf8')) as { kid?: string }) : {};
       const jwks = JSON.parse(jwksRaw) as { keys?: Array<Record<string, string>> };
-      const jwk = jwks.keys?.[0];
+      const jwk = (header.kid ? jwks.keys?.find((k) => k.kid === header.kid) : undefined) ?? (jwks.keys?.length === 1 ? jwks.keys[0] : undefined);
       if (jwk?.kty === 'EC' && jwk.x && jwk.y) {
         const publicKey = crypto.createPublicKey({
           key: {
@@ -43,7 +51,7 @@ export function verifySupabaseAccessToken(token: string): VerifiedSupabaseUser |
           },
           format: 'jwk',
         });
-        const decoded = jwt.verify(token, publicKey, { algorithms: ['ES256'] }) as {
+        const decoded = jwt.verify(token, publicKey, { algorithms: ['ES256'], ...verifyOpts }) as {
           sub?: string;
           email?: string;
           role?: string;
@@ -60,7 +68,7 @@ export function verifySupabaseAccessToken(token: string): VerifiedSupabaseUser |
   const secret = process.env.SUPABASE_JWT_SECRET;
   if (secret) {
     try {
-      const decoded = jwt.verify(token, secret) as {
+      const decoded = jwt.verify(token, secret, { algorithms: ['HS256'], ...verifyOpts }) as {
         sub?: string;
         email?: string;
         role?: string;

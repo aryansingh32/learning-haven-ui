@@ -13,6 +13,9 @@ function handleError(res: Response, error: unknown, fallback: string) {
   if (message.endsWith('not found') || message.includes('does not match')) {
     return res.status(404).json({ error: message });
   }
+  if (message.includes('already has attempts') || message.includes('published or archived assignment')) {
+    return res.status(409).json({ error: message });
+  }
   return res.status(400).json({ error: message });
 }
 

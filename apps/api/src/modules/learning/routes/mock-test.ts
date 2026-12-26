@@ -1,4 +1,5 @@
 import { Router, Response } from 'express';
+import { z } from 'zod';
 import { authenticateUser } from '../../../middleware/auth';
 import { requireAndConsumeEntitlement } from '../../entitlements/entitlements.middleware';
 import { MockTestService } from '../services/mock-test.service';
@@ -40,8 +41,17 @@ router.post('/:testId/submit', authenticateUser, async (req: any, res: Response)
         const userId = req.user?.id;
         if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
-        const { answers } = req.body;
-        const result = await MockTestService.submitMockTest(userId, req.params.testId, answers || []);
+        const submitSchema = z.object({
+            answers: z.array(z.object({
+                question_index: z.number().int().min(0).max(100),
+                selected_index: z.number().int().min(-1).max(20),
+            })).max(100).default([]),
+        });
+        const parsed = submitSchema.safeParse(req.body ?? {});
+        if (!parsed.success) {
+            return res.status(400).json({ error: 'Invalid answers payload', details: parsed.error.issues });
+        }
+        const result = await MockTestService.submitMockTest(userId, req.params.testId, parsed.data.answers);
         return res.json(result);
     } catch (err: any) {
         logger.error('Submit mock test error', err);

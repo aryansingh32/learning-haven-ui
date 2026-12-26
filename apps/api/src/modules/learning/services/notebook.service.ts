@@ -8,6 +8,13 @@ import { isMissingObject } from './learningGate.service';
 
 export class NotebookService {
     static async getChapterNotes(userId: string, chapterId: string) {
+        const chapter = await pool.query('SELECT course_id FROM public.chapters WHERE id = $1', [chapterId]);
+        const courseId = chapter.rows[0]?.course_id;
+        if (!courseId) return { content: '', updated_at: null };
+        const access = await CourseAccessService.loadCourse(courseId);
+        if (!access || !(await CourseAccessService.canSeeCourse(userId, access))) {
+            throw new Error('Course not found');
+        }
         try {
             const { rows } = await pool.query(
                 'SELECT content, updated_at FROM public.chapter_notes WHERE user_id = $1 AND chapter_id = $2',
@@ -30,6 +37,10 @@ export class NotebookService {
         const courseId = chapterResult.rows[0]?.course_id;
         if (!courseId) {
             throw new Error('Chapter not found');
+        }
+        const access = await CourseAccessService.loadCourse(courseId);
+        if (!access || !(await CourseAccessService.canSeeCourse(userId, access))) {
+            throw new Error('Course not found');
         }
 
         try {
@@ -216,9 +227,10 @@ export class NotebookService {
         const notebook = await NotebookService.getCourseNotebook(userId, courseId);
         const pdfBytes = await NotebookService.renderNotebookPdf(notebook);
 
+        const bucket = process.env.NOTEBOOKS_STORAGE_BUCKET || 'notebooks';
         const fileName = `notebooks/${userId}/${courseId}-${Date.now()}.pdf`;
         const { error: uploadError } = await supabase.storage
-            .from('certificates')
+            .from(bucket)
             .upload(fileName, pdfBytes, { contentType: 'application/pdf', upsert: true });
 
         if (uploadError) {
@@ -226,9 +238,13 @@ export class NotebookService {
             throw new Error('Failed to generate notebook PDF');
         }
 
-        const { data: urlData } = supabase.storage.from('certificates').getPublicUrl(fileName);
+        const { data: signed, error: signError } = await supabase.storage.from(bucket).createSignedUrl(fileName, 3600);
+        if (signError || !signed?.signedUrl) {
+            logger.error('Notebook PDF signing failed:', signError);
+            throw new Error('Failed to generate notebook PDF');
+        }
 
-        return { url: urlData.publicUrl, generated_at: notebook.generated_at };
+        return { url: signed.signedUrl, generated_at: notebook.generated_at };
     }
 
     private static async renderNotebookPdf(notebook: Awaited<ReturnType<typeof NotebookService.getCourseNotebook>>) {

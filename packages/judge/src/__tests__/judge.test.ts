@@ -2,7 +2,7 @@
  * Runs real JavaScript, Python and Java through the judge's development
  * runner (no Judge0 in tests), so the harnesses are exercised end to end.
  */
-import { declaredJsFunctions, functionHint, judgeSolution as judgeWith, JudgeConfig, JudgeRequest, JudgeTest, JudgeUnavailableError, parseMarked } from '..';
+import { declaredJsFunctions, functionHint, judgeSolution as judgeWith, JudgeConfig, JudgeRequest, JudgeTest, JudgeUnavailableError, parseMarked, pythonHarness, wrapJavaCode } from '..';
 
 const LOCAL: JudgeConfig = { environment: 'test' };
 const judgeSolution = (req: JudgeRequest) => judgeWith(req, LOCAL);
@@ -306,5 +306,21 @@ describe('hidden answers never reach the learner program', () => {
 }`;
     const r = await judgeSolution({ code: reader, language: 'java', tests: twoSumTests, compare: 'unordered', hint: 'twoSum' });
     expect(r.passed).toBe(0);
+  });
+
+  it('S0: Python harness safely escapes malicious hint strings', () => {
+    const hint = `foo' + str(__import__('os').system('echo pwn')) + '`;
+    const src = pythonHarness('x = 1', hint, '__M__');
+    expect(src).not.toContain(`:No function named foo'`);
+    expect(src).toContain(JSON.stringify(`No function named ${hint} found in your code.`));
+  });
+
+  it('S0: Java harness never interpolates hidden test inputs or JSON into source', () => {
+    const src = wrapJavaCode('class Solution { public int f(int x) { return x; } }', [
+      { input: 'SECRET\\"\nSystem.exit(1);//', output: '42' },
+    ]);
+    expect(src).not.toContain('testCasesJson');
+    expect(src).not.toContain('SECRET');
+    expect(src).not.toContain('System.exit(1)');
   });
 });

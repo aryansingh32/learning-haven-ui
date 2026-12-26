@@ -1,13 +1,20 @@
 import dotenv from 'dotenv';
+import path from 'path';
+dotenv.config({ path: path.join(__dirname, '../../apps/api/.env') });
 dotenv.config();
 
 import request from 'supertest';
 import { Pool } from 'pg';
 import jwt from 'jsonwebtoken';
 
-const API_BASE_URL = 'http://localhost:5000';
+const API_BASE_URL = process.env.API_BASE_URL || 'http://localhost:5000';
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) {
+  console.error('Missing DATABASE_URL. Set DATABASE_URL in .env or apps/api/.env before running this script.');
+  process.exit(1);
+}
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL || 'postgresql://postgres:adminDSAOSsupabase@db.wxrxnqhjkwlxvmaopvlv.supabase.co:5432/postgres',
+  connectionString: databaseUrl,
 });
 
 function log(msg: string) {

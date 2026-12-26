@@ -1,8 +1,16 @@
 const { Client } = require('pg');
 const fs = require('fs');
 const path = require('path');
+const dotenv = require('dotenv');
 
-const connectionString = 'postgresql://postgres:adminDSAOSsupabase@db.wxrxnqhjkwlxvmaopvlv.supabase.co:5432/postgres';
+dotenv.config({ path: path.join(__dirname, '.env') });
+dotenv.config({ path: path.join(__dirname, '../../.env') });
+
+const connectionString = process.env.DATABASE_URL;
+if (!connectionString) {
+    console.error('Missing DATABASE_URL. Set DATABASE_URL in apps/api/.env or the environment before running this script.');
+    process.exit(1);
+}
 
 async function runMigration() {
     const client = new Client({

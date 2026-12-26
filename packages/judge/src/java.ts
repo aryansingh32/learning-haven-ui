@@ -39,10 +39,9 @@ export function wrapJavaCode(userCode: string, testCases: TestCase[]): string {
     }
 
     if (hasSolutionClass) {
-        // Build a test driver that calls Solution methods
-        // Serialize test cases into the code
-        const testCasesJson = JSON.stringify(testCases).replace(/"/g, '\\"');
-
+        // Build a test driver that calls Solution methods.
+        // Inputs arrive strictly over stdin (never interpolated into Java source,
+        // preventing source breakout / code injection and hidden-input leaks).
         return `
 import java.util.*;
 import java.io.*;
@@ -50,9 +49,12 @@ import java.io.*;
 ${userCode}
 
 class Main {
+    static String safe(String s) {
+        if (s == null) return "";
+        return s.replace("\\r", " ").replace("\\n", " ").replace("||", "| |");
+    }
+
     public static void main(String[] args) throws Exception {
-        String testCasesJson = "${testCasesJson}";
-        // Simple JSON parsing for test cases
         Solution sol = new Solution();
         
         // Find the first public method (not main, not constructor)
@@ -71,28 +73,26 @@ class Main {
         }
 
         // For each test case, parse input and invoke
-        // We output results in a parseable format: __RESULT__:passed|input|expected|actual|time
+        // Output format: __RESULT__:passed||input||expected||actual||time
         Scanner scanner = new Scanner(System.in);
         while (scanner.hasNextLine()) {
             String line = scanner.nextLine().trim();
             if (line.isEmpty()) continue;
             
-            // Each line is a test case input
-            String[] parts = line.split("\\\\|\\\\|");
+            String[] parts = line.split("\\\\|\\\\|", -1);
             String input = parts.length > 0 ? parts[0] : "";
             String expected = parts.length > 1 ? parts[1] : "";
             
             long start = System.nanoTime();
             try {
-                // Parse and invoke dynamically based on method signature
                 Object result = invokeMethod(sol, targetMethod, input);
                 long elapsed = (System.nanoTime() - start) / 1_000_000;
                 String actual = formatResult(result);
                 boolean passed = actual.trim().equals(expected.trim()) || normalizeCompare(actual, expected);
-                System.out.println("__RESULT__:" + passed + "||" + input + "||" + expected + "||" + actual + "||" + elapsed);
-            } catch (Exception ex) {
+                System.out.println("__RESULT__:" + passed + "||" + safe(input) + "||" + safe(expected) + "||" + safe(actual) + "||" + elapsed);
+            } catch (Throwable ex) {
                 long elapsed = (System.nanoTime() - start) / 1_000_000;
-                System.out.println("__RESULT__:false||" + input + "||" + expected + "||Runtime Error: " + ex.getMessage() + "||" + elapsed);
+                System.out.println("__RESULT__:false||" + safe(input) + "||" + safe(expected) + "||Runtime Error: " + safe(ex.getMessage()) + "||" + elapsed);
             }
         }
     }

@@ -24,7 +24,14 @@ export class SubmissionsController {
 
   static async getTestStages(req: Request, res: Response) {
     try {
-      const stages = await SubmissionsService.getTestStages(param(req.params.id));
+      const userId = (req as AuthRequest).user?.id;
+      if (!userId) {
+        return res.status(401).json(fail('Unauthorized', 'E_AUTH_401'));
+      }
+      const stages = await SubmissionsService.getTestStages(param(req.params.id), userId);
+      if (stages === null) {
+        return res.status(404).json(fail('Submission not found', 'E_SUB_404'));
+      }
       res.json(ok({ stages }));
     } catch (error) {
       logger.error('Error in getTestStages:', error);

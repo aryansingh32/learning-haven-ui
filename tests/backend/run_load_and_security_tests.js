@@ -1,12 +1,19 @@
 const dotenv = require('dotenv');
+const path = require('path');
+dotenv.config({ path: path.join(__dirname, '../../apps/api/.env') });
 dotenv.config();
 
 const { Pool } = require('pg');
 const http = require('http');
 const https = require('https');
 
+const databaseUrl = process.env.DATABASE_URL;
+if (!databaseUrl) {
+  console.error('Missing DATABASE_URL. Set DATABASE_URL in .env or apps/api/.env before running this script.');
+  process.exit(1);
+}
 const pool = new Pool({
-  connectionString: process.env.DATABASE_URL || 'postgresql://postgres:adminDSAOSsupabase@db.wxrxnqhjkwlxvmaopvlv.supabase.co:5432/postgres',
+  connectionString: databaseUrl,
 });
 
 function log(msg) {

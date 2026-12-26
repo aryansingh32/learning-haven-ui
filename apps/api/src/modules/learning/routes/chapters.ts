@@ -58,10 +58,13 @@ router.post('/:chapterId/quiz/submit', authenticateUser, async (req: any, res: R
 router.post('/:chapterId/quiz/check', authenticateUser, async (req: any, res: Response) => {
     try {
         const { chapterId } = req.params;
+        const userId = req.user?.id;
+        if (!userId) return res.status(401).json({ error: 'Unauthorized' });
         const { questionIndex, selectedIndex } = req.body ?? {};
         if (typeof questionIndex !== 'number' || typeof selectedIndex !== 'number') {
             return res.status(400).json({ error: 'questionIndex and selectedIndex must be numbers' });
         }
+        if (!(await LearningGateService.allowChapterWrite(userId, chapterId, res))) return;
         const questions = await loadChapterQuiz(chapterId);
         if (!questions.length) return res.status(404).json({ error: 'Quiz not found for this chapter' });
         const question = questions[questionIndex];
@@ -227,6 +230,7 @@ router.get('/:chapterId/celebration', authenticateUser, async (req: any, res: Re
         const { chapterId } = req.params;
         const userId = req.user?.id;
         if (!userId) return res.status(401).json({ error: 'Unauthorized' });
+        if (!(await LearningGateService.allowChapterWrite(userId, chapterId, res))) return;
 
         const data = await ChaptersService.getCelebrationSummary(userId, chapterId);
         return res.json(data);
