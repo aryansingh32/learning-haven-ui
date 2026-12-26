@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import {
   ArrowLeft, ArrowRight, Clock, Loader2, ShieldCheck, Maximize, Flag, Eraser, CheckCircle2,
   AlertTriangle, LayoutGrid, CloudOff, Check, ShieldAlert, BookOpenText, Info, Layers, Camera, CameraOff,
+  Calculator, NotebookPen, Save, SlidersHorizontal, Keyboard,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
@@ -18,12 +19,108 @@ import {
 import { useMyAssignments } from '@/hooks/useCampus';
 import {
   CampusApiError, campusHeartbeat, fetchAttemptView, finishCampusSection, flushPendingKeepalive, reportProctoringEvent, runCampusCode, saveCampusAnswer, startAssignment, submitCampusAttempt,
-  type AnswerStatus, type AttemptAnswer, type AttemptView, type CodeLanguage, type ExamQuestion, type MyAssignment, type ProctoringEvent, type SubmissionReceipt,
+  type AnswerStatus, type AttemptAnswer, type AttemptView, type CodeLanguage, type ExamQuestion, type MyAssignment, type ProctoringEvent, type ProctoringPolicy, type SubmissionReceipt,
 } from '@/services/campus.service';
 import { CodingQuestion } from '@/features/campus/CodingQuestion';
 import { enterFullscreen, exitFullscreen, fullscreenSupported, useLockdown } from '@/features/campus/useLockdown';
 import { assignmentStatus, formatWhen } from '@/features/campus/assignmentStatus';
 import { cameraSupported, requestCamera, stopCamera, useWebcamSnapshots } from '@/features/campus/useWebcamSnapshots';
+import {
+  ExamAccessibilityBar,
+  ExamCalculator,
+  ExamConnectionBanner,
+  ExamInstructionsSheet,
+  ExamLanguageSelector,
+  ExamMathText,
+  ExamQuestionTimer,
+  ExamScratchpad,
+  loadExamPrefs,
+  mergeOfflineBatch,
+  mergeUnsyncedBackup,
+  readOfflineBatch,
+  saveExamPrefs,
+  shouldIgnoreExamShortcut,
+  writeOfflineBatch,
+  type CalculatorMode,
+  type ExamAccessibilityPrefs,
+  type OfflineBatchEntry,
+} from '@/components/exam';
+import {
+  fetchExamPayloadMode,
+  switchExamLanguage,
+  syncOfflineBatch,
+  type LanguageVariant,
+} from '@/components/exam/deliveryApi';
+
+/** Optional exam-delivery policy fields that may be attached by newer server payloads. */
+type ExtendedPolicy = ProctoringPolicy & {
+  calculatorMode?: 'none' | 'basic' | 'scientific';
+  allowCalculator?: boolean | 'basic' | 'scientific';
+  perQuestionTimer?: boolean;
+};
+
+function policyCalculatorMode(policy: ExtendedPolicy): CalculatorMode | null {
+  if (policy.calculatorMode === 'scientific' || policy.allowCalculator === 'scientific') return 'scientific';
+  if (policy.calculatorMode === 'basic' || policy.allowCalculator === 'basic' || policy.allowCalculator === true) return 'basic';
+  return null;
+}
+
+const HIGH_CONTRAST_LIGHT: CSSProperties = {
+  ['--background' as string]: '0 0% 100%',
+  ['--card' as string]: '0 0% 100%',
+  ['--foreground' as string]: '0 0% 0%',
+  ['--muted-foreground' as string]: '0 0% 14%',
+  ['--secondary' as string]: '0 0% 94%',
+  ['--secondary-foreground' as string]: '0 0% 0%',
+  ['--border' as string]: '0 0% 14%',
+  ['--input' as string]: '0 0% 0%',
+  ['--primary' as string]: '220 100% 25%',
+  ['--primary-foreground' as string]: '0 0% 100%',
+  ['--ink' as string]: '0 0% 0%',
+  ['--ink-foreground' as string]: '0 0% 100%',
+  ['--success' as string]: '152 100% 18%',
+  ['--success-text' as string]: '152 100% 18%',
+  ['--success-foreground' as string]: '0 0% 100%',
+  ['--error' as string]: '0 100% 27%',
+  ['--error-foreground' as string]: '0 0% 100%',
+  ['--reward-text' as string]: '32 100% 18%',
+};
+
+const HIGH_CONTRAST_DARK: CSSProperties = {
+  ['--background' as string]: '0 0% 0%',
+  ['--card' as string]: '0 0% 4%',
+  ['--foreground' as string]: '0 0% 100%',
+  ['--muted-foreground' as string]: '0 0% 88%',
+  ['--secondary' as string]: '0 0% 12%',
+  ['--secondary-foreground' as string]: '0 0% 100%',
+  ['--border' as string]: '0 0% 82%',
+  ['--input' as string]: '0 0% 100%',
+  ['--primary' as string]: '210 100% 76%',
+  ['--primary-foreground' as string]: '0 0% 0%',
+  ['--ink' as string]: '0 0% 100%',
+  ['--ink-foreground' as string]: '0 0% 0%',
+  ['--success' as string]: '152 85% 68%',
+  ['--success-text' as string]: '152 85% 68%',
+  ['--success-foreground' as string]: '0 0% 0%',
+  ['--error' as string]: '0 100% 78%',
+  ['--error-foreground' as string]: '0 0% 0%',
+  ['--reward-text' as string]: '45 100% 75%',
+};
+
+function useDocumentDarkMode(): boolean {
+  const [dark, setDark] = useState(() =>
+    typeof document !== 'undefined' && document.documentElement.classList.contains('dark'),
+  );
+  useEffect(() => {
+    if (typeof document === 'undefined' || typeof MutationObserver === 'undefined') return;
+    const obs = new MutationObserver(() => {
+      setDark(document.documentElement.classList.contains('dark'));
+    });
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    return () => obs.disconnect();
+  }, []);
+  return dark;
+}
 
 /** What the student is told when an integrity check fires (the invigilator sees it too). */
 const SIGNAL_NOTICE: Partial<Record<ProctoringEvent, string>> = {
@@ -67,12 +164,12 @@ const isAnswered = (s?: AnswerStatus) => s === 'answered' || s === 'answered_mar
 
 function paletteClass(status: AnswerStatus | undefined, current: boolean) {
   return cn(
-    'h-9 w-9 rounded-lg flex items-center justify-center text-xs font-bold border transition-all relative',
+    'min-h-11 min-w-11 rounded-lg flex items-center justify-center text-[13px] font-semibold tabular-nums border transition-colors relative',
     current && 'ring-2 ring-offset-2 ring-offset-background ring-primary',
     status === 'answered' && 'bg-success text-success-foreground border-success',
-    status === 'answered_marked' && 'bg-purple-500 text-white border-purple-600',
-    status === 'marked_for_review' && 'bg-purple-200 text-purple-900 border-purple-300 dark:bg-purple-900/60 dark:text-purple-100 dark:border-purple-700',
-    status === 'visited' && 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/40',
+    status === 'answered_marked' && 'bg-build text-white border-build',
+    status === 'marked_for_review' && 'bg-build/15 text-foreground border-build',
+    status === 'visited' && 'bg-error/10 text-error border-error',
     (!status || status === 'not_visited') && 'bg-secondary text-muted-foreground border-border',
   );
 }
@@ -91,59 +188,65 @@ function ExamIntro({ a, onStart, starting, camera, onCamera }: {
   const fsNote = p?.enabled && p.requireFullscreen && !fullscreenSupported();
 
   return (
-    <div className="min-h-screen bg-depth">
+    <div className="min-h-screen bg-background">
       <div className="max-w-2xl mx-auto px-4 py-8 sm:py-12 space-y-5">
-        <Button variant="ghost" size="sm" onClick={() => navigate('/college')}><ArrowLeft className="mr-2 h-4 w-4" /> My College</Button>
+        <Button variant="ghost" className="min-h-11 rounded-full" onClick={() => navigate('/college')}>
+          <ArrowLeft className="mr-2 h-4 w-4" aria-hidden="true" /> My College
+        </Button>
 
-        <div className="card-glass rounded-2xl p-6 sm:p-8 border border-border/40 space-y-6">
-          <div>
-            <p className="text-xs text-muted-foreground font-semibold uppercase tracking-wider">{a.college} · {a.batch}</p>
-            <h1 className="text-2xl font-display font-bold text-foreground mt-1">{a.title}</h1>
+        <div className="bg-card rounded-2xl p-6 sm:p-8 border border-border space-y-6">
+          <div className="space-y-1">
+            <h1 className="text-[26px] sm:text-[32px] leading-tight font-bold text-foreground">{a.title}</h1>
+            <p className="text-[14px] text-muted-foreground">{a.college} · {a.batch}</p>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-            <div className="rounded-xl bg-secondary/40 p-3">
-              <p className="text-[11px] text-muted-foreground font-semibold uppercase tracking-wider">Duration</p>
-              <p className="text-lg font-display font-bold text-foreground">{a.durationMinutes} min</p>
-              {Boolean(a.extraPercent) && <p className="text-[11px] font-semibold text-success">includes your {a.extraPercent}% extra time</p>}
+          <dl className="grid grid-cols-2 sm:grid-cols-3 gap-4 border-y border-border py-4">
+            <div>
+              <dt className="text-[13px] font-semibold text-muted-foreground">Duration</dt>
+              <dd className="text-[18px] font-semibold text-foreground tabular-nums mt-0.5">{a.durationMinutes} min</dd>
+              {Boolean(a.extraPercent) && (
+                <dd className="text-[13px] font-semibold text-success-text">Includes {a.extraPercent}% extra time</dd>
+              )}
             </div>
-            <div className="rounded-xl bg-secondary/40 p-3">
-              <p className="text-[11px] text-muted-foreground font-semibold uppercase tracking-wider">Attempt</p>
-              <p className="text-lg font-display font-bold text-foreground">
+            <div>
+              <dt className="text-[13px] font-semibold text-muted-foreground">Attempt</dt>
+              <dd className="text-[18px] font-semibold text-foreground tabular-nums mt-0.5">
                 {resuming ? a.attemptsUsed : a.attemptsUsed + 1} of {a.maxAttempts}
-              </p>
+              </dd>
             </div>
-            <div className="rounded-xl bg-secondary/40 p-3 col-span-2 sm:col-span-1">
-              <p className="text-[11px] text-muted-foreground font-semibold uppercase tracking-wider">Closes</p>
-              <p className="text-sm font-bold text-foreground mt-1">{formatWhen(a.closesAt)}</p>
+            <div className="col-span-2 sm:col-span-1">
+              <dt className="text-[13px] font-semibold text-muted-foreground">Closes</dt>
+              <dd className="text-[14px] font-semibold text-foreground mt-1">{formatWhen(a.closesAt)}</dd>
             </div>
-          </div>
+          </dl>
 
           {a.instructions && (
-            <div className="rounded-xl border border-border/50 bg-background/50 p-4">
-              <p className="text-xs font-bold text-foreground mb-1.5 flex items-center gap-1.5"><Info className="w-3.5 h-3.5 text-primary" /> From your faculty</p>
-              <p className="text-sm text-muted-foreground whitespace-pre-wrap">{a.instructions}</p>
+            <div className="rounded-xl border border-border bg-background p-4 space-y-1.5">
+              <p className="text-[14px] font-semibold text-foreground flex items-center gap-1.5">
+                <Info className="w-4 h-4 text-primary" aria-hidden="true" /> From your faculty
+              </p>
+              <p className="text-[14px] text-muted-foreground whitespace-pre-wrap leading-relaxed">{a.instructions}</p>
             </div>
           )}
 
-          <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 space-y-2 text-sm">
-            <p className="font-bold text-foreground">How this works</p>
-            <ul className="space-y-1.5 text-muted-foreground">
-              <li className="flex gap-2"><Check className="w-4 h-4 text-success shrink-0 mt-0.5" /><span>Every answer saves the moment you pick it. You can change it any time before submitting.</span></li>
-              <li className="flex gap-2"><Check className="w-4 h-4 text-success shrink-0 mt-0.5" /><span>The timer runs on the server. If your browser closes, reopen this page and press <strong className="text-foreground">Resume</strong>.</span></li>
-              <li className="flex gap-2"><Check className="w-4 h-4 text-success shrink-0 mt-0.5" /><span>Use <strong className="text-foreground">Mark for review</strong> to flag a question you want to revisit.</span></li>
-              <li className="flex gap-2"><Check className="w-4 h-4 text-success shrink-0 mt-0.5" /><span>When time runs out, your saved answers are submitted automatically.</span></li>
+          <div className="rounded-xl border border-border bg-background p-4 space-y-2 text-[14px]">
+            <p className="font-semibold text-foreground">How this works</p>
+            <ul className="space-y-2 text-muted-foreground">
+              <li className="flex gap-2"><Check className="w-4 h-4 text-success-text shrink-0 mt-0.5" aria-hidden="true" /><span>Every answer saves automatically, and you can press <strong className="text-foreground">Save</strong> at any time.</span></li>
+              <li className="flex gap-2"><Check className="w-4 h-4 text-success-text shrink-0 mt-0.5" aria-hidden="true" /><span>The timer runs on the server. If your browser closes, reopen this page and press <strong className="text-foreground">Resume</strong>.</span></li>
+              <li className="flex gap-2"><Check className="w-4 h-4 text-success-text shrink-0 mt-0.5" aria-hidden="true" /><span>Use <strong className="text-foreground">Mark for review</strong> to flag a question you want to revisit.</span></li>
+              <li className="flex gap-2"><Check className="w-4 h-4 text-success-text shrink-0 mt-0.5" aria-hidden="true" /><span>When time runs out, your saved answers are submitted automatically.</span></li>
             </ul>
           </div>
 
           {a.timedSections && a.timedSections.length > 0 && (
-            <div className="rounded-xl border border-primary/20 bg-background/50 p-4 space-y-2 text-sm">
-              <p className="font-bold text-foreground flex items-center gap-2"><Layers className="w-4 h-4 text-primary" /> Timed sections</p>
+            <div className="rounded-xl border border-border bg-background p-4 space-y-2 text-[14px]">
+              <p className="font-semibold text-foreground flex items-center gap-2"><Layers className="w-4 h-4 text-primary" aria-hidden="true" /> Timed sections</p>
               <p className="text-muted-foreground">You'll take one section at a time. When a section's time is up (or you finish it), the next one starts, and you can't go back.</p>
-              <ol className="space-y-1">
+              <ol className="divide-y divide-border">
                 {a.timedSections.map((x, i) => (
-                  <li key={i} className="flex justify-between rounded-lg bg-secondary/40 px-3 py-1.5">
-                    <span className="text-foreground font-medium">{i + 1}. {x.name}</span>
+                  <li key={i} className="flex justify-between py-2">
+                    <span className="text-foreground font-semibold">{i + 1}. {x.name}</span>
                     <span className="text-muted-foreground tabular-nums">{x.minutes} min</span>
                   </li>
                 ))}
@@ -152,19 +255,21 @@ function ExamIntro({ a, onStart, starting, camera, onCamera }: {
           )}
 
           {p?.enabled && (
-            <div className="rounded-xl border border-reward/30 bg-reward/5 p-4 space-y-2 text-sm">
-              <p className="font-bold text-foreground flex items-center gap-2"><ShieldCheck className="w-4 h-4 text-reward" /> This test is proctored</p>
-              <ul className="space-y-1.5 text-muted-foreground list-disc pl-5">
+            <div className="rounded-xl border border-border bg-learn/15 p-4 space-y-2 text-[14px]">
+              <p className="font-semibold text-foreground flex items-center gap-2">
+                <ShieldCheck className="w-4 h-4 text-reward-text" aria-hidden="true" /> This test is proctored
+              </p>
+              <ul className="space-y-1.5 text-foreground list-disc pl-5">
                 {p.requireFullscreen && <li>It runs in full screen. Leaving full screen pauses the test until you return.</li>}
                 <li>Switching tabs or apps is recorded.{p.warnFirst ? ' The first time is only a warning.' : ''}</li>
-                {p.maxViolations !== null && <li>After <strong className="text-foreground">{p.maxViolations}</strong> violation{p.maxViolations === 1 ? '' : 's'}, the test submits automatically.</li>}
+                {p.maxViolations !== null && <li>After <strong>{p.maxViolations}</strong> violation{p.maxViolations === 1 ? '' : 's'}, the test submits automatically.</li>}
                 {p.blockClipboard && <li>Copy, paste and right-click are turned off.</li>}
                 <li>The test stays on this device. Continuing it on another device is a violation. Your device and network address are recorded.</li>
                 <li>Second screens, screenshots and developer tools are noted for your invigilator.</li>
                 {p.webcamSnapshots && <li>Your webcam takes a small photo at a few random moments (no video, no sound). Only your college's invigilators see them, and they are deleted after 90 days.</li>}
                 <li>Close other apps and notifications before you begin.</li>
               </ul>
-              {fsNote && <p className="text-xs text-muted-foreground">Your browser can't go full screen, so this test runs in a normal window. Tab switches are still recorded.</p>}
+              {fsNote && <p className="text-[13px] text-reward-text font-semibold">Your browser can't go full screen, so this test runs in a normal window. Tab switches are still recorded.</p>}
             </div>
           )}
 
@@ -172,17 +277,17 @@ function ExamIntro({ a, onStart, starting, camera, onCamera }: {
 
           <BrowserCheck needsFullscreen={Boolean(p?.enabled && p.requireFullscreen)} />
 
-          <label className="flex items-start gap-3 text-sm cursor-pointer">
-            <Checkbox checked={ack} onCheckedChange={(v) => setAck(v === true)} className="mt-0.5" />
+          <label className="flex items-start gap-3 text-[14px] cursor-pointer min-h-11 py-1">
+            <Checkbox checked={ack} onCheckedChange={(v) => setAck(v === true)} className="mt-1" />
             <span className="text-foreground">
               I have read the instructions and I'm ready to begin.{p?.enabled ? ' I agree to the proctoring rules above; my agreement is recorded with the test.' : ''}
             </span>
           </label>
 
-          <Button className="w-full h-12 text-base" disabled={!ack || starting} onClick={onStart}>
-            {starting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+          <Button className="w-full min-h-12 rounded-full bg-ink text-ink-foreground hover:bg-ink/90 text-[16px] font-semibold" disabled={!ack || starting} onClick={onStart}>
+            {starting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" /> : null}
             {resuming ? 'Resume test' : 'Begin test'}
-            {!starting && <ArrowRight className="ml-2 h-4 w-4" />}
+            {!starting && <ArrowRight className="ml-2 h-4 w-4" aria-hidden="true" />}
           </Button>
         </div>
       </div>
@@ -222,11 +327,11 @@ function CameraCheck({ camera, onCamera }: { camera: MediaStream | null; onCamer
   };
 
   return (
-    <div className="rounded-xl border border-border/50 bg-background/50 p-4 text-sm space-y-3">
-      <p className="font-bold text-foreground flex items-center gap-2"><Camera className="w-4 h-4 text-primary" /> Camera</p>
+    <div className="rounded-xl border border-border bg-background p-4 text-[14px] space-y-3">
+      <p className="font-semibold text-foreground flex items-center gap-2"><Camera className="w-4 h-4 text-primary" aria-hidden="true" /> Camera</p>
       {camera ? (
         <div className="flex items-center gap-3">
-          <video ref={video} autoPlay muted playsInline aria-label="Your camera preview" className="w-32 h-24 rounded-lg bg-black object-cover -scale-x-100" />
+          <video ref={video} autoPlay muted playsInline aria-label="Your camera preview" className="w-32 h-24 rounded-lg bg-ink object-cover -scale-x-100" />
           <p className="text-muted-foreground">Camera is on. Make sure your face is clearly visible and the room is lit.</p>
         </div>
       ) : (
@@ -239,8 +344,8 @@ function CameraCheck({ camera, onCamera }: { camera: MediaStream | null; onCamer
                 : 'This test takes a few webcam photos. Allow your camera before you begin.'}
           </p>
           {cameraSupported() && (
-            <Button type="button" variant="outline" size="sm" onClick={() => void ask()} disabled={asking}>
-              {asking ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : refused ? <CameraOff className="mr-2 h-4 w-4" /> : <Camera className="mr-2 h-4 w-4" />}
+            <Button type="button" variant="outline" className="min-h-11 rounded-full" onClick={() => void ask()} disabled={asking}>
+              {asking ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" /> : refused ? <CameraOff className="mr-2 h-4 w-4" aria-hidden="true" /> : <Camera className="mr-2 h-4 w-4" aria-hidden="true" />}
               {refused ? 'Try again' : 'Allow camera'}
             </Button>
           )}
@@ -268,12 +373,12 @@ function BrowserCheck({ needsFullscreen }: { needsFullscreen: boolean }) {
     { ok: window.innerWidth >= 360, label: window.innerWidth >= 360 ? 'Screen is wide enough' : 'Your screen is very narrow. Turn your phone sideways or use a laptop', warn: true },
   ];
   return (
-    <div className="rounded-xl border border-border/50 bg-background/50 p-4 text-sm" aria-live="polite">
-      <p className="mb-2 font-bold text-foreground">Device check</p>
-      <ul className="space-y-1">
+    <div className="rounded-xl border border-border bg-background p-4 text-[14px]" aria-live="polite">
+      <p className="mb-2 font-semibold text-foreground">Device check</p>
+      <ul className="space-y-1.5">
         {checks.map((c) => (
           <li key={c.label} className="flex items-start gap-2">
-            {c.ok ? <Check className="mt-0.5 h-4 w-4 shrink-0 text-success" /> : <Info className={cn('mt-0.5 h-4 w-4 shrink-0', c.warn ? 'text-reward' : 'text-red-600 dark:text-red-400')} />}
+            {c.ok ? <Check className="mt-0.5 h-4 w-4 shrink-0 text-success-text" aria-hidden="true" /> : <Info className={cn('mt-0.5 h-4 w-4 shrink-0', c.warn ? 'text-reward-text' : 'text-error')} aria-hidden="true" />}
             <span className={c.ok ? 'text-muted-foreground' : 'text-foreground'}>{c.label}</span>
           </li>
         ))}
@@ -285,31 +390,49 @@ function BrowserCheck({ needsFullscreen }: { needsFullscreen: boolean }) {
 // ─── One question ────────────────────────────────────────────────────────
 
 function QuestionView({
-  q, index, total, answer, natDraft, onSelect, onNat, textDraft, onText,
+  attemptId, q, variant, index, total, answer, natDraft, onSelect, onNat, textDraft, onText, fontScale, showQuestionTimer,
 }: {
-  q: ExamQuestion; index: number; total: number; answer?: AttemptAnswer; natDraft: string;
+  attemptId: string; q: ExamQuestion; variant?: LanguageVariant; index: number; total: number;
+  answer?: AttemptAnswer; natDraft: string;
   onSelect: (optionId: string) => void; onNat: (value: string) => void;
   textDraft: string; onText: (value: string) => void;
+  fontScale: number; showQuestionTimer: boolean;
 }) {
   const selected = answer?.selected_options ?? [];
+  const bodyText = variant?.body ?? q.body;
+  const optionItems = variant?.options ?? q.options;
+
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <span className="font-bold text-foreground">Question {index + 1} <span className="text-muted-foreground font-medium">of {total}</span></span>
-        {q.section && <span className="px-2 py-0.5 rounded-full bg-secondary text-muted-foreground font-semibold">{q.section}</span>}
-        <span className="px-2 py-0.5 rounded-full bg-success/10 text-success font-semibold">+{q.marks}</span>
-        {q.negativeMarks > 0 && <span className="px-2 py-0.5 rounded-full bg-red-500/10 text-red-600 dark:text-red-400 font-semibold">−{q.negativeMarks} if wrong</span>}
-        {q.type === 'msq' && <span className="px-2 py-0.5 rounded-full bg-primary/10 text-primary font-semibold">Select all that apply</span>}
+    <div className="space-y-5" style={{ fontSize: `${fontScale}%` }}>
+      <div className="flex flex-wrap items-center gap-2 text-[13px]">
+        <span className="font-semibold text-foreground tabular-nums">
+          Question {index + 1} <span className="text-muted-foreground font-normal">of {total}</span>
+        </span>
+        {q.section && <span className="px-2.5 py-0.5 rounded-full bg-secondary text-foreground font-semibold">{q.section}</span>}
+        <span className="px-2.5 py-0.5 rounded-full bg-success/15 text-success-text font-semibold tabular-nums">+{q.marks}</span>
+        {q.negativeMarks > 0 && (
+          <span className="px-2.5 py-0.5 rounded-full bg-error/10 text-error font-semibold tabular-nums">−{q.negativeMarks} if wrong</span>
+        )}
+        {q.type === 'msq' && (
+          <span className="px-2.5 py-0.5 rounded-full bg-primary/10 text-primary font-semibold">Select all that apply</span>
+        )}
+        <ExamQuestionTimer attemptId={attemptId} questionId={q.id} enabled={showQuestionTimer} />
       </div>
 
       {q.passage && (
-        <div className="rounded-xl border border-border/50 bg-secondary/30 p-4">
-          <p className="text-xs font-bold text-muted-foreground mb-2 flex items-center gap-1.5"><BookOpenText className="w-3.5 h-3.5" /> Read this first</p>
-          <p className="text-sm text-foreground whitespace-pre-wrap leading-relaxed">{q.passage}</p>
+        <div className="rounded-xl border border-border bg-secondary/40 p-4 space-y-2">
+          <p className="text-[13px] font-semibold text-muted-foreground flex items-center gap-1.5">
+            <BookOpenText className="w-4 h-4" aria-hidden="true" /> Read this first
+          </p>
+          <p className="text-[1em] text-foreground whitespace-pre-wrap leading-relaxed">
+            <ExamMathText text={q.passage} />
+          </p>
         </div>
       )}
 
-      <p id={`q-body-${q.id}`} className="text-lg leading-relaxed text-foreground whitespace-pre-wrap">{q.body}</p>
+      <p id={`q-body-${q.id}`} className="text-[1.125em] leading-relaxed text-foreground whitespace-pre-wrap max-w-[75ch]">
+        <ExamMathText text={bodyText} />
+      </p>
 
       {(q.type === 'mcq' || q.type === 'msq' || q.type === 'tf') && (
         <div
@@ -317,7 +440,7 @@ function QuestionView({
           role={SINGLE.has(q.type) ? 'radiogroup' : 'group'}
           aria-labelledby={`q-body-${q.id}`}
         >
-          {q.options?.map((opt, i) => {
+          {optionItems?.map((opt, i) => {
             const on = selected.includes(opt.id);
             return (
               <button
@@ -327,18 +450,20 @@ function QuestionView({
                 aria-checked={on}
                 onClick={() => onSelect(opt.id)}
                 className={cn(
-                  'w-full flex items-center gap-3 p-3.5 rounded-xl border text-left transition-all',
-                  on ? 'border-primary bg-primary/10 shadow-sm' : 'border-border/60 bg-background/60 hover:border-primary/40 hover:bg-primary/5',
+                  'w-full min-h-11 flex items-center gap-3 p-3.5 rounded-xl border text-left transition-colors',
+                  on ? 'border-primary bg-primary/10' : 'border-border bg-card hover:border-primary/60 hover:bg-secondary/50',
                 )}
               >
                 <span className={cn(
-                  'w-8 h-8 shrink-0 flex items-center justify-center text-sm font-bold border transition-colors',
+                  'w-8 h-8 shrink-0 flex items-center justify-center text-[13px] font-semibold border transition-colors',
                   SINGLE.has(q.type) ? 'rounded-full' : 'rounded-lg',
-                  on ? 'bg-primary text-primary-foreground border-primary' : 'bg-secondary text-muted-foreground border-border',
+                  on ? 'bg-primary text-primary-foreground border-primary' : 'bg-secondary text-foreground border-border',
                 )}>
-                  {on && q.type === 'msq' ? <Check className="w-4 h-4" /> : LETTERS[i]}
+                  {on && q.type === 'msq' ? <Check className="w-4 h-4" aria-hidden="true" /> : LETTERS[i]}
                 </span>
-                <span className="text-sm sm:text-base text-foreground">{opt.text}</span>
+                <span className="text-[1em] text-foreground leading-relaxed">
+                  <ExamMathText text={opt.text} />
+                </span>
               </button>
             );
           })}
@@ -347,18 +472,18 @@ function QuestionView({
 
       {q.type === 'fib' && (
         <div className="max-w-md space-y-1.5">
-          <label htmlFor={`fib-${q.id}`} className="text-xs font-semibold text-muted-foreground">Type the missing word or phrase</label>
+          <label htmlFor={`fib-${q.id}`} className="text-[13px] font-semibold text-muted-foreground">Type the missing word or phrase</label>
           <Input id={`fib-${q.id}`} type="text" autoComplete="off" spellCheck={false} maxLength={500} value={textDraft}
-            onChange={(e) => onText(e.target.value)} className="h-12 text-lg" />
+            onChange={(e) => onText(e.target.value)} className="min-h-12 text-[1em] border-input bg-card" />
         </div>
       )}
 
       {q.type === 'descriptive' && (
         <div className="space-y-1.5">
-          <label htmlFor={`essay-${q.id}`} className="text-xs font-semibold text-muted-foreground">Write your answer (an evaluator marks it after you submit)</label>
+          <label htmlFor={`essay-${q.id}`} className="text-[13px] font-semibold text-muted-foreground">Write your answer (an evaluator marks it after you submit)</label>
           <textarea id={`essay-${q.id}`} rows={10} value={textDraft} onChange={(e) => onText(e.target.value)}
-            className="w-full rounded-xl border border-border/60 bg-background/60 p-3 text-base leading-relaxed text-foreground focus:outline-none focus:ring-2 focus:ring-primary" />
-          <p className={cn('text-xs', q.maxWords && countWords(textDraft) > q.maxWords ? 'text-red-600 dark:text-red-400 font-semibold' : 'text-muted-foreground')} aria-live="polite">
+            className="w-full rounded-xl border border-input bg-card p-3 text-[1em] leading-relaxed text-foreground focus:outline-none focus:ring-2 focus:ring-primary" />
+          <p className={cn('text-[13px] tabular-nums', q.maxWords && countWords(textDraft) > q.maxWords ? 'text-error font-semibold' : 'text-muted-foreground')} aria-live="polite">
             {countWords(textDraft)} {countWords(textDraft) === 1 ? 'word' : 'words'}{q.maxWords ? ` of ${q.maxWords}` : ''}
             {q.maxWords && countWords(textDraft) > q.maxWords ? ' · shorten it to save' : ''}
           </p>
@@ -367,7 +492,7 @@ function QuestionView({
 
       {q.type === 'nat' && (
         <div className="max-w-xs space-y-1.5">
-          <label htmlFor={`nat-${q.id}`} className="text-xs font-semibold text-muted-foreground">Type your answer (a number)</label>
+          <label htmlFor={`nat-${q.id}`} className="text-[13px] font-semibold text-muted-foreground">Type your answer (a number)</label>
           <Input
             id={`nat-${q.id}`}
             type="text"
@@ -376,10 +501,10 @@ function QuestionView({
             value={natDraft}
             onChange={(e) => onNat(e.target.value)}
             placeholder="e.g. 42 or 3.5"
-            className="h-12 text-lg font-mono"
+            className="min-h-12 text-[1em] font-mono border-input bg-card"
           />
           {natDraft.trim() !== '' && !Number.isFinite(Number(natDraft)) && (
-            <p className="text-xs text-red-600 dark:text-red-400">That isn't a number yet.</p>
+            <p className="text-[13px] font-semibold text-error">That isn't a number yet.</p>
           )}
         </div>
       )}
@@ -407,20 +532,20 @@ function Palette({
 
   return (
     <div className="space-y-5">
-      <div className="grid grid-cols-2 gap-2 text-xs">
-        <div className="flex items-center gap-2"><span className="h-3 w-3 rounded bg-success" /> Answered <b className="ml-auto text-foreground">{counts.answered}</b></div>
-        <div className="flex items-center gap-2"><span className="h-3 w-3 rounded bg-red-500/30 border border-red-500/40" /> Skipped <b className="ml-auto text-foreground">{counts.skipped}</b></div>
-        <div className="flex items-center gap-2"><span className="h-3 w-3 rounded bg-purple-400" /> For review <b className="ml-auto text-foreground">{counts.marked}</b></div>
-        <div className="flex items-center gap-2"><span className="h-3 w-3 rounded bg-secondary border border-border" /> Not seen <b className="ml-auto text-foreground">{counts.notVisited}</b></div>
+      <div className="grid grid-cols-2 gap-2 text-[13px]">
+        <div className="flex items-center gap-2"><span className="h-3 w-3 rounded bg-success shrink-0" /> Answered <b className="ml-auto text-foreground tabular-nums">{counts.answered}</b></div>
+        <div className="flex items-center gap-2"><span className="h-3 w-3 rounded bg-error/20 border border-error shrink-0" /> Skipped <b className="ml-auto text-foreground tabular-nums">{counts.skipped}</b></div>
+        <div className="flex items-center gap-2"><span className="h-3 w-3 rounded bg-build shrink-0" /> For review <b className="ml-auto text-foreground tabular-nums">{counts.marked}</b></div>
+        <div className="flex items-center gap-2"><span className="h-3 w-3 rounded bg-secondary border border-border shrink-0" /> Not seen <b className="ml-auto text-foreground tabular-nums">{counts.notVisited}</b></div>
       </div>
       {sections.map((section) => (
         <div key={section || 'all'} className="space-y-2">
-          {section && <p className="text-[11px] font-bold text-muted-foreground uppercase tracking-wider">{section}</p>}
+          {section && <p className="text-[13px] font-semibold text-muted-foreground">{section}</p>}
           <div className="grid grid-cols-5 gap-2">
             {questions.map((q, i) => ((q.section ?? '') === section ? (
-              <button key={q.id} onClick={() => onJump(i)} className={paletteClass(answers[q.id]?.status, i === current)} aria-label={`Question ${i + 1}`}>
+              <button key={q.id} type="button" onClick={() => onJump(i)} className={paletteClass(answers[q.id]?.status, i === current)} aria-label={`Question ${i + 1}`}>
                 {i + 1}
-                {isMarked(answers[q.id]?.status) && <Flag className="absolute -top-1 -right-1 w-3 h-3 text-purple-600 fill-purple-400" />}
+                {isMarked(answers[q.id]?.status) && <Flag className="absolute -top-1 -right-1 w-3 h-3 text-build fill-build" aria-hidden="true" />}
               </button>
             ) : null))}
           </div>
@@ -443,6 +568,10 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
   const queryClient = useQueryClient();
   const attemptId = initial.attemptId;
   const questions = initial.questions;
+  const extPolicy = initial.proctoring as ExtendedPolicy;
+  const calcMode = policyCalculatorMode(extPolicy);
+  const showQuestionTimer = Boolean(extPolicy.perQuestionTimer);
+  const isDark = useDocumentDarkMode();
 
   const pendingKey = `campus-pending:${attemptId}`;
   const unsyncedKey = `campus-unsynced:${attemptId}`;
@@ -497,6 +626,28 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [finishing, setFinishing] = useState(false);
   const [hasBeenFullscreen, setHasBeenFullscreen] = useState(false);
+  const [online, setOnline] = useState(typeof navigator === 'undefined' ? true : navigator.onLine);
+  const [offlineCount, setOfflineCount] = useState(() => {
+    try { return readOfflineBatch(localStorage, attemptId).length; } catch { return 0; }
+  });
+  const [replayingBatch, setReplayingBatch] = useState(false);
+
+  // Exam tools & calm accessibility preferences
+  const [prefs, setPrefs] = useState<ExamAccessibilityPrefs>(() => {
+    try { return loadExamPrefs(localStorage); } catch { return loadExamPrefs(null); }
+  });
+  const [a11yOpen, setA11yOpen] = useState(false);
+  const [instructionsOpen, setInstructionsOpen] = useState(false);
+  const [focusShortcuts, setFocusShortcuts] = useState(false);
+  const [calcOpen, setCalcOpen] = useState(false);
+  const [scratchOpen, setScratchOpen] = useState(false);
+
+  // Multi-language variants (loaded lazily via /language)
+  const [paperLang, setPaperLang] = useState('en');
+  const [availableLanguages, setAvailableLanguages] = useState<string[]>(['en']);
+  const [variants, setVariants] = useState<Record<string, LanguageVariant>>({});
+  const [langLoading, setLangLoading] = useState(false);
+
   // Coding questions: chosen language per question, and edited code per question + language.
   const [codeLang, setCodeLang] = useState<Record<string, CodeLanguage>>({});
   const [codeText, setCodeText] = useState<Record<string, string>>({});
@@ -506,7 +657,6 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
   const sectionIndex = initial.currentSection?.index ?? 0;
   const section = sections?.[sectionIndex] ?? null;
   const nextSection = sections?.[sectionIndex + 1] ?? null;
-  // "Finish section" instead of "Submit" until the last section.
   const midSections = Boolean(sections && nextSection);
 
   // Server-corrected clock: the server decides when time is up.
@@ -528,13 +678,68 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
   const codeTimer = useRef<ReturnType<typeof setTimeout>>();
   const natPending = useRef<{ qid: string; value: string } | null>(null);
   const textPending = useRef<{ qid: string; question: ExamQuestion; value: string } | null>(null);
-  /** Code typed but not yet queued (saves are debounced while typing). */
   const codePending = useRef<{ qid: string; payload: SavePayload } | null>(null);
   const finished = useRef(false);
 
   const q = questions[current];
-
   const tooLong = (x: ExamQuestion, text: string) => x.type === 'descriptive' && !!x.maxWords && countWords(text) > x.maxWords;
+
+  const updatePrefs = useCallback((next: ExamAccessibilityPrefs) => {
+    setPrefs(next);
+    try { saveExamPrefs(localStorage, next); } catch { /* ignore */ }
+    if (next.lowBandwidth !== prefs.lowBandwidth) {
+      void fetchExamPayloadMode(attemptId, next.lowBandwidth).catch(() => { /* offline ok */ });
+    }
+  }, [attemptId, prefs.lowBandwidth]);
+
+  // Discover available translation languages once (fails silently if offline or endpoint not mounted).
+  useEffect(() => {
+    let active = true;
+    switchExamLanguage(attemptId, 'en')
+      .then((res) => {
+        if (!active) return;
+        setPaperLang(res.language);
+        setAvailableLanguages(res.availableLanguages);
+        setVariants(res.variants);
+      })
+      .catch(() => { /* fallback to base snapshot language */ });
+    return () => { active = false; };
+  }, [attemptId]);
+
+  const changePaperLanguage = useCallback(async (nextLang: string) => {
+    setLangLoading(true);
+    try {
+      const res = await switchExamLanguage(attemptId, nextLang);
+      setPaperLang(res.language);
+      setAvailableLanguages(res.availableLanguages);
+      setVariants(res.variants);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Could not switch language right now.');
+    } finally {
+      setLangLoading(false);
+    }
+  }, [attemptId]);
+
+  const enqueueOffline = useCallback((qid: string, payload: SavePayload) => {
+    try {
+      const entry: OfflineBatchEntry = {
+        questionId: qid,
+        clientUpdatedAt: new Date().toISOString(),
+        ...payload,
+      };
+      const merged = mergeOfflineBatch(readOfflineBatch(localStorage, attemptId), [entry]);
+      writeOfflineBatch(localStorage, attemptId, merged);
+      setOfflineCount(merged.length);
+    } catch { /* storage blocked */ }
+  }, [attemptId]);
+
+  const removeOfflineItem = useCallback((qid: string) => {
+    try {
+      const next = readOfflineBatch(localStorage, attemptId).filter((x) => x.questionId !== qid);
+      writeOfflineBatch(localStorage, attemptId, next);
+      setOfflineCount(next.length);
+    } catch { /* storage blocked */ }
+  }, [attemptId]);
 
   const persistPending = useCallback(() => {
     try {
@@ -576,6 +781,7 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     Array.from(rejectedPayloadsRef.current.entries()).map(([qid, entry]) => [qid, entry.payload, entry.message])
   ), []);
 
+  /** Merges unsynced entries with any prior snapshot (e.g. previous timed sections) instead of overwriting. */
   const persistUnsyncedToLocal = useCallback((extraRejected: Array<[string, SavePayload, string]> = []) => {
     const entries: Record<string, SavePayload> = Object.fromEntries(pending.current.entries());
     const rejected: Record<string, { payload: SavePayload; message: string }> = {};
@@ -585,15 +791,11 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     }
     if (Object.keys(entries).length === 0) return;
     try {
-      localStorage.setItem(unsyncedKey, JSON.stringify({
-        savedAt: new Date().toISOString(),
-        entries,
-        ...(Object.keys(rejected).length > 0 ? { rejected } : {}),
-      }));
+      const merged = mergeUnsyncedBackup(localStorage.getItem(unsyncedKey), entries, rejected);
+      localStorage.setItem(unsyncedKey, JSON.stringify(merged));
     } catch { /* storage blocked or full */ }
   }, [unsyncedKey]);
 
-  /** Flushes any debounced draft timers into pending.current using answersRef to avoid stale closures. */
   const flushDraftTimers = useCallback(() => {
     let changed = false;
 
@@ -630,7 +832,6 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     if (changed) persistPending();
   }, [persistPending]);
 
-  /** Last chance to get unsaved answers in before the server scores or closes a section. */
   const drainSaves = useCallback(async (): Promise<{
     failedCount: number;
     rejectedCount: number;
@@ -650,6 +851,7 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
         if (pending.current.get(qid) === payload) {
           pending.current.delete(qid);
           rejectedPayloadsRef.current.delete(qid);
+          removeOfflineItem(qid);
           setAnswers((prev) => {
             const nextAnswers = { ...prev, [qid]: savedEntry };
             answersRef.current = nextAnswers;
@@ -659,17 +861,17 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
       } catch (e) {
         if (e instanceof CampusApiError && (e.status === 409 || e.status === 423)) {
           if (pending.current.get(qid) === payload) pending.current.delete(qid);
+          removeOfflineItem(qid);
         } else if (e instanceof CampusApiError && (e.status === 400 || e.status === 422)) {
-          // Server permanently rejected this payload; drop it from the retry queue while keeping it for recovery/local backup.
           if (pending.current.get(qid) === payload) {
             const msg = e.message || 'That answer could not be accepted by the server.';
             pending.current.delete(qid);
+            removeOfflineItem(qid);
             rejectedPayloadsRef.current.set(qid, { payload, message: msg });
             rejectedNow[qid] = msg;
             revertToLastSaved(qid);
           }
         }
-        // Keep transient/network failures in pending.current so nothing is silently lost.
       }
     }
     if (Object.keys(rejectedNow).length > 0) {
@@ -686,7 +888,7 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
       setSaveState('error');
     }
     return { failedCount, rejectedCount, rejectedEntries };
-  }, [allRejectedEntries, attemptId, flushDraftTimers, persistPending, revertToLastSaved]);
+  }, [allRejectedEntries, attemptId, flushDraftTimers, persistPending, removeOfflineItem, revertToLastSaved]);
 
   const toResult = useCallback((reason: string, unsyncedCount = 0, receipt?: SubmissionReceipt | null) => {
     exitFullscreen();
@@ -702,7 +904,6 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     });
   }, [attemptId, navigate, queryClient]);
 
-  /** Leave the current timed section: early (student's choice) or because its time is up. */
   const leaveSection = useCallback(async (mode: 'early' | 'timeout', options?: { ignoreRejected?: boolean }) => {
     if (finished.current) return;
     finished.current = true;
@@ -710,15 +911,13 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     setSubmitError(null);
     const { failedCount, rejectedCount, rejectedEntries } = await drainSaves();
     const totalUnsynced = new Set([...pending.current.keys(), ...rejectedEntries.map(([qid]) => qid)]).size;
-    if (failedCount > 0) {
-      if (mode === 'early') {
-        finished.current = false;
-        setFinishing(false);
-        const msg = `${failedCount} ${failedCount === 1 ? 'answer hasn’t' : 'answers haven’t'} saved yet. Retry syncing before finishing this section.`;
-        setSyncError(msg);
-        toast.error(msg);
-        return;
-      }
+    if (failedCount > 0 && mode === 'early') {
+      finished.current = false;
+      setFinishing(false);
+      const msg = `${failedCount} ${failedCount === 1 ? 'answer hasn’t' : 'answers haven’t'} saved yet. Retry syncing before finishing this section.`;
+      setSyncError(msg);
+      toast.error(msg);
+      return;
     }
     if (mode === 'timeout' && totalUnsynced > 0) {
       persistUnsyncedToLocal(rejectedEntries);
@@ -736,7 +935,6 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
       const view = mode === 'early' ? await finishCampusSection(attemptId) : await fetchAttemptView(attemptId);
       if (view.status === 'completed') return toResult(mode === 'early' ? 'manual' : 'timeout', mode === 'timeout' ? totalUnsynced : 0, view.receipt ?? null);
       if (view.currentSection?.index === sectionIndex) {
-        // The server's clock hasn't closed the section yet: keep going; the timer asks again.
         finished.current = false;
         setFinishing(false);
         return;
@@ -786,23 +984,22 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
         receipt = submitted?.receipt ?? null;
       }
     } catch (e) {
-      // Already submitted (time up / auto-submit) is fine; anything else, let them recover/retry.
       if (!(e instanceof CampusApiError && e.status === 409)) {
         finished.current = false;
         setFinishing(false);
-        const isValidationError = e instanceof CampusApiError && (e.status === 400 || e.status === 422);
         const msg = e instanceof Error && e.message
           ? e.message
-          : isValidationError
-            ? 'The server rejected this submission. Check your exam status or review your answers, then try again.'
-            : 'Could not submit. Check your connection and try again.';
+          : 'Could not submit. Check your connection and try again.';
         setSubmitError(msg);
         toast.error(msg);
         return;
       }
     }
     if (totalUnsynced === 0) {
-      try { sessionStorage.removeItem(pendingKey); } catch { /* ignore */ }
+      try {
+        sessionStorage.removeItem(pendingKey);
+        writeOfflineBatch(localStorage, attemptId, []);
+      } catch { /* ignore */ }
     }
     toResult(reason, reason === 'manual' ? failedCount : totalUnsynced, receipt);
   }, [attemptId, drainSaves, pendingKey, persistUnsyncedToLocal, toResult]);
@@ -827,6 +1024,7 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
         if (pending.current.get(qid) === payload) {
           pending.current.delete(qid);
           rejectedPayloadsRef.current.delete(qid);
+          removeOfflineItem(qid);
           persistPending();
           setRejectedAnswers((prev) => {
             if (!(qid in prev)) return prev;
@@ -834,7 +1032,6 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
             delete nextMap[qid];
             return nextMap;
           });
-          // Only trust the server's status if nothing newer was queued meanwhile.
           setAnswers((prev) => {
             const nextAnswers = { ...prev, [qid]: savedEntry };
             answersRef.current = nextAnswers;
@@ -852,6 +1049,7 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
         if (e instanceof CampusApiError && e.status === 409) {
           if (pending.current.get(qid) === payload) {
             pending.current.delete(qid);
+            removeOfflineItem(qid);
             persistPending();
           }
           void finish('timeout');
@@ -860,6 +1058,7 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
         if (e instanceof CampusApiError && e.status === 423) {
           if (pending.current.get(qid) === payload) {
             pending.current.delete(qid);
+            removeOfflineItem(qid);
             persistPending();
           }
           void leaveSection('timeout');
@@ -869,17 +1068,18 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
           if (pending.current.get(qid) === payload) {
             const msg = e.message || 'That answer could not be saved. Review it and try again.';
             pending.current.delete(qid);
+            removeOfflineItem(qid);
             rejectedPayloadsRef.current.set(qid, { payload, message: msg });
             persistPending();
             revertToLastSaved(qid);
             setRejectedAnswers((prev) => ({ ...prev, [qid]: msg }));
-            // Never leave saveState stuck at 'error' when the retry queue is empty (prevents submit deadlock).
             setSaveState(pending.current.size === 0 ? 'idle' : 'error');
             setSyncError(pending.current.size === 0 ? null : msg);
           }
           if (pending.current.size > 0) void flush();
           return;
         }
+        enqueueOffline(qid, payload);
         setSaveState('error');
         setSyncError(e instanceof Error && e.message ? e.message : 'Network error saving your answer. Retrying…');
         clearTimeout(retryTimer.current);
@@ -890,13 +1090,50 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     try { await run; } finally {
       if (flushPromiseRef.current === run) flushPromiseRef.current = null;
     }
-  }, [attemptId, finish, leaveSection, persistPending, revertToLastSaved]);
+  }, [attemptId, enqueueOffline, finish, leaveSection, persistPending, removeOfflineItem, revertToLastSaved]);
+
+  /** Replays persisted offline batch items idempotently via POST /sync-batch. */
+  const replayOfflineQueue = useCallback(async () => {
+    let items: OfflineBatchEntry[] = [];
+    try { items = readOfflineBatch(localStorage, attemptId); } catch { items = []; }
+    if (items.length === 0) return;
+    setReplayingBatch(true);
+    try {
+      const res = await syncOfflineBatch(attemptId, items);
+      const doneIds = new Set(
+        res.results.filter((r) => r.status === 'saved' || r.status === 'locked' || r.status === 'rejected' || r.status === 'closed').map((r) => r.questionId),
+      );
+      const remainingItems = items.filter((i) => !doneIds.has(i.questionId));
+      writeOfflineBatch(localStorage, attemptId, remainingItems);
+      setOfflineCount(remainingItems.length);
+      for (const r of res.results) {
+        if (r.status === 'saved') {
+          pending.current.delete(r.questionId);
+          rejectedPayloadsRef.current.delete(r.questionId);
+        } else if (r.status === 'rejected' && r.message) {
+          pending.current.delete(r.questionId);
+          setRejectedAnswers((prev) => ({ ...prev, [r.questionId]: r.message! }));
+        }
+      }
+      persistPending();
+      if (pending.current.size === 0 && remainingItems.length === 0) {
+        setSaveState('saved');
+        setSyncError(null);
+      }
+      if (res.closed) void finish('timeout');
+    } catch {
+      /* Falls back to per-item flush() retry */
+    } finally {
+      setReplayingBatch(false);
+    }
+  }, [attemptId, finish, persistPending]);
 
   const retrySaves = useCallback(async () => {
     clearTimeout(retryTimer.current);
     flushDraftTimers();
+    await replayOfflineQueue();
     await flush();
-  }, [flush, flushDraftTimers]);
+  }, [flush, flushDraftTimers, replayOfflineQueue]);
 
   const reloadAttemptStatus = useCallback(async () => {
     try {
@@ -943,7 +1180,6 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
       return nextMap;
     });
     setAnswers((prev) => {
-      // The server keeps saved code/nat/text/options when a save doesn't send them.
       const code = payload.code !== undefined ? payload.code : prev[qid]?.code ?? null;
       const language = payload.language !== undefined ? payload.language : prev[qid]?.language ?? null;
       const text = payload.textValue !== undefined ? payload.textValue : prev[qid]?.text_value ?? null;
@@ -969,14 +1205,14 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     void flush();
   }, [flush, persistPending]);
 
-  // Hydrate any unsynced answers left in sessionStorage on mount and flush them.
+  // Hydrate unsynced answers from sessionStorage + offline batch queue on mount.
   useEffect(() => {
     const stored = readStoredPending();
     if (stored.length > 0) {
       for (const [qid, payload] of stored) pending.current.set(qid, payload);
       persistPending();
-      void flush();
     }
+    void retrySaves();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -988,7 +1224,11 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
   }, [queueSave]);
 
   useEffect(() => {
-    const online = () => void flush();
+    const onOnline = () => {
+      setOnline(true);
+      void retrySaves();
+    };
+    const onOffline = () => setOnline(false);
     const onPageHide = () => {
       if (finished.current) return;
       flushDraftTimers();
@@ -997,14 +1237,16 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
         flushPendingKeepalive(attemptId, Array.from(pending.current.entries()));
       }
     };
-    window.addEventListener('online', online);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
     window.addEventListener('pagehide', onPageHide);
     return () => {
-      window.removeEventListener('online', online);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
       window.removeEventListener('pagehide', onPageHide);
       clearTimeout(retryTimer.current); clearTimeout(natTimer.current); clearTimeout(codeTimer.current); clearTimeout(textTimer.current);
     };
-  }, [attemptId, flush, flushDraftTimers, persistPending]);
+  }, [attemptId, flushDraftTimers, persistPending, retrySaves]);
 
   // ── Timer ──
   const warned = useRef({ five: false, one: false });
@@ -1015,7 +1257,6 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
       const where = sections ? ' in this section' : '';
       if (left <= 300 && left > 60 && !warned.current.five) { warned.current.five = true; toast.warning(`5 minutes left${where}.`); }
       if (left <= 60 && left > 0 && !warned.current.one) { warned.current.one = true; toast.warning(`1 minute left${where}. Your answers are saved.`); }
-      // A short grace lets the server's clock decide, so the attempt is recorded as timed out, not submitted early.
       if (left <= -1.5) void (sections ? leaveSection('timeout') : finish('timeout'));
     }, 1000);
     return () => clearInterval(id);
@@ -1032,8 +1273,7 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current]);
 
-  // ── Heartbeat: lets invigilators see who is still connected; also notices
-  // an attempt ended elsewhere (an invigilator, or another tab). ──
+  // ── Heartbeat ──
   useEffect(() => {
     const id = setInterval(() => {
       if (finished.current) return;
@@ -1072,7 +1312,7 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
       } else if (res.severity && SIGNAL_NOTICE[type]) {
         toast.warning(SIGNAL_NOTICE[type]);
       }
-    } catch { /* offline: the server still enforces the clock; nothing to do */ }
+    } catch { /* offline */ }
   }, [attemptId, finish, initial.proctoring.maxViolations]);
 
   const lockdown = useLockdown({
@@ -1089,46 +1329,134 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     onCameraOff: () => void onProctorEvent('camera_off'),
   });
 
-  if (!q) return null;
-  const a = answers[q.id];
-  const marked = isMarked(a?.status);
-
-  // ── Coding helpers ──
+  // ── Helpers for active question ──
   const savedCode = (x: ExamQuestion, lang: CodeLanguage) => (answers[x.id]?.language === lang ? answers[x.id]?.code ?? undefined : undefined);
   const langOf = (x: ExamQuestion): CodeLanguage =>
     codeLang[x.id] ?? answers[x.id]?.language ?? x.languages?.[0] ?? 'python';
-  /** The student's own code for this language, if they wrote any (undefined = still the starter). */
   const ownCode = (x: ExamQuestion, lang: CodeLanguage) => codeText[`${x.id}:${lang}`] ?? savedCode(x, lang);
   const editorCode = (x: ExamQuestion, lang: CodeLanguage) => ownCode(x, lang) ?? x.starterCode?.[lang] ?? '';
 
-  const payloadFor = (overrides: Partial<{ selected: string[]; nat: string; marked: boolean }> = {}): SavePayload => {
-    const m = overrides.marked ?? marked;
-    if (q.type === 'coding') {
-      const lang = langOf(q);
-      const own = ownCode(q, lang);
-      // Without code of their own in this language, leave the saved answer as it is.
+  const payloadFor = useCallback((targetQ: ExamQuestion, overrides: Partial<{ selected: string[]; nat: string; marked: boolean }> = {}): SavePayload => {
+    const targetAns = answersRef.current[targetQ.id];
+    const m = overrides.marked ?? isMarked(targetAns?.status);
+    if (targetQ.type === 'coding') {
+      const lang = langOf(targetQ);
+      const own = ownCode(targetQ, lang);
       return own !== undefined ? { code: own, language: lang, markedForReview: m } : { markedForReview: m };
     }
-    if (TEXT_TYPES.has(q.type)) return { textValue: textDraft.trim() ? textDraft : null, markedForReview: m };
-    if (q.type === 'nat') {
+    if (TEXT_TYPES.has(targetQ.type)) return { textValue: textDraft.trim() ? textDraft : null, markedForReview: m };
+    if (targetQ.type === 'nat') {
       const raw = (overrides.nat ?? natDraft).trim();
       if (raw === '') return { natValue: null, markedForReview: m };
       const n = Number(raw);
-      // Never coerce a non-empty invalid draft to null — preserve the last valid saved number.
       if (!Number.isFinite(n) || /[.eE+-]$/.test(raw)) return { markedForReview: m };
       return { natValue: n, markedForReview: m };
     }
-    const sel = overrides.selected ?? a?.selected_options ?? [];
+    const sel = overrides.selected ?? targetAns?.selected_options ?? [];
     return { selectedOptions: sel.length ? sel : null, markedForReview: m };
-  };
+  }, [codeLang, codeText, natDraft, textDraft]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const onSelect = (optionId: string) => {
-    const prev = a?.selected_options ?? [];
+  const commitNatNow = useCallback(() => {
+    if (!q || q.type !== 'nat') return;
+    clearTimeout(natTimer.current);
+    natPending.current = null;
+    const raw = natDraft.trim();
+    if (raw !== '' && (!Number.isFinite(Number(raw)) || /[.eE+-]$/.test(raw))) return;
+    const p = payloadFor(q);
+    const savedValue = answersRef.current[q.id]?.nat_value ?? null;
+    if (p.natValue !== undefined && p.natValue !== savedValue) queueSave(q.id, p);
+  }, [natDraft, payloadFor, q, queueSave]);
+
+  const commitTextNow = useCallback(() => {
+    if (!q || !TEXT_TYPES.has(q.type)) return;
+    clearTimeout(textTimer.current);
+    textPending.current = null;
+    if (tooLong(q, textDraft)) return;
+    const saved = answersRef.current[q.id]?.text_value ?? '';
+    if (textDraft !== saved) queueSave(q.id, payloadFor(q));
+  }, [payloadFor, q, queueSave, textDraft]);
+
+  const commitDrafts = useCallback(() => {
+    commitNatNow();
+    commitTextNow();
+    commitCode();
+  }, [commitCode, commitNatNow, commitTextNow]);
+
+  const go = useCallback((i: number) => {
+    commitDrafts();
+    setCurrent(Math.max(0, Math.min(questions.length - 1, i)));
+    setPaletteOpen(false);
+  }, [commitDrafts, questions.length]);
+
+  const onSelect = useCallback((optionId: string) => {
+    if (!q) return;
+    const prev = answersRef.current[q.id]?.selected_options ?? [];
     const selected = SINGLE.has(q.type)
       ? (prev[0] === optionId ? [] : [optionId])
       : prev.includes(optionId) ? prev.filter((o) => o !== optionId) : [...prev, optionId];
-    queueSave(q.id, payloadFor({ selected }));
-  };
+    queueSave(q.id, payloadFor(q, { selected }));
+  }, [payloadFor, q, queueSave]);
+
+  const toggleMark = useCallback(() => {
+    if (!q) return;
+    commitCode();
+    queueSave(q.id, payloadFor(q, { marked: !isMarked(answersRef.current[q.id]?.status) }));
+  }, [commitCode, payloadFor, q, queueSave]);
+
+  const explicitSave = useCallback(async () => {
+    if (!q) return;
+    commitDrafts();
+    const p = payloadFor(q);
+    queueSave(q.id, p);
+    await retrySaves();
+  }, [commitDrafts, payloadFor, q, queueSave, retrySaves]);
+
+  // ── Keyboard navigation (E2.01: N/P, M, S, 1-4, ?) ──
+  useEffect(() => {
+    if (finishing || confirmOpen || warning !== null || lockdown.blocked) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (shouldIgnoreExamShortcut(e.target as HTMLElement | null)) return;
+      if (calcOpen || scratchOpen || instructionsOpen) {
+        if (e.key === '?' && instructionsOpen) {
+          e.preventDefault();
+          setInstructionsOpen(false);
+        }
+        return;
+      }
+      const key = e.key.toLowerCase();
+      if (key === 'n') {
+        e.preventDefault();
+        if (current < questions.length - 1) go(current + 1);
+      } else if (key === 'p') {
+        e.preventDefault();
+        if (current > 0) go(current - 1);
+      } else if (key === 'm') {
+        e.preventDefault();
+        toggleMark();
+      } else if (key === 's') {
+        e.preventDefault();
+        void explicitSave();
+      } else if (e.key === '?') {
+        e.preventDefault();
+        setFocusShortcuts(true);
+        setInstructionsOpen(true);
+      } else if (q && (q.type === 'mcq' || q.type === 'msq' || q.type === 'tf') && ['1', '2', '3', '4'].includes(key)) {
+        const idx = Number(key) - 1;
+        const optList = variants[q.id]?.options ?? q.options;
+        if (optList && optList[idx]) {
+          e.preventDefault();
+          onSelect(optList[idx].id);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [calcOpen, confirmOpen, current, explicitSave, finishing, go, instructionsOpen, lockdown.blocked, onSelect, q, questions.length, scratchOpen, toggleMark, variants, warning]);
+
+  if (!q) return null;
+  const a = answers[q.id];
+  const marked = isMarked(a?.status);
 
   const onNat = (value: string) => {
     setNatDraft(value);
@@ -1144,17 +1472,6 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     }, 600);
   };
 
-  const commitNatNow = () => {
-    if (q.type !== 'nat') return;
-    clearTimeout(natTimer.current);
-    natPending.current = null;
-    const raw = natDraft.trim();
-    if (raw !== '' && (!Number.isFinite(Number(raw)) || /[.eE+-]$/.test(raw))) return;
-    const p = payloadFor();
-    const savedValue = a?.nat_value ?? null;
-    if (p.natValue !== undefined && p.natValue !== savedValue) queueSave(q.id, p);
-  };
-
   const onText = (value: string) => {
     setTextDraft(value);
     clearTimeout(textTimer.current);
@@ -1163,20 +1480,10 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     textPending.current = { qid, question, value };
     textTimer.current = setTimeout(() => {
       textPending.current = null;
-      if (tooLong(question, value)) return; // the server would refuse it; the counter says why
+      if (tooLong(question, value)) return;
       queueSave(qid, { textValue: value.trim() ? value : null, markedForReview: isMarked(answersRef.current[qid]?.status) });
     }, 800);
   };
-  const commitTextNow = () => {
-    if (!TEXT_TYPES.has(q.type)) return;
-    clearTimeout(textTimer.current);
-    textPending.current = null;
-    if (tooLong(q, textDraft)) return;
-    const saved = a?.text_value ?? '';
-    if (textDraft !== saved) queueSave(q.id, payloadFor());
-  };
-
-  const commitDrafts = () => { commitNatNow(); commitTextNow(); commitCode(); };
 
   const onCode = (value: string) => {
     const lang = langOf(q);
@@ -1190,7 +1497,6 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
   const onLanguage = (lang: CodeLanguage) => {
     commitCode();
     setCodeLang((prev) => ({ ...prev, [q.id]: lang }));
-    // Switching to a language they already wrote code in makes that the answer.
     const own = ownCode(q, lang);
     if (own !== undefined) queueSave(q.id, { code: own, language: lang, markedForReview: marked });
   };
@@ -1205,13 +1511,6 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     }
   };
 
-  const go = (i: number) => {
-    commitDrafts();
-    setCurrent(Math.max(0, Math.min(questions.length - 1, i)));
-    setPaletteOpen(false);
-  };
-
-  const toggleMark = () => { commitCode(); queueSave(q.id, payloadFor({ marked: !marked })); };
   const clear = () => {
     setNatDraft('');
     setTextDraft('');
@@ -1227,8 +1526,8 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     }
     queueSave(q.id, TEXT_TYPES.has(q.type) ? { textValue: null, markedForReview: marked } : { selectedOptions: null, natValue: null, markedForReview: marked });
   };
-  const coding = q.type === 'coding';
 
+  const coding = q.type === 'coding';
   const answeredCount = questions.filter((x) => isAnswered(answers[x.id]?.status)).length;
   const markedCount = questions.filter((x) => isMarked(answers[x.id]?.status)).length;
   const rejectedEntries = questions
@@ -1236,84 +1535,145 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     .filter((entry): entry is { qid: string; number: number; message: string } => Boolean(entry.message));
   const low = remaining <= 60;
   const lowish = remaining <= 300;
+  const pendingDisplayCount = Math.max(pending.current.size, offlineCount);
 
   return (
-    <div className={cn('flex flex-col h-[100dvh] bg-background', initial.proctoring.enabled && initial.proctoring.blockClipboard && 'select-none')}>
-      {/* Header */}
-      <header className="flex items-center gap-3 border-b border-border/60 px-4 sm:px-6 h-14 bg-card shrink-0">
+    <div
+      style={prefs.highContrast ? (isDark ? HIGH_CONTRAST_DARK : HIGH_CONTRAST_LIGHT) : undefined}
+      className={cn(
+        'flex flex-col h-[100dvh] bg-background text-foreground',
+        initial.proctoring.enabled && initial.proctoring.blockClipboard && 'select-none',
+      )}
+    >
+      {/* Calm, distraction-free header */}
+      <header className="flex items-center gap-2 sm:gap-3 border-b border-border px-3 sm:px-6 min-h-16 py-2 bg-card shrink-0">
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] text-muted-foreground font-semibold uppercase tracking-wider truncate">{collegeName ?? 'College test'}</p>
-          <h1 className="text-sm font-bold text-foreground truncate">{initial.assignment.title}</h1>
-          {section && sections && (
-            <p className="text-[11px] font-semibold text-primary truncate flex items-center gap-1">
-              <Layers className="w-3 h-3" /> Section {sectionIndex + 1} of {sections.length} · {section.name}
-            </p>
-          )}
+          <h1 className="text-[16px] font-bold text-foreground truncate">{initial.assignment.title}</h1>
+          <p className="text-[13px] text-muted-foreground truncate">
+            {collegeName ?? 'College test'}
+            {section && sections ? ` · Section ${sectionIndex + 1} of ${sections.length}: ${section.name}` : ''}
+          </p>
         </div>
 
-        <div className="hidden md:flex items-center gap-1.5 text-xs text-muted-foreground" aria-live="polite">
-          {saveState === 'saving' && <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Saving…</>}
-          {saveState === 'saved' && <><CheckCircle2 className="w-3.5 h-3.5 text-success" /> All answers saved</>}
-          {saveState === 'error' && (
-            <span className="text-red-600 dark:text-red-400 flex items-center gap-2">
-              <CloudOff className="w-3.5 h-3.5" aria-hidden="true" /> Not saved, retrying
-              <button
-                type="button"
-                onClick={() => void retrySaves()}
-                className="underline font-semibold hover:text-red-700 dark:hover:text-red-300"
-              >
-                Retry now
-              </button>
+        <div className="hidden xl:flex items-center gap-1.5 text-[13px] text-muted-foreground" aria-live="polite">
+          {saveState === 'saving' && <><Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> Saving…</>}
+          {saveState === 'saved' && pendingDisplayCount === 0 && <><CheckCircle2 className="w-4 h-4 text-success-text" aria-hidden="true" /> Saved</>}
+          {(saveState === 'error' || pendingDisplayCount > 0) && (
+            <span className="text-error font-semibold flex items-center gap-1.5">
+              <CloudOff className="w-4 h-4" aria-hidden="true" /> {pendingDisplayCount > 0 ? `${pendingDisplayCount} queued` : 'Retry needed'}
             </span>
           )}
         </div>
 
+        <ExamLanguageSelector
+          value={paperLang}
+          available={availableLanguages}
+          loading={langLoading}
+          onChange={(lang) => void changePaperLanguage(lang)}
+        />
+
+        {calcMode && (
+          <button
+            type="button"
+            onClick={() => setCalcOpen(true)}
+            aria-label={`Open ${calcMode} calculator`}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-background px-3 text-[13px] font-semibold text-foreground hover:bg-secondary shrink-0"
+          >
+            <Calculator className="w-4 h-4" aria-hidden="true" />
+            <span className="hidden lg:inline">Calculator</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setScratchOpen(true)}
+          aria-label="Open rough work scratchpad"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-background px-3 text-[13px] font-semibold text-foreground hover:bg-secondary shrink-0"
+        >
+          <NotebookPen className="w-4 h-4" aria-hidden="true" />
+          <span className="hidden lg:inline">Scratchpad</span>
+        </button>
+
+        <button
+          type="button"
+          aria-pressed={a11yOpen}
+          onClick={() => setA11yOpen((o) => !o)}
+          aria-label="Reading and connection settings"
+          className={cn(
+            'inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[13px] font-semibold shrink-0',
+            a11yOpen ? 'border-ink bg-ink text-ink-foreground' : 'border-border bg-background text-foreground hover:bg-secondary',
+          )}
+        >
+          <SlidersHorizontal className="w-4 h-4" aria-hidden="true" />
+          <span className="hidden xl:inline">Display</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            setFocusShortcuts(false);
+            setInstructionsOpen(true);
+          }}
+          aria-label="Instructions and shortcuts"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-background px-3 text-[13px] font-semibold text-foreground hover:bg-secondary shrink-0"
+        >
+          <Keyboard className="w-4 h-4" aria-hidden="true" />
+          <span className="hidden xl:inline">Help</span>
+        </button>
+
         {initial.proctoring.enabled && (
           <div
             className={cn(
-              'flex items-center gap-1.5 text-xs font-bold px-2.5 py-1 rounded-lg',
-              violations > 0 ? 'bg-red-500/10 text-red-600 dark:text-red-400' : 'bg-secondary text-muted-foreground',
+              'hidden sm:flex min-h-11 items-center gap-1.5 text-[13px] font-semibold px-3 rounded-full border tabular-nums',
+              violations > 0 ? 'border-error bg-error/10 text-error' : 'border-border bg-secondary text-foreground',
             )}
             title="Violations recorded"
           >
-            <ShieldAlert className="w-3.5 h-3.5" />
+            <ShieldAlert className="w-4 h-4" aria-hidden="true" />
             {violations}{initial.proctoring.maxViolations !== null ? `/${initial.proctoring.maxViolations}` : ''}
           </div>
         )}
 
         <div
           className={cn(
-            'flex items-center gap-1.5 font-mono text-base font-bold px-3 py-1 rounded-lg tabular-nums',
-            low ? 'bg-destructive text-destructive-foreground animate-pulse' : lowish ? 'bg-reward/15 text-reward' : 'bg-secondary text-foreground',
+            'flex min-h-11 items-center gap-1.5 font-mono text-[15px] font-bold px-3 rounded-full border tabular-nums shrink-0',
+            low
+              ? 'border-error bg-error text-error-foreground'
+              : lowish
+                ? 'border-border bg-learn/15 text-reward-text'
+                : 'border-border bg-secondary text-foreground',
           )}
           aria-label={sections ? 'Time left in this section' : 'Time left'}
         >
-          <Clock className="w-4 h-4" /> {formatClock(remaining)}
+          <Clock className="w-4 h-4" aria-hidden="true" /> {formatClock(remaining)}
         </div>
 
-        <Button size="sm" variant={midSections ? 'default' : 'destructive'} className="hidden sm:inline-flex" onClick={() => { commitDrafts(); setConfirmOpen(true); }} disabled={finishing}>
+        <Button
+          className={cn(
+            'hidden sm:inline-flex min-h-11 rounded-full px-5 text-[14px] font-semibold shrink-0',
+            midSections
+              ? 'bg-ink text-ink-foreground hover:bg-ink/90'
+              : 'bg-error text-error-foreground hover:bg-error/90',
+          )}
+          onClick={() => { commitDrafts(); setConfirmOpen(true); }}
+          disabled={finishing}
+        >
           {midSections ? 'Finish section' : 'Submit'}
         </Button>
       </header>
 
-      {(saveState === 'error' || syncError) && (
-        <div role="status" className={cn('bg-error/10 text-error text-[13px] px-4 py-2 flex items-center justify-between gap-2', !syncError && 'md:hidden')}>
-          <span className="flex items-center gap-1.5 min-w-0">
-            <CloudOff className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span className="truncate">{syncError || 'Some answers haven’t saved. Keep this tab open while we retry.'}</span>
-          </span>
-          <button
-            type="button"
-            onClick={() => void retrySaves()}
-            className="min-h-11 px-2 shrink-0 underline font-semibold"
-          >
-            Retry now
-          </button>
-        </div>
-      )}
+      {a11yOpen && <ExamAccessibilityBar prefs={prefs} onChange={updatePrefs} />}
+
+      <ExamConnectionBanner
+        online={online}
+        pendingCount={pendingDisplayCount}
+        syncError={syncError}
+        syncing={saveState === 'saving' || replayingBatch}
+        onRetry={() => void retrySaves()}
+      />
 
       {(submitError || rejectedEntries.length > 0) && (
-        <div role="alert" className="border-b border-border bg-learn/15 px-4 py-2.5 text-[13px] text-reward-text flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div role="alert" className="border-b border-border bg-learn/15 px-4 sm:px-6 py-2.5 text-[13px] text-reward-text flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0 space-y-0.5">
             {submitError && <p className="font-semibold text-foreground">{submitError}</p>}
             {rejectedEntries.length > 0 && (
@@ -1359,84 +1719,172 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
           <main className="flex-1 overflow-y-auto lg:overflow-hidden">
             <CodingQuestion
               key={q.id}
-              q={q} index={current} total={questions.length}
-              language={langOf(q)} code={editorCode(q, langOf(q))}
-              onCode={onCode} onLanguage={onLanguage} onReset={clear} run={runCode}
+              q={variants[q.id] ? { ...q, body: variants[q.id].body, options: variants[q.id].options } : q}
+              index={current}
+              total={questions.length}
+              language={langOf(q)}
+              code={editorCode(q, langOf(q))}
+              onCode={onCode}
+              onLanguage={onLanguage}
+              onReset={clear}
+              run={runCode}
             />
           </main>
         ) : (
           <main className="flex-1 overflow-y-auto">
             <div className="max-w-3xl mx-auto p-4 sm:p-8 pb-28">
-              <QuestionView q={q} index={current} total={questions.length} answer={a} natDraft={natDraft} onSelect={onSelect} onNat={onNat} textDraft={textDraft} onText={onText} />
+              <QuestionView
+                attemptId={attemptId}
+                q={q}
+                variant={variants[q.id]}
+                index={current}
+                total={questions.length}
+                answer={a}
+                natDraft={natDraft}
+                onSelect={onSelect}
+                onNat={onNat}
+                textDraft={textDraft}
+                onText={onText}
+                fontScale={prefs.fontScale}
+                showQuestionTimer={showQuestionTimer}
+              />
             </div>
           </main>
         )}
 
-        <aside className={cn(coding ? 'hidden xl:block' : 'hidden lg:block', 'w-72 shrink-0 border-l border-border/60 bg-card p-5 overflow-y-auto space-y-5')}>
+        <aside className={cn(coding ? 'hidden xl:block' : 'hidden lg:block', 'w-72 shrink-0 border-l border-border bg-card p-5 overflow-y-auto space-y-5')}>
           <Palette questions={questions} answers={answers} current={current} onJump={go} />
-          <Button className="w-full" variant={midSections ? 'default' : 'destructive'} onClick={() => { commitDrafts(); setConfirmOpen(true); }} disabled={finishing}>{midSections ? 'Finish section' : 'Submit test'}</Button>
+          <Button
+            className={cn(
+              'w-full min-h-11 rounded-full font-semibold',
+              midSections ? 'bg-ink text-ink-foreground hover:bg-ink/90' : 'bg-error text-error-foreground hover:bg-error/90',
+            )}
+            onClick={() => { commitDrafts(); setConfirmOpen(true); }}
+            disabled={finishing}
+          >
+            {midSections ? 'Finish section' : 'Submit test'}
+          </Button>
         </aside>
       </div>
 
-      {/* Footer actions */}
-      <footer className="border-t border-border/60 bg-card px-3 sm:px-6 py-3 shrink-0">
-        <div className="max-w-3xl mx-auto lg:max-w-none flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => go(current - 1)} disabled={current === 0} aria-label="Previous question">
-            <ArrowLeft className="w-4 h-4 sm:mr-1.5" /><span className="hidden sm:inline">Previous</span>
+      {/* Footer actions (all min-h-11, calm explicit Save button) */}
+      <footer className="border-t border-border bg-card px-3 sm:px-6 py-3 shrink-0">
+        <div className="max-w-3xl mx-auto lg:max-w-none flex flex-wrap items-center gap-2">
+          <Button variant="outline" className="min-h-11 rounded-full" onClick={() => go(current - 1)} disabled={current === 0} aria-label="Previous question">
+            <ArrowLeft className="w-4 h-4 sm:mr-1.5" aria-hidden="true" /><span className="hidden sm:inline">Previous</span>
           </Button>
-          <Button variant="ghost" size="sm" onClick={clear} disabled={!isAnswered(a?.status) && natDraft === '' && textDraft === ''}>
-            <Eraser className="w-4 h-4 sm:mr-1.5" /><span className="hidden sm:inline">Clear</span>
+          <Button variant="outline" className="min-h-11 rounded-full" onClick={() => void explicitSave()} disabled={saveState === 'saving'}>
+            {saveState === 'saving' ? (
+              <Loader2 className="w-4 h-4 sm:mr-1.5 animate-spin" aria-hidden="true" />
+            ) : (
+              <Save className="w-4 h-4 sm:mr-1.5" aria-hidden="true" />
+            )}
+            <span>Save</span>
           </Button>
-          <Button variant={marked ? 'secondary' : 'ghost'} size="sm" onClick={toggleMark} className={cn(marked && 'text-purple-600 dark:text-purple-300')}>
-            <Flag className={cn('w-4 h-4 sm:mr-1.5', marked && 'fill-current')} /><span className="hidden sm:inline">{marked ? 'Marked' : 'Mark for review'}</span>
+          <Button variant="ghost" className="min-h-11 rounded-full" onClick={clear} disabled={!isAnswered(a?.status) && natDraft === '' && textDraft === ''}>
+            <Eraser className="w-4 h-4 sm:mr-1.5" aria-hidden="true" /><span className="hidden sm:inline">Clear</span>
           </Button>
-          <Button variant="outline" size="sm" className="lg:hidden" onClick={() => setPaletteOpen(true)} aria-label="All questions">
-            <LayoutGrid className="w-4 h-4 mr-1.5" /> {answeredCount}/{questions.length}
+          <Button
+            variant="outline"
+            className={cn('min-h-11 rounded-full', marked && 'border-build bg-build/15 text-foreground')}
+            onClick={toggleMark}
+          >
+            <Flag className={cn('w-4 h-4 sm:mr-1.5', marked && 'text-build fill-build')} aria-hidden="true" />
+            <span className="hidden sm:inline">{marked ? 'Marked' : 'Mark for review'}</span>
+          </Button>
+          <Button variant="outline" className="min-h-11 rounded-full lg:hidden tabular-nums" onClick={() => setPaletteOpen(true)} aria-label="All questions">
+            <LayoutGrid className="w-4 h-4 mr-1.5" aria-hidden="true" /> {answeredCount}/{questions.length}
           </Button>
           <div className="flex-1" />
           {current < questions.length - 1 ? (
-            <Button size="sm" onClick={() => go(current + 1)}>Next <ArrowRight className="w-4 h-4 ml-1.5" /></Button>
+            <Button className="min-h-11 rounded-full bg-ink text-ink-foreground hover:bg-ink/90 px-5" onClick={() => go(current + 1)}>
+              Next <ArrowRight className="w-4 h-4 ml-1.5" aria-hidden="true" />
+            </Button>
           ) : (
-            <Button size="sm" variant={midSections ? 'default' : 'destructive'} onClick={() => { commitDrafts(); setConfirmOpen(true); }} disabled={finishing}>{midSections ? 'Finish section' : 'Finish test'}</Button>
+            <Button
+              className={cn(
+                'min-h-11 rounded-full px-5 font-semibold',
+                midSections ? 'bg-ink text-ink-foreground hover:bg-ink/90' : 'bg-error text-error-foreground hover:bg-error/90',
+              )}
+              onClick={() => { commitDrafts(); setConfirmOpen(true); }}
+              disabled={finishing}
+            >
+              {midSections ? 'Finish section' : 'Finish test'}
+            </Button>
           )}
         </div>
       </footer>
 
       {/* Mobile palette */}
       <Sheet open={paletteOpen} onOpenChange={setPaletteOpen}>
-        <SheetContent side="bottom" className="max-h-[80vh] overflow-y-auto rounded-t-2xl">
+        <SheetContent side="bottom" className="max-h-[80vh] overflow-y-auto rounded-t-2xl bg-card border-t border-border">
           <SheetHeader><SheetTitle>All questions</SheetTitle></SheetHeader>
           <div className="pt-4 space-y-5">
             <Palette questions={questions} answers={answers} current={current} onJump={go} />
-            <Button className="w-full" variant={midSections ? 'default' : 'destructive'} onClick={() => { setPaletteOpen(false); commitDrafts(); setConfirmOpen(true); }}>{midSections ? 'Finish section' : 'Submit test'}</Button>
+            <Button
+              className={cn(
+                'w-full min-h-11 rounded-full font-semibold',
+                midSections ? 'bg-ink text-ink-foreground hover:bg-ink/90' : 'bg-error text-error-foreground hover:bg-error/90',
+              )}
+              onClick={() => { setPaletteOpen(false); commitDrafts(); setConfirmOpen(true); }}
+            >
+              {midSections ? 'Finish section' : 'Submit test'}
+            </Button>
           </div>
         </SheetContent>
       </Sheet>
 
+      {/* Instructions & shortcuts drawer */}
+      <ExamInstructionsSheet
+        open={instructionsOpen}
+        onOpenChange={setInstructionsOpen}
+        title={initial.assignment.title}
+        instructions={initial.assignment.instructions}
+        proctoring={initial.proctoring}
+        focusShortcuts={focusShortcuts}
+      />
+
+      {/* Permitted calculator — strictly rendered only when policy allows */}
+      {calcMode && (
+        <ExamCalculator open={calcOpen} onOpenChange={setCalcOpen} mode={calcMode} />
+      )}
+
+      {/* Persistent rough-work scratchpad */}
+      <ExamScratchpad attemptId={attemptId} open={scratchOpen} onOpenChange={setScratchOpen} />
+
       {/* Submit confirmation */}
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-        <AlertDialogContent>
+        <AlertDialogContent className="bg-card border border-border">
           <AlertDialogHeader>
             <AlertDialogTitle>{midSections ? `Finish ${section?.name}?` : 'Submit your test?'}</AlertDialogTitle>
             <AlertDialogDescription asChild>
-              <div className="space-y-3 text-sm">
+              <div className="space-y-3 text-[14px]">
                 <div className="grid grid-cols-3 gap-2 text-center">
-                  <div className="rounded-xl bg-success/10 p-2"><p className="text-lg font-bold text-success">{answeredCount}</p><p className="text-[11px]">Answered</p></div>
-                  <div className="rounded-xl bg-secondary p-2"><p className="text-lg font-bold text-foreground">{questions.length - answeredCount}</p><p className="text-[11px]">Unanswered</p></div>
-                  <div className="rounded-xl bg-purple-500/10 p-2"><p className="text-lg font-bold text-purple-600 dark:text-purple-300">{markedCount}</p><p className="text-[11px]">For review</p></div>
+                  <div className="rounded-xl border border-border bg-success/15 p-2.5">
+                    <p className="text-[18px] font-bold text-success-text tabular-nums">{answeredCount}</p>
+                    <p className="text-[13px] text-foreground">Answered</p>
+                  </div>
+                  <div className="rounded-xl border border-border bg-secondary p-2.5">
+                    <p className="text-[18px] font-bold text-foreground tabular-nums">{questions.length - answeredCount}</p>
+                    <p className="text-[13px] text-muted-foreground">Unanswered</p>
+                  </div>
+                  <div className="rounded-xl border border-border bg-build/15 p-2.5">
+                    <p className="text-[18px] font-bold text-foreground tabular-nums">{markedCount}</p>
+                    <p className="text-[13px] text-foreground">For review</p>
+                  </div>
                 </div>
                 {midSections ? (
-                  <p>You still have <strong className="text-foreground">{formatClock(remaining)}</strong> in this section. You can't come back to it. <strong className="text-foreground">{nextSection?.name}</strong> starts right away with its own {Math.round((nextSection?.durationSeconds ?? 0) / 60)} {Math.round((nextSection?.durationSeconds ?? 0) / 60) === 1 ? 'minute' : 'minutes'}.</p>
+                  <p className="text-foreground">You still have <strong className="tabular-nums">{formatClock(remaining)}</strong> in this section. You can't come back to it. <strong>{nextSection?.name}</strong> starts right away with its own {Math.round((nextSection?.durationSeconds ?? 0) / 60)} {Math.round((nextSection?.durationSeconds ?? 0) / 60) === 1 ? 'minute' : 'minutes'}.</p>
                 ) : (
-                  <p>You still have <strong className="text-foreground">{formatClock(remaining)}</strong>. Once you submit, you can't change your answers.</p>
+                  <p className="text-foreground">You still have <strong className="tabular-nums">{formatClock(remaining)}</strong>. Once you submit, you can't change your answers.</p>
                 )}
                 {saveState === 'saving' && (
-                  <p className="text-primary font-medium flex items-center gap-1.5">
-                    <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> Waiting for your latest answers to finish saving…
+                  <p className="text-primary font-semibold flex items-center gap-1.5">
+                    <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" /> Waiting for your latest answers to finish saving…
                   </p>
                 )}
                 {saveState === 'error' && (
-                  <div className="rounded-lg border border-error/30 bg-error/10 p-3 text-error space-y-1.5">
+                  <div className="rounded-lg border border-error bg-error/10 p-3 text-error space-y-1.5">
                     <p>Only saved answers count. Keep working or retry syncing before you submit.</p>
                     <button
                       type="button"
@@ -1448,7 +1896,7 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
                   </div>
                 )}
                 {rejectedEntries.length > 0 && (
-                  <div className="rounded-lg border border-learn/40 bg-learn/15 p-3 text-reward-text space-y-2">
+                  <div className="rounded-lg border border-border bg-learn/15 p-3 text-reward-text space-y-2">
                     <p className="font-semibold text-foreground">
                       Some edits were rejected and won’t overwrite your last saved answer:
                     </p>
@@ -1472,9 +1920,9 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Keep working</AlertDialogCancel>
-            {/* Timed sections end through the section endpoint, so the last one is recorded correctly too. */}
+            <AlertDialogCancel className="min-h-11 rounded-full">Keep working</AlertDialogCancel>
             <AlertDialogAction
+              className="min-h-11 rounded-full"
               disabled={finishing || saveState === 'saving' || saveState === 'error'}
               onClick={(e) => {
                 if (saveState === 'saving' || saveState === 'error') {
@@ -1484,7 +1932,7 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
                 void (sections ? leaveSection('early', { ignoreRejected: rejectedEntries.length > 0 }) : finish('manual', { ignoreRejected: rejectedEntries.length > 0 }));
               }}
             >
-              {finishing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+              {finishing ? <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden="true" /> : null}
               {midSections
                 ? 'Finish section'
                 : rejectedEntries.length > 0
@@ -1497,10 +1945,10 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
 
       {/* Proctoring warning */}
       <AlertDialog open={warning !== null && !lockdown.blocked} onOpenChange={(o) => !o && setWarning(null)}>
-        <AlertDialogContent>
+        <AlertDialogContent className="bg-card border border-border">
           <AlertDialogHeader>
             <AlertDialogTitle className="flex items-center gap-2">
-              <AlertTriangle className={cn('w-5 h-5', warning?.kind === 'violation' ? 'text-red-600 dark:text-red-400' : 'text-reward')} />
+              <AlertTriangle className={cn('w-5 h-5', warning?.kind === 'violation' ? 'text-error' : 'text-reward-text')} aria-hidden="true" />
               {warning?.kind === 'violation' ? 'Violation recorded' : 'Please stay on the test'}
             </AlertDialogTitle>
             <AlertDialogDescription>
@@ -1512,41 +1960,41 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogAction onClick={() => setWarning(null)}>Back to my test</AlertDialogAction>
+            <AlertDialogAction className="min-h-11 rounded-full" onClick={() => setWarning(null)}>Back to my test</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
 
       {/* Full-screen gate */}
       {lockdown.blocked && !finishing && (
-        <div className="fixed inset-0 z-[60] bg-background/95 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="card-glass rounded-2xl p-6 sm:p-8 border border-border/40 max-w-md w-full text-center space-y-4">
+        <div className="fixed inset-0 z-[60] bg-background flex items-center justify-center p-4">
+          <div className="bg-card rounded-2xl p-6 sm:p-8 border border-border max-w-md w-full text-center space-y-4">
             <div className="w-14 h-14 mx-auto rounded-2xl bg-primary/10 text-primary flex items-center justify-center">
-              <Maximize className="w-7 h-7" />
+              <Maximize className="w-7 h-7" aria-hidden="true" />
             </div>
-            <h2 className="text-xl font-display font-bold text-foreground">
+            <h2 className="text-[22px] font-bold text-foreground">
               {hasBeenFullscreen ? 'Return to full screen' : 'Enter full screen to begin'}
             </h2>
-            <p className="text-sm text-muted-foreground">
+            <p className="text-[14px] text-muted-foreground">
               {hasBeenFullscreen
                 ? 'This test runs in full screen. Your timer is still running, so go back to keep answering.'
                 : 'This test is proctored and runs in full screen. Your timer has started.'}
             </p>
-            <p className="text-xs text-muted-foreground">
-              <Clock className="inline w-3.5 h-3.5 mr-1" />{formatClock(remaining)} left
+            <p className="text-[13px] text-muted-foreground tabular-nums">
+              <Clock className="inline w-4 h-4 mr-1" aria-hidden="true" />{formatClock(remaining)} left
               {initial.proctoring.maxViolations !== null && <> · {violations}/{initial.proctoring.maxViolations} violations</>}
             </p>
-            <Button className="w-full h-11" onClick={() => void enterFullscreen().then((ok) => { if (!ok) toast.error('Your browser blocked full screen. Try pressing F11.'); })}>
-              <Maximize className="w-4 h-4 mr-2" /> {hasBeenFullscreen ? 'Return to full screen' : 'Enter full screen'}
+            <Button className="w-full min-h-11 rounded-full bg-ink text-ink-foreground hover:bg-ink/90" onClick={() => void enterFullscreen().then((ok) => { if (!ok) toast.error('Your browser blocked full screen. Try pressing F11.'); })}>
+              <Maximize className="w-4 h-4 mr-2" aria-hidden="true" /> {hasBeenFullscreen ? 'Return to full screen' : 'Enter full screen'}
             </Button>
           </div>
         </div>
       )}
 
       {finishing && (
-        <div className="fixed inset-0 z-[70] bg-background/90 backdrop-blur-sm flex flex-col items-center justify-center gap-3">
-          <Loader2 className="w-8 h-8 animate-spin text-primary" />
-          <p className="text-sm font-semibold text-foreground">{midSections ? 'Saving this section…' : 'Submitting your answers…'}</p>
+        <div className="fixed inset-0 z-[70] bg-background/95 flex flex-col items-center justify-center gap-3">
+          <Loader2 className="w-8 h-8 animate-spin text-primary" aria-hidden="true" />
+          <p className="text-[14px] font-semibold text-foreground">{midSections ? 'Saving this section…' : 'Submitting your answers…'}</p>
         </div>
       )}
     </div>
@@ -1568,7 +2016,6 @@ export default function CampusExamPage() {
     cameraRef.current = stream;
     setCamera(stream);
   }, []);
-  // The camera stays on for the whole test (all sections) and goes off when the student leaves the page.
   useEffect(() => () => stopCamera(cameraRef.current), []);
 
   const assignment = useMemo(() => assignments.data?.find((x) => x.id === assignmentId), [assignments.data, assignmentId]);
@@ -1576,7 +2023,6 @@ export default function CampusExamPage() {
   const start = async () => {
     if (!assignmentId || !assignment) return;
     setStarting(true);
-    // Ask for full screen inside the click, before the network call, so the browser allows it.
     if (assignment.proctoring?.enabled && assignment.proctoring.requireFullscreen) await enterFullscreen();
     try {
       const webcamEnabled = Boolean(assignment.proctoring?.enabled && assignment.proctoring.webcamSnapshots);
@@ -1603,22 +2049,23 @@ export default function CampusExamPage() {
   };
 
   if (attempt) {
-    // A new section remounts the runner with that section's questions and clock.
     return <ExamRunner key={`${attempt.attemptId}:${attempt.currentSection?.index ?? 0}`} initial={attempt} collegeName={assignment?.college} onSectionChange={setAttempt} camera={camera} />;
   }
 
   if (assignments.isLoading) {
-    return <div className="min-h-screen flex items-center justify-center bg-depth"><Loader2 className="h-6 w-6 animate-spin text-primary" /></div>;
+    return <div className="min-h-screen flex items-center justify-center bg-background"><Loader2 className="h-6 w-6 animate-spin text-primary" aria-hidden="true" /></div>;
   }
 
   if (!assignment) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-depth p-4">
-        <div className="card-glass rounded-2xl p-8 border border-border/40 max-w-md text-center space-y-3">
-          <AlertTriangle className="w-8 h-8 mx-auto text-reward" />
-          <p className="font-semibold text-foreground">{assignments.isError ? 'College services are unavailable right now.' : "This test isn't available to you."}</p>
-          <p className="text-sm text-muted-foreground">It may have been removed, or it's for a different batch.</p>
-          <Button variant="outline" onClick={() => navigate('/college')}><ArrowLeft className="mr-2 h-4 w-4" /> My College</Button>
+      <div className="min-h-screen flex items-center justify-center bg-background p-4">
+        <div className="bg-card rounded-2xl p-8 border border-border max-w-md text-center space-y-3">
+          <AlertTriangle className="w-8 h-8 mx-auto text-reward-text" aria-hidden="true" />
+          <p className="text-[16px] font-semibold text-foreground">{assignments.isError ? 'College services are unavailable right now.' : "This test isn't available to you."}</p>
+          <p className="text-[14px] text-muted-foreground">It may have been removed, or it's for a different batch.</p>
+          <Button variant="outline" className="min-h-11 rounded-full" onClick={() => navigate('/college')}>
+            <ArrowLeft className="mr-2 h-4 w-4" aria-hidden="true" /> My College
+          </Button>
         </div>
       </div>
     );
@@ -1627,16 +2074,20 @@ export default function CampusExamPage() {
   const status = assignmentStatus(assignment);
   if (status.action.kind === 'result') {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-depth p-4">
-        <div className="card-glass rounded-2xl p-8 border border-border/40 max-w-md text-center space-y-3">
-          <CheckCircle2 className="w-8 h-8 mx-auto text-success" />
-          <p className="font-semibold text-foreground">You've already taken this test</p>
-          <p className="text-sm text-muted-foreground">
+      <div className="min-h-screen flex items-center justify-center bg-background p-4">
+        <div className="bg-card rounded-2xl p-8 border border-border max-w-md text-center space-y-3">
+          <CheckCircle2 className="w-8 h-8 mx-auto text-success-text" aria-hidden="true" />
+          <p className="text-[16px] font-semibold text-foreground">You've already taken this test</p>
+          <p className="text-[14px] text-muted-foreground">
             {assignment.maxAttempts > 1 ? `You've used all ${assignment.maxAttempts} attempts.` : 'It allows one attempt.'}
           </p>
           <div className="flex justify-center gap-2">
-            <Button variant="outline" onClick={() => navigate('/college')}><ArrowLeft className="mr-2 h-4 w-4" /> My College</Button>
-            <Button onClick={() => navigate(`/college/attempts/${assignment.latestAttemptId}`)}>View result</Button>
+            <Button variant="outline" className="min-h-11 rounded-full" onClick={() => navigate('/college')}>
+              <ArrowLeft className="mr-2 h-4 w-4" aria-hidden="true" /> My College
+            </Button>
+            <Button className="min-h-11 rounded-full bg-ink text-ink-foreground hover:bg-ink/90" onClick={() => navigate(`/college/attempts/${assignment.latestAttemptId}`)}>
+              View result
+            </Button>
           </div>
         </div>
       </div>
@@ -1646,12 +2097,14 @@ export default function CampusExamPage() {
   if (assignment.state !== 'open') {
     const upcoming = assignment.state === 'upcoming';
     return (
-      <div className="min-h-screen flex items-center justify-center bg-depth p-4">
-        <div className="card-glass rounded-2xl p-8 border border-border/40 max-w-md text-center space-y-3">
-          <Clock className="w-8 h-8 mx-auto text-primary" />
-          <p className="font-semibold text-foreground">{upcoming ? 'This test has not opened yet' : 'This test has closed'}</p>
-          <p className="text-sm text-muted-foreground">{upcoming ? `It opens ${formatWhen(assignment.opensAt)}.` : `It closed ${formatWhen(assignment.closesAt)}.`}</p>
-          <Button variant="outline" onClick={() => navigate('/college')}><ArrowLeft className="mr-2 h-4 w-4" /> My College</Button>
+      <div className="min-h-screen flex items-center justify-center bg-background p-4">
+        <div className="bg-card rounded-2xl p-8 border border-border max-w-md text-center space-y-3">
+          <Clock className="w-8 h-8 mx-auto text-primary" aria-hidden="true" />
+          <p className="text-[16px] font-semibold text-foreground">{upcoming ? 'This test has not opened yet' : 'This test has closed'}</p>
+          <p className="text-[14px] text-muted-foreground">{upcoming ? `It opens ${formatWhen(assignment.opensAt)}.` : `It closed ${formatWhen(assignment.closesAt)}.`}</p>
+          <Button variant="outline" className="min-h-11 rounded-full" onClick={() => navigate('/college')}>
+            <ArrowLeft className="mr-2 h-4 w-4" aria-hidden="true" /> My College
+          </Button>
         </div>
       </div>
     );
