@@ -20,6 +20,9 @@ const ExamBuilder = lazy(() => import('@/pages/ExamBuilder'));
 const ExamTemplates = lazy(() => import('@/pages/ExamTemplates'));
 const Operations = lazy(() => import('@/pages/Operations'));
 const ControllerDashboard = lazy(() => import('@/pages/ControllerDashboard'));
+const Evaluation = lazy(() => import('@/pages/Evaluation'));
+const ResultsHub = lazy(() => import('@/pages/ResultsHub'));
+const SecurityCentre = lazy(() => import('@/pages/SecurityCentre'));
 const TestEditor = lazy(() => import('@/pages/TestEditor'));
 const Assignments = lazy(() => import('@/pages/Assignments'));
 const AssignmentResults = lazy(() => import('@/pages/AssignmentResults'));
@@ -157,6 +160,9 @@ export default function App() {
             <Route path="exam-templates" element={<ExamTemplates />} />
             <Route path="operations" element={<Operations />} />
             <Route path="controller" element={<ControllerDashboard />} />
+            <Route path="evaluation" element={<Evaluation />} />
+            <Route path="results" element={<ResultsHub />} />
+            <Route path="security" element={<SecurityCentre />} />
             <Route path="tests/:testId" element={<TestEditor />} />
             <Route path="assignments" element={<Assignments />} />
             <Route path="assignments/:assignmentId" element={<AssignmentResults />} />

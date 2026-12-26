@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, BookOpenCheck, Briefcase, Building2, CalendarClock, ClipboardList, Database, FileStack, FlaskConical, GraduationCap, History, LayoutDashboard, LogOut, Menu, Radio, Settings, Shield, SlidersHorizontal, Users, UsersRound, X, Library, MessagesSquare } from 'lucide-react';
+import { Award, BarChart3, BookOpenCheck, Briefcase, Building2, CalendarClock, ClipboardCheck, ClipboardList, Database, FileStack, FlaskConical, GraduationCap, History, LayoutDashboard, LogOut, Menu, Radio, Settings, Shield, ShieldAlert, SlidersHorizontal, Users, UsersRound, X, Library, MessagesSquare } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { api } from '@/api/client';
 import type { Permission } from '@/api/types';
@@ -17,6 +17,9 @@ const NAV: Array<{ to: string; label: string; icon: LucideIcon; needs?: Permissi
   { to: 'exam-templates', label: 'Templates', icon: FileStack, needs: ['assessments.create', 'content.create', 'reports.view'], moduleId: 'exam-builder' },
   { to: 'controller', label: 'Controller', icon: Radio, needs: ['assessments.create', 'assessments.invigilate', 'reports.view', 'audit.view'], moduleId: 'exam-ops' },
   { to: 'operations', label: 'Operations', icon: CalendarClock, needs: ['assessments.create', 'assessments.invigilate', 'reports.view', 'audit.view'], moduleId: 'exam-ops' },
+  { to: 'evaluation', label: 'Evaluation', icon: ClipboardCheck, needs: ['assessments.grade', 'assessments.create', 'reports.view', 'audit.view'], moduleId: 'evaluation' },
+  { to: 'results', label: 'Results', icon: Award, needs: ['reports.view', 'assessments.grade', 'assessments.create', 'audit.view', 'org.manage'], moduleId: 'results' },
+  { to: 'security', label: 'Security', icon: ShieldAlert, needs: ['assessments.invigilate', 'reports.view', 'assessments.create', 'audit.view'], moduleId: 'proctoring' },
   { to: 'insights', label: 'Insights', icon: BarChart3, needs: 'reports.view', moduleId: 'analytics' },
   { to: 'placements', label: 'Placements', icon: Briefcase, needs: ['placements.manage', 'reports.view'], moduleId: 'placement' },
   { to: 'courses', label: 'Courses', icon: GraduationCap, needs: ['assessments.create', 'reports.view'] },
