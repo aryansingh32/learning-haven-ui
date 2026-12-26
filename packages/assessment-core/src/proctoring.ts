@@ -7,6 +7,7 @@ export const PROCTORING_EVENTS = [
   'window_blur', // focus left the exam window (another app, a second screen)
   'fullscreen_exit',
   'copy',
+  'cut',
   'paste',
   'context_menu',
   // Integrity signals (added with device tracking)
@@ -25,6 +26,7 @@ const COUNTS_AS_VIOLATION: Record<ProctoringEventType, boolean> = {
   window_blur: true,
   fullscreen_exit: true,
   copy: false,
+  cut: false,
   paste: false,
   context_menu: false,
   device_change: true,
