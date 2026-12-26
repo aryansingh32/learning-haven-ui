@@ -22,7 +22,9 @@ describe('question-type registry & module manifests', () => {
     expect(isPublishableQuestionType('mcq')).toBe(true);
     expect(isPublishableQuestionType('unknown_type')).toBe(false);
     expect(getQuestionTypeSpec('coding')?.supportsManualMarking).toBe(false);
-    expect(QUESTION_TYPE_REGISTRY.msq.supportsPartialCredit).toBe(true);
+    expect(QUESTION_TYPE_REGISTRY.msq.supportsPartialCredit).toBe(false);
+    expect(QUESTION_TYPE_REGISTRY.msq.supportsNegativeMarks).toBe(false);
+    expect(QUESTION_TYPE_REGISTRY.nat.supportsNegativeMarks).toBe(false);
   });
 
   it('strips answer keys, rubrics, explanations, and judge configs from student views', () => {
@@ -109,9 +111,12 @@ describe('scoring edge cases (S2 fixes)', () => {
 });
 
 describe('canonical CSV escaping', () => {
-  it('neutralizes formula injection and escapes quotes/commas/newlines', () => {
+  it('neutralizes formula injection while preserving pure negative numbers', () => {
     expect(csvCell('=SUM(A1:A2)')).toBe('"\'=SUM(A1:A2)"');
+    expect(csvCell('-cmd')).toBe('"\'-cmd"');
+    expect(csvCell(-0.5)).toBe('"-0.5"');
+    expect(csvCell('-12.25')).toBe('"-12.25"');
     expect(csvCell('a, "b"')).toBe('"a, ""b"""');
-    expect(toCsv(['Name', 'Score'], [['+Alice', 10]])).toBe('"Name","Score"\r\n"\'+Alice","10"');
+    expect(toCsv(['Name', 'Score'], [['+Alice', -0.5]])).toBe('"Name","Score"\r\n"\'+Alice","-0.5"');
   });
 });

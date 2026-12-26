@@ -129,7 +129,7 @@ api.use('/platform', platformModulesRouter);
 api.use('/orgs/:orgId', requireActiveCollege);
 api.use('/orgs/:orgId/modules', orgModulesRouter);
 api.use('/orgs/:orgId', orgRouter);
-api.use('/orgs/:orgId/tests', testsRouter);
+api.use('/orgs/:orgId/tests', requireOrgModule('question-bank'), testsRouter);
 api.use('/orgs/:orgId/assignments', assignmentsRouter);
 api.use('/orgs/:orgId/courses', orgCoursesRouter);
 api.use('/orgs/:orgId/analytics', requireOrgModule('analytics'), analyticsRouter);

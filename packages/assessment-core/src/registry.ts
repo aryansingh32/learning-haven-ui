@@ -48,8 +48,8 @@ export const QUESTION_TYPE_REGISTRY: Readonly<Record<QuestionType, QuestionTypeS
     aliases: ['msq', 'multiple', 'multiplechoice', 'multiplecorrect', 'mcqmultiple', 'mamcq'],
     supportsOptions: true,
     singleChoice: false,
-    supportsNegativeMarks: true, // Scoring engine support arrives in S6a (opt-in per question/rule)
-    supportsPartialCredit: true, // Opt-in partial rule arrives in S6a (defaults preserve exact match)
+    supportsNegativeMarks: false, // Flipped to true in W8 when opt-in MSQ negative scoring ships in scoring.ts
+    supportsPartialCredit: false, // Flipped to true in W8 when opt-in MSQ partial scoring ships in scoring.ts
     supportsManualMarking: true,
     supportsCsvImport: true,
     supportsPracticeSeries: true,
@@ -78,7 +78,7 @@ export const QUESTION_TYPE_REGISTRY: Readonly<Record<QuestionType, QuestionTypeS
     aliases: ['nat', 'numeric', 'number', 'numerical', 'integer'],
     supportsOptions: false,
     singleChoice: false,
-    supportsNegativeMarks: true, // Opt-in negative rule arrives in S6a (defaults 0)
+    supportsNegativeMarks: false, // Flipped to true in W8 when opt-in NAT negative scoring ships in scoring.ts
     supportsPartialCredit: false,
     supportsManualMarking: true,
     supportsCsvImport: true,
