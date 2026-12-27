@@ -145,8 +145,8 @@ function ExamListView({ orgId, onOpenExam }: { orgId: string; onOpenExam: (id: s
             <option key={p.id} value={p.id}>{p.label}</option>
           ))}
         </select>
-        <label className="flex min-h-11 items-center gap-2 px-2 text-sm">
-          <input type="checkbox" checked={includeArchived} onChange={(e) => setIncludeArchived(e.target.checked)} />
+        <label className="flex min-h-11 cursor-pointer items-center gap-2.5 px-2 text-sm">
+          <input type="checkbox" className="h-4 w-4 accent-primary" checked={includeArchived} onChange={(e) => setIncludeArchived(e.target.checked)} />
           <span>Show archived</span>
         </label>
       </div>

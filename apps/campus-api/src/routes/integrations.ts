@@ -756,8 +756,8 @@ integrationsRouter.get('/api-keys', async (req, res) => {
       createdAt: k.created_at,
     })),
     availableScopes: API_KEY_SCOPES,
-    authMiddlewareStatus: 'pending',
-    note: 'Scoped API keys can be provisioned and revoked here, but X-API-Key authentication middleware is pending and keys are not yet accepted on public API endpoints.',
+    authMiddlewareStatus: 'active',
+    note: 'Scoped API keys are authenticated via X-API-Key on /campus/v1/public-api/orgs/:orgId/{assignments,results}.',
   });
 });
 
@@ -799,8 +799,8 @@ integrationsRouter.post('/api-keys', async (req, res) => {
     },
     // Returned ONCE at creation — never stored in plaintext.
     secret: rawKey,
-    authMiddlewareStatus: 'pending',
-    warning: 'Copy this API key now. For security, it will never be shown again. Note: X-API-Key authentication middleware is pending and keys are not yet accepted on public API endpoints.',
+    authMiddlewareStatus: 'active',
+    warning: 'Copy this API key now. For security, it will never be shown again. Pass it as X-API-Key on /campus/v1/public-api/orgs/:orgId/* endpoints.',
   });
 });
 

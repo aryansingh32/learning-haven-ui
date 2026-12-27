@@ -189,7 +189,7 @@ export function IncidentsTab({
             />
           </div>
         </div>
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <Label htmlFor="inc-status">Status</Label>
           <select
             id="inc-status"
@@ -204,7 +204,7 @@ export function IncidentsTab({
             ))}
           </select>
         </div>
-        <div className="space-y-1">
+        <div className="flex flex-col gap-1">
           <Label htmlFor="inc-sev">Severity</Label>
           <select
             id="inc-sev"

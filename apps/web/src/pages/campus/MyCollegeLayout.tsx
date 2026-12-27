@@ -327,7 +327,7 @@ export default function MyCollegeLayout() {
               >
                 <span>{t.label}</span>
                 {t.count !== undefined && (
-                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary/10 px-1.5 font-sans text-[13px] leading-4 font-semibold text-primary tabular-nums">
+                  <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 font-sans text-[13px] leading-4 font-semibold text-primary-foreground tabular-nums">
                     {t.count}
                   </span>
                 )}

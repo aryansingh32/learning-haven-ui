@@ -58,7 +58,16 @@ export function SystemStatusProvider({ children }: { children: ReactNode }) {
     retry: 1,
     staleTime: 30_000,
   });
-  const status = data ?? FALLBACK;
+  const status: SystemStatus = data && typeof data === 'object' && !Array.isArray(data)
+    ? {
+        maintenance: data.maintenance && typeof data.maintenance === 'object'
+          ? { on: Boolean(data.maintenance.on), message: String(data.maintenance.message ?? '') }
+          : FALLBACK.maintenance,
+        signupsOpen: typeof data.signupsOpen === 'boolean' ? data.signupsOpen : FALLBACK.signupsOpen,
+        flags: data.flags && typeof data.flags === 'object' && !Array.isArray(data.flags) ? data.flags : FALLBACK.flags,
+        announcements: Array.isArray(data.announcements) ? data.announcements : FALLBACK.announcements,
+      }
+    : FALLBACK;
   const [maintenanceMessage, setMaintenanceMessage] = useState<string | null>(null);
   const [suspended, setSuspended] = useState<string | null>(null);
 
@@ -68,7 +77,7 @@ export function SystemStatusProvider({ children }: { children: ReactNode }) {
   }), [refetch]);
 
   // A status that says maintenance is over ends a maintenance screen raised by an API error.
-  useEffect(() => { if (data && !data.maintenance.on) setMaintenanceMessage(null); }, [data]);
+  useEffect(() => { if (data?.maintenance && !data.maintenance.on) setMaintenanceMessage(null); }, [data]);
 
   const { pathname } = useLocation();
   // Signing in stays open, so staff can get past the maintenance screen.

@@ -58,9 +58,9 @@ export default function Overview() {
 
       {can('assessments.create') && (
         <section className="mt-8">
-          <div className="mb-3 flex items-center justify-between">
+          <div className="mb-3 flex items-center justify-between gap-2">
             <h2 className="text-base font-semibold">Recent assignments</h2>
-            <Link to="../assignments" className="text-sm font-medium text-primary hover:underline">All assignments</Link>
+            <Link to="../assignments" className="inline-flex min-h-10 items-center text-sm font-medium text-primary hover:underline">All assignments</Link>
           </div>
           {assignments.error && !assignments.data ? (
             <ErrorNote error={assignments.error} onRetry={() => void assignments.refetch()} retrying={assignments.isFetching} />
@@ -76,17 +76,19 @@ export default function Overview() {
                 const pct = a.assigned ? Math.round((a.submitted / a.assigned) * 100) : 0;
                 return (
                   <li key={a.id}>
-                    <Link to={`../assignments/${a.id}`} className="flex flex-wrap items-center gap-x-4 gap-y-1 px-4 py-3 hover:bg-accent/50">
+                    <Link to={`../assignments/${a.id}`} className="flex flex-col gap-2 px-4 py-3 hover:bg-accent/50 sm:flex-row sm:items-center sm:gap-4">
                       <div className="min-w-0 flex-1">
-                        <p className="truncate font-medium">{a.title}</p>
+                        <p className="font-medium leading-snug sm:truncate">{a.title}</p>
                         <p className="text-xs text-muted-foreground">{a.batchName} · closes {formatDateTime(a.closesAt)}</p>
                       </div>
-                      <Badge variant={state.variant}>{state.label}</Badge>
-                      <p className="w-28 text-right text-sm tabular text-muted-foreground">{a.submitted}/{a.assigned} submitted</p>
-                      <div className="hidden w-24 sm:block" aria-hidden>
-                        <div className="h-1.5 rounded-full bg-muted"><div className="h-1.5 rounded-full bg-primary" style={{ width: `${pct}%` }} /></div>
+                      <div className="flex items-center justify-between gap-3 sm:justify-end sm:gap-4">
+                        <Badge variant={state.variant}>{state.label}</Badge>
+                        <p className="text-right text-sm tabular text-muted-foreground sm:w-28">{a.submitted}/{a.assigned} submitted</p>
+                        <div className="hidden w-24 sm:block" aria-hidden>
+                          <div className="h-1.5 rounded-full bg-muted"><div className="h-1.5 rounded-full bg-primary" style={{ width: `${pct}%` }} /></div>
+                        </div>
+                        <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
                       </div>
-                      <ArrowRight className="h-4 w-4 text-muted-foreground" />
                     </Link>
                   </li>
                 );

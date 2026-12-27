@@ -902,7 +902,9 @@ questionBankRouter.get('/duplicates', async (req, res) => {
 
   const result = await asUser(userId, async (db) => {
     const viewer = await getViewerContext(db, orgId, userId);
-    const params: unknown[] = [orgId, userId, viewer.departmentIds, DUPLICATE_SCAN_LIMIT + 1];
+    const params: unknown[] = viewer.isOrgManager ? [orgId] : [orgId, userId, viewer.departmentIds];
+    params.push(DUPLICATE_SCAN_LIMIT + 1);
+    const limitParam = `$${params.length}`;
     const vis = visibilitySql('q', viewer, '$1', '$2', '$3');
     const rows = (
       await db.query<RawQuestionRow>(
@@ -914,7 +916,7 @@ questionBankRouter.get('/duplicates', async (req, res) => {
             ${includeArchived ? '' : 'and q.archived_at is null'}
             and ${vis}
           order by q.updated_at desc
-          limit $4`,
+          limit ${limitParam}`,
         params
       )
     ).rows;
@@ -1029,6 +1031,12 @@ questionBankRouter.post('/check-duplicate', async (req, res) => {
   const matches = await asUser(userId, async (db) => {
     const viewer = await getViewerContext(db, orgId, userId);
     const vis = visibilitySql('q', viewer, '$1', '$2', '$3');
+    const dupParams: unknown[] = viewer.isOrgManager ? [orgId] : [orgId, userId, viewer.departmentIds];
+    let excludeClause = '';
+    if (body.excludeId) {
+      dupParams.push(body.excludeId);
+      excludeClause = `and q.id <> $${dupParams.length}`;
+    }
     const rows = (
       await db.query<{
         id: string;
@@ -1044,11 +1052,11 @@ questionBankRouter.post('/check-duplicate', async (req, res) => {
            from public.testseries_questions q
           where q.owner_org_id = $1
             and q.archived_at is null
-            ${body.excludeId ? 'and q.id <> $4' : ''}
+            ${excludeClause}
             and ${vis}
           order by q.updated_at desc
           limit ${DUPLICATE_SCAN_LIMIT}`,
-        body.excludeId ? [orgId, userId, viewer.departmentIds, body.excludeId] : [orgId, userId, viewer.departmentIds]
+        dupParams
       )
     ).rows;
     const exactMatches = [];
@@ -1152,12 +1160,13 @@ questionBankRouter.post('/import/preview', async (req, res) => {
   const existingHashes = await asUser(userId, async (db) => {
     const viewer = await getViewerContext(db, orgId, userId);
     const vis = visibilitySql('q', viewer, '$1', '$2', '$3');
+    const hashParams: unknown[] = viewer.isOrgManager ? [orgId] : [orgId, userId, viewer.departmentIds];
     const rows = (
       await db.query<{ id: string; bank_code: string | null; content_hash: string | null }>(
         `select q.id, q.bank_code, q.content_hash
            from public.testseries_questions q
           where q.owner_org_id = $1 and q.archived_at is null and q.content_hash is not null and ${vis}`,
-        [orgId, userId, viewer.departmentIds]
+        hashParams
       )
     ).rows;
     return new Map(rows.map((r) => [r.content_hash!, { id: r.id, bankCode: r.bank_code }]));
@@ -1673,7 +1682,7 @@ questionBankRouter.get('/preview-test/:testId', async (req, res) => {
 
 async function buildFilterQuery(userId: string, orgId: string, query: Record<string, unknown>) {
   const viewer = await asUser(userId, (db) => getViewerContext(db, orgId, userId));
-  const params: unknown[] = [orgId, userId, viewer.departmentIds];
+  const params: unknown[] = viewer.isOrgManager ? [orgId] : [orgId, userId, viewer.departmentIds];
   const clauses: string[] = [
     `q.owner_org_id = $1`,
     visibilitySql('q', viewer, '$1', '$2', '$3'),
@@ -1821,6 +1830,7 @@ questionBankRouter.get('/', async (req, res) => {
     ).rows;
 
     const facetVis = visibilitySql('q', viewer, '$1', '$2', '$3');
+    const facetParams: unknown[] = viewer.isOrgManager ? [orgId] : [orgId, userId, viewer.departmentIds];
     const facetsRow = (
       await db.query<{
         topics: string[];
@@ -1842,7 +1852,7 @@ questionBankRouter.get('/', async (req, res) => {
            coalesce((select array_agg(distinct t order by t) from scoped, unnest(tags) t), '{}') as tags,
            coalesce((select array_agg(distinct language order by language) from scoped where language is not null), '{}') as languages,
            (select jsonb_object_agg(review_status, cnt) from (select review_status, count(*)::int as cnt from scoped group by review_status) s) as review_counts`,
-        [orgId, userId, viewer.departmentIds]
+        facetParams
       )
     ).rows[0];
 

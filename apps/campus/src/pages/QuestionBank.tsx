@@ -322,23 +322,25 @@ export default function QuestionBank() {
       />
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
-        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1">
-          <TabsTrigger value="all" className="min-h-10 tabular">
-            All Questions{data ? ` (${data.total})` : ''}
-          </TabsTrigger>
-          <TabsTrigger value="review" className="min-h-10 tabular">
-            Review Queue ({reviewCount})
-          </TabsTrigger>
-          <TabsTrigger value="duplicates" className="min-h-10">
-            Duplicates
-          </TabsTrigger>
-          <TabsTrigger value="groups" className="min-h-10 tabular">
-            Passages / Groups ({groupsQuery.data?.length ?? 0})
-          </TabsTrigger>
-          <TabsTrigger value="import" className="min-h-10">
-            Import / Export
-          </TabsTrigger>
-        </TabsList>
+        <div className="-mx-1 overflow-x-auto px-1 pb-1">
+          <TabsList className="inline-flex h-auto min-h-11 w-max flex-nowrap justify-start gap-1 p-1">
+            <TabsTrigger value="all" className="min-h-10 whitespace-nowrap px-3 tabular">
+              All Questions{data ? ` (${data.total})` : ''}
+            </TabsTrigger>
+            <TabsTrigger value="review" className="min-h-10 whitespace-nowrap px-3 tabular">
+              Review Queue ({reviewCount})
+            </TabsTrigger>
+            <TabsTrigger value="duplicates" className="min-h-10 whitespace-nowrap px-3">
+              Duplicates
+            </TabsTrigger>
+            <TabsTrigger value="groups" className="min-h-10 whitespace-nowrap px-3 tabular">
+              Passages ({groupsQuery.data?.length ?? 0})
+            </TabsTrigger>
+            <TabsTrigger value="import" className="min-h-10 whitespace-nowrap px-3">
+              Import / Export
+            </TabsTrigger>
+          </TabsList>
+        </div>
 
         {/* ── ALL QUESTIONS TAB ─────────────────────────────────────────────── */}
         <TabsContent value="all" className="mt-4 space-y-4">

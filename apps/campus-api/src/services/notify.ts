@@ -150,8 +150,48 @@ export async function runScheduler() {
   // S1: auto-submit any abandoned expired Campus attempts.
   const { sweepExpiredAttempts } = await import('./attempts');
   const autoSubmitted = await sweepExpiredAttempts();
+  // W6: drain queued coding grade jobs cleanly (no Redis required).
+  const { processCodingGradeJobs } = await import('./judgeQueue');
+  const codingJobs = await processCodingGradeJobs({ limit: 20 }).catch((err) => {
+    console.error('Coding grade job sweep failed:', err instanceof Error ? err.message : err);
+    return { claimed: 0, completed: 0, retrying: 0, failed: 0 };
+  });
+  // W7: activate/close scheduled exams & sessions idempotently.
+  const { runExamOpsTick } = await import('../routes/ops');
+  const opsTick = await asSystem((db) => runExamOpsTick(db)).catch((err) => {
+    console.error('Exam ops tick failed:', err instanceof Error ? err.message : err);
+    return null;
+  });
+  // W9: release scheduled results whose scheduled_for has arrived.
+  const scheduledResultsReleased = await asSystem(async (db) => {
+    const { rows } = await db.query<{ assignment_id: string }>(
+      `update campus.result_publications
+          set status = 'published', published_at = coalesce(published_at, now()), updated_at = now()
+        where status = 'scheduled' and scheduled_for is not null and scheduled_for <= now()
+        returning assignment_id`
+    );
+    return rows.length;
+  }).catch((err) => {
+    console.error('Scheduled result publication sweep failed:', err instanceof Error ? err.message : err);
+    return 0;
+  });
+  // W13: dispatch due scheduled notification jobs.
+  const { dispatchDueNotificationJobs } = await import('../routes/notificationsV2');
+  const notificationJobs = await dispatchDueNotificationJobs({ limit: 50 }).catch((err) => {
+    console.error('Notification job dispatch failed:', err instanceof Error ? err.message : err);
+    return null;
+  });
   const email = await sendPendingEmails();
-  return { created, autoSubmitted, ...email };
+  return {
+    created,
+    autoSubmitted,
+    codingJobsProcessed: codingJobs.completed,
+    codingJobsClaimed: codingJobs.claimed,
+    opsTick,
+    scheduledResultsReleased,
+    notificationJobs,
+    ...email,
+  };
 }
 
 const when = (iso: string) => new Date(iso).toUTCString().replace(' GMT', ' UTC');

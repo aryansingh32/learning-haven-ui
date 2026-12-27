@@ -18,6 +18,7 @@ import {
   type ExtendedQuestionType,
   type ParametricTemplate,
 } from '@repo/assessment-core/dist/questionTypes';
+import { evaluateSqlSubmission } from '@repo/judge';
 import { userOf } from '../auth';
 import { asUser } from '../db';
 import { badRequest, forbidden, notFound } from '../errors';
@@ -730,4 +731,32 @@ questionTypesRouter.post('/coding-import', async (req, res) => {
   });
 
   res.status(201).json({ dryRun: false, count: imported.length, imported });
+});
+
+// ── Isolated SQLite3 SQL Query & Schema Sandbox (A2.03, B3.05, B3.06, H1.11) ──
+const sqlCaseSchema = z.object({
+  id: z.string().max(64).optional(),
+  label: z.string().max(120).optional(),
+  seedSql: z.string().max(20_000).optional(),
+  verifySql: z.string().max(20_000).optional(),
+  expectedColumns: z.array(z.string().max(120)).max(100).optional(),
+  expectedRows: z.array(z.array(z.unknown())).max(500).optional(),
+  orderSensitive: z.boolean().optional(),
+});
+
+const sqlEvalSchema = z.object({
+  mode: z.enum(['sql_query', 'sql_schema']).default('sql_query'),
+  setupSql: z.string().max(50_000).default(''),
+  studentSql: z.string().min(1).max(50_000),
+  testCases: z.array(sqlCaseSchema).min(1).max(50),
+  timeoutMs: z.number().int().min(500).max(10_000).optional(),
+});
+
+questionTypesRouter.post('/sql/evaluate', async (req, res) => {
+  const userId = userOf(req);
+  const orgId = orgIdOf(req);
+  await requireAnyPermission(userId, orgId, [...VIEW_PERMS]);
+  const body = sqlEvalSchema.parse(req.body);
+  const result = await evaluateSqlSubmission(body);
+  res.json(result);
 });

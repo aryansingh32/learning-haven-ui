@@ -116,20 +116,20 @@ export function ExamResultsTab({
             {canGrade && (
               <Card>
                 <CardContent className="flex flex-wrap items-end gap-3 p-4">
-                  <div className="space-y-1">
+                  <div className="flex min-w-0 flex-col gap-1">
                     <label htmlFor="res-scale" className="text-xs font-medium text-muted-foreground">Grade scale</label>
-                    <select id="res-scale" value={scaleId} onChange={(e) => setScaleId(e.target.value)} className="h-10 rounded-md border bg-background px-3 text-sm">
+                    <select id="res-scale" value={scaleId} onChange={(e) => setScaleId(e.target.value)} className="h-10 min-w-[160px] rounded-md border bg-background px-3 text-sm">
                       <option value="">Default scale</option>
                       {options.gradeScales.map((gs) => (
                         <option key={gs.id} value={gs.id}>{gs.name}{gs.isDefault ? ' (default)' : ''}</option>
                       ))}
                     </select>
                   </div>
-                  <div className="space-y-1">
+                  <div className="flex min-w-0 flex-col gap-1">
                     <label htmlFor="res-intmax" className="text-xs font-medium text-muted-foreground">Internal max marks</label>
                     <Input id="res-intmax" type="number" min={0} step="0.5" value={internalMax} onChange={(e) => setInternalMax(e.target.value)} className="w-32 tabular" />
                   </div>
-                  <div className="space-y-1">
+                  <div className="flex min-w-0 flex-col gap-1">
                     <label htmlFor="res-credits" className="text-xs font-medium text-muted-foreground">Credits override</label>
                     <Input id="res-credits" type="number" min={0} step="0.5" placeholder="From subject" value={credits} onChange={(e) => setCredits(e.target.value)} className="w-32 tabular" />
                   </div>

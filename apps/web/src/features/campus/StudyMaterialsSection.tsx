@@ -82,7 +82,7 @@ export function StudyMaterialsSection({
         <EmptyState
           icon={<BookMarked className="h-5 w-5" aria-hidden="true" />}
           title="No study material yet"
-          description="Notes, reading links, and files posted by your faculty will appear here."
+          description="Faculty notes, reading links, and files appear once posted."
         />
       ) : (
         <ul className="divide-y divide-border">

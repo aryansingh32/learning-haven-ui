@@ -8,6 +8,7 @@ export const DELIVERY_MODES = [
   'standard',
   'monitored',
   'computer_lab',
+  'seb',
   'seb_pending_ext',
 ] as const;
 export type DeliveryMode = (typeof DELIVERY_MODES)[number];

@@ -12,7 +12,7 @@ export type IncidentStatus =
   | 'appealed'
   | 'resolved';
 export type IncidentSource = 'browser' | 'invigilator' | 'similarity' | 'system' | 'secure_client';
-export type DeliveryMode = 'standard' | 'monitored' | 'computer_lab' | 'seb_pending_ext';
+export type DeliveryMode = 'standard' | 'monitored' | 'computer_lab' | 'seb' | 'seb_pending_ext';
 export type InvigilatorActionType =
   | 'manual_id_check'
   | 'warning'
@@ -266,6 +266,10 @@ export const DELIVERY_MODE_META: Record<DeliveryMode, { label: string; descripti
   computer_lab: {
     label: 'Computer lab',
     description: 'For supervised campus labs with in-person invigilators and seating verification.',
+  },
+  seb: {
+    label: 'Safe Exam Browser (.seb)',
+    description: 'Generates a signed .seb config file and verifies X-SafeExamBrowser-ConfigKeyHash headers. Desktop lockdown runs inside the SEB client.',
   },
   seb_pending_ext: {
     label: 'SEB / Secure client (pending extension)',

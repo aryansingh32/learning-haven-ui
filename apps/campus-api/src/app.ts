@@ -28,6 +28,10 @@ import { placementV2Router } from './routes/placementV2';
 import { notificationsV2Router } from './routes/notificationsV2';
 import { integrationsRouter } from './routes/integrations';
 import { complianceRouter } from './routes/compliance';
+import { filesRouter } from './routes/files';
+import { sebRouter } from './routes/seb';
+import { requireApiKey, type ApiKeyRequest } from './middleware/apiKeyAuth';
+import { asSystem } from './db';
 import { contentRouter } from './routes/content';
 import { drivesRouter } from './routes/drives';
 import { runScheduler } from './services/notify';
@@ -157,6 +161,8 @@ api.use('/orgs/:orgId/ops', requireOrgModule('exam-ops'), opsRouter);
 api.use('/orgs/:orgId/evaluation', requireOrgModule('evaluation'), evaluationRouter);
 api.use('/orgs/:orgId/results', requireOrgModule('results'), resultsRouter);
 api.use('/orgs/:orgId/security', securityRouter);
+api.use('/orgs/:orgId/security', sebRouter);
+api.use('/orgs/:orgId/files', filesRouter);
 api.use('/orgs/:orgId/assignments', assignmentsRouter);
 api.use('/orgs/:orgId/courses', orgCoursesRouter);
 api.use('/orgs/:orgId/analytics', requireOrgModule('analytics'), analyticsRouter);
@@ -170,6 +176,37 @@ api.use('/orgs/:orgId/course-assignments', courseAssignmentsRouter);
 api.use('/orgs/:orgId/content', contentRouter);
 // The college's community (students and staff of that college).
 api.use('/community/:orgId', moduleSwitch('module.community'), communityRouter);
+// Scoped organization API key routes (X-API-Key header; zero Supabase JWT required).
+const publicApi = express.Router();
+publicApi.use(ipRateLimit(300, 60_000));
+publicApi.get('/orgs/:orgId/assignments', requireApiKey('assignments:read'), async (req, res) => {
+  const orgId = (req as ApiKeyRequest).apiKey!.orgId;
+  const rows = await asSystem(async (db) => (await db.query(
+    `select id, title, exam_type as "examType", status, opens_at as "opensAt", closes_at as "closesAt", duration_seconds as "durationSeconds"
+       from campus.assignments
+      where org_id = $1
+      order by created_at desc
+      limit 100`,
+    [orgId]
+  )).rows);
+  res.json({ orgId, items: rows });
+});
+publicApi.get('/orgs/:orgId/results', requireApiKey('results:read'), async (req, res) => {
+  const orgId = (req as ApiKeyRequest).apiKey!.orgId;
+  const rows = await asSystem(async (db) => (await db.query(
+    `select assignment_id as "assignmentId", student_id as "studentId", total_marks as "totalMarks",
+            max_marks as "maxMarks", percent, letter_grade as "letterGrade", grade_point as "gradePoint",
+            passed, updated_at as "updatedAt"
+       from campus.result_records
+      where org_id = $1 and withheld = false
+      order by updated_at desc
+      limit 200`,
+    [orgId]
+  )).rows);
+  res.json({ orgId, items: rows });
+});
+app.use('/campus/v1/public-api', publicApi);
+
 app.use('/campus/v1', api);
 
 app.use((_req, _res, next) => next(new HttpError(404, 'Not found')));

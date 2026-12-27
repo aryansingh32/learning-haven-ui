@@ -72,15 +72,15 @@ export default function AnalyticsHub() {
         <Tabs value={tab} onValueChange={(v) => setTab(v as TabKey)} className="min-w-0 space-y-4">
           <div className="-mx-1 overflow-x-auto px-1 pb-1">
             <TabsList className="inline-flex h-auto min-h-11 w-max flex-nowrap justify-start gap-1 p-1">
-              <TabsTrigger value="overview" className="min-h-11 px-3">Institution Overview</TabsTrigger>
-              <TabsTrigger value="compare" className="min-h-11 px-3">Dept/Branch/Semester Compare</TabsTrigger>
-              <TabsTrigger value="copo" className="min-h-11 px-3">CO/PO Attainment</TabsTrigger>
-              <TabsTrigger value="cia" className="min-h-11 px-3">CIA Totals</TabsTrigger>
-              <TabsTrigger value="psychometrics" className="min-h-11 px-3">Question Psychometrics</TabsTrigger>
-              <TabsTrigger value="remedial" className="min-h-11 px-3">Weak Students &amp; Remedial</TabsTrigger>
-              <TabsTrigger value="faculty" className="min-h-11 px-3">Faculty Activity</TabsTrigger>
-              <TabsTrigger value="centres" className="min-h-11 px-3">Centre Performance</TabsTrigger>
-              <TabsTrigger value="accreditation" className="min-h-11 px-3">Accreditation Export</TabsTrigger>
+              <TabsTrigger value="overview" className="min-h-10 whitespace-nowrap px-3">Overview</TabsTrigger>
+              <TabsTrigger value="compare" className="min-h-10 whitespace-nowrap px-3">Compare</TabsTrigger>
+              <TabsTrigger value="copo" className="min-h-10 whitespace-nowrap px-3">CO/PO Attainment</TabsTrigger>
+              <TabsTrigger value="cia" className="min-h-10 whitespace-nowrap px-3">CIA Totals</TabsTrigger>
+              <TabsTrigger value="psychometrics" className="min-h-10 whitespace-nowrap px-3">Psychometrics</TabsTrigger>
+              <TabsTrigger value="remedial" className="min-h-10 whitespace-nowrap px-3">Weak &amp; Remedial</TabsTrigger>
+              <TabsTrigger value="faculty" className="min-h-10 whitespace-nowrap px-3">Faculty</TabsTrigger>
+              <TabsTrigger value="centres" className="min-h-10 whitespace-nowrap px-3">Centres</TabsTrigger>
+              <TabsTrigger value="accreditation" className="min-h-10 whitespace-nowrap px-3">Accreditation</TabsTrigger>
             </TabsList>
           </div>
 

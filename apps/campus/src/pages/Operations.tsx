@@ -109,15 +109,15 @@ export default function Operations() {
         <Tabs value={tab} onValueChange={(v) => setTab(v as TabKey)} className="min-w-0 space-y-4">
           <div className="-mx-1 overflow-x-auto px-1 pb-1 print:hidden">
             <TabsList className="inline-flex h-auto min-h-11 w-max flex-nowrap justify-start gap-1 p-1">
-              <TabsTrigger value="calendar" className="min-h-10 px-3">Calendar &amp; Timetable</TabsTrigger>
-              <TabsTrigger value="conflicts" className="min-h-10 px-3">Conflicts &amp; Bulk Schedule</TabsTrigger>
-              <TabsTrigger value="centres" className="min-h-10 px-3">Centres &amp; Labs</TabsTrigger>
-              <TabsTrigger value="seating" className="min-h-10 px-3">Seating &amp; Invigilators</TabsTrigger>
-              <TabsTrigger value="attendance" className="min-h-10 px-3">Attendance &amp; Check-In</TabsTrigger>
-              <TabsTrigger value="admit-cards" className="min-h-10 px-3">Admit Cards</TabsTrigger>
-              <TabsTrigger value="interruptions" className="min-h-10 px-3">Interruptions &amp; Reopen</TabsTrigger>
-              <TabsTrigger value="accommodations" className="min-h-10 px-3">Accommodations</TabsTrigger>
-              <TabsTrigger value="reports" className="min-h-10 px-3">Centre Reports</TabsTrigger>
+              <TabsTrigger value="calendar" className="min-h-10 whitespace-nowrap px-3">Calendar</TabsTrigger>
+              <TabsTrigger value="conflicts" className="min-h-10 whitespace-nowrap px-3">Conflicts &amp; Bulk</TabsTrigger>
+              <TabsTrigger value="centres" className="min-h-10 whitespace-nowrap px-3">Centres &amp; Labs</TabsTrigger>
+              <TabsTrigger value="seating" className="min-h-10 whitespace-nowrap px-3">Seating</TabsTrigger>
+              <TabsTrigger value="attendance" className="min-h-10 whitespace-nowrap px-3">Attendance</TabsTrigger>
+              <TabsTrigger value="admit-cards" className="min-h-10 whitespace-nowrap px-3">Admit Cards</TabsTrigger>
+              <TabsTrigger value="interruptions" className="min-h-10 whitespace-nowrap px-3">Interruptions</TabsTrigger>
+              <TabsTrigger value="accommodations" className="min-h-10 whitespace-nowrap px-3">Accommodations</TabsTrigger>
+              <TabsTrigger value="reports" className="min-h-10 whitespace-nowrap px-3">Reports</TabsTrigger>
             </TabsList>
           </div>
 

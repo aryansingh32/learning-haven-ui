@@ -30,7 +30,7 @@ function buildPgSslConfig() {
   const rejectUnauthorized =
     env.DATABASE_SSL_REJECT_UNAUTHORIZED !== undefined
       ? env.DATABASE_SSL_REJECT_UNAUTHORIZED === 'true'
-      : Boolean(ca);
+      : true;
 
   return ca ? { ca, rejectUnauthorized } : { rejectUnauthorized };
 }

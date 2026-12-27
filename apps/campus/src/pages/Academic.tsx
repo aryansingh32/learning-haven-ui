@@ -29,15 +29,15 @@ export default function Academic() {
 
       <Tabs defaultValue="profile" className="w-full space-y-4">
         <div className="-mx-4 overflow-x-auto px-4 sm:mx-0 sm:px-0">
-          <TabsList className="inline-flex h-auto w-max min-w-full justify-start gap-1 p-1 sm:w-auto sm:flex-wrap">
-            <TabsTrigger value="profile" className="min-h-11 shrink-0">Profile</TabsTrigger>
-            <TabsTrigger value="hierarchy" className="min-h-11 shrink-0">Campuses &amp; Depts</TabsTrigger>
-            <TabsTrigger value="years" className="min-h-11 shrink-0">Years &amp; Semesters</TabsTrigger>
-            <TabsTrigger value="curriculum" className="min-h-11 shrink-0">Programs &amp; Subjects</TabsTrigger>
-            <TabsTrigger value="batches" className="min-h-11 shrink-0">Batches &amp; Promotion</TabsTrigger>
-            <TabsTrigger value="groups" className="min-h-11 shrink-0">Class Groups</TabsTrigger>
-            <TabsTrigger value="faculty" className="min-h-11 shrink-0">Faculty Assignments</TabsTrigger>
-            <TabsTrigger value="members" className="min-h-11 shrink-0">Individual Add &amp; Roster</TabsTrigger>
+          <TabsList className="inline-flex h-auto min-h-11 w-max flex-nowrap justify-start gap-1 p-1">
+            <TabsTrigger value="profile" className="min-h-10 shrink-0 whitespace-nowrap px-3">Profile</TabsTrigger>
+            <TabsTrigger value="hierarchy" className="min-h-10 shrink-0 whitespace-nowrap px-3">Campuses &amp; Depts</TabsTrigger>
+            <TabsTrigger value="years" className="min-h-10 shrink-0 whitespace-nowrap px-3">Years</TabsTrigger>
+            <TabsTrigger value="curriculum" className="min-h-10 shrink-0 whitespace-nowrap px-3">Programs &amp; Subjects</TabsTrigger>
+            <TabsTrigger value="batches" className="min-h-10 shrink-0 whitespace-nowrap px-3">Batches</TabsTrigger>
+            <TabsTrigger value="groups" className="min-h-10 shrink-0 whitespace-nowrap px-3">Groups</TabsTrigger>
+            <TabsTrigger value="faculty" className="min-h-10 shrink-0 whitespace-nowrap px-3">Faculty</TabsTrigger>
+            <TabsTrigger value="members" className="min-h-10 shrink-0 whitespace-nowrap px-3">Roster</TabsTrigger>
           </TabsList>
         </div>
 
