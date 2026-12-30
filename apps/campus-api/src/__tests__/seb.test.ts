@@ -44,6 +44,20 @@ describe('Safe Exam Browser (SEB) config & header verifier', () => {
     expect(verifySebHeaders({ requestUrl: reqUrl + '?tamper=1', configKey: bundle.configKey, configKeyHashHeader: validHash }).ok).toBe(false);
   });
 
+  it('computes identical configKey from quitPassword or persisted quitPasswordHash', () => {
+    const base = {
+      examTitle: 'OS Exam',
+      startUrl: 'https://campus.example.edu/college/tests/456',
+      allowedUrlPatterns: ['https://campus.example.edu/*'],
+      examKeySalt: 'c'.repeat(64),
+    };
+    const bPlain = buildSebBundle({ ...base, quitPassword: 'my-secret-password' });
+    const hash = crypto.createHash('sha256').update('my-secret-password', 'utf8').digest('hex');
+    const bHash = buildSebBundle({ ...base, quitPasswordHash: hash });
+    expect(bHash.configKey).toBe(bPlain.configKey);
+    expect(bHash.plistXml).toContain(`<string>${hash}</string>`);
+  });
+
   it('validates allowed SEB URLs (rejects javascript: and remote http://)', () => {
     expect(isSafeSebUrl('https://campus.example.edu/exam')).toBe(true);
     expect(isSafeSebUrl('http://127.0.0.1:5173/college')).toBe(true);

@@ -121,7 +121,8 @@ export default function ControllerDashboard() {
     <div className="min-w-0 space-y-6">
       <PageHeader
         title="Controller Dashboard"
-        description="Real-time operational overview across active sessions, attendance, invigilators, tech issues, evaluations, publication state, and audit logs."
+        description="Examination Controller command centre: monitor running sessions, trigger scheduler ticks, delay/pause/resume exams, and track pending evaluations or publication queues."
+        docsSection="quick-vs-full"
         actions={
           <div className="flex flex-wrap gap-2">
             <Button

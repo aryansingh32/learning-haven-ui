@@ -1,17 +1,85 @@
 import type { ReactNode } from 'react';
-import { AlertCircle, Loader2 } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { AlertCircle, BookOpen, ChevronDown, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
-export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
+export function PageHeader({
+  title,
+  description,
+  actions,
+  docsSection,
+}: {
+  title: string;
+  description?: string;
+  actions?: ReactNode;
+  docsSection?: string;
+}) {
   return (
     <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
-      <div className="min-w-0">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-        {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
+      <div className="min-w-0 max-w-3xl flex-1 basis-[18rem]">
+        <h1 className="text-2xl font-semibold tracking-tight text-foreground">{title}</h1>
+        {description && <p className="mt-1 text-sm leading-relaxed text-muted-foreground">{description}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {(actions || docsSection) && (
+        <div className="flex min-w-0 max-w-full flex-wrap items-center gap-2">
+          {docsSection && (
+            <Button asChild variant="outline" size="sm" className="min-h-10 gap-1.5 text-muted-foreground hover:text-foreground">
+              <Link to={`../guide#${docsSection}`}>
+                <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                Guide
+              </Link>
+            </Button>
+          )}
+          {actions}
+        </div>
+      )}
     </div>
+  );
+}
+
+/** Compact ledger strip for cohesive metrics without repetitive boxed cards. */
+export function StatStrip({
+  items,
+  columns = 4,
+}: {
+  items: Array<{ label: string; value: ReactNode; hint?: string; tone?: 'warning' }>;
+  columns?: 2 | 3 | 4;
+}) {
+  const colClass =
+    columns === 2
+      ? 'sm:grid-cols-2'
+      : columns === 3
+        ? 'sm:grid-cols-3'
+        : 'sm:grid-cols-2 lg:grid-cols-4';
+  return (
+    <div className={cn('grid divide-y rounded-lg border bg-card sm:divide-x sm:divide-y-0', colClass)}>
+      {items.map((item) => (
+        <div key={item.label} className="px-4 py-3.5">
+          <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{item.label}</p>
+          <p className={cn('mt-1 text-2xl font-semibold tabular-nums', item.tone === 'warning' && 'text-warning')}>
+            {item.value}
+          </p>
+          {item.hint && <p className="mt-0.5 text-xs text-muted-foreground">{item.hint}</p>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Collapsible contextual workflow note inside any Campus console page. */
+export function WorkflowGuide({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <details className="group rounded-lg border bg-card/80 text-sm">
+      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 px-4 py-2.5 font-medium text-foreground select-none hover:bg-accent/40 [&::-webkit-details-marker]:hidden">
+        <span className="flex items-center gap-2">
+          <BookOpen className="h-4 w-4 text-primary" aria-hidden="true" />
+          {title}
+        </span>
+        <ChevronDown className="h-4 w-4 text-muted-foreground transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <div className="border-t px-4 py-3 text-sm leading-relaxed text-muted-foreground">{children}</div>
+    </details>
   );
 }
 

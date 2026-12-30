@@ -107,4 +107,15 @@ describe('sqlSandbox (isolated sqlite3 in-memory evaluator)', () => {
     expect(res.ok).toBe(true);
     expect(res.passed).toBe(1);
   });
+
+  it('allows semicolons inside string literals while blocking multiple statements', async () => {
+    const semiLiteral = await evaluateSqlSubmission({
+      mode: 'sql_query',
+      setupSql,
+      studentSql: `SELECT ';' AS sep, count(*) FROM students;`,
+      testCases: [{ id: 'semi', expectedRows: [[';', 3]] }],
+    });
+    expect(semiLiteral.ok).toBe(true);
+    expect(semiLiteral.passed).toBe(1);
+  });
 });

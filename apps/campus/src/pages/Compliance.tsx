@@ -43,7 +43,8 @@ export default function Compliance() {
     <div className="min-w-0 space-y-5">
       <PageHeader
         title="Compliance &amp; DPDP Governance"
-        description="Operate immutable assessment ledgers, consent history, evidence access trails, DPDP Act 2023 export/erasure workflows, accessibility exceptions, and breach registers."
+        description="Operate immutable attempt/result ledgers, student consent logs, evidence access trails, DPDP Act 2023 data export/erasure requests, accessibility exceptions, and incident registers."
+        docsSection="integrations-compliance"
       />
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as ComplianceTabKey)} className="min-w-0 space-y-4">

@@ -97,8 +97,17 @@ export const announcementRow = (r: any): Announcement => ({
     startsAt: new Date(r.starts_at).toISOString(), endsAt: r.ends_at ? new Date(r.ends_at).toISOString() : null, isActive: r.is_active,
 });
 
-let cached: { at: number; state: ControlState } | null = null;
-let loading: Promise<ControlState> | null = null;
+const FAILURE_BACKOFF_MS = 15_000;
+let cached: { at: number; state: ControlState; degraded?: boolean } | null = null;
+let loading: Promise<{ state: ControlState; degraded: boolean }> | null = null;
+
+const FALLBACK_STATE: ControlState = {
+    maintenance: false,
+    maintenanceMessage: DEFAULT_MAINTENANCE_MESSAGE,
+    signupsOpen: true,
+    flags: [],
+    announcements: [],
+};
 
 async function load(): Promise<ControlState> {
     const [settings, flags, announcements] = await Promise.all([
@@ -124,22 +133,33 @@ async function load(): Promise<ControlState> {
     };
 }
 
+async function loadEntry(): Promise<{ state: ControlState; degraded: boolean }> {
+    const ttl = cached?.degraded ? FAILURE_BACKOFF_MS : CACHE_MS;
+    if (cached && Date.now() - cached.at < ttl) {
+        return { state: cached.state, degraded: Boolean(cached.degraded) };
+    }
+    if (!loading) {
+        loading = load()
+            .then((state) => {
+                cached = { at: Date.now(), state, degraded: false };
+                return { state, degraded: false };
+            })
+            .catch((error) => {
+                // The control centre must never take the product down with it: keep the last
+                // known state (or run with everything on) and back off briefly on failure.
+                logger.error('Control centre state could not be loaded', { error });
+                const fallback = cached?.state ?? FALLBACK_STATE;
+                cached = { at: Date.now(), state: fallback, degraded: true };
+                return { state: fallback, degraded: true };
+            })
+            .finally(() => { loading = null; });
+    }
+    return loading;
+}
+
 export const ControlCentre = {
     async state(): Promise<ControlState> {
-        if (cached && Date.now() - cached.at < CACHE_MS) return cached.state;
-        if (!loading) {
-            loading = load()
-                .then((state) => { cached = { at: Date.now(), state }; return state; })
-                .finally(() => { loading = null; });
-        }
-        try {
-            return await loading;
-        } catch (error) {
-            // The control centre must never take the product down with it: keep the last
-            // known state, or run with everything on.
-            logger.error('Control centre state could not be loaded', { error });
-            return cached?.state ?? { maintenance: false, maintenanceMessage: DEFAULT_MAINTENANCE_MESSAGE, signupsOpen: true, flags: [], announcements: [] };
-        }
+        return (await loadEntry()).state;
     },
 
     /** Forget the cached state (after an admin change). */
@@ -156,7 +176,8 @@ export const ControlCentre = {
     /** What a learner (or visitor) gets: maintenance, sign-ups, flags evaluated for them, announcements for them. */
     async forViewer(userId: string | null | undefined) {
         const state = await this.state();
-        const colleges = userId ? await ProblemsService.userColleges(userId).catch(() => []) : [];
+        const isDegraded = Boolean(cached?.degraded);
+        const colleges = userId && !isDegraded ? await ProblemsService.userColleges(userId).catch(() => []) : [];
         const orgIds = colleges.map((c) => c.org_id);
         const flags: Record<string, boolean> = {};
         for (const f of state.flags) flags[f.key] = evaluateFlag(f, userId, orgIds);

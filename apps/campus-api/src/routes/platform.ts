@@ -3,7 +3,104 @@ import { z } from 'zod';
 import { collegeSlug } from '../collegeSlug';
 import { userOf } from '../auth';
 import { asSystem, asUser } from '../db';
-import { badRequest, forbidden, notFound } from '../errors';
+import { env } from '../env';
+import { badRequest, conflict, forbidden, HttpError, notFound } from '../errors';
+import { logger } from '../logger';
+
+export interface PlatformAuthAdminAdapter {
+  createUser(params: { email: string; password: string; fullName: string }): Promise<{ id: string }>;
+  deleteUser(userId: string): Promise<void>;
+  updatePassword(userId: string, password: string): Promise<void>;
+  sendRecovery(email: string, redirectTo: string): Promise<void>;
+}
+
+const defaultAuthAdmin: PlatformAuthAdminAdapter = {
+  async createUser({ email, password, fullName }) {
+    if (!env.SUPABASE_SERVICE_ROLE_KEY) {
+      throw new HttpError(503, 'Supabase service role key is not configured on Campus API.', undefined, 'AUTH_ADMIN_UNCONFIGURED');
+    }
+    const res = await fetch(`${env.SUPABASE_URL.replace(/\/+$/, '')}/auth/v1/admin/users`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+        Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+      },
+      body: JSON.stringify({
+        email,
+        password,
+        email_confirm: true,
+        user_metadata: { full_name: fullName },
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    const body = (await res.json().catch(() => ({}))) as { id?: string; user?: { id?: string }; msg?: string; message?: string };
+    if (!res.ok) {
+      const msg = body.msg ?? body.message ?? `Could not create Forge login (${res.status}).`;
+      if (res.status === 422 || /already|exists|registered/i.test(msg)) {
+        throw conflict('A Forge account already exists for this email.');
+      }
+      throw new HttpError(502, msg);
+    }
+    const id = body.id ?? body.user?.id;
+    if (!id) throw new HttpError(502, 'Auth provider returned no user id.');
+    return { id };
+  },
+
+  async deleteUser(userId: string) {
+    if (!env.SUPABASE_SERVICE_ROLE_KEY) return;
+    await fetch(`${env.SUPABASE_URL.replace(/\/+$/, '')}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
+      method: 'DELETE',
+      headers: {
+        apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+        Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+      },
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => {});
+  },
+
+  async updatePassword(userId: string, password: string) {
+    if (!env.SUPABASE_SERVICE_ROLE_KEY) {
+      throw new HttpError(503, 'Supabase service role key is not configured on Campus API.', undefined, 'AUTH_ADMIN_UNCONFIGURED');
+    }
+    const res = await fetch(`${env.SUPABASE_URL.replace(/\/+$/, '')}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
+      method: 'PUT',
+      headers: {
+        'Content-Type': 'application/json',
+        apikey: env.SUPABASE_SERVICE_ROLE_KEY,
+        Authorization: `Bearer ${env.SUPABASE_SERVICE_ROLE_KEY}`,
+      },
+      body: JSON.stringify({ password }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) {
+      const body = (await res.json().catch(() => ({}))) as { msg?: string; message?: string };
+      throw new HttpError(502, body.msg ?? body.message ?? `Could not update password (${res.status}).`);
+    }
+  },
+
+  async sendRecovery(email: string, redirectTo: string) {
+    const anonKey = env.SUPABASE_ANON_KEY ?? env.SUPABASE_SERVICE_ROLE_KEY;
+    if (!anonKey) {
+      throw new HttpError(503, 'Email reset provider key is not configured.', undefined, 'EMAIL_RESET_UNCONFIGURED');
+    }
+    const res = await fetch(`${env.SUPABASE_URL.replace(/\/+$/, '')}/auth/v1/recover`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: anonKey },
+      body: JSON.stringify({ email, redirect_to: redirectTo }),
+      signal: AbortSignal.timeout(10_000),
+    });
+    if (!res.ok) {
+      throw new HttpError(503, 'Email reset provider could not send the reset link.');
+    }
+  },
+};
+
+let authAdminOverride: PlatformAuthAdminAdapter | null = null;
+export function setPlatformAuthAdminForTest(adapter: PlatformAuthAdminAdapter | null) {
+  authAdminOverride = adapter;
+}
+const getAuthAdmin = (): PlatformAuthAdminAdapter => authAdminOverride ?? defaultAuthAdmin;
 
 /** Forge staff (platform admins) onboard colleges and appoint their owners. */
 export const platformRouter = Router();
@@ -92,6 +189,8 @@ const collegeBody = z.object({
   name: z.string().trim().min(2).max(120),
   slug: collegeSlug,
   ownerEmail: z.string().trim().toLowerCase().email(),
+  ownerName: z.string().trim().min(2).max(120).optional(),
+  ownerPassword: z.string().min(8, 'Initial password must be at least 8 characters.').max(128).optional(),
   seatLimit: z.number().int().min(1).max(100_000).nullable().optional(),
 });
 
@@ -100,22 +199,148 @@ platformRouter.post('/colleges', async (req, res) => {
   const body = collegeBody.parse(req.body);
   await requirePlatformAdmin(userId);
 
-  const owner = await asSystem(async (db) => (await db.query<{ id: string }>(
-    `select id from public.users where lower(email) = $1`, [body.ownerEmail])).rows[0]);
-  if (!owner) throw badRequest(`${body.ownerEmail} doesn't have a Forge account yet. Ask them to sign up first, then try again.`);
-
-  const created = await asUser(userId, async (db) => {
-    const org = (await db.query<{ id: string; slug: string; name: string }>(
-      `insert into campus.organizations (name, slug, seat_limit, created_by) values ($1, $2, $3, $4) returning id, slug, name`,
-      [body.name, body.slug, body.seatLimit ?? null, userId]
-    )).rows[0];
-    await db.query(
-      `insert into campus.org_memberships (org_id, user_id, role, status, joined_at, invited_by) values ($1, $2, 'owner', 'active', now(), $3)`,
-      [org.id, owner.id, userId]
-    );
-    return org;
+  const authAdmin = getAuthAdmin();
+  const existing = await asSystem(async (db) => {
+    const [ownerRow, slugRow] = await Promise.all([
+      db.query<{ id: string }>(`select id from public.users where lower(email) = $1`, [body.ownerEmail]),
+      db.query<{ id: string }>(`select id from campus.organizations where slug = $1`, [body.slug]),
+    ]);
+    return { owner: ownerRow.rows[0], slugTaken: Boolean(slugRow.rows[0]) };
   });
-  res.status(201).json(created);
+
+  if (existing.slugTaken) {
+    throw conflict(`Portal address "${body.slug}" is already in use. Choose a different slug.`);
+  }
+  const existingOwner = existing.owner;
+
+  if (existingOwner && body.ownerPassword) {
+    throw conflict(`A Forge account already exists for ${body.ownerEmail}. Leave password blank to attach the existing account, or reset their credentials on the college page.`);
+  }
+
+  let ownerId = existingOwner?.id;
+  let ownerAccountCreated = false;
+  if (!ownerId) {
+    if (!body.ownerPassword) {
+      throw badRequest(`${body.ownerEmail} doesn't have a Forge account yet. Enter an initial password to create their credentials, or ask them to sign up first.`);
+    }
+    const displayName = body.ownerName?.trim() || body.ownerEmail.split('@')[0] || 'College Owner';
+    const createdAuth = await authAdmin.createUser({
+      email: body.ownerEmail,
+      password: body.ownerPassword,
+      fullName: displayName,
+    });
+    ownerId = createdAuth.id;
+    ownerAccountCreated = true;
+  }
+
+  try {
+    const created = await asSystem(async (db) => {
+      if (ownerAccountCreated) {
+        await db.query(
+          `insert into public.users (id, email, full_name)
+           values ($1, $2, $3)
+           on conflict (id) do update set
+             email = excluded.email,
+             full_name = coalesce(nullif(excluded.full_name, ''), public.users.full_name)`,
+          [ownerId, body.ownerEmail, body.ownerName?.trim() || body.ownerEmail.split('@')[0] || 'College Owner']
+        );
+      }
+      const org = (await db.query<{ id: string; slug: string; name: string }>(
+        `insert into campus.organizations (name, slug, seat_limit, created_by) values ($1, $2, $3, $4) returning id, slug, name`,
+        [body.name, body.slug, body.seatLimit ?? null, userId]
+      )).rows[0];
+      await db.query(
+        `insert into campus.org_memberships (org_id, user_id, role, status, joined_at, invited_by) values ($1, $2, 'owner', 'active', now(), $3)`,
+        [org.id, ownerId, userId]
+      );
+      return org;
+    });
+    res.status(201).json({ ...created, ownerAccountCreated });
+    logger.info('College created', { orgId: created.id, slug: created.slug, ownerAccountCreated });
+  } catch (err) {
+    if (ownerAccountCreated && ownerId) {
+      await authAdmin.deleteUser(ownerId).catch((cleanupErr) => {
+        logger.error('Failed to clean up Auth user after college create failure', { ownerId, error: cleanupErr });
+      });
+      await asSystem((db) => db.query(`delete from public.users where id = $1`, [ownerId])).catch(() => {});
+    }
+    throw err;
+  }
+});
+
+const resetCredentialsBody = z.object({
+  userId: z.string().uuid().optional(),
+  mode: z.enum(['set_password', 'send_recovery']).default('set_password'),
+  password: z.string().min(8, 'Password must be at least 8 characters.').max(128).optional(),
+}).superRefine((val, ctx) => {
+  if (val.mode === 'set_password' && !val.password) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password'], message: 'Password is required when setting a new password.' });
+  }
+});
+
+/** Reset credentials or issue a recovery email for a college owner or staff member. */
+platformRouter.post('/colleges/:orgId/credentials/reset', async (req, res) => {
+  const actorId = userOf(req);
+  const orgId = z.string().uuid().parse(req.params.orgId);
+  const body = resetCredentialsBody.parse(req.body);
+  await requirePlatformAdmin(actorId);
+
+  const target = await asSystem(async (db) => {
+    const row = (await db.query<{
+      user_id: string; email: string; full_name: string | null; role: string; app_role: string | null; slug: string;
+    }>(
+      `select m.user_id, u.email, u.full_name, m.role::text as role, u.role as app_role, o.slug
+         from campus.org_memberships m
+         join campus.organizations o on o.id = m.org_id
+         join public.users u on u.id = m.user_id
+        where m.org_id = $1
+          and o.type = 'college'
+          and m.status = 'active'
+          and m.role <> 'student'
+          and (($2::uuid is null and m.role = 'owner') or m.user_id = $2::uuid)
+        order by m.joined_at asc
+        limit 1`,
+      [orgId, body.userId ?? null]
+    )).rows[0];
+    return row ?? null;
+  });
+  if (!target) {
+    throw notFound(body.userId ? 'Active staff member not found in this college.' : 'Active college owner not found.');
+  }
+  if (target.app_role === 'admin' || target.app_role === 'super_admin') {
+    throw forbidden('Platform administrator credentials cannot be reset from the college endpoint.');
+  }
+
+  const authAdmin = getAuthAdmin();
+  if (body.mode === 'set_password') {
+    await authAdmin.updatePassword(target.user_id, body.password!);
+  } else {
+    const redirectTo = `${env.APP_URL.replace(/\/+$/, '')}/reset-password`;
+    await authAdmin.sendRecovery(target.email, redirectTo);
+  }
+
+  // Never log passwords or recovery secrets — audit only the actor, mode, and target email.
+  await asSystem((db) => db.query(
+    `insert into campus.audit_log (org_id, actor_id, action, entity, entity_id, summary)
+     values ($1, $2, 'update', 'user_credentials', $3, $4)`,
+    [
+      orgId,
+      actorId,
+      target.user_id,
+      body.mode === 'set_password'
+        ? `Platform admin reset password for ${target.email}`
+        : `Platform admin sent password reset email to ${target.email}`,
+    ]
+  ));
+
+  res.json({
+    ok: true,
+    mode: body.mode,
+    userId: target.user_id,
+    email: target.email,
+    role: target.role,
+  });
+  logger.info('College staff credentials updated', { orgId, targetUserId: target.user_id, mode: body.mode, role: target.role });
 });
 
 // ── Course licences: a college's access to premium Forge courses ──────────────

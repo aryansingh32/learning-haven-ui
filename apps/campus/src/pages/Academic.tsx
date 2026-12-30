@@ -24,7 +24,8 @@ export default function Academic() {
     <div className="space-y-6">
       <PageHeader
         title="Academic structure"
-        description="Manage institution profile, campuses, hierarchy, academic years, curriculum, batch promotions, class groups, faculty assignments, and individual roster invites."
+        description="Configure your institution profile, campuses, department hierarchy, academic years, programs, subjects, batch promotions, class groups, faculty mappings, and individual roster invites."
+        docsSection="lifecycle"
       />
 
       <Tabs defaultValue="profile" className="w-full space-y-4">

@@ -11,53 +11,55 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 
-const StatCard = ({ title, value, icon: Icon, trend, trendUp, iconWell, delay, link }: {
+const KpiCell = ({ title, value, icon: Icon, trend, trendUp, toneColor, link }: {
     title: string;
     value: string | number;
     icon: any;
     trend?: string;
     trendUp?: boolean;
-    iconWell: string;
-    delay: number;
+    toneColor: string;
     link?: string;
 }) => {
-    const content = (
-        <Card className={`stat-card overflow-hidden border-0 shadow-lg animate-fade-in ${link ? 'cursor-pointer hover:shadow-xl transition-shadow' : ''}`} style={{ animationDelay: `${delay}ms` }}>
-            <CardContent className="p-5">
-                <div className="flex items-start justify-between">
-                    <div className="space-y-1.5">
-                        <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">{title}</p>
-                        <p className="text-2xl font-bold tracking-tight tabular-nums">{value}</p>
-                        {trend && (
-                            <div className={`flex items-center gap-1 text-xs font-medium ${trendUp ? 'text-emerald-400' : 'text-red-400'}`}>
-                                {trendUp ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
-                                {trend}
-                            </div>
-                        )}
-                    </div>
-                    <div className={`w-10 h-10 rounded-xl ${iconWell} flex items-center justify-center shadow-lg`}>
-                        <Icon className="w-5 h-5" />
-                    </div>
+    const body = (
+        <div className="p-5 flex items-start justify-between gap-3 h-full">
+            <div className="space-y-1.5 min-w-0">
+                <div className="flex items-center gap-2">
+                    <span aria-hidden className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: toneColor }} />
+                    <p className="text-xs font-medium text-muted-foreground">{title}</p>
                 </div>
-            </CardContent>
-        </Card>
+                <p className="text-2xl font-bold tracking-tight tabular-nums text-foreground">{value}</p>
+                {trend && (
+                    <div className={`flex items-center gap-1 text-xs font-medium ${trendUp ? 'text-emerald-400' : 'text-red-400'}`}>
+                        {trendUp ? <ArrowUpRight className="w-3 h-3" /> : <ArrowDownRight className="w-3 h-3" />}
+                        {trend}
+                    </div>
+                )}
+            </div>
+            <div className="w-9 h-9 rounded-lg bg-secondary border border-border flex items-center justify-center shrink-0 text-muted-foreground">
+                <Icon className="w-4 h-4" />
+            </div>
+        </div>
     );
-    return link ? <Link to={link}>{content}</Link> : content;
+    return link ? (
+        <Link to={link} className="block hover:bg-accent/35 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            {body}
+        </Link>
+    ) : body;
 };
 
-const SkeletonCard = () => (
-    <Card className="border-0 shadow-lg">
-        <CardContent className="p-5">
-            <div className="flex items-start justify-between">
+const SkeletonStrip = () => (
+    <div className="rounded-xl border border-border bg-card grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-border">
+        {[...Array(4)].map((_, i) => (
+            <div key={i} className="p-5 flex items-start justify-between">
                 <div className="space-y-3">
                     <div className="skeleton h-3 w-20" />
                     <div className="skeleton h-7 w-16" />
                     <div className="skeleton h-3 w-24" />
                 </div>
-                <div className="skeleton w-10 h-10 rounded-xl" />
+                <div className="skeleton w-9 h-9 rounded-lg" />
             </div>
-        </CardContent>
-    </Card>
+        ))}
+    </div>
 );
 
 const Dashboard = () => {
@@ -76,15 +78,12 @@ const Dashboard = () => {
     if (isLoading) {
         return (
             <div className="space-y-6">
-                <div className="flex items-center justify-between">
-                    <div>
-                        <h2 className="text-3xl font-bold tracking-tight">Mission Control</h2>
-                        <p className="text-muted-foreground mt-1">Platform overview and real-time metrics</p>
-                    </div>
+                <div>
+                    <h2 className="font-display text-3xl font-bold tracking-tight">Mission Control</h2>
+                    <p className="text-muted-foreground mt-1">Platform overview and real-time metrics</p>
                 </div>
-                <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
-                    {[...Array(8)].map((_, i) => <SkeletonCard key={i} />)}
-                </div>
+                <SkeletonStrip />
+                <SkeletonStrip />
             </div>
         );
     }
@@ -114,57 +113,57 @@ const Dashboard = () => {
     return (
         <div className="space-y-6">
             {/* Header */}
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
-                    <h2 className="text-3xl font-bold tracking-tight">Mission Control</h2>
+                    <h2 className="font-display text-3xl font-bold tracking-tight">Mission Control</h2>
                     <p className="text-muted-foreground mt-1">Platform overview and real-time metrics</p>
                 </div>
-                <button
+                <Button
+                    type="button"
+                    variant="outline"
                     onClick={() => refetch()}
                     disabled={isRefetching}
-                    className="flex items-center gap-2 px-4 py-2 rounded-lg bg-accent hover:bg-accent/80 text-sm font-medium transition-colors"
                 >
-                    <RefreshCw className={`w-4 h-4 ${isRefetching ? 'animate-spin' : ''}`} />
+                    <RefreshCw className={`mr-2 w-4 h-4 ${isRefetching ? 'animate-spin' : ''}`} />
                     Refresh
-                </button>
+                </Button>
             </div>
 
-            {/* Primary KPI Row */}
-            <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
-                <StatCard title="Total Users" value={totalUsers} icon={Users} trend={growthTrend} trendUp={(userGrowthPct ?? 0) >= 0} iconWell="gradient-primary text-white" delay={0} link="/users" />
-                <StatCard title="Active Today" value={activeToday} icon={Zap} trend={newUsersToday > 0 ? `+${newUsersToday} new today` : undefined} trendUp iconWell="gradient-warning text-white" delay={50} />
-                <StatCard title="Revenue (Month)" value={`₹${s.monthly_revenue ?? 0}`} icon={DollarSign} trend={revenueTrend} trendUp={(revenueGrowthPct ?? 0) >= 0} iconWell="gradient-success text-white" delay={100} link="/revenue" />
-                <StatCard title="Premium Users" value={s.premium_users ?? 0} icon={Crown} iconWell="bg-primary/15 text-primary border border-primary/25" delay={150} link="/plans" />
+            {/* Primary KPI Telemetry Band */}
+            <div className="rounded-xl border border-border bg-card overflow-hidden grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-border">
+                <KpiCell title="Total users" value={totalUsers} icon={Users} trend={growthTrend} trendUp={(userGrowthPct ?? 0) >= 0} toneColor="#8FB4F5" link="/users" />
+                <KpiCell title="Active today" value={activeToday} icon={Zap} trend={newUsersToday > 0 ? `+${newUsersToday} new today` : undefined} trendUp toneColor="#E8954A" />
+                <KpiCell title="Revenue (month)" value={`₹${s.monthly_revenue ?? 0}`} icon={DollarSign} trend={revenueTrend} trendUp={(revenueGrowthPct ?? 0) >= 0} toneColor="#6FD3A8" link="/revenue" />
+                <KpiCell title="Premium users" value={s.premium_users ?? 0} icon={Crown} toneColor="#F2C14E" link="/plans" />
             </div>
 
-
-            {/* Secondary KPI Row */}
-            <div className="grid gap-3 grid-cols-2 md:grid-cols-4">
-                <StatCard title="Active Subs" value={s.active_subscriptions ?? 0} icon={CreditCard} iconWell="bg-primary/15 text-primary border border-primary/25" delay={200} link="/plans" />
-                <StatCard title="Retention Rate" value={`${s.retention_rate ?? s.completion_rate ?? 0}%`} icon={Target} iconWell="bg-primary/15 text-primary border border-primary/25" delay={250} link="/analytics" />
-                <StatCard title="Course Completion" value={`${s.course_completion_rate ?? s.completion_rate ?? 0}%`} icon={BookOpen} iconWell="bg-primary/15 text-primary border border-primary/25" delay={300} />
-                <StatCard title="AI Queries Today" value={s.ai_queries_today ?? 0} icon={Bot} iconWell="bg-primary/15 text-primary border border-primary/25" delay={350} link="/ai-config" />
+            {/* Secondary KPI Strip */}
+            <div className="rounded-xl border border-border bg-card/60 overflow-hidden grid grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 lg:divide-x divide-border">
+                <KpiCell title="Active subscriptions" value={s.active_subscriptions ?? 0} icon={CreditCard} toneColor="#6B3FA0" link="/plans" />
+                <KpiCell title="Retention rate" value={`${s.retention_rate ?? s.completion_rate ?? 0}%`} icon={Target} toneColor="#2A63BC" link="/analytics" />
+                <KpiCell title="Course completion" value={`${s.course_completion_rate ?? s.completion_rate ?? 0}%`} icon={BookOpen} toneColor="#F2C14E" />
+                <KpiCell title="AI queries today" value={s.ai_queries_today ?? 0} icon={Bot} toneColor="#A9D3EF" link="/ai-config" />
             </div>
 
             {/* Detail Cards Row */}
             <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
                 {/* Revenue Overview */}
-                <Card className="border-0 shadow-md animate-fade-in" style={{ animationDelay: '400ms' }}>
-                    <CardHeader className="pb-3">
-                        <CardTitle className="text-sm font-semibold flex items-center gap-2">
-                            <DollarSign className="w-4 h-4 text-emerald-500" />
+                <Card>
+                    <CardHeader className="pb-3 border-b border-border/70">
+                        <CardTitle className="text-base flex items-center gap-2">
+                            <span aria-hidden className="h-2 w-2 rounded-full bg-success" />
                             Revenue Overview
                         </CardTitle>
                     </CardHeader>
-                    <CardContent>
-                        <div className="space-y-3">
+                    <CardContent className="pt-4">
+                        <div className="divide-y divide-border/60">
                             {[
-                                { label: 'Monthly Revenue', value: `₹${s.monthly_revenue ?? 0}`, color: 'bg-emerald-500' },
-                                { label: 'Active Subscriptions', value: s.active_subscriptions ?? 0, color: 'bg-blue-500' },
-                                { label: 'Avg. XP per User', value: s.avg_xp ?? 0, color: 'bg-amber-500' },
-                                { label: 'Referral Payouts', value: `₹${s.referral_payouts ?? 0}`, color: 'bg-amber-500' },
+                                { label: 'Monthly revenue', value: `₹${s.monthly_revenue ?? 0}`, color: 'bg-emerald-500' },
+                                { label: 'Active subscriptions', value: s.active_subscriptions ?? 0, color: 'bg-primary' },
+                                { label: 'Avg. XP per user', value: s.avg_xp ?? 0, color: 'bg-learn' },
+                                { label: 'Referral payouts', value: `₹${s.referral_payouts ?? 0}`, color: 'bg-practise' },
                             ].map((metric) => (
-                                <div key={metric.label} className="flex items-center justify-between py-1">
+                                <div key={metric.label} className="flex items-center justify-between py-2.5 first:pt-0 last:pb-0">
                                     <div className="flex items-center gap-3">
                                         <div className={`w-2 h-2 rounded-full ${metric.color}`} />
                                         <span className="text-sm text-muted-foreground">{metric.label}</span>
@@ -177,41 +176,41 @@ const Dashboard = () => {
                 </Card>
 
                 {/* System Health */}
-                <Card className="border-0 shadow-md animate-fade-in" style={{ animationDelay: '500ms' }}>
-                    <CardHeader className="pb-3">
-                        <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                <Card>
+                    <CardHeader className="pb-3 border-b border-border/70">
+                        <CardTitle className="text-base flex items-center gap-2">
                             <Shield className="w-4 h-4 text-primary" />
                             System Health
                         </CardTitle>
                     </CardHeader>
-                    <CardContent>
-                        <div className="space-y-3">
-                            <div className="flex items-center justify-between py-1">
-                                <span className="text-sm text-muted-foreground">API Status</span>
+                    <CardContent className="pt-4">
+                        <div className="divide-y divide-border/60">
+                            <div className="flex items-center justify-between py-2.5 pt-0">
+                                <span className="text-sm text-muted-foreground">API status</span>
                                 <Badge variant="outline" className={`text-xs ${apiStatus.className}`}>{apiStatus.label}</Badge>
                             </div>
                             {[
                                 {
-                                    label: 'Payment Gateway',
+                                    label: 'Payment gateway',
                                     value: (s.failed_payments ?? 0) > 0 ? `${s.failed_payments} failures` : 'Healthy',
                                     className: (s.failed_payments ?? 0) > 0
                                         ? 'bg-destructive/15 text-red-300 border-destructive/30'
                                         : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
                                 },
                                 {
-                                    label: 'Flagged Referrals',
+                                    label: 'Flagged referrals',
                                     value: s.flagged_referrals ?? 0,
                                     className: (s.flagged_referrals ?? 0) > 0
                                         ? 'bg-destructive/15 text-red-300 border-destructive/30'
                                         : 'bg-muted text-muted-foreground border-border',
                                 },
                                 {
-                                    label: 'Pending Feedback',
+                                    label: 'Pending feedback',
                                     value: s.pending_feedback ?? 0,
                                     className: 'bg-muted text-muted-foreground border-border',
                                 },
                             ].map((item) => (
-                                <div key={item.label} className="flex items-center justify-between py-1">
+                                <div key={item.label} className="flex items-center justify-between py-2.5 last:pb-0">
                                     <span className="text-sm text-muted-foreground">{item.label}</span>
                                     <Badge variant="outline" className={`text-xs tabular-nums ${item.className}`}>{item.value}</Badge>
                                 </div>
@@ -221,15 +220,15 @@ const Dashboard = () => {
                 </Card>
 
                 {/* Quick Actions */}
-                <Card className="border-0 shadow-md animate-fade-in" style={{ animationDelay: '600ms' }}>
-                    <CardHeader className="pb-3">
-                        <CardTitle className="text-sm font-semibold flex items-center gap-2">
+                <Card>
+                    <CardHeader className="pb-3 border-b border-border/70">
+                        <CardTitle className="text-base flex items-center gap-2">
                             <Rocket className="w-4 h-4 text-primary" />
                             Quick Actions
                         </CardTitle>
                     </CardHeader>
-                    <CardContent>
-                        <div className="space-y-1.5">
+                    <CardContent className="pt-3">
+                        <div className="space-y-1">
                             {[
                                 { label: 'Pending Withdrawals', value: s.pending_withdrawals ?? 0, href: '/withdrawals', icon: Wallet },
                                 { label: 'New Users (Today)', value: s.new_users_today ?? activeToday, href: '/users', icon: Users },

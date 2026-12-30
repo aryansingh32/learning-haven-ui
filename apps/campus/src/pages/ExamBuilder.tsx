@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
 import { ArrowLeft, Copy, FileStack, Plus, Search, Sliders } from 'lucide-react';
 import { api, patch, post } from '@/api/client';
-import { EmptyState, ErrorNote, Field, formatDateTime, Loading, PageHeader, Stat, toLocalInput } from '@/components/common';
+import { EmptyState, ErrorNote, Field, formatDateTime, Loading, PageHeader, StatStrip, toLocalInput } from '@/components/common';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -101,24 +101,29 @@ function ExamListView({ orgId, onOpenExam }: { orgId: string; onOpenExam: (id: s
     <>
       <PageHeader
         title="Exam Builder"
-        description="Configure exams, homework, labs, placement mocks, multi-target audiences, eligibility gates, section rules, and approval workflows."
+        description="Configure formal exams, homework, labs, or placement mocks with multi-target audiences, attendance/CGPA gates, section pools, grace windows, and approval workflows."
+        docsSection="quick-vs-full"
         actions={
           <>
-            <Button variant="outline" className="min-h-11" asChild>
+            <Button variant="outline" className="min-h-10" asChild>
               <Link to={`/o/${orgId}/exam-templates`}><FileStack className="mr-2 h-4 w-4" /> Templates</Link>
             </Button>
-            <Button className="min-h-11" onClick={() => setCreating(true)}>
+            <Button className="min-h-10" onClick={() => setCreating(true)}>
               <Plus className="mr-2 h-4 w-4" /> New Exam
             </Button>
           </>
         }
       />
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Total exams" value={list.length} />
-        <Stat label="Drafts" value={draftCount} />
-        <Stat label="Awaiting approval" value={reviewCount} tone={reviewCount > 0 ? 'warning' : undefined} />
-        <Stat label="Published / Active" value={liveCount} />
+      <div className="mb-6">
+        <StatStrip
+          items={[
+            { label: 'Total exams', value: list.length },
+            { label: 'Drafts', value: draftCount },
+            { label: 'Awaiting approval', value: reviewCount, tone: reviewCount > 0 ? 'warning' : undefined },
+            { label: 'Published / Active', value: liveCount },
+          ]}
+        />
       </div>
 
       {/* Filters */}
@@ -186,7 +191,7 @@ function ExamListView({ orgId, onOpenExam }: { orgId: string; onOpenExam: (id: s
                       <button
                         type="button"
                         onClick={() => onOpenExam(exam.id)}
-                        className="text-left font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        className="inline-flex min-h-7 items-center text-left font-medium hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       >
                         {exam.title}
                       </button>

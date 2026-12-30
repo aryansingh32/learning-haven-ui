@@ -28,10 +28,10 @@ export default function Analysis() {
 
   return (
     <>
-      <Link to=".." relative="path" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link to=".." relative="path" className="mb-3 inline-flex min-h-9 items-center gap-1.5 rounded-md px-1.5 -ml-1.5 text-sm text-muted-foreground hover:bg-accent/50 hover:text-foreground">
         <ArrowLeft className="h-4 w-4" /> Results
       </Link>
-      <PageHeader title={`Analysis · ${d.assignment.title}`} description={`${d.assignment.batch} · each student's best submitted attempt`}
+      <PageHeader title={`Analysis · ${d.assignment.title}`} description={`${d.assignment.batch} · each student's best submitted attempt`} docsSection="quick-vs-full"
         actions={can('reports.export') && <Button variant="outline" onClick={exportCsv}><Download className="mr-2 h-4 w-4" /> Topic-wise CSV</Button>} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

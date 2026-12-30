@@ -27,7 +27,7 @@ type CourseRow = {
 };
 
 /** Courses this college may assign: its own published ones and Forge's public ones. */
-async function collegeCourses(db: Db, orgId: string, courseId?: string): Promise<CourseRow[]> {
+export async function collegeCourses(db: Db, orgId: string, courseId?: string): Promise<CourseRow[]> {
   return (await db.query<CourseRow>(
     `select c.id, c.title, c.slug, c.description, c.difficulty_level, c.cover_image, coalesce(c.is_premium, false) as is_premium,
             c.owner_org_id,
@@ -43,7 +43,7 @@ async function collegeCourses(db: Db, orgId: string, courseId?: string): Promise
   )).rows;
 }
 
-const courseJson = (c: CourseRow) => ({
+export const courseJson = (c: CourseRow) => ({
   id: c.id, title: c.title, slug: c.slug, description: c.description, difficulty: c.difficulty_level,
   coverImage: c.cover_image, isPremium: c.is_premium, owner: c.owner_org_id === FORGE_ORG_ID ? 'forge' : 'college',
   chapters: c.chapters, minutes: c.minutes, licensed: c.licensed,

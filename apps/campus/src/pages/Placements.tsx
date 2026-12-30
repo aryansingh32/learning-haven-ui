@@ -37,8 +37,12 @@ function DriveList({ orgId }: { orgId: string }) {
   const manage = can('placements.manage');
   return (
     <>
-      <PageHeader title="Placements" description="Company drives: eligibility, applications, rounds and results. Eligible students are told when a drive opens."
-        actions={manage && <Button onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" /> New drive</Button>} />
+      <PageHeader
+        title="Placements"
+        description="Manage company drives, CGPA and backlog eligibility criteria, applications, shortlisting rounds, and final student offers."
+        docsSection="quick-vs-full"
+        actions={manage && <Button onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" /> New drive</Button>}
+      />
       {drives.data!.length === 0 ? (
         <EmptyState title="No drives yet" action={manage && <Button variant="outline" onClick={() => setCreating(true)}>Add the first drive</Button>}>
           Add a company, say who may apply (batches, CGPA, backlogs, departments) and open it.
@@ -54,7 +58,7 @@ function DriveList({ orgId }: { orgId: string }) {
             <tbody className="divide-y">
               {drives.data!.map((d) => (
                 <tr key={d.id} className="hover:bg-accent/40">
-                  <td className="px-4 py-3"><Link to={d.id} className="font-medium hover:underline">{d.company}</Link>
+                  <td className="px-4 py-3"><Link to={d.id} className="inline-flex min-h-7 items-center font-medium hover:underline">{d.company}</Link>
                     <p className="text-xs text-muted-foreground">{d.roleTitle}{d.ctc ? ` · ${d.ctc}` : ''}</p></td>
                   <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{formatDateTime(d.applyBy)}</td>
                   <td className="px-4 py-3"><Badge variant={STATUS[d.status].variant}>{STATUS[d.status].label}</Badge></td>
@@ -189,7 +193,7 @@ function DriveDetail({ orgId, driveId }: { orgId: string; driveId: string }) {
   }
   return (
     <>
-      <Link to=".." relative="path" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Placements</Link>
+      <Link to=".." relative="path" className="mb-3 inline-flex min-h-9 items-center gap-1.5 rounded-md px-1.5 -ml-1.5 text-sm text-muted-foreground hover:bg-accent/50 hover:text-foreground"><ArrowLeft className="h-4 w-4" /> Placements</Link>
       <PageHeader title={`${d.company} · ${d.roleTitle}`} description={[d.ctc, d.location, d.applyBy && `apply by ${formatDateTime(d.applyBy)}`].filter(Boolean).join(' · ')}
         actions={<>
           <Badge variant={STATUS[d.status].variant}>{STATUS[d.status].label}</Badge>

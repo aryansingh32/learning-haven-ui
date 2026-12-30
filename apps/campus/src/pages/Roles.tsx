@@ -54,7 +54,8 @@ export default function Roles() {
     <div className="min-w-0 space-y-6">
       <PageHeader
         title="Roles & Access"
-        description="Institutional roles, custom role inheritance, department and evaluator scopes, password resets, and permission audits."
+        description="Inspect the 11 built-in roles, derive custom inherited roles, scope HODs or evaluators to specific departments/batches, reset member passwords, and audit role changes."
+        docsSection="roles"
       />
 
       <Tabs value={tab} onValueChange={(next) => setTab(next as TabKey)} className="min-w-0 space-y-4">

@@ -222,11 +222,12 @@ export default function QuestionTypeStudio() {
     <div className="space-y-6">
       <PageHeader
         title="Question Type Studio"
-        description="Author extended question types, test deterministic safe graders, generate seeded parametric variants, and bulk-import coding problems."
+        description="Author structured objective, SQL, Linux/Git, matrix, and diagram specs, verify deterministic scorers, generate parameterized numerical variants, and bulk-import coding items."
+        docsSection="question-types"
         actions={
-          <Badge variant="outline" className="gap-1.5 border-amber-500/50 bg-amber-50 px-3 py-1.5 text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          <Badge variant="warning" className="gap-1.5 px-3 py-1.5">
             <AlertTriangle className="h-3.5 w-3.5" />
-            Draft only — student web player pending
+            Draft specs only — student web player pending
           </Badge>
         }
       />

@@ -295,7 +295,8 @@ export default function QuestionBank() {
     <div className="space-y-5">
       <PageHeader
         title="Question Bank"
-        description="Versioned, review-gated repository of reusable questions, passages, variants, and translations."
+        description="Central versioned, review-gated repository of reusable questions, comprehension passages, difficulty variants, near-duplicate scans, and bulk CSV/QTI import/export."
+        docsSection="question-types"
         actions={
           <>
             {(canAuthor || canReview) && (
@@ -322,7 +323,7 @@ export default function QuestionBank() {
       />
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
-        <div className="-mx-1 overflow-x-auto px-1 pb-1">
+        <div className="max-w-full overflow-x-auto pb-1">
           <TabsList className="inline-flex h-auto min-h-11 w-max flex-nowrap justify-start gap-1 p-1">
             <TabsTrigger value="all" className="min-h-10 whitespace-nowrap px-3 tabular">
               All Questions{data ? ` (${data.total})` : ''}

@@ -58,8 +58,12 @@ export default function Activity() {
   }
   return (
     <>
-      <PageHeader title="Activity" description="Every change to tests, questions, assignments, people, and roles, plus every export, with who did it."
-        actions={<Button variant="outline" onClick={exportCsv}><Download className="mr-2 h-4 w-4" /> Export CSV</Button>} />
+      <PageHeader
+        title="Activity"
+        description="Chronological audit trail across tests, question bank edits, assignments, memberships, roles, and CSV exports with actor attribution."
+        docsSection="integrations-compliance"
+        actions={<Button variant="outline" onClick={exportCsv}><Download className="mr-2 h-4 w-4" /> Export CSV</Button>}
+      />
       <div className="mb-4 flex flex-wrap gap-1 text-sm" role="group" aria-label="Filter activity">
         {FILTERS.map(([v, label]) => (
           <button key={v} type="button" aria-pressed={entity === v} onClick={() => setEntity(v)}

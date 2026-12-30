@@ -1,6 +1,7 @@
 import winston from 'winston';
 import DailyRotateFile from 'winston-daily-rotate-file';
 import { requestContext } from '../middleware/requestTracer';
+import { redactSensitive } from '../middleware/adminLogging';
 
 const traceFormat = winston.format((info) => {
     const context = requestContext.getStore();
@@ -8,15 +9,15 @@ const traceFormat = winston.format((info) => {
         info.requestId = context.requestId;
         if (context.userId) info.userId = context.userId;
     }
-    return info;
+    return redactSensitive(info) as winston.Logform.TransformableInfo;
 });
 
 const logger = winston.createLogger({
     level: process.env.NODE_ENV === 'production' ? 'info' : 'debug',
     format: winston.format.combine(
+        winston.format.errors({ stack: true }),
         traceFormat(),
         winston.format.timestamp(),
-        winston.format.errors({ stack: true }),
         winston.format.json()
     ),
     defaultMeta: { service: 'learning-haven-api' },

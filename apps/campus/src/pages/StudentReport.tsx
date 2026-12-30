@@ -20,7 +20,7 @@ export default function StudentReport() {
   const taken = r.tests.filter((t) => t.percent !== null);
   return (
     <>
-      <Link to={`/o/${orgId}/insights?tab=students`} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link to={`/o/${orgId}/insights?tab=students`} className="mb-3 inline-flex min-h-9 items-center gap-1.5 rounded-md px-1.5 -ml-1.5 text-sm text-muted-foreground hover:bg-accent/50 hover:text-foreground">
         <ArrowLeft className="h-4 w-4" /> Students
       </Link>
       <PageHeader title={r.student.name ?? r.student.email ?? 'Student'}

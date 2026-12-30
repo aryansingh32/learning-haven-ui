@@ -86,28 +86,31 @@ const DashboardLayout = () => {
         <div className="flex h-screen bg-background">
             <Sidebar mobileOpen={mobileNavOpen} onMobileClose={() => setMobileNavOpen(false)} />
             <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+                <div aria-hidden="true" className="forge-spectrum-hairline w-full shrink-0" />
                 {/* Header */}
-                <header className="h-16 border-b bg-card/50 backdrop-blur-xl flex items-center justify-between px-4 md:px-6 shrink-0 z-10">
+                <header className="h-[62px] border-b border-border bg-card/60 backdrop-blur-xl flex items-center justify-between px-4 md:px-6 shrink-0 z-10">
                     <div className="flex items-center gap-3 md:gap-4 min-w-0">
                         <Button
                             variant="ghost"
                             size="icon"
-                            className="h-9 w-9 shrink-0 md:hidden"
+                            className="h-10 w-10 shrink-0 md:hidden"
                             aria-label="Open navigation menu"
                             onClick={() => setMobileNavOpen(true)}
                         >
                             <Menu className="h-5 w-5" />
                         </Button>
-                        <div className="min-w-0">
-                            <h1 className="text-lg font-semibold tracking-tight truncate">{getPageName()}</h1>
-                            <p className="text-xs text-muted-foreground truncate hidden sm:block">
-                                Welcome back, {user?.full_name || 'Admin'}
-                            </p>
+                        <div className="min-w-0 flex items-center gap-2.5">
+                            <span className="hidden sm:inline-block text-xs font-medium text-muted-foreground">Forge Admin</span>
+                            <span className="hidden sm:inline-block text-muted-foreground/50">/</span>
+                            <h1 className="font-display text-base font-semibold tracking-tight truncate text-foreground">{getPageName()}</h1>
                         </div>
                     </div>
                     <div className="flex items-center gap-3">
+                        <span className="hidden sm:inline text-xs text-muted-foreground truncate max-w-[200px]">
+                            {user?.full_name || 'Admin'}
+                        </span>
                         <div
-                            className="w-8 h-8 rounded-full gradient-primary flex items-center justify-center text-white text-xs font-bold"
+                            className="w-8 h-8 rounded-full bg-secondary border border-border flex items-center justify-center text-foreground text-xs font-bold"
                             aria-label={user?.full_name || 'Admin'}
                             title={user?.full_name || 'Admin'}
                         >

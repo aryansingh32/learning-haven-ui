@@ -1,6 +1,7 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import type { User, LoginCredentials } from '../types/auth';
 import { authService } from '../services/auth.service';
+import { logger } from '../lib/logger';
 
 interface AuthContextType {
     user: User | null;
@@ -27,7 +28,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
                     }
                     setUser(userProfile);
                 } catch (error) {
-                    console.error('Auth initialization failed', error);
+                    logger.error('Auth initialization failed', error);
                     localStorage.removeItem('token');
                 }
             }

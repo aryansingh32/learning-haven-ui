@@ -799,8 +799,9 @@ const Antigravity = ({
         gl.deleteBuffer(seedBuffer);
         gl.deleteTexture(paletteTexture);
         gl.deleteVertexArray(vao);
-        if (!canvas.isConnected) gl.getExtension('WEBGL_lose_context')?.loseContext();
-        else if (!lost) retire(gl, parallel, linking);
+        if (!lost) retire(gl, parallel, linking);
+        canvas.width = 0;
+        canvas.height = 0;
       }
     };
   }, [generation]);

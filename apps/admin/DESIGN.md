@@ -1,59 +1,52 @@
 ---
 name: Forge Admin
-description: Dark-native internal operations control plane for the Learning Haven / Forge employability platform.
+description: Dark-native internal operations control plane for the Learning Haven / Forge employability platform, sharing Forge Web's Deep Ink & 5-Stage Spectrum design language.
 colors:
-  electric-indigo: "hsl(234 89% 63%)"
-  pure-white: "hsl(0 0% 100%)"
-  royal-violet: "hsl(258 90% 66%)"
-  signal-crimson: "hsl(0 63% 31%)"
-  success-emerald: "hsl(142 76% 36%)"
-  success-teal: "hsl(160 84% 39%)"
-  warning-amber: "hsl(38 92% 50%)"
-  warning-orange: "hsl(25 95% 53%)"
-  danger-scarlet: "hsl(0 84% 60%)"
-  danger-rose: "hsl(340 82% 52%)"
-  abyss-midnight: "hsl(224 71% 4%)"
-  deep-slate-panel: "hsl(225 45% 8%)"
-  navy-secondary: "hsl(222 47% 11%)"
-  navy-muted: "hsl(223 47% 11%)"
-  steel-accent: "hsl(216 34% 17%)"
-  slate-muted-ink: "hsl(218 11% 55%)"
-  frost-white: "hsl(213 31% 91%)"
+  deep-ink-canvas: "#101226"
+  deep-ink-surface: "#171A35"
+  secondary-slate: "#22264A"
+  accent-hover: "#272B54"
+  hairline-border: "#343A60"
+  input-border: "#6F76A3"
+  frost-white: "#EEF0F6"
+  slate-muted-ink: "#C9CDE4"
+  forge-primary-sky: "#8FB4F5"
+  forge-learn-amber: "#F2C14E"
+  forge-practise-orange: "#E8954A"
+  forge-build-violet: "#6B3FA0"
+  forge-test-blue: "#2A63BC"
+  forge-career-sky: "#A9D3EF"
+  success-mint: "#6FD3A8"
+  destructive-coral: "#FF9A91"
 typography:
   display:
-    fontFamily: "'Inter', system-ui, -apple-system, sans-serif"
+    fontFamily: "'Bricolage Grotesque', system-ui, -apple-system, sans-serif"
     fontSize: "1.875rem"
     fontWeight: 700
     lineHeight: 1.2
-    letterSpacing: "-0.025em"
+    letterSpacing: "-0.02em"
   headline:
-    fontFamily: "'Inter', system-ui, -apple-system, sans-serif"
-    fontSize: "1.5rem"
-    fontWeight: 600
-    lineHeight: 1
-    letterSpacing: "-0.025em"
-  title:
-    fontFamily: "'Inter', system-ui, -apple-system, sans-serif"
+    fontFamily: "'Bricolage Grotesque', system-ui, -apple-system, sans-serif"
     fontSize: "1.125rem"
     fontWeight: 600
-    lineHeight: 1.56
-    letterSpacing: "-0.025em"
+    lineHeight: 1.35
+    letterSpacing: "-0.015em"
   body:
-    fontFamily: "'Inter', system-ui, -apple-system, sans-serif"
+    fontFamily: "'Instrument Sans', system-ui, -apple-system, sans-serif"
     fontSize: "0.875rem"
     fontWeight: 400
     lineHeight: 1.43
     letterSpacing: "0em"
   label:
-    fontFamily: "'Inter', system-ui, -apple-system, sans-serif"
+    fontFamily: "'Instrument Sans', system-ui, -apple-system, sans-serif"
     fontSize: "0.75rem"
     fontWeight: 500
     lineHeight: 1.33
-    letterSpacing: "0.05em"
+    letterSpacing: "0em"
   rail-micro:
-    fontFamily: "'Inter', system-ui, -apple-system, sans-serif"
-    fontSize: "9px"
-    fontWeight: 600
+    fontFamily: "'Instrument Sans', system-ui, -apple-system, sans-serif"
+    fontSize: "11px"
+    fontWeight: 500
     lineHeight: 1
     letterSpacing: "0em"
   mono-code:

@@ -9,6 +9,7 @@ import request from 'supertest';
 import { app } from '../app';
 import { pool } from '../db';
 import { forgetControls } from '../controls';
+import { setPlatformAuthAdminForTest } from '../routes/platform';
 
 const SECRET = new TextEncoder().encode(process.env.SUPABASE_JWT_SECRET!);
 const ISSUER = 'http://supabase.test/auth/v1';
@@ -371,6 +372,107 @@ describe('platform: onboarding a college', () => {
     expect((await request(app).get('/campus/v1/platform/colleges').set(await as(U.adminA))).status).toBe(403);
     expect((await request(app).post('/campus/v1/platform/colleges').set(await as(U.adminA))
       .send({ name: 'Rogue', slug: 'rogue', ownerEmail: 'admina@a.edu' })).status).toBe(403);
+  });
+
+  it('provisions owner login credentials on create, rejects duplicate slug early, rolls back auth on DB failure, and resets staff passwords with audit', async () => {
+    const createdCalls: Array<{ email: string; fullName: string }> = [];
+    const deletedCalls: string[] = [];
+    const primaryOwnerId = 'f3000000-0000-0000-0000-000000000091';
+    const rollbackOwnerId = 'f3000000-0000-0000-0000-000000000092';
+    const raceRowId = 'f3000000-0000-0000-0000-000000000093';
+    const passwordUpdates: Array<{ userId: string; password: string }> = [];
+    const recoveryCalls: string[] = [];
+
+    setPlatformAuthAdminForTest({
+      async createUser({ email, fullName }) {
+        createdCalls.push({ email, fullName });
+        const id = email === 'rollback-race@creds.edu' ? rollbackOwnerId : primaryOwnerId;
+        await pool.query(`insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())`, [id, email]);
+        if (email === 'rollback-race@creds.edu') {
+          // Simulate a concurrent write on public.users after Auth creation so the DB tx fails and triggers Auth rollback.
+          await pool.query(`insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())`, [raceRowId, `race-${email}`]);
+          await pool.query(`insert into public.users (id, email, full_name) values ($1, $2, $3)`, [raceRowId, email, fullName ?? 'Race']);
+        }
+        return { id };
+      },
+      async deleteUser(userId) {
+        deletedCalls.push(userId);
+        await pool.query(`delete from auth.users where id = $1`, [userId]);
+      },
+      async updatePassword(userId, password) {
+        passwordUpdates.push({ userId, password });
+      },
+      async sendRecovery(email) {
+        recoveryCalls.push(email);
+      },
+    });
+
+    try {
+      // Attaching password to an already-existing user must return 409 rather than overwriting.
+      const clash = await request(app).post('/campus/v1/platform/colleges').set(await as(U.forgeAdmin))
+        .send({ name: 'College E', slug: 'college-e', ownerEmail: 's2@a.edu', ownerPassword: 'InitialPass#99' });
+      expect(clash.status).toBe(409);
+
+      // Creating a college with a brand-new owner email + password provisions both auth/public user and college.
+      const created = await request(app).post('/campus/v1/platform/colleges').set(await as(U.forgeAdmin))
+        .send({
+          name: 'College With Creds',
+          slug: 'creds-uni',
+          ownerEmail: 'dean@creds.edu',
+          ownerName: 'Dr Dean',
+          ownerPassword: 'TempPass#2026',
+          seatLimit: 250,
+        });
+      expect(created.status).toBe(201);
+      expect(created.body).toMatchObject({ slug: 'creds-uni', name: 'College With Creds', ownerAccountCreated: true });
+      expect(createdCalls).toEqual([{ email: 'dean@creds.edu', fullName: 'Dr Dean' }]);
+
+      // Duplicate slug fails early (409) without creating an orphan Auth account.
+      const dupSlug = await request(app).post('/campus/v1/platform/colleges').set(await as(U.forgeAdmin))
+        .send({ name: 'Dup', slug: 'creds-uni', ownerEmail: 'orphan@creds.edu', ownerPassword: 'TempPass#2026' });
+      expect(dupSlug.status).toBe(409);
+      expect(createdCalls).toHaveLength(1);
+
+      // When DB transaction fails after Auth creation, compensating Auth cleanup deletes the created Auth user.
+      const dbFail = await request(app).post('/campus/v1/platform/colleges').set(await as(U.forgeAdmin))
+        .send({ name: 'Rollback College', slug: 'rollback-uni', ownerEmail: 'rollback-race@creds.edu', ownerPassword: 'TempPass#2026' });
+      expect(dbFail.status).toBeGreaterThanOrEqual(400);
+      expect(deletedCalls).toContain(rollbackOwnerId);
+      expect((await pool.query(`select 1 from auth.users where id = $1`, [rollbackOwnerId])).rows).toHaveLength(0);
+
+      // Platform admin can reset the owner's password and send recovery emails (logged without storing secrets).
+      const resetPw = await request(app)
+        .post(`/campus/v1/platform/colleges/${created.body.id}/credentials/reset`)
+        .set(await as(U.forgeAdmin))
+        .send({ mode: 'set_password', password: 'NewResetPass#2026' });
+      expect(resetPw.status).toBe(200);
+      expect(resetPw.body).toMatchObject({ ok: true, mode: 'set_password', email: 'dean@creds.edu' });
+      expect(passwordUpdates).toEqual([{ userId: primaryOwnerId, password: 'NewResetPass#2026' }]);
+
+      const rec = await request(app)
+        .post(`/campus/v1/platform/colleges/${created.body.id}/credentials/reset`)
+        .set(await as(U.forgeAdmin))
+        .send({ mode: 'send_recovery' });
+      expect(rec.status).toBe(200);
+      expect(recoveryCalls).toEqual(['dean@creds.edu']);
+
+      // Audit log captured the reset action and NEVER stored any plaintext password.
+      const auditRows = await pool.query<{ action: string; entity: string; summary: string }>(
+        `select action, entity, summary from campus.audit_log where org_id = $1 and entity = 'user_credentials' order by id desc`,
+        [created.body.id]
+      );
+      expect(auditRows.rows).toHaveLength(2);
+      expect(JSON.stringify(auditRows.rows)).not.toContain('NewResetPass#2026');
+
+      // Non-platform admins (college admin) cannot reset credentials; platform admin target is also rejected.
+      expect((await request(app)
+        .post(`/campus/v1/platform/colleges/${created.body.id}/credentials/reset`)
+        .set(await as(U.adminA))
+        .send({ mode: 'set_password', password: 'HackPass#2026' })).status).toBe(403);
+    } finally {
+      await pool.query(`delete from auth.users where id = $1`, [raceRowId]).catch(() => {});
+      setPlatformAuthAdminForTest(null);
+    }
   });
 });
 
@@ -1597,6 +1699,40 @@ describe('Forge admin controls', () => {
     }
     forgetControls();
     expect((await request(app).get(url).set(await as(U.s1))).status).toBe(200);
+  });
+
+  it('lists college modules and degrades gracefully when module_usage_events (42P01) is missing', async () => {
+    const ok = await request(app)
+      .get(`/campus/v1/platform/colleges/${ORG_A}/modules`)
+      .set(await as(U.forgeAdmin));
+    expect(ok.status).toBe(200);
+    expect(ok.body.controlsAvailable).toBe(true);
+    expect(Array.isArray(ok.body.modules)).toBe(true);
+
+    const origConnect = pool.connect.bind(pool);
+    const connectSpy = jest.spyOn(pool, 'connect').mockImplementation((async () => {
+      const client = await origConnect();
+      const origQuery = client.query.bind(client);
+      const wrapped = (async (sqlOrConfig: unknown, ...rest: unknown[]) => {
+        if (typeof sqlOrConfig === 'string' && sqlOrConfig.includes('campus.module_usage_events')) {
+          throw Object.assign(new Error('relation "campus.module_usage_events" does not exist'), { code: '42P01' });
+        }
+        return (origQuery as (...args: unknown[]) => unknown)(sqlOrConfig, ...rest);
+      }) as typeof client.query;
+      client.query = wrapped;
+      return client;
+    }) as typeof pool.connect);
+
+    try {
+      const degraded = await request(app)
+        .get(`/campus/v1/platform/colleges/${ORG_A}/modules`)
+        .set(await as(U.forgeAdmin));
+      expect(degraded.status).toBe(200);
+      expect(degraded.body.controlsAvailable).toBe(false);
+      expect(degraded.body.modules.length).toBeGreaterThan(0);
+    } finally {
+      connectSpy.mockRestore();
+    }
   });
 });
 

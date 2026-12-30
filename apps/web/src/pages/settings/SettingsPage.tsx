@@ -1,12 +1,13 @@
 import { NavLink, useLocation, useOutlet } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import { Bell, Globe, Settings, ShieldCheck } from 'lucide-react';
+import { Bell, Globe, GraduationCap, Settings, ShieldCheck } from 'lucide-react';
 import { PageHeader } from '@/components/shared';
 import { MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 
 const SETTINGS_TABS = [
   { to: '/settings/account', label: 'Account & security', icon: ShieldCheck },
+  { to: '/settings/college', label: 'College access', icon: GraduationCap },
   { to: '/settings/portfolio', label: 'Public portfolio', icon: Globe },
   { to: '/settings/notifications', label: 'Notifications', icon: Bell },
 ] as const;

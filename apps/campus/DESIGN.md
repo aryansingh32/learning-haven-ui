@@ -241,38 +241,35 @@ Forge Campus is a light, classroom-friendly administrative ledger engineered for
 
 Every institution receives its own white-label stamp inside the shared shell: a single dynamic brand color (`--brand`, applied to `--color-primary` and `--color-ring`), its square logo or two-letter monogram, and an optional dedicated subdomain (`<slug>.<CAMPUS_BASE_DOMAIN>`) that brands sign-in before authentication. Staff spend long desktop sessions completing bulk tasks — importing spreadsheets, reviewing human-judgment integrity anomalies, and monitoring live exams — so restraint, predictable placement, and legible hairline structure outrank expressive marketing flourish.
 
-There is no dark mode, no decorative illustration system, no gradient treatment, and no display typography scale in the incumbent implementation. Visual authority comes strictly from `apps/campus/src/index.css` (`hsl(...)` tokens inside Tailwind v4 `@theme`), `src/components/Layout.tsx`, `src/components/common.tsx`, `src/components/charts.tsx`, and the local `src/components/ui/*` primitives (`packages/ui` exists in the monorepo but is not yet consumed).
+There are key CSS keyframes included in `apps/campus/src/index.css` (plus `@media (prefers-reduced-motion: reduce)` handling), no decorative illustration system, and restrained display typography. Visual authority comes strictly from `apps/campus/src/index.css` (`@theme` hex CSS custom properties), `src/components/Layout.tsx`, `src/components/common.tsx`, `src/components/charts.tsx`, and `src/components/ui/*` primitives (`Badge` with `success` & `warning` variants, `Dialog`, `Tabs`, `Table`, `Switch`, `Select`, `Input`, `Textarea`, `Button`).
 
 **Key Characteristics:**
-- Light, cool-neutral paper canvas with pure white hairline-bordered data containers and flat resting depth.
-- Single dynamic white-label brand accent (`--brand` overriding `--color-primary` and `--color-ring`) defaulting to Forge indigo.
-- Inter sans-serif UI hierarchy capped at `24px` (`1.5rem`) and weight `600` (`font-semibold`), paired with `.tabular` numeric alignment and system monospace for technical identifiers and code.
-- Three restrained semantic status hues (`success`, `warning`, `destructive`) delivered as tinted pills, crisp text labels, and subtle row highlights for human review rather than punitive banners.
-- Single-series, dependency-free SVG/HTML charts paired with keyboard-focusable tooltips and accessible table toggles.
+- Cool slate paper canvas (`#EEF0F6`) with pure white hairline-bordered containers (`#FFFFFF`), Deep Ink typography (`#171A35`), and muted slate dividers (`#C5CADB`).
+- Single dynamic white-label brand accent (`--brand` overriding `--color-primary` and `--color-ring`, defaulting to `#2A63BC` cobalt) with WCAG-computed foreground contrast via `getBrandForeground()` (`#FFFFFF` or `#171A35`).
+- Typography pairs **Bricolage Grotesque** for headings (`h1`–`h4`) with **Instrument Sans** for body, controls, and tabular figures (`.tabular` / `tabular-nums`), plus system monospace for identifiers, CSV diffs, and code.
+- High-contrast semantic status tokens: Verified Green (`#1F7A55`), Warning Amber Ink (`#8C5200` on light surfaces, `#F2C14E` on dark surfaces — >5.2:1 contrast), and Alert Crimson (`#B3362F`).
+- Single-series, dependency-free SVG/HTML charts paired with keyboard-focusable tooltips and accessible table toggles (`>=28px` hit targets).
 
 ## Colors
 
-The palette is intentionally monochromatic and cool-tinted — one swappable college brand accent plus slate neutrals and three operational status hues. All normative values live in `src/index.css` as CSS Color 4 space-separated `hsl(...)` declarations. There are no Secondary or Tertiary brand accents.
+The palette uses Forge Light Slate neutrals plus one swappable college brand accent and three accessible operational status hues. Light tokens live in `:root` (plus `.dark` support) inside `src/index.css`.
 
 ### Primary
-- **Default Institutional Indigo** (`hsl(243 75% 59%)`): Fallback value for `--color-primary` and `--color-ring` when a college has not configured a custom `brandColor`. Replaced at runtime via `useBrandColor()` in `CampusContext.tsx` whenever `membership.brandColor` (authenticated shell) or `hostCollege.brandColor` (subdomain sign-in) matches `/^#[0-9a-fA-F]{6}$/`. Drives primary buttons, active nav link text and `10%` tinted pill (`bg-primary/10`), progress bars, chart bars, checkbox/switch checked states, college monogram fallback blocks, link hovers, and keyboard focus outlines. Achieves `6.18:1` contrast with white foreground at default indigo. *(Observed discrepancy: `public/favicon.svg` and the `Settings.tsx` color-picker default state hardcode `#4f46e5`, which is close to but not identical to the compiled `hsl(243 75% 59%)` fallback `#5048e5`.)*
-- **Chalk White** (`hsl(0 0% 100%)`): `--color-primary-foreground`, fixed text and icon color placed on solid primary buttons, default badges, checked checkboxes, and monogram fallbacks.
+- **Default Forge Blue (`#2A63BC`)**: Fallback `--primary` for `--color-primary` and `--color-ring` when a college has not configured a custom `brandColor`. Replaced at runtime via `useBrandColor()` in `CampusContext.tsx` whenever `membership.brandColor` or `hostCollege.brandColor` matches `/^#[0-9a-fA-F]{6}$/`.
+- **Computed Accent Foreground**: `getBrandForeground()` picks `#ffffff` or `#171A35` dynamically so custom institution colours preserve contrast on primary buttons, checked states, and monograms.
 
 ### Neutral
-- **Cool Ledger Canvas** (`hsl(220 20% 98%)`): `--color-background`, global page canvas behind the sidebar shell, dialog body surface (`dialog.tsx`), and form control fill (`input`, `textarea`, outline button, sidebar college switcher).
-- **Pure Sheet White** (`hsl(0 0% 100%)`): `--color-card` and `--color-popover`, resting surface for desktop sidebar, mobile header, `Stat` tiles, data-table containers, `EmptyState` blocks, `Card`, chart containers, tooltips, and dropdown/select menus.
-- **Ledger Ink** (`hsl(222 47% 11%)`): `--color-foreground` (and aliased `--color-card-foreground`, `--color-popover-foreground`, `--color-secondary-foreground`, `--color-accent-foreground`), primary body text, headings, table cells, and active values (`17.08:1` contrast on canvas).
-- **Soft Slate Track** (`hsl(220 14% 95%)`): `--color-secondary` and `--color-muted`, subtle fills for secondary buttons/badges, `TabsList` track, chart bar background tracks, progress tracks, `TableFooter`, integrity neutral signal chips, and row-header tinting in `Integrity.tsx` (`bg-muted/50`).
-- **Hover Wash** (`hsl(220 14% 93%)`): `--color-accent`, interactive hover surface for nav links, ghost/outline buttons, list rows (`hover:bg-accent/50`, `hover:bg-accent/40`), filter tabs, and dropdown/select focused items.
-- **Graphite Metadata** (`hsl(220 9% 40%)`): `--color-muted-foreground`, descriptions, secondary line metadata, uppercase table headers, `Stat` labels, empty/inactive nav items, placeholder text, and axis ticks (`5.76:1` on canvas, `6.04:1` on card).
-- **Hairline Rule** (`hsl(220 13% 89%)`): `--color-border`, global default border color applied to `*` in `index.css`, card outlines, sidebar divider, row dividers (`divide-y`), and chart baseline/gridlines (`border-border/70`).
-- **Field Stroke** (`hsl(220 13% 85%)`): `--color-input`, border stroke for form inputs, textareas, outline buttons, and unchecked switches.
+- **Canvas Slate (`#EEF0F6`)**: `--bg` (`--color-background`), global page canvas behind panels and modal backdrops.
+- **Pure Sheet White (`#FFFFFF`)**: `--surface` (`--color-card`, `--color-popover`), resting surface for sidebar, sticky top bar, metric strips, tables, and drawers.
+- **Deep Ink (`#171A35`)**: `--text` (`--color-foreground`), headings, body copy, and primary cell numerals (`>14:1` on canvas).
+- **Subtle Slate (`#E2E5F0`)**: `--surface-subtle` (`--color-secondary`, `--color-muted`, `--color-accent`), segmented tab tracks, subtle pills, and hover states.
+- **Muted Slate Ink (`#5A5F7A`)**: `--text-muted` (`--color-muted-foreground`), metadata labels, uppercased table headers, empty-state copy (`>5.5:1` on white).
+- **Hairline Rule (`#C5CADB`)** & **Field Stroke (`#7C829E`)**: `--border` and `--border-input`.
 
 ### Semantic Status
-*(No `-foreground` tokens exist for `success` or `warning`; they are rendered as text or paired with translucent tint backgrounds `10%–20%` or `5%` row/panel washes.)*
-- **Alert Crimson** (`hsl(0 72% 45%)`): `--color-destructive`, paired with **Chalk White** (`hsl(0 0% 100%)`, `5.81:1`) for destructive buttons/badges and used as tinted alert surfaces (`border-destructive/30 bg-destructive/5` in `ErrorNote`, `border-destructive/40 bg-destructive/5` in `Integrity.tsx` shared-device panel), serious integrity event chips (`bg-destructive/10 text-destructive`), device-change row highlight (`bg-destructive/5`), missed test scores, and `Malpractice` review labels.
-- **Verified Forest** (`hsl(152 60% 32%)`): `--color-success`, used for live writing pills (`bg-success/15 text-success`), live indicator dot (`bg-success`), setup checklist completion icons, `No issue` review outcome, and correct-option/expected-output indicators (`4.75:1` on card).
-- **Review Amber** (`hsl(32 90% 40%)`): `--color-warning`, used for offline status pills (`bg-warning/15 text-warning`), warning-tone `Stat` numerals, unreviewed violation row tint (`bg-warning/5`), similar-answer panel (`border-warning/40 bg-warning/5`), low-timer countdowns (`< 5 min`), item-analysis flags, and `Warning` review labels. *(Accessibility gap: `3.86:1` on pure white passes large numerals like `Stat` at `24px`, but falls below `4.5:1` AA for normal `12px–14px` text labels and pills.)*
+- **Alert Crimson (`#B3362F`)**: `--error` (`--color-destructive`), paired with white foreground text (`--error-fg: #FFFFFF`).
+- **Verified Green (`#1F7A55`)**: `--success` (`--color-success`), used for live status badges, setup checkmarks, and passing states.
+- **Warning Ink (`#8C5200`)**: `--warning-ink` (`--color-warning` in light mode; `#F2C14E` in `.dark`), preserving >5:1 contrast on white cards and translucent warning banners (`bg-warning/15 text-warning`). Forge stage dot hues (`--learn: #F2C14E`, `--practise: #E8954A`, `--build: #6B3FA0`, `--test: #2A63BC`, `--career: #A9D3EF`) remain untouched as accents.
 
 ### White-Label Runtime Mechanism
 - **Subdomain resolution (`src/lib/collegeHost.ts`):** When accessed at `<slug>.<CAMPUS_BASE_DOMAIN>` (excluding reserved labels `www`, `app`, `api`, `admin`, `campus`), `CampusContext.tsx` fetches public branding (`fetchPublicCollege(slug)`) before sign-in.
@@ -286,11 +283,11 @@ The palette is intentionally monochromatic and cool-tinted — one swappable col
 
 ## Typography
 
-**Display Font:** None (reuses Inter at `24px` max — Operate-mode dashboard has no display/hero scale).
-**Body Font:** `'Inter', system-ui, -apple-system, sans-serif` (loaded via Google Fonts stylesheet in `src/index.css` at weights `400;500;600;700`, with `-webkit-font-smoothing: antialiased`).
-**Label/Mono Font:** Inter for labels; system monospace stack (`ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace`) via Tailwind `font-mono` for device ID prefixes, IP addresses, CSV import line numbers, code starter templates, and test case inputs/outputs.
+**Heading Font (`--font-display`):** `'Bricolage Grotesque', system-ui, -apple-system, sans-serif` (applied to `h1`–`h4` with `-0.02em` tracking).
+**Body Font (`--font-sans`):** `'Instrument Sans', system-ui, -apple-system, sans-serif` (loaded via `index.html`, antialiased across controls, body copy, and tables).
+**Mono Font:** System monospace stack (`ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace`) via Tailwind `font-mono` for device ID prefixes, IP addresses, CSV import line numbers, code starter templates, and test case inputs/outputs.
 
-**Character:** Utilitarian, crisp, and neutral. Inter's tall x-height keeps dense `12px–14px` roster, marking, and analytics tables legible on standard college lab monitors without visual fatigue.
+**Character:** Calm institutional precision paired with approachable clarity across dense `12px–14px` roster, marking, analytics, and exam-builder consoles.
 
 ### Hierarchy
 - **Headline** (`600`, `1.5rem` / `24px`, `1.333`, `-0.025em`): Primary page `h1` inside `PageHeader` (`common.tsx`) and `CardTitle` (`card.tsx`).
@@ -311,14 +308,15 @@ The palette is intentionally monochromatic and cool-tinted — one swappable col
 
 ## Layout
 
-Forge Campus uses a classic **sticky left-sidebar + fluid single-column ledger shell** (`src/components/Layout.tsx`):
+Forge Campus uses a **grouped collapsible sidebar rail + sticky top context bar + ledger workspace shell** (`src/components/Layout.tsx`):
 
-- **Desktop shell (`>= 768px`, `md`):** Flex row, `min-h-screen`. Left `<aside>` is sticky (`top-0 h-screen`), fixed width `240px` (`w-60`), `border-r`, white `bg-card`, containing three vertically stacked zones:
-  1. **College identity header** (`p-4 border-b`): `36px` logo/monogram + 2-line clamped org name + role label, plus optional multi-college `<select>` switcher when `staffOrgs.length > 1`.
-  2. **Permission-gated `<nav aria-label="Main">`** (`flex-1 flex-col gap-1 p-3`): 12 routes filtered dynamically by `can(permission)`: Overview, Assignments, Insights, Placements, Courses, Content, Tests, Community, Batches, People, Activity, Settings.
-  3. **Account footer** (`border-t p-3`): Truncated email + full-width `Sign out` button.
-- **Mobile shell (`< 768px`):** Sticky top `<header>` (`px-4 py-3 border-b bg-card z-30`) with menu toggle button and truncated college name. Clicking opens a fixed slide-over drawer (`w-64`, `256px`, `bg-card shadow-xl`) above a `bg-black/30` scrim (`z-40`).
-- **Main workspace:** `<main className="mx-auto w-full max-w-6xl px-4 py-6 md:px-8 md:py-8">` (`1152px` max width, `16px/24px` mobile padding, `32px` desktop padding). Centered single-column sign-in and gate screens use `max-w-sm` (`384px`, `Login.tsx`) and `max-w-lg` (`512px`, `App.tsx`).
+- **Desktop shell (`>= 768px`, `md`):** Flex row, `min-h-screen`. Left `<aside>` is sticky (`top-0 h-screen`), `256px` expanded (`w-64`) or `72px` compact icon-rail toggle (`w-[72px]`), `border-r`, `bg-card`, containing three cleanly bounded vertical zones:
+  1. **College identity & module search header** (`shrink-0 border-b`): `36px` logo/monogram + org name + role label, desktop rail collapse toggle (`>=36px`), optional multi-college `<select>` switcher when `staffOrgs.length > 1`, and live module filter input (`Find a module…`).
+  2. **Scrollable grouped `<nav aria-label="Main">`** (`fc-nav-scroll flex-1 min-h-0 overflow-y-auto px-2.5 py-3`): 7 institutional workflow groups (`Workspace`, `Academic & People`, `Question Bank & Content`, `Exams & Invigilation`, `Evaluation & Integrity`, `Insights & Placements`, `Governance & Platform`), collapsible per section, dynamically gated by module flags (`orgModules`) and `can(permission)` — covering every module including `/o/:orgId/guide` (Guide & Docs).
+  3. **Pinned account footer** (`shrink-0 border-t bg-card`): Email, college subdomain chip, and always-visible `Sign out` button.
+- **Sticky top context bar (desktop & mobile):** Displays mobile drawer button (`>=40px`), current section breadcrumb (`Group / Page — summary`), **Docs** link (`../guide`), and **Student portal** external link (`/college`).
+- **Mobile shell (`< 768px`):** Fixed slide-over drawer (`w-72`, `bg-card shadow-xl`) above a `bg-black/35` scrim (`z-40`).
+- **Main workspace:** `<main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 md:px-8 md:py-8">` (`1280px` max width). Centered single-column sign-in and gate screens use `max-w-sm` (`384px`, `Login.tsx`) and `max-w-lg` (`512px`, `App.tsx`).
 - **Grid & rhythm patterns:**
   - `PageHeader` sits at the top with `mb-6` (`24px`), flex-wrap title/description left and action buttons right (`gap-4`, actions `gap-2`).
   - KPI rows use `grid-cols-2 gap-3 lg:grid-cols-4` (`Overview`, `Insights`, `Placements`, `Analysis`, `StudentReport`) or `md:grid-cols-5` (`LiveBoard`, `Integrity`).

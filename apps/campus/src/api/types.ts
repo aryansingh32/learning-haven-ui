@@ -89,6 +89,37 @@ export interface RosterEntry {
   status: 'pending' | 'claimed' | 'revoked'; department: string | null; batch: string | null;
 }
 
+export type JoinRequestStatus = 'pending' | 'approved' | 'denied' | 'cancelled';
+
+export interface CollegeJoinRequest {
+  id: string;
+  userId: string;
+  fullName: string | null;
+  accountEmail: string | null;
+  collegeEmail: string;
+  rollNumber: string | null;
+  note: string | null;
+  status: JoinRequestStatus;
+  assignedRole: Role;
+  assignedDepartmentId: string | null;
+  assignedDepartmentName: string | null;
+  assignedBatchId: string | null;
+  assignedBatchName: string | null;
+  assignedSectionId: string | null;
+  assignedSectionName: string | null;
+  assignedCourses: Array<{ id: string; title: string }>;
+  decisionNote: string | null;
+  reviewedByName: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+}
+
+export interface JoinRequestOptions {
+  departments: Array<{ id: string; name: string; code: string; kind: UnitKind }>;
+  batches: Array<{ id: string; name: string; departmentId: string | null; sections: Array<{ id: string; name: string }> }>;
+  courses: Array<{ id: string; title: string; slug: string; chapters: number; minutes: number; owner: 'forge' | 'college' }>;
+}
+
 export interface TestSummary {
   id: string;
   title: string;

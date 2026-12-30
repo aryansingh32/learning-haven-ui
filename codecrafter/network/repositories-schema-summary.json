@@ -1,0 +1,908 @@
+{
+  "data_count": 2,
+  "sample_data": [
+    {
+      "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761",
+      "type": "repositories",
+      "attributes": {
+        "clone-url": "https://git.codecrafters.io/34702c95307ec36e",
+        "created-at": "2026-02-14T05:10:29.531Z",
+        "default-branch-commit-sha": "9d34986e3c0cc4bdee7cb30a27487e430a27b273",
+        "default-branch-tree-sha": "843cd6bbfb327c84a0a53cf695e7c62a400a8542",
+        "expected-activity-frequency": "every_day",
+        "language-proficiency-level": "intermediate",
+        "name": "Python",
+        "progress-banner-url": "https://backend.codecrafters.io/progress/claude-code/93b1c797-a17a-4fac-b7ad-0e94957fa761",
+        "reminders-are-enabled": false,
+        "submissions-count": 3
+      },
+      "relationships": {
+        "buildpack": {
+          "data": {
+            "id": "acd15169-07b1-4989-be06-094eae1ebf3b",
+            "type": "buildpacks"
+          }
+        },
+        "course": {
+          "data": {
+            "id": "5507dfd2-1fb0-4229-a2f4-acbf509b6aae",
+            "type": "courses"
+          }
+        },
+        "language": {
+          "data": {
+            "id": "a58f0983-d67d-47e6-97e7-c02aec9ec269",
+            "type": "languages"
+          }
+        },
+        "last-submission": {
+          "data": {
+            "id": "1f7d3c49-7ff8-4b80-ae22-b8242ef33e01",
+            "type": "submissions"
+          }
+        },
+        "stage-list": {
+          "data": {
+            "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761",
+            "type": "repository-stage-lists"
+          }
+        },
+        "user": {
+          "data": {
+            "id": "1dc73232-77df-4da6-8650-d09f518f6e0f",
+            "type": "users"
+          }
+        },
+        "course-stage-completions": {
+          "data": [
+            {
+              "id": "c7fbe5f7-ea47-4658-9ecf-5ae32592c909",
+              "type": "course-stage-completions"
+            }
+          ]
+        },
+        "course-stage-feedback-submissions": {
+          "data": []
+        },
+        "extension-activations": {
+          "data": [
+            {
+              "id": "bb10ea24-5414-4789-ba4d-04fc92ff5db4",
+              "type": "course-extension-activations"
+            },
+            {
+              "id": "afcef023-4206-46ca-9d7a-4f65615e3cda",
+              "type": "course-extension-activations"
+            }
+          ]
+        },
+        "github-repository-sync-configurations": {
+          "data": []
+        }
+      }
+    },
+    {
+      "id": "4cbc7392-3fd8-4cb1-9d2c-292d975098af",
+      "type": "repositories",
+      "attributes": {
+        "clone-url": "https://git.codecrafters.io/442ba56a26be3d47",
+        "created-at": "2024-12-02T05:42:53.503Z",
+        "default-branch-commit-sha": "ea46351951d5358aedee9d07b61a2519e4420ca8",
+        "default-branch-tree-sha": "7167f4a5e4b4fa189fb08af64e03da86a4c7c4ec",
+        "expected-activity-frequency": "every_day",
+        "language-proficiency-level": "beginner",
+        "name": "Java",
+        "progress-banner-url": "https://backend.codecrafters.io/progress/shell/4cbc7392-3fd8-4cb1-9d2c-292d975098af",
+        "reminders-are-enabled": false,
+        "submissions-count": 26
+      },
+      "relationships": {
+        "buildpack": {
+          "data": {
+            "id": "beb66aa7-7d99-4294-9867-2c728dc5af5b",
+            "type": "buildpacks"
+          }
+        },
+        "course": {
+          "data": {
+            "id": "cbc0fa1c-2731-42a4-a683-3b8cb7ef91fa",
+            "type": "courses"
+          }
+        },
+        "language": {
+          "data": {
+            "id": "1dbc76cc-c216-4776-a605-3a5784b801a9",
+            "type": "languages"
+          }
+        },
+        "last-submission": {
+          "data": {
+            "id": "302c7dbd-231a-4f4f-b0e7-f1ee959218ea",
+            "type": "submissions"
+          }
+        },
+        "stage-list": {
+          "data": {
+            "id": "4cbc7392-3fd8-4cb1-9d2c-292d975098af",
+            "type": "repository-stage-lists"
+          }
+        },
+        "user": {
+          "data": {
+            "id": "1dc73232-77df-4da6-8650-d09f518f6e0f",
+            "type": "users"
+          }
+        },
+        "course-stage-completions": {
+          "data": [
+            {
+              "id": "e2fd92b0-9a98-420d-9f73-3127ee1fb318",
+              "type": "course-stage-completions"
+            },
+            {
+              "id": "13d97988-035d-4014-ae71-93f177a5d59c",
+              "type": "course-stage-completions"
+            },
+            {
+              "id": "ec0e089c-d0e2-4b34-b5c4-37b181a4072b",
+              "type": "course-stage-completions"
+            }
+          ]
+        },
+        "course-stage-feedback-submissions": {
+          "data": []
+        },
+        "extension-activations": {
+          "data": [
+            {
+              "id": "416e0710-af1a-4334-9551-6dd37589c96d",
+              "type": "course-extension-activations"
+            },
+            {
+              "id": "39e679b8-6161-4180-89cb-c4d8a77c383f",
+              "type": "course-extension-activations"
+            },
+            {
+              "id": "ed9d576c-e535-4e88-b24c-849d745fdd68",
+              "type": "course-extension-activations"
+            },
+            {
+              "id": "a1e2bcf5-9ba9-4682-8b24-f9d3214f8dec",
+              "type": "course-extension-activations"
+            },
+            {
+              "id": "24ec3d6a-2bb2-4887-b989-b444d8da36c4",
+              "type": "course-extension-activations"
+            },
+            {
+              "id": "a47699f5-8895-4695-b7e5-87eed4a4b482",
+              "type": "course-extension-activations"
+            },
+            {
+              "id": "af0febeb-88d8-4ffa-a208-804f762fcf33",
+              "type": "course-extension-activations"
+            },
+            {
+              "id": "c5d0576b-d670-48af-b569-c1959d94e0db",
+              "type": "course-extension-activations"
+            },
+            {
+              "id": "49c16067-793d-46ce-b63d-f8f506187ea2",
+              "type": "course-extension-activations"
+            },
+            {
+              "id": "9c75ba11-4120-4cd2-ab77-3b9bb406079e",
+              "type": "course-extension-activations"
+            },
+            {
+              "id": "d393b8fc-fc71-4de1-aaed-a5c4bfa78062",
+              "type": "course-extension-activations"
+            }
+          ]
+        },
+        "github-repository-sync-configurations": {
+          "data": []
+        }
+      }
+    }
+  ],
+  "included_types": {
+    "course-extensions": {
+      "count": 13,
+      "attribute_keys": [
+        "description-markdown",
+        "name",
+        "position",
+        "slug"
+      ],
+      "relationship_keys": [
+        "course"
+      ],
+      "sample": {
+        "id": "bf49e883-d8ee-42df-9c8f-747dc8cbcd10",
+        "type": "course-extensions",
+        "attributes": {
+          "description-markdown": "In this challenge extension, you'll add support for [LSP][lsp] to your Claude Code implementation.\n\nAlong the way, you'll learn symbol navigation, document synchronization, and diagnostic feedback to repair changes across files.\n\n[lsp]: https://microsoft.github.io/language-server-protocol/",
+          "name": "Language Server Protocol",
+          "position": 2,
+          "slug": "lsp"
+        },
+        "relationships": {
+          "course": {
+            "data": {
+              "id": "5507dfd2-1fb0-4229-a2f4-acbf509b6aae",
+              "type": "courses"
+            }
+          }
+        }
+      }
+    },
+    "courses": {
+      "count": 2,
+      "attribute_keys": [
+        "buildpacks-last-synced-at",
+        "completion-message-markdown",
+        "completion-percentage",
+        "concept-slugs",
+        "definition-repository-full-name",
+        "description-markdown",
+        "difficulty",
+        "forum-url",
+        "frequently-asked-questions",
+        "is-free-until",
+        "name",
+        "release-status",
+        "sample-extension-idea-description",
+        "sample-extension-idea-title",
+        "short-description",
+        "short-name",
+        "slug",
+        "tester-repository-full-name",
+        "testimonials",
+        "visibility"
+      ],
+      "relationship_keys": [
+        "buildpacks",
+        "extensions",
+        "language-configurations",
+        "stages"
+      ],
+      "sample": {
+        "id": "5507dfd2-1fb0-4229-a2f4-acbf509b6aae",
+        "type": "courses",
+        "attributes": {
+          "buildpacks-last-synced-at": "2026-12-30T07:24:04.512Z",
+          "completion-message-markdown": null,
+          "completion-percentage": 15,
+          "concept-slugs": [],
+          "definition-repository-full-name": "codecrafters-io/build-your-own-claude-code",
+          "description-markdown": "Claude Code is a terminal-based AI coding assistant that uses Large Language Models (LLMs) to understand code and complete programming tasks. In this challenge, you'll build your own Claude Code that is capable of editing files, running commands, and iterating until the task is done.\n\nAlong the way, you'll learn about LLM APIs, tool calling, agent loops, and how to integrate multiple tools into an AI assistant.",
+          "difficulty": "medium",
+          "forum-url": "https://forum.codecrafters.io/session/sso?return_path=/tag/challenge:claude-code",
+          "frequently-asked-questions": [
+            {
+              "answer_markdown": "You\u2019ll start by building the core of an AI agent:\n\n* Connecting to an LLM via a REST API\n* Defining tools that the AI can use for performing tasks\n* Implementing an agent loop that lets the AI think, act, and observe results\n\nAt this stage, your assistant will feel alive. You\u2019ll be able to tell it \"Refactor main.py to use a class,\" and watch it read the file, generate a new version, and apply the edit autonomously.\n\nAs you progress, you\u2019ll implement advanced features like:\n\n* Interactive mode\n* ACP support\n* LSP servers\n\nAt the end, you'll have a GitHub repo to show off.",
+              "question_markdown": "What exactly will I build?"
+            },
+            {
+              "answer_markdown": "In the first 7 stages, you'll learn:\n\n* How to communicate with LLMs (using REST APIs)\n* How tool calling works under the hood (how JSON schemas turn into actions)\n* What an agent loop is and how to implement it\n* How to safely execute system commands and file edits\n* Managing conversation history and context windows\n\nIn the advanced stages, you'll discover AI concepts, such as integrating the Model Context Protocol (MCP), connecting to LSP servers for better code understanding, building interactive TUIs, and adding web search capabilities.\n\nAs your code gets more complex, you'll be forced to structure and refactor it to avoid regressions and make adding new features easier.",
+              "question_markdown": "What exactly will I learn?"
+            },
+            {
+              "answer_markdown": "The industry is shifting from simple chatbots to AI agents that can autonomously perform tasks. Building your own version of Claude Code is the best way to understand this shift.\n\nIf you've ever wondered how tools like GitHub Copilot or Cursor actually read your codebase and apply changes, this challenge reveals the magic.\n\nBeyond technical depth, there's something uniquely satisfying about understanding an AI tool used by millions of developers every day. You'll come out of it as a more confident and interesting developer.",
+              "question_markdown": "Why should I build such a project?"
+            },
+            {
+              "answer_markdown": "You should be comfortable writing code in any one language and using Git. You don't need any prior experience with LLMs or machine learning.\n\nMost learners pick up the required concepts (e.g., agent loop) as they go.\n\nWhat matters most is curiosity and persistence. You'll develop intuition by exploring, debugging, and discovering solutions yourself.\n\nWhile we will make it extremely simple to get started, don't expect this to be a follow-along tutorial.",
+              "question_markdown": "What are the pre-requisites for this challenge?"
+            }
+          ],
+          "is-free-until": null,
+          "name": "Build your own Claude Code",
+          "release-status": "beta",
+          "sample-extension-idea-description": "Implement a WebFetch tool that allows the LLM to fetch content from URLs. This tool would take a URL as a parameter, make an HTTP request, and return the response body, enabling the AI assistant to retrieve information from the web.",
+          "sample-extension-idea-title": "Add a WebFetch Tool",
+          "short-description": "Learn about LLM APIs, tool calling, agent loops and more",
+          "short-name": "Claude Code",
+          "slug": "claude-code",
+          "tester-repository-full-name": "codecrafters-io/claude-code-tester",
+          "testimonials": [
+            {
+              "link": "https://github.com/anu294",
+              "text": "There are few sites I like as much that have a step by step guide. The real-time feedback is so good, it's creepy!",
+              "author_name": "Ananthalakshmi Sankar",
+              "author_avatar": "https://codecrafters.io/images/external/testimonials/oxta.jpeg",
+              "author_description": "Automation Engineer at Apple"
+            },
+            {
+              "link": "https://github.com/Jumballaya",
+              "text": "I think the instant feedback right there in the git push is really cool.\nDidn't even know that was possible!",
+              "author_name": "Patrick Burris",
+              "author_avatar": "https://codecrafters.io/images/external/testimonials/patrick-burris.jpeg",
+              "author_description": "Senior Software Developer, CenturyLink"
+            }
+          ],
+          "visibility": "public"
+        },
+        "relationships": {
+          "buildpacks": {},
+          "extensions": {},
+          "language-configurations": {},
+          "stages": {}
+        }
+      }
+    },
+    "course-stages": {
+      "count": 94,
+      "attribute_keys": [
+        "approved-comments-count",
+        "community-solution-counts",
+        "concept-slugs",
+        "description-markdown-template",
+        "difficulty",
+        "is-paid",
+        "marketing-markdown",
+        "name",
+        "position",
+        "position-within-course",
+        "position-within-extension",
+        "primary-extension-slug",
+        "secondary-extension-slugs",
+        "slug",
+        "tester-source-code-url"
+      ],
+      "relationship_keys": [
+        "course",
+        "screencasts",
+        "solutions"
+      ],
+      "sample": {
+        "id": "ed5d2053-5358-4f03-830b-efd9fa1b3fb1",
+        "type": "course-stages",
+        "attributes": {
+          "approved-comments-count": 6,
+          "community-solution-counts": {},
+          "concept-slugs": [],
+          "description-markdown-template": "Claude Code uses a REST API to communicate with the Large Language Model (LLM). In this stage, you'll communicate with the provided LLM using an [OpenAI-compatible API](https://openrouter.ai/docs/quickstart#using-the-openrouter-api).\n\n### The LLM in tests\n\nWhen CodeCrafters runs your tests, it sets three environment variables for your program:\n\n- `OPENROUTER_API_KEY`: The API key for the request\n- `OPENROUTER_BASE_URL`: The URL to send the request to\n- `OPENROUTER_MODEL`: The model to request (`anthropic/claude-haiku-4.5`)\n\nThe starter code already reads all three, so you don't need your own API key to pass any stage. The tests don't set any other API key (like `OPENAI_API_KEY`), and they only accept Claude Haiku models.\n\n### Running locally\n\nRunning your program on your own machine is optional. These variables aren't set there, so a local run fails with `OPENROUTER_API_KEY is not set`.\n\nTo run locally, create an API key on [OpenRouter](https://openrouter.ai/keys), the service that provides the LLM. Requests made with your own key use your OpenRouter credits, so add credits or pick a free model (their names end in `:free`). Then set the key and a model in your terminal, and pass a prompt with `-p`:\n\n```bash\n$ export OPENROUTER_API_KEY=\"<your key>\"\n$ export OPENROUTER_MODEL=\"anthropic/claude-haiku-4.5\"\n$ ./your_program.sh -p \"What is 2 + 2?\"\n4\n```\n\nLocally, `OPENROUTER_MODEL` can be any model on OpenRouter. The tests always use Claude Haiku.\n",
+          "difficulty": "very_easy",
+          "is-paid": false,
+          "marketing-markdown": "In this stage, you'll interact with the provided LLM using an [OpenAI-compatible API](https://openrouter.ai/docs/quickstart#using-the-openrouter-api).",
+          "name": "Communicate with the LLM",
+          "position": 1,
+          "position-within-course": 1,
+          "position-within-extension": null,
+          "primary-extension-slug": null,
+          "secondary-extension-slugs": [],
+          "slug": "yy2",
+          "tester-source-code-url": null
+        },
+        "relationships": {
+          "course": {
+            "data": {
+              "id": "5507dfd2-1fb0-4229-a2f4-acbf509b6aae",
+              "type": "courses"
+            }
+          },
+          "screencasts": {},
+          "solutions": {}
+        }
+      }
+    },
+    "course-stage-completions": {
+      "count": 4,
+      "attribute_keys": [
+        "completed-at"
+      ],
+      "relationship_keys": [
+        "course-stage",
+        "repository",
+        "submission"
+      ],
+      "sample": {
+        "id": "c7fbe5f7-ea47-4658-9ecf-5ae32592c909",
+        "type": "course-stage-completions",
+        "attributes": {
+          "completed-at": "2026-02-14T05:18:51.043Z"
+        },
+        "relationships": {
+          "course-stage": {
+            "data": {
+              "id": "ed5d2053-5358-4f03-830b-efd9fa1b3fb1",
+              "type": "course-stages"
+            }
+          },
+          "repository": {
+            "data": {
+              "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761",
+              "type": "repositories"
+            }
+          },
+          "submission": {}
+        }
+      }
+    },
+    "repositories": {
+      "count": 2,
+      "attribute_keys": [
+        "clone-url",
+        "created-at",
+        "default-branch-commit-sha",
+        "default-branch-tree-sha",
+        "expected-activity-frequency",
+        "language-proficiency-level",
+        "name",
+        "progress-banner-url",
+        "reminders-are-enabled",
+        "submissions-count"
+      ],
+      "relationship_keys": [
+        "buildpack",
+        "course",
+        "course-stage-completions",
+        "course-stage-feedback-submissions",
+        "extension-activations",
+        "github-repository-sync-configurations",
+        "language",
+        "last-submission",
+        "stage-list",
+        "user"
+      ],
+      "sample": {
+        "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761",
+        "type": "repositories",
+        "attributes": {
+          "clone-url": "https://git.codecrafters.io/34702c95307ec36e",
+          "created-at": "2026-02-14T05:10:29.531Z",
+          "default-branch-commit-sha": "9d34986e3c0cc4bdee7cb30a27487e430a27b273",
+          "default-branch-tree-sha": "843cd6bbfb327c84a0a53cf695e7c62a400a8542",
+          "expected-activity-frequency": "every_day",
+          "language-proficiency-level": "intermediate",
+          "name": "Python",
+          "progress-banner-url": "https://backend.codecrafters.io/progress/claude-code/93b1c797-a17a-4fac-b7ad-0e94957fa761",
+          "reminders-are-enabled": false,
+          "submissions-count": 3
+        },
+        "relationships": {
+          "buildpack": {
+            "data": {
+              "id": "acd15169-07b1-4989-be06-094eae1ebf3b",
+              "type": "buildpacks"
+            }
+          },
+          "course": {
+            "data": {
+              "id": "5507dfd2-1fb0-4229-a2f4-acbf509b6aae",
+              "type": "courses"
+            }
+          },
+          "language": {
+            "data": {
+              "id": "a58f0983-d67d-47e6-97e7-c02aec9ec269",
+              "type": "languages"
+            }
+          },
+          "last-submission": {
+            "data": {
+              "id": "1f7d3c49-7ff8-4b80-ae22-b8242ef33e01",
+              "type": "submissions"
+            }
+          },
+          "stage-list": {},
+          "user": {
+            "data": {
+              "id": "1dc73232-77df-4da6-8650-d09f518f6e0f",
+              "type": "users"
+            }
+          },
+          "course-stage-completions": {},
+          "course-stage-feedback-submissions": {},
+          "extension-activations": {},
+          "github-repository-sync-configurations": {}
+        }
+      }
+    },
+    "course-extension-activations": {
+      "count": 13,
+      "attribute_keys": [
+        "position"
+      ],
+      "relationship_keys": [
+        "extension",
+        "repository"
+      ],
+      "sample": {
+        "id": "bb10ea24-5414-4789-ba4d-04fc92ff5db4",
+        "type": "course-extension-activations",
+        "attributes": {
+          "position": 1
+        },
+        "relationships": {
+          "extension": {
+            "data": {
+              "id": "20c9811e-8911-4d92-ac34-0ca8d2825a8a",
+              "type": "course-extensions"
+            }
+          },
+          "repository": {
+            "data": {
+              "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761",
+              "type": "repositories"
+            }
+          }
+        }
+      }
+    },
+    "leaderboards": {
+      "count": 2,
+      "attribute_keys": [
+        "highest-possible-score"
+      ],
+      "relationship_keys": [
+        "contest",
+        "language"
+      ],
+      "sample": {
+        "id": "b46d8604-91f1-4b7a-a746-09d5ddbdd0dc",
+        "type": "leaderboards",
+        "attributes": {
+          "highest-possible-score": 12210
+        },
+        "relationships": {
+          "contest": {
+            "data": null
+          },
+          "language": {
+            "data": {
+              "id": "a58f0983-d67d-47e6-97e7-c02aec9ec269",
+              "type": "languages"
+            }
+          }
+        }
+      }
+    },
+    "languages": {
+      "count": 2,
+      "attribute_keys": [
+        "name",
+        "slug",
+        "track-status"
+      ],
+      "relationship_keys": [
+        "leaderboard",
+        "primer-concept-group"
+      ],
+      "sample": {
+        "id": "a58f0983-d67d-47e6-97e7-c02aec9ec269",
+        "type": "languages",
+        "attributes": {
+          "name": "Python",
+          "slug": "python",
+          "track-status": "live"
+        },
+        "relationships": {
+          "leaderboard": {
+            "data": {
+              "id": "b46d8604-91f1-4b7a-a746-09d5ddbdd0dc",
+              "type": "leaderboards"
+            }
+          },
+          "primer-concept-group": {}
+        }
+      }
+    },
+    "submission-evaluations": {
+      "count": 2,
+      "attribute_keys": [
+        "created-at",
+        "logs-file-url"
+      ],
+      "relationship_keys": [
+        "submission"
+      ],
+      "sample": {
+        "id": "b03f3dd6-6854-4b9d-90ea-6a519c379c20",
+        "type": "submission-evaluations",
+        "attributes": {
+          "created-at": "2026-02-14T05:19:43.549Z",
+          "logs-file-url": "https://cc-attachments-production.s3.amazonaws.com/dorsz0kgbx53jtdipnoh5i2846pz?<AWS_PRESIGNED_PARAMS_REDACTED>"
+        },
+        "relationships": {
+          "submission": {
+            "data": {
+              "id": "1f7d3c49-7ff8-4b80-ae22-b8242ef33e01",
+              "type": "submissions"
+            }
+          }
+        }
+      }
+    },
+    "submissions": {
+      "count": 2,
+      "attribute_keys": [
+        "changed-files",
+        "client-type",
+        "commit-is-empty",
+        "commit-sha",
+        "created-at",
+        "flakiness-check-status",
+        "github-storage-html-url",
+        "has-changes",
+        "status",
+        "tree-sha",
+        "user-description"
+      ],
+      "relationship_keys": [
+        "autofix-requests",
+        "community-solution",
+        "course-stage",
+        "evaluations",
+        "repository",
+        "tester-version"
+      ],
+      "sample": {
+        "id": "1f7d3c49-7ff8-4b80-ae22-b8242ef33e01",
+        "type": "submissions",
+        "attributes": {
+          "changed-files": [],
+          "client-type": "system",
+          "commit-is-empty": null,
+          "commit-sha": "9d34986e3c0cc4bdee7cb30a27487e430a27b273",
+          "created-at": "2026-02-14T05:19:38.346Z",
+          "flakiness-check-status": "success",
+          "github-storage-html-url": "https://github.com/codecrafters-bot/assignment-34702c95307ec36e/commit/9d34986e3c0cc4bdee7cb30a27487e430a27b273",
+          "has-changes": true,
+          "status": "failure",
+          "tree-sha": "843cd6bbfb327c84a0a53cf695e7c62a400a8542",
+          "user-description": "codecrafters submit [skip ci]"
+        },
+        "relationships": {
+          "course-stage": {
+            "data": {
+              "id": "d8bfe823-54bc-4d61-9662-80fbb93cccbe",
+              "type": "course-stages"
+            }
+          },
+          "repository": {
+            "data": {
+              "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761",
+              "type": "repositories"
+            }
+          },
+          "tester-version": {},
+          "community-solution": {},
+          "autofix-requests": {},
+          "evaluations": {}
+        }
+      }
+    },
+    "repository-stage-list-items": {
+      "count": 94,
+      "attribute_keys": [
+        "completed-at",
+        "is-current",
+        "position"
+      ],
+      "relationship_keys": [
+        "list",
+        "stage"
+      ],
+      "sample": {
+        "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761-ed5d2053-5358-4f03-830b-efd9fa1b3fb1",
+        "type": "repository-stage-list-items",
+        "attributes": {
+          "completed-at": "2026-02-14T05:19:38.323Z",
+          "is-current": false,
+          "position": 1
+        },
+        "relationships": {
+          "list": {
+            "data": {
+              "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761",
+              "type": "repository-stage-lists"
+            }
+          },
+          "stage": {
+            "data": {
+              "id": "ed5d2053-5358-4f03-830b-efd9fa1b3fb1",
+              "type": "course-stages"
+            }
+          }
+        }
+      }
+    },
+    "repository-stage-lists": {
+      "count": 2,
+      "attribute_keys": [],
+      "relationship_keys": [
+        "items",
+        "repository"
+      ],
+      "sample": {
+        "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761",
+        "type": "repository-stage-lists",
+        "relationships": {
+          "repository": {
+            "data": {
+              "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761",
+              "type": "repositories"
+            }
+          },
+          "items": {
+            "data": [
+              {
+                "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761-ed5d2053-5358-4f03-830b-efd9fa1b3fb1",
+                "type": "repository-stage-list-items"
+              },
+              {
+                "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761-d8bfe823-54bc-4d61-9662-80fbb93cccbe",
+                "type": "repository-stage-list-items"
+              },
+              {
+                "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761-ee268394-10a4-4b43-b77c-8f4503c87fc7",
+                "type": "repository-stage-list-items"
+              },
+              {
+                "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761-fb4e7875-fea3-4e35-a764-e3da0520c3e1",
+                "type": "repository-stage-list-items"
+              },
+              {
+                "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761-123bef9f-8a3b-40b6-b1a2-c25fee1b3221",
+                "type": "repository-stage-list-items"
+              },
+              {
+                "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761-6b25778e-dfef-44ba-883f-fc03aff12e7d",
+                "type": "repository-stage-list-items"
+              },
+              {
+                "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761-dff387b2-9880-47bc-9f51-9d383355aed0",
+                "type": "repository-stage-list-items"
+              },
+              {
+                "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761-4cf4cad0-69b7-4d08-9303-e592080d1ea9",
+                "type": "repository-stage-list-items"
+              },
+              {
+                "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761-5649efb9-a486-4822-9f7f-fa75486baec5",
+                "type": "repository-stage-list-items"
+              },
+              {
+                "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761-95078602-8947-4fe3-9f1f-4b94042c350b",
+                "type": "repository-stage-list-items"
+              },
+              {
+                "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761-adac95dd-0b9d-428e-9ddd-bfc1ae464129",
+                "type": "repository-stage-list-items"
+              },
+              {
+                "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761-d913049f-ed05-4ffc-9c20-347245a9e32d",
+                "type": "repository-stage-list-items"
+              },
+              {
+                "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761-ffed9f94-4352-465a-a6c9-324a99b346db",
+                "type": "repository-stage-list-items"
+              },
+              {
+                "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761-fcd01655-e2ec-44d3-9ac8-c9a331593fdf",
+                "type": "repository-stage-list-items"
+              },
+              {
+                "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761-611f00de-b185-4772-8190-65f5a3414cef",
+                "type": "repository-stage-list-items"
+              },
+              {
+                "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761-73c0ea86-7163-4638-99e0-626d72dd8570",
+                "type": "repository-stage-list-items"
+              },
+              {
+                "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761-1fa5001d-e8cc-418c-9eac-e713263a2a23",
+                "type": "repository-stage-list-items"
+              },
+              {
+                "id": "93b1c797-a17a-4fac-b7ad-0e94957fa761-029c1971-561d-4d63-95d4-f9f86c816150",
+                "type": "repository-stage-list-items"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "users": {
+      "count": 1,
+      "attribute_keys": [
+        "authored-course-slugs",
+        "avatar-url",
+        "codecrafters-partner-status-expires-at",
+        "created-at",
+        "feature-flags",
+        "github-name",
+        "github-username",
+        "has-active-free-usage-grants",
+        "has-anonymous-mode-enabled",
+        "is-admin",
+        "is-affiliate",
+        "is-codecrafters-partner",
+        "is-concept-author",
+        "is-staff",
+        "is-vip",
+        "last-free-usage-grant-expires-at",
+        "primary-email-address",
+        "profile-description-markdown",
+        "show-user-audio-survey-banner",
+        "username",
+        "vip-status-expires-at"
+      ],
+      "relationship_keys": [
+        "affiliate-links",
+        "affiliate-referrals-as-customer",
+        "affiliate-referrals-as-referrer",
+        "badge-awards",
+        "course-participations",
+        "feature-suggestions",
+        "free-usage-grants",
+        "institution-membership-grants",
+        "profile-events",
+        "promotional-discounts",
+        "referral-activations-as-customer",
+        "referral-activations-as-referrer",
+        "referral-links",
+        "subscriptions",
+        "team-memberships"
+      ],
+      "sample": {
+        "id": "1dc73232-77df-4da6-8650-d09f518f6e0f",
+        "type": "users",
+        "attributes": {
+          "authored-course-slugs": [],
+          "avatar-url": "<REDACTED_avatar-url>",
+          "codecrafters-partner-status-expires-at": null,
+          "created-at": "2024-12-02T05:41:40.207Z",
+          "feature-flags": {
+            "redesign-2026": "redesign",
+            "hero-copy-ab-test": "control",
+            "user-audio-survey": false,
+            "can-view-autofix-flow": "test",
+            "can-view-cli-ping-flow": "test",
+            "should-see-leaderboard": "test",
+            "cannot-use-signup-discount": "control",
+            "can-see-reduced-signup-discount": "test",
+            "should-receive-new-welcome-email": "test",
+            "can-view-track-leaderboard-on-course-page": "test"
+          },
+          "github-name": "<REDACTED_github-name>",
+          "github-username": "<REDACTED_github-username>",
+          "has-active-free-usage-grants": false,
+          "has-anonymous-mode-enabled": false,
+          "is-admin": false,
+          "is-affiliate": false,
+          "is-codecrafters-partner": false,
+          "is-concept-author": false,
+          "is-staff": false,
+          "is-vip": false,
+          "last-free-usage-grant-expires-at": null,
+          "primary-email-address":"<REDACTED_EMAIL>",
+          "profile-description-markdown": null,
+          "show-user-audio-survey-banner": false,
+          "username": "<REDACTED_username>",
+          "vip-status-expires-at": null
+        },
+        "relationships": {
+          "affiliate-links": {},
+          "affiliate-referrals-as-customer": {},
+          "affiliate-referrals-as-referrer": {},
+          "badge-awards": {},
+          "course-participations": {},
+          "feature-suggestions": {},
+          "free-usage-grants": {},
+          "institution-membership-grants": {},
+          "profile-events": {},
+          "promotional-discounts": {},
+          "referral-activations-as-customer": {},
+          "referral-activations-as-referrer": {},
+          "referral-links": {},
+          "subscriptions": {},
+          "team-memberships": {}
+        }
+      }
+    }
+  }
+}

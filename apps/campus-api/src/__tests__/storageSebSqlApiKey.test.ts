@@ -106,7 +106,17 @@ describe('private file storage adapter & magic-byte validation', () => {
   const validPdf = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\n%%EOF', 'utf8');
   const fakePngHtml = Buffer.from('<html><script>alert(1)</script></html>', 'utf8');
 
-  it('rejects spoofed HTML/SVG disguised as PNG', async () => {
+  it('rejects malformed base64 and spoofed HTML/SVG disguised as PNG', async () => {
+    const malformed = await request(app).post(`/campus/v1/orgs/${ORG_A}/files/upload`).set(await as(U.facultyA)).send({
+      purpose: 'question_image',
+      entityType: 'question',
+      fileName: 'bad.png',
+      mimeType: 'image/png',
+      contentBase64: 'not-valid-base64!!!',
+    });
+    expect(malformed.status).toBe(400);
+    expect(malformed.body.error).toMatch(/base64/i);
+
     const bad = await request(app).post(`/campus/v1/orgs/${ORG_A}/files/upload`).set(await as(U.facultyA)).send({
       purpose: 'question_image',
       entityType: 'question',
@@ -213,6 +223,20 @@ describe('Safe Exam Browser (.seb) config & header verification', () => {
       configKeyHash: crypto.randomBytes(32).toString('hex'),
     });
     expect(forged.body.ok).toBe(false);
+
+    // Updating settings without re-sending quitPassword keeps hashedQuitPassword in both configKey and downloaded .seb plist.
+    const quitHash = crypto.createHash('sha256').update('exit-password-1', 'utf8').digest('hex');
+    const updateWithoutPw = await request(app).put(`/campus/v1/orgs/${ORG_A}/security/assignments/${assignmentId}/seb`).set(await as(U.ownerA)).send({
+      enabled: true,
+      allowedUrlPatterns: ['https://campus.example.edu/*'],
+      allowVirtualMachine: true,
+      allowScreenCapture: false,
+    });
+    expect(updateWithoutPw.status).toBe(200);
+    expect(updateWithoutPw.body.config.configKey).not.toBe(configKey);
+    const dlAfter = await request(app).get(`/campus/v1/orgs/${ORG_A}/security/assignments/${assignmentId}/seb/download`).set(await as(U.studentA));
+    expect(dlAfter.status).toBe(200);
+    expect(dlAfter.text).toContain(quitHash);
   });
 });
 

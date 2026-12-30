@@ -11,8 +11,10 @@ export default defineConfig({
     alias: { "@": path.resolve(__dirname, "./src") },
   },
   server: {
+    host: true,
     port: 5175,
     strictPort: true,
+    allowedHosts: ['.localhost', 'localhost', '127.0.0.1', '.ts.net', '.nip.io', '.sslip.io'],
     proxy: {
       "/api": { target: process.env.FORGE_API_URL || "http://localhost:5000", changeOrigin: true },
       "/campus": { target: process.env.CAMPUS_API_URL || "http://localhost:5100", changeOrigin: true },

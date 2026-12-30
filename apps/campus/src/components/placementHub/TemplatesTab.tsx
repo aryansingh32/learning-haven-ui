@@ -132,8 +132,6 @@ export function TemplatesTab({ orgId, canWrite }: { orgId: string; canWrite: boo
                     </tbody>
                   </table>
                 </div>
-
-                <p className="text-xs text-muted-foreground">{t.disclaimer}</p>
               </div>
 
               {canWrite && (

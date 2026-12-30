@@ -77,7 +77,8 @@ export default function SecurityCentre() {
     <div className="min-w-0 space-y-5">
       <PageHeader
         title="Security & Integrity Centre"
-        description="Review incidents and appeals, coordinate live invigilator interventions, configure delivery policies, and run internal code/written similarity checks."
+        description="Review flagged telemetry and student appeals, coordinate live invigilator interventions, manage delivery and Safe Exam Browser policies, and run internal code or written similarity checks."
+        docsSection="security"
       />
 
       <div

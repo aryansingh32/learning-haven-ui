@@ -1,0 +1,99 @@
+uid=63_0 RootWebArea "Learn SQL: Welcome to Learn SQL | Boot.dev" url="https://www.boot.dev/lessons/9dd84ab9-bf44-49fc-a2b3-d215cf6e81f1"
+  uid=63_1 status atomic live="polite" relevant="additions text"
+  uid=63_2 navigation
+    uid=63_3 link "Boot.dev" url="https://www.boot.dev/dashboard"
+      uid=63_4 image "Boot.dev" url="https://www.boot.dev/img/bootdev-logo-full-240.webp"
+    uid=63_5 button "Upgrade"
+    uid=63_6 link "Dashboard" url="https://www.boot.dev/dashboard"
+    uid=63_8 link "Courses" url="https://www.boot.dev/courses"
+    uid=63_10 link "Practice" url="https://www.boot.dev/practice/challenges"
+    uid=63_12 link "Pricing" url="https://www.boot.dev/pricing"
+    uid=63_14 link "Leaderboard" url="https://www.boot.dev/leaderboard"
+    uid=63_16 link "Community" url="https://www.boot.dev/community"
+    uid=63_18 button "Open settings"
+    uid=63_19 button "Open shop"
+    uid=63_20 button "New Notifications Toggle notifications 12"
+    uid=63_21 "No Role"
+    uid=63_22 "Level 2"
+    uid=63_23 button "Open profile menu" expandable
+  uid=63_24 button "sharpshooter armor sharpshooter"
+  uid=63_25 button "streak embers"
+  uid=63_26 button "daily streak"
+  uid=63_27 button "Explain difficulty"
+  uid=63_28 button "xp potions" disableable disabled
+  uid=63_29 button "Accept an available quest"
+  uid=63_30 button "CH1: Introduction" expandable haspopup="menu"
+  uid=63_31 button "L1: Welcome to Learn SQL" expandable haspopup="menu"
+  uid=63_32 link "Next" url="https://www.boot.dev/lessons/afb0f16b-20ae-4c8f-938e-30dbb720e699"
+  uid=63_34 region "Lesson"
+    uid=63_35 tabpanel "Lesson"
+  uid=63_36 region "Activity"
+    uid=63_37 tabpanel "Activity"
+  uid=63_38 status atomic live="polite" relevant="additions text"
+    uid=63_39 "Activity opened"
+  uid=63_40 alert atomic live="assertive" relevant="additions text"
+  uid=63_41 generic
+    uid=63_42 region "Lesson instructions"
+      uid=63_43 button "Toggle Lesson Audio Player"
+      uid=63_44 heading "Welcome to Learn SQL" level="1"
+      uid=63_45 button "Expand image: The PostgreSQL elephant, SQLite feather, and MySQL dolphin logos side by side on a dark background."
+      uid=63_46 link "SQL" url="https://en.wikipedia.org/wiki/SQL"
+      uid=63_48 " ("
+      uid=63_49 "S"
+      uid=63_50 "tructured "
+      uid=63_51 "Q"
+      uid=63_52 "uery "
+      uid=63_53 "L"
+      uid=63_54 "anguage) is the language we use to talk to databases. PostgreSQL, MySQL, SQLite, and most other databases that store data in tables "
+      uid=63_55 "all"
+      uid=63_56 " speak it."
+      uid=63_57 "In this course, you'll learn SQL by working on the database for a make-believe PayPal-clone called "
+      uid=63_58 "CashPal"
+      uid=63_59 "! You'll write queries that interact with users, transactions, payouts, and more."
+      uid=63_60 DisclosureTriangle "Assignment" expandable expanded
+      uid=63_61 "The code on the right is a simple query that returns ("
+      uid=63_62 "select"
+      uid=63_63 "s) all the rows and columns from a "people" table – "
+      uid=63_64 "but there's a problem!"
+      uid=63_65 " The table is "
+      uid=63_66 "actually"
+      uid=63_67 " named "
+      uid=63_68 "users"
+      uid=63_69 ", not "
+      uid=63_70 "people"
+      uid=63_71 "!"
+      uid=63_72 "Fix the bug by changing "people" to "users" in the query,"
+      uid=63_73 " then submit your answer."
+      uid=63_74 button "Toggle bookmark"
+      uid=63_75 button "Share your work"
+      uid=63_76 button "Arrange layout"
+      uid=63_77 button "Report issue"
+      uid=63_78 button "Reset lesson"
+      uid=63_79 tab "Boots" selectable selected
+      uid=63_80 tab "Spellbook" selectable
+      uid=63_81 tab "Notes" selectable
+      uid=63_82 image "Boots" url="https://www.boot.dev/_nuxt/new_boots_profile.DriFHGho.webp"
+      uid=63_83 "Need help?"
+      uid=63_84 " I, Boots the Hump Day Holdout, can assist... "
+      uid=63_85 "for a price"
+      uid=63_86 "."
+      uid=63_87 textbox "Ask Boots a question" multiline
+      uid=63_88 button "Dictate message"
+      uid=63_89 button "Personal instructions"
+  uid=63_90 generic
+    uid=63_91 tab "002_main.sql" selectable selected
+    uid=63_92 tab "001_up.sql" selectable
+    uid=63_93 button "Editor settings" expandable
+    uid=63_94 generic live="polite" relevant="additions text"
+    uid=63_95 generic
+      uid=63_96 textbox "Code editor" autocomplete="list" focusable focused multiline value="SELECT
+  *
+FROM
+  people;
+
+"
+    uid=63_97 button "Submit"
+    uid=63_98 button "Run"
+    uid=63_99 button "Solution"
+    uid=63_100 button "View tables"
+    uid=63_101 button "Format code"

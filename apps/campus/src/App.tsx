@@ -6,9 +6,12 @@ import { EmptyState, Loading } from '@/components/common';
 import Layout from '@/components/Layout';
 import { Button } from '@/components/ui/button';
 import { useCampus, useOrg } from '@/context/CampusContext';
+import { collegePortalUrl } from '@/lib/collegeHost';
+import CampusLanding from '@/pages/CampusLanding';
 import Login from '@/pages/Login';
 
 const Overview = lazy(() => import('@/pages/Overview'));
+const Guide = lazy(() => import('@/pages/Guide'));
 const Academic = lazy(() => import('@/pages/Academic'));
 const Roles = lazy(() => import('@/pages/Roles'));
 const People = lazy(() => import('@/pages/People'));
@@ -48,7 +51,7 @@ const CourseEditor = lazy(() => import('@/pages/content/CourseEditor'));
 const ProblemEditor = lazy(() => import('@/pages/content/ProblemEditor'));
 
 function Home() {
-  const { staffOrgs, me, signOut, hostCollege } = useCampus();
+  const { staffOrgs, allStaffOrgs, me, signOut, hostCollege } = useCampus();
   if (staffOrgs.length > 0) return <Navigate to={`/o/${staffOrgs[0].orgId}/overview`} replace />;
   const isStudent = me?.memberships.some((m) => m.role === 'student');
   if (hostCollege && isStudent) {
@@ -70,12 +73,24 @@ function Home() {
   }
   // On a college's own address: a closed college or someone from elsewhere.
   if (hostCollege) {
-    const elsewhere = me?.memberships.some((m) => m.type === 'college' && m.permissions.length > 0);
+    const otherPortal = allStaffOrgs[0];
     return (
       <main className="mx-auto max-w-lg px-4 py-24">
-        <EmptyState title={`You're not on ${hostCollege.name}'s staff list`} action={<Button variant="outline" onClick={signOut}>Sign out</Button>}>
-          {elsewhere
-            ? 'You work with another college on Forge Campus. Open your own college\'s address to reach its workspace.'
+        <EmptyState
+          title={`You're not on ${hostCollege.name}'s staff list`}
+          action={
+            <div className="flex flex-wrap justify-center gap-2">
+              {otherPortal && (
+                <Button asChild>
+                  <a href={collegePortalUrl(otherPortal.slug)}>Open {otherPortal.orgName} portal</a>
+                </Button>
+              )}
+              <Button variant="outline" onClick={signOut}>Sign out</Button>
+            </div>
+          }
+        >
+          {otherPortal
+            ? 'You work with another college on Forge Campus. Open your own college\'s subdomain address to reach its workspace.'
             : 'Ask your college\'s Campus admin to add your email to the staff roster, then sign in again.'}
         </EmptyState>
       </main>
@@ -127,7 +142,21 @@ function NotFound({ to, label }: { to: string; label: string }) {
 }
 
 export default function App() {
-  const { session, loadingMe, collegeLookupFailed, retryingCollegeLookup, retryCollegeLookup } = useCampus();
+  const { hostSlug, session, loadingMe, collegeLookupFailed, retryingCollegeLookup, retryCollegeLookup } = useCampus();
+
+  // Bare portal address (e.g. localhost:5175 without <slug>.): render the Forge for Campuses
+  // landing page only. No college sign-in or tenant data is accessible without a college subdomain.
+  if (!hostSlug) {
+    return (
+      <BrowserRouter>
+        <Routes>
+          <Route path="/" element={<CampusLanding />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </BrowserRouter>
+    );
+  }
+
   if (collegeLookupFailed) {
     return (
       <main className="mx-auto max-w-lg px-4 py-24">
@@ -153,6 +182,7 @@ export default function App() {
           <Route path="/o/:orgId" element={<OrgGate />}>
             <Route index element={<Navigate to="overview" replace />} />
             <Route path="overview" element={<Overview />} />
+            <Route path="guide" element={<Guide />} />
             <Route path="academic" element={<Academic />} />
             <Route path="roles" element={<Roles />} />
             <Route path="people" element={<People />} />

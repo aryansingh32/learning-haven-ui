@@ -49,8 +49,10 @@ interface CampusState {
   collegeLookupFailed: boolean;
   retryingCollegeLookup: boolean;
   retryCollegeLookup: () => void;
-  /** Colleges where this person has any staff permission. */
+  /** Colleges where this person has staff permissions matching the current subdomain. */
   staffOrgs: Membership[];
+  /** All active college staff memberships (used only on apex portal launcher). */
+  allStaffOrgs: Membership[];
   signOut: () => void;
   /** On a college's own address (vit.forge.com): its slug, and its branding once loaded (null = no such college). */
   hostSlug: string | null;
@@ -88,19 +90,22 @@ export function CampusProvider({ children }: { children: ReactNode }) {
     || (Boolean(hostCollegeSlug) && hostQuery.isError && hostQuery.data === undefined);
   const retryingCollegeLookup = meQuery.isFetching || hostQuery.isFetching;
 
+  const allStaffOrgs = (meQuery.data?.memberships ?? []).filter(
+    (m) => m.type === 'college' && m.permissions.length > 0,
+  );
   const value = useMemo<CampusState>(() => ({
     session,
     me: meQuery.data,
-    loadingMe: meQuery.isLoading || hostQuery.isLoading,
+    loadingMe: Boolean(session && meQuery.isLoading) || Boolean(hostCollegeSlug && hostQuery.isLoading),
     collegeLookupFailed,
     retryingCollegeLookup,
     retryCollegeLookup: () => {
       if (session) void refetchMe();
       if (hostCollegeSlug) void refetchHost();
     },
-    // On a college's own address, the portal is that college's workspace only.
-    staffOrgs: (meQuery.data?.memberships ?? []).filter((m) => m.type === 'college' && m.permissions.length > 0
-      && (!hostCollegeSlug || m.slug === hostCollegeSlug)),
+    // Strict subdomain enforcement: workspaces are accessible ONLY through their college's subdomain.
+    staffOrgs: hostCollegeSlug ? allStaffOrgs.filter((m) => m.slug === hostCollegeSlug) : [],
+    allStaffOrgs,
     signOut: clearSession,
     hostSlug: hostCollegeSlug,
     hostCollege: hostQuery.data,

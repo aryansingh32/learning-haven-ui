@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { ZodError } from 'zod';
+import { logger } from './logger';
 
 export class HttpError extends Error {
   constructor(public status: number, message: string, public details?: unknown, public code?: string) {
@@ -48,21 +49,35 @@ export function errorHandler(err: unknown, req: Request, res: Response, next: Ne
   const requestId = requestIdOf(req, res);
 
   if (err instanceof HttpError) {
+    const code = err.code ?? codeForStatus(err.status);
+    const cleanPath = (req.originalUrl || req.url || '').split('?')[0];
+    if (err.status >= 500) {
+      logger.error('Campus API service error', { status: err.status, code, path: cleanPath, message: err.message });
+    } else if (err.status !== 401) {
+      logger.warn('Campus API request rejected', { status: err.status, code, path: cleanPath, message: err.message });
+    }
     return res.status(err.status).json({
       error: err.message,
-      code: err.code ?? codeForStatus(err.status),
+      code,
       requestId,
       retryable: err.status === 429 || err.status === 503,
       ...(err.details ? { details: err.details } : {}),
     });
   }
   if (err instanceof ZodError) {
+    const flattened = err.flatten().fieldErrors;
+    logger.warn('Campus API validation error', {
+      status: 400,
+      code: 'VALIDATION_ERROR',
+      path: (req.originalUrl || req.url || '').split('?')[0],
+      fields: Object.keys(flattened),
+    });
     return res.status(400).json({
       error: 'Some fields are invalid.',
       code: 'VALIDATION_ERROR',
       requestId,
       retryable: false,
-      details: err.flatten().fieldErrors,
+      details: flattened,
     });
   }
   const code = (err as { code?: string })?.code;
@@ -75,6 +90,12 @@ export function errorHandler(err: unknown, req: Request, res: Response, next: Ne
       message = pgMessage.includes('violates') ? 'This record is locked and cannot be modified.' : pgMessage;
     }
     const useOwn = (code === '23514' || (code === '23001' && status === 409)) && pgMessage && !pgMessage.includes('violates');
+    logger.warn('Campus API database constraint rejected', {
+      pgCode: code,
+      status,
+      path: (req.originalUrl || req.url || '').split('?')[0],
+      message: useOwn ? pgMessage : message,
+    });
     return res.status(status).json({
       error: useOwn ? pgMessage : message,
       code: codeForStatus(status),
@@ -83,7 +104,10 @@ export function errorHandler(err: unknown, req: Request, res: Response, next: Ne
     });
   }
 
-  console.error('Unhandled Campus API error:', { requestId, err });
+  logger.error('Unhandled Campus API error', {
+    path: (req.originalUrl || req.url || '').split('?')[0],
+    err,
+  });
   return res.status(500).json({
     error: 'Something went wrong. Please try again.',
     code: 'INTERNAL_ERROR',

@@ -61,7 +61,8 @@ export default function AnalyticsHub() {
     <div className="min-w-0 space-y-6">
       <PageHeader
         title="Analytics Hub"
-        description="Institutional overview, cohort comparisons, CO/PO attainment, CIA totals, item psychometrics over immutable snapshots, remedial scheduling, and accreditation exports."
+        description="Explore institutional KPIs, department and semester comparisons, CO/PO attainment, CIA weighted totals, KR-20 psychometrics over snapshots, remedial plans, and accreditation exports."
+        docsSection="quick-vs-full"
       />
 
       {options.isLoading ? (

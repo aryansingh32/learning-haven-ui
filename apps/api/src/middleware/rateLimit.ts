@@ -37,11 +37,18 @@ async function withTimeout<T>(promise: Promise<T>, ms: number, label: string): P
   }
 }
 
-const store = (prefix: string) =>
-  new RedisStore({
+const store = (prefix: string) => {
+  return new RedisStore({
     prefix: `${env.RATE_LIMIT_REDIS_PREFIX}${prefix}:`,
     sendCommand: async (...args: string[]) => {
       try {
+        // rate-limit-redis loads Lua scripts eagerly during module import before
+        // ioredis finishes its initial handshake; coalesce waiting across all limiters
+        // so we attach at most one listener pair (avoiding MaxListenersExceededWarning).
+        const r = redis as any;
+        if (args[0] === 'SCRIPT' && (r.status === 'wait' || r.status === 'connecting') && typeof r.once === 'function') {
+          await waitForRedisConnectOnce(r);
+        }
         // config/redis.ts sets maxRetriesPerRequest: null for BullMQ, so bound wait here.
         const command = Promise.resolve((redis as any).call(...args));
         return await withTimeout(command, REDIS_COMMAND_TIMEOUT_MS, 'Redis rate-limit command');
@@ -51,6 +58,30 @@ const store = (prefix: string) =>
       }
     },
   });
+};
+
+let redisConnectWait: Promise<void> | null = null;
+function waitForRedisConnectOnce(r: any): Promise<void> {
+  if (r.status !== 'wait' && r.status !== 'connecting') return Promise.resolve();
+  if (!redisConnectWait) {
+    redisConnectWait = new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(waitTimer);
+        r.off?.('ready', done);
+        r.off?.('error', done);
+        r.off?.('close', done);
+        redisConnectWait = null;
+        resolve();
+      };
+      const waitTimer = setTimeout(done, Math.min(env.REDIS_CONNECT_TIMEOUT_MS, 1_000));
+      waitTimer.unref?.();
+      r.once('ready', done);
+      r.once('error', done);
+      r.once('close', done);
+    });
+  }
+  return redisConnectWait;
+}
 
 const userOrIpKey = (scope: string) => (req: any) => {
   const userId = req.user?.id;
@@ -58,12 +89,17 @@ const userOrIpKey = (scope: string) => (req: any) => {
   return `${scope}:ip:${ipKeyGenerator(req.ip || '127.0.0.1')}`;
 };
 
-const createLimiter = ({ keyPrefix, ...options }: RateLimitConfig) =>
-  rateLimit({
+const createLimiter = ({ keyPrefix, ...options }: RateLimitConfig) => {
+  const redisStore = store(keyPrefix);
+  // rate-limit-redis initiates eager SCRIPT LOAD promises in its constructor without
+  // catching rejections; attach no-op handlers so offline/timeout loads cannot fire unhandledRejection.
+  Promise.resolve((redisStore as any).incrementScriptSha).catch(() => {});
+  Promise.resolve((redisStore as any).getScriptSha).catch(() => {});
+  return rateLimit({
     standardHeaders: true,
     legacyHeaders: false,
     passOnStoreError: true,
-    store: store(keyPrefix),
+    store: redisStore,
     message: {
       success: false,
       error: {
@@ -73,6 +109,7 @@ const createLimiter = ({ keyPrefix, ...options }: RateLimitConfig) =>
     },
     ...options,
   });
+};
 
 /**
  * Sign-in/sign-up attempts are counted per account (email) per IP, not per IP alone:

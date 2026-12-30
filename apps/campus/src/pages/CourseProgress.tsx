@@ -39,10 +39,10 @@ export default function CourseProgress() {
 
   return (
     <>
-      <Link to=".." relative="path" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link to=".." relative="path" className="mb-3 inline-flex min-h-9 items-center gap-1.5 rounded-md px-1.5 -ml-1.5 text-sm text-muted-foreground hover:bg-accent/50 hover:text-foreground">
         <ArrowLeft className="h-4 w-4" /> Courses
       </Link>
-      <PageHeader title={assignment.title}
+      <PageHeader title={assignment.title} docsSection="navigation-map"
         description={`${assignment.batch} · ${assignment.courseTitle ?? 'Course'} · ${assignment.dueAt ? `due ${formatDateTime(assignment.dueAt)}` : 'no due date'}`}
         actions={can('reports.export') && <Button variant="outline" onClick={exportCsv}><Download className="mr-2 h-4 w-4" /> Export CSV</Button>} />
 

@@ -27,7 +27,7 @@ import { apiIpCeiling } from './middleware/rateLimit';
 
 const app = express();
 
-// Trust reverse proxy (like ngrok, nginx) to get correct client IP
+// Trust reverse proxy (like nginx, Caddy) to get correct client IP
 app.set('trust proxy', 1);
 
 // ──────────────────────────────────────────────────────────
@@ -48,9 +48,6 @@ if (env.NODE_ENV !== 'production') {
     'http://localhost:5174',
     'http://localhost:5175',
     'http://localhost:5176',
-    'http://100.116.229.117:5174',
-    'http://100.116.229.117:5175',
-    'http://100.116.229.117:5176',
     'http://localhost:3000',
     'http://127.0.0.1:5173',
     'http://127.0.0.1:5174',
@@ -64,10 +61,10 @@ app.use(
       if (!origin) return callback(null, true);
       if (ALLOWED_ORIGINS.includes(origin)) return callback(null, true);
       if (isCollegePortalOrigin(origin)) return callback(null, true);
-      // In local development / tests, allow localhost and private/Tailscale LAN origins
+      // In local development / tests, allow localhost and private/Tailscale (CGNAT 100.64.0.0/10 & *.ts.net) origins
       if (
         (env.NODE_ENV === 'development' || env.NODE_ENV === 'test') &&
-        /^https?:\/\/(localhost|127\.0\.0\.1|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|100\.\d{1,3}\.\d{1,3}\.\d{1,3})(:\d{1,5})?$/.test(origin)
+        /^https?:\/\/(localhost|127\.0\.0\.1|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net)(:\d{1,5})?$/i.test(origin)
       ) {
         return callback(null, true);
       }
@@ -75,7 +72,7 @@ app.use(
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-Request-ID', 'ngrok-skip-browser-warning', 'X-Device-Id', 'X-Device-Info'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'Idempotency-Key', 'X-Request-ID', 'X-Device-Id', 'X-Device-Info'],
   })
 );
 app.use(helmet());

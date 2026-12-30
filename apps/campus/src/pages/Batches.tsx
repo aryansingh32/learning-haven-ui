@@ -28,7 +28,8 @@ export default function Batches() {
     <>
       <PageHeader
         title="Batches"
-        description="Groups of students who take tests together, such as a year of a branch. Split a batch into sections when classes are taught separately."
+        description="Student cohorts taking assessments together across departments and academic years. Split any batch into sections for isolated scheduling and analytics."
+        docsSection="lifecycle"
         actions={can('batches.manage') && <Button onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" /> New batch</Button>}
       />
       {departments.error && (
@@ -110,17 +111,25 @@ function BatchMembers({ orgId, batch, canManage }: { orgId: string; batch: Batch
         <span className="text-muted-foreground">Sections:</span>
         {batch.sections.length === 0 && <span className="text-muted-foreground">none (tests go to the whole batch)</span>}
         {batch.sections.map((x) => (
-          <span key={x.id} className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-1">
+          <span key={x.id} className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-0.5">
             <span className="font-medium">{x.name}</span> <span className="text-xs text-muted-foreground">{x.students}</span>
             {canManage && (
               <>
-                <button aria-label={`Rename section ${x.name}`} className="text-muted-foreground hover:text-foreground"
-                  onClick={() => setRenaming({ id: x.id, name: x.name })}>
-                  <Pencil className="h-3 w-3" />
+                <button
+                  type="button"
+                  aria-label={`Rename section ${x.name}`}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                  onClick={() => setRenaming({ id: x.id, name: x.name })}
+                >
+                  <Pencil className="h-3.5 w-3.5" />
                 </button>
-                <button aria-label={`Remove section ${x.name}`} className="text-muted-foreground hover:text-destructive"
-                  onClick={() => setRemoving({ id: x.id, name: x.name })}>
-                  <Trash2 className="h-3 w-3" />
+                <button
+                  type="button"
+                  aria-label={`Remove section ${x.name}`}
+                  className="inline-flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                  onClick={() => setRemoving({ id: x.id, name: x.name })}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
                 </button>
               </>
             )}
@@ -286,8 +295,12 @@ function Departments({ orgId, departments }: { orgId: string; departments: Depar
           <option value="">Top level</option>
           {departments.filter((x) => x.id !== d.id).map((x) => <option key={x.id} value={x.id}>Inside {x.name}</option>)}
         </select>
-        <button aria-label={`Remove ${d.name}`} className="text-muted-foreground hover:text-destructive"
-          onClick={() => setRemovingDept(d)}>
+        <button
+          type="button"
+          aria-label={`Remove ${d.name}`}
+          className="inline-flex h-7 w-7 items-center justify-center rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+          onClick={() => setRemovingDept(d)}
+        >
           <Trash2 className="h-3.5 w-3.5" />
         </button>
       </div>

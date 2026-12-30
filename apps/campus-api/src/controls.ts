@@ -2,6 +2,7 @@ import { NextFunction, Request, Response } from 'express';
 import { pool } from './db';
 import { userOf } from './auth';
 import { HttpError } from './errors';
+import { logger } from './logger';
 import { deviceIdOf, deviceInfoOf, getModuleDescriptor, ModuleId } from '@repo/assessment-core';
 import type { ClientContext } from './services/attempts';
 
@@ -56,7 +57,7 @@ export async function recordDevice(userId: string, c: ClientContext, userAgent: 
     .then(() => undefined)
     .catch((err) => {
       seenDevices.delete(key);
-      console.warn('Failed to record device:', err instanceof Error ? err.message : String(err));
+      logger.warn('Failed to record device', { userId, error: err instanceof Error ? err.message : String(err) });
     });
   seenDevices.set(key, { at: Date.now(), pending });
   return pending;
@@ -123,13 +124,18 @@ export async function getOrgModuleState(orgId: string, moduleId: ModuleId): Prom
 
 async function isFlagOff(key: string | null): Promise<boolean> {
   if (!key) return false;
-  if (!switches || Date.now() - switches.at > CACHE_MS) {
-    const { rows } = await pool.query<{ key: string }>(
-      `select key from public.feature_flags where kind = 'kill_switch' and not enabled`
-    );
-    switches = { at: Date.now(), off: new Set(rows.map((r) => r.key)) };
+  try {
+    if (!switches || Date.now() - switches.at > CACHE_MS) {
+      const { rows } = await pool.query<{ key: string }>(
+        `select key from public.feature_flags where kind = 'kill_switch' and not enabled`
+      );
+      switches = { at: Date.now(), off: new Set(rows.map((r) => r.key)) };
+    }
+    return switches.off.has(key);
+  } catch (err) {
+    if ((err as { code?: string })?.code === '42P01') return false;
+    throw err;
   }
-  return switches.off.has(key);
 }
 
 /** Express middleware enforcing global + per-college module attachment. */

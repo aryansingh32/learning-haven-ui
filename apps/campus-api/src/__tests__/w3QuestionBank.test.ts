@@ -327,10 +327,11 @@ describe('W3 Standalone Question Bank CRUD, Versioning, Immutability & Permissio
     expect(serialized).not.toContain('SECRET CODE SOLUTION');
     expect(serialized).not.toContain('SECRET EXPLANATION');
     expect(serialized).not.toContain('solutionText');
-    expect(serialized).not.toContain('198'); // hidden test case stripped!
+    expect(serialized).not.toContain('n = 99'); // hidden test case stripped!
     expect(serialized).not.toContain('Factor as');
     const codeQ = preview.body.questions.find((q: { id: string }) => q.id === codingId);
     expect(codeQ.sampleTests).toEqual([{ input: 'n = 2', expected: '4' }]);
+    expect(JSON.stringify(codeQ.sampleTests)).not.toContain('198');
   });
 
   it('blocks hard-delete and supports archive / restore / duplicate / variants / translations', async () => {

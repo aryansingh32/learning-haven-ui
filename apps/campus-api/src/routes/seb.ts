@@ -101,6 +101,7 @@ sebRouter.put('/assignments/:assignmentId/seb', async (req, res) => {
     permittedProcesses: body.permittedProcesses,
     allowQuit: body.allowQuit,
     quitPassword: body.quitPassword ?? undefined,
+    quitPasswordHash: body.quitPassword === undefined ? existing?.quit_password_hash ?? null : null,
     allowScreenCapture: body.allowScreenCapture,
     allowVirtualMachine: body.allowVirtualMachine,
     enablePrintScreen: body.enablePrintScreen,
@@ -109,11 +110,6 @@ sebRouter.put('/assignments/:assignmentId/seb', async (req, res) => {
     examKeySalt: salt,
     certificatePins: body.certificatePins,
   });
-
-  // Ensure configKey matches persisted quitPasswordHash when password was kept untouched.
-  if (body.quitPassword === undefined && existing?.quit_password_hash) {
-    bundle.configDict.hashedQuitPassword = existing.quit_password_hash;
-  }
 
   const saved = await asSystem(async (db) => {
     const row = (await db.query(
@@ -166,6 +162,13 @@ sebRouter.put('/assignments/:assignmentId/seb', async (req, res) => {
          on conflict (assignment_id) do update set delivery_mode = 'seb', updated_at = now()`,
         [assignmentId, orgId]
       );
+    } else {
+      await db.query(
+        `update campus.assignment_security_settings
+            set delivery_mode = 'standard', updated_at = now()
+          where assignment_id = $1 and org_id = $2 and delivery_mode = 'seb'`,
+        [assignmentId, orgId]
+      );
     }
     return row;
   });
@@ -194,12 +197,15 @@ sebRouter.get('/assignments/:assignmentId/seb/download', async (req, res) => {
       if (!eligible) return null;
     }
     const cfg = (await db.query<{
+      enabled: boolean;
       start_url: string; allowed_url_patterns: string[]; prohibited_processes: string[]; permitted_processes: string[];
-      allow_quit: boolean; allow_screen_capture: boolean; allow_virtual_machine: boolean; enable_print_screen: boolean;
+      allow_quit: boolean; quit_password_hash: string | null;
+      allow_screen_capture: boolean; allow_virtual_machine: boolean; enable_print_screen: boolean;
       browser_view_mode: 'fullscreen' | 'window'; send_browser_exam_key: boolean; exam_key_salt: string;
       certificate_pins: string[];
     }>(`select * from campus.assignment_seb_configs where assignment_id = $1 and org_id = $2`, [assignmentId, orgId])).rows[0];
-    return cfg ? { title: a.title, cfg } : null;
+    if (!cfg || (!staff && !cfg.enabled)) return null;
+    return { title: a.title, cfg };
   });
   if (!row) throw notFound('SEB configuration not found for this assignment.');
 
@@ -210,6 +216,7 @@ sebRouter.get('/assignments/:assignmentId/seb/download', async (req, res) => {
     prohibitedProcesses: row.cfg.prohibited_processes,
     permittedProcesses: row.cfg.permitted_processes,
     allowQuit: row.cfg.allow_quit,
+    quitPasswordHash: row.cfg.quit_password_hash,
     allowScreenCapture: row.cfg.allow_screen_capture,
     allowVirtualMachine: row.cfg.allow_virtual_machine,
     enablePrintScreen: row.cfg.enable_print_screen,

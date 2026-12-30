@@ -40,7 +40,11 @@ export default function Courses() {
 
   return (
     <>
-      <PageHeader title="Courses" description="Give a Learn course (or a few of its chapters) to a batch, and follow each student's progress." />
+      <PageHeader
+        title="Courses"
+        description="Assign Forge Learn courses or custom college modules to batches with due dates and monitor chapter completion across students."
+        docsSection="navigation-map"
+      />
 
       <h2 className="mb-3 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Assigned</h2>
       {assigned.data!.length === 0 ? (
@@ -57,7 +61,7 @@ export default function Courses() {
                 return (
                   <tr key={a.id} className="hover:bg-accent/40">
                     <td className="px-4 py-3">
-                      {can('reports.view') ? <Link to={a.id} className="font-medium hover:underline">{a.title}</Link> : <span className="font-medium">{a.title}</span>}
+                      {can('reports.view') ? <Link to={a.id} className="inline-flex min-h-7 items-center font-medium hover:underline">{a.title}</Link> : <span className="font-medium">{a.title}</span>}
                       <p className="text-xs text-muted-foreground">{a.batchName}{a.sectionName ? ` · Section ${a.sectionName}` : ''} · {a.wholeCourse ? `whole course (${a.chapters} chapters)` : `${a.chapters} chapter${a.chapters === 1 ? '' : 's'}`}</p>
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-muted-foreground">{a.dueAt ? formatDateTime(a.dueAt) : 'No due date'}</td>

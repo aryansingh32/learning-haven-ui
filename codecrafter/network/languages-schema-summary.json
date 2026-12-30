@@ -1,0 +1,332 @@
+{
+  "data_count": 31,
+  "sample_data": [
+    {
+      "id": "fca23a90-8795-4028-baed-ec5007ef55c6",
+      "type": "languages",
+      "attributes": {
+        "name": "Ada",
+        "slug": "ada",
+        "track-status": "beta"
+      },
+      "relationships": {
+        "leaderboard": {
+          "data": {
+            "id": "fcb2eb79-f3b5-4688-86cc-82c5bf677ff9",
+            "type": "leaderboards"
+          }
+        },
+        "primer-concept-group": {
+          "data": null
+        }
+      }
+    },
+    {
+      "id": "79b77c0b-0009-4eac-b093-091bea50b7e6",
+      "type": "languages",
+      "attributes": {
+        "name": "Blood",
+        "slug": "blood",
+        "track-status": "beta"
+      },
+      "relationships": {
+        "leaderboard": {
+          "data": {
+            "id": "740d0920-3844-49a4-900e-f830d60cb47a",
+            "type": "leaderboards"
+          }
+        },
+        "primer-concept-group": {
+          "data": null
+        }
+      }
+    },
+    {
+      "id": "8ee02441-697a-4e6d-8015-44e472b0c1b8",
+      "type": "languages",
+      "attributes": {
+        "name": "C",
+        "slug": "c",
+        "track-status": "beta"
+      },
+      "relationships": {
+        "leaderboard": {
+          "data": {
+            "id": "82252f0c-934e-47a9-8ef0-d65f37493529",
+            "type": "leaderboards"
+          }
+        },
+        "primer-concept-group": {
+          "data": null
+        }
+      }
+    }
+  ],
+  "included_types": {
+    "leaderboards": {
+      "count": 26,
+      "attribute_keys": [
+        "highest-possible-score"
+      ],
+      "relationship_keys": [
+        "contest",
+        "language"
+      ],
+      "sample": {
+        "id": "fcb2eb79-f3b5-4688-86cc-82c5bf677ff9",
+        "type": "leaderboards",
+        "attributes": {
+          "highest-possible-score": 0
+        },
+        "relationships": {
+          "contest": {
+            "data": null
+          },
+          "language": {
+            "data": {
+              "id": "fca23a90-8795-4028-baed-ec5007ef55c6",
+              "type": "languages"
+            }
+          }
+        }
+      }
+    },
+    "users": {
+      "count": 3,
+      "attribute_keys": [
+        "authored-course-slugs",
+        "avatar-url",
+        "codecrafters-partner-status-expires-at",
+        "created-at",
+        "feature-flags",
+        "github-name",
+        "github-username",
+        "has-active-free-usage-grants",
+        "has-anonymous-mode-enabled",
+        "is-admin",
+        "is-affiliate",
+        "is-codecrafters-partner",
+        "is-concept-author",
+        "is-staff",
+        "is-vip",
+        "last-free-usage-grant-expires-at",
+        "primary-email-address",
+        "profile-description-markdown",
+        "show-user-audio-survey-banner",
+        "username",
+        "vip-status-expires-at"
+      ],
+      "relationship_keys": [
+        "affiliate-links",
+        "affiliate-referrals-as-customer",
+        "affiliate-referrals-as-referrer",
+        "badge-awards",
+        "course-participations",
+        "feature-suggestions",
+        "free-usage-grants",
+        "institution-membership-grants",
+        "profile-events",
+        "promotional-discounts",
+        "referral-activations-as-customer",
+        "referral-activations-as-referrer",
+        "referral-links",
+        "subscriptions",
+        "team-memberships"
+      ],
+      "sample": {
+        "id": "b6ae66ab-99f1-434d-950a-ccb97700e5f7",
+        "type": "users",
+        "attributes": {
+          "authored-course-slugs": [],
+          "avatar-url": "<REDACTED_avatar-url>",
+          "codecrafters-partner-status-expires-at": null,
+          "created-at": "2023-10-19T22:41:58.863Z",
+          "feature-flags": {
+            "can-view-autofix-flow": "test",
+            "can-view-cli-ping-flow": "test",
+            "should-see-leaderboard": "test",
+            "cannot-use-signup-discount": "control",
+            "can-see-reduced-signup-discount": "control",
+            "should-receive-new-welcome-email": "test",
+            "can-view-track-leaderboard-on-course-page": "test"
+          },
+          "github-name": "<REDACTED_github-name>",
+          "github-username": "<REDACTED_github-username>",
+          "has-active-free-usage-grants": false,
+          "has-anonymous-mode-enabled": false,
+          "is-admin": false,
+          "is-affiliate": true,
+          "is-codecrafters-partner": true,
+          "is-concept-author": true,
+          "is-staff": false,
+          "is-vip": true,
+          "last-free-usage-grant-expires-at": null,
+          "primary-email-address":"<REDACTED_EMAIL>",
+          "profile-description-markdown": null,
+          "show-user-audio-survey-banner": false,
+          "username": "<REDACTED_username>",
+          "vip-status-expires-at": null
+        },
+        "relationships": {
+          "affiliate-links": {},
+          "affiliate-referrals-as-customer": {},
+          "affiliate-referrals-as-referrer": {},
+          "badge-awards": {},
+          "course-participations": {},
+          "feature-suggestions": {},
+          "free-usage-grants": {},
+          "institution-membership-grants": {},
+          "profile-events": {},
+          "promotional-discounts": {},
+          "referral-activations-as-customer": {},
+          "referral-activations-as-referrer": {},
+          "referral-links": {},
+          "subscriptions": {},
+          "team-memberships": {}
+        }
+      }
+    },
+    "concepts": {
+      "count": 10,
+      "attribute_keys": [
+        "blocks",
+        "created-at",
+        "description-markdown",
+        "slug",
+        "status",
+        "title"
+      ],
+      "relationship_keys": [
+        "author",
+        "questions"
+      ],
+      "sample": {
+        "id": "28da8ff9-a8bf-44f6-b517-9316e6b48bf1",
+        "type": "concepts",
+        "attributes": {
+          "blocks": [
+            {
+              "args": {
+                "markdown": "The most common way to write to console in Rust is using [`println!`](https://doc.rust-lang.org/std/macro.println.html):\n\n```rust\n// This prints \"Hello world\" to the console\nprintln!(\"Hello world\")\n```"
+              },
+              "type": "markdown"
+            },
+            {
+              "args": {},
+              "type": "click_to_continue"
+            },
+            {
+              "args": {
+                "markdown": "Rust offers other ways to print to console too, like [`print!`](https://doc.rust-lang.org/std/macro.print.html), [`eprint!`](https://doc.rust-lang.org/std/macro.eprint.html) and [`eprintln!`](https://doc.rust-lang.org/std/macro.eprintln.html). \n\nWe'll cover these in detail in this concept."
+              },
+              "type": "markdown"
+            },
+            {
+              "args": {},
+              "type": "click_to_continue"
+            },
+            {
+              "args": {
+                "concept_question_slug": "rust-print-to-console"
+              },
+              "type": "concept_question"
+            },
+            {
+              "args": {
+                "markdown": "## `print!`\n\n`print!` is similar to `println!`, but it doesn't append a newline.\n\n```rust\n// Prints \"This is a single line\"\nprint!(\"This is a single \")\nprint!(\"line\")\n```"
+              },
+              "type": "markdown"
+            },
+            {
+              "args": {},
+              "type": "click_to_continue"
+            },
+            {
+              "args": {
+                "concept_question_slug": "rust-print-println-difference"
+              },
+              "type": "concept_question"
+            },
+            {
+              "args": {
+                "markdown": "## `eprint!` and `eprintln!`\n\n[`eprint!`](https://doc.rust-lang.org/std/macro.eprint.html) and [`eprintln!`](https://doc.rust-lang.org/std/macro.eprintln.html) print to stderr ([standard error stream](https://en.wikipedia.org/wiki/Standard_streams#Standard_error_(stderr))) instead of stdout. They're commonly used when printing error messages. \n\n```rust\nprintln!(\"Printing to stdout\")\neprintln!(\"Printing to stderr\")\n```\n\nThe `e` prefix stands for \"error\". "
+              },
+              "type": "markdown"
+            },
+            {
+              "args": {},
+              "type": "click_to_continue"
+            },
+            {
+              "args": {
+                "markdown": "## Summary\n\nWe covered the following utilities in the Rust standard library: \n\n- [`println!`](https://doc.rust-lang.org/std/macro.println.html) \u2014 Prints a string to console and appends a newline at the end\n- [`print!`](https://doc.rust-lang.org/std/macro.print.html) \u2014  Similar to `println!` but doesn't append a newline at the end\n- [`eprintln!`](https://doc.rust-lang.org/std/macro.eprintln.html) \u2014 Similar to `println!` but prints to stderr instead of stdout\n- [`eprint!`](https://doc.rust-lang.org/std/macro.eprint.html) \u2014 Similar to `print!` but prints to stderr instead of stdout\n\nYou can learn more about these in the [Formatted print](https://doc.rust-lang.org/rust-by-example/hello/print.html) chapter of the Rust book."
+              },
+              "type": "markdown"
+            },
+            {
+              "args": {},
+              "type": "click_to_continue"
+            }
+          ],
+          "created-at": "2025-01-30T16:45:16.797Z",
+          "description-markdown": "Learn how to print to the console in Rust.",
+          "slug": "rust-printing-to-console",
+          "status": "published",
+          "title": "Rust: Printing to console"
+        },
+        "relationships": {
+          "author": {
+            "data": {
+              "id": "8373d847-7cea-457c-94e2-7a1769d51cd6",
+              "type": "users"
+            }
+          },
+          "questions": {}
+        }
+      }
+    },
+    "concept-groups": {
+      "count": 1,
+      "attribute_keys": [
+        "concept-slugs",
+        "description-markdown",
+        "slug",
+        "title"
+      ],
+      "relationship_keys": [
+        "author",
+        "concepts"
+      ],
+      "sample": {
+        "id": "b3a58899-457e-4e45-b133-de0137afac0a",
+        "type": "concept-groups",
+        "attributes": {
+          "concept-slugs": [
+            "rust-variables",
+            "rust-printing-to-console",
+            "rust-data-types",
+            "rust-scalar-data-types",
+            "rust-tuples",
+            "rust-arrays",
+            "rust-control-flows",
+            "rust-functions",
+            "rust-ownership-principles",
+            "rust-references"
+          ],
+          "description-markdown": "Dive deep into Rust's essential building blocks, from variables and data types to memory safety with ownership. This primer covers the foundational topics every Rustacean should know.",
+          "slug": "rust-primer",
+          "title": "Rust Primer"
+        },
+        "relationships": {
+          "author": {
+            "data": {
+              "id": "b6ae66ab-99f1-434d-950a-ccb97700e5f7",
+              "type": "users"
+            }
+          },
+          "concepts": {}
+        }
+      }
+    }
+  }
+}

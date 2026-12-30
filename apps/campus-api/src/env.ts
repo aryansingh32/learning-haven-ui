@@ -16,6 +16,8 @@ const schema = z.object({
   // Those origins are allowed on top of CORS_ORIGINS. In development, <slug>.localhost.
   CAMPUS_BASE_DOMAIN: z.string().trim().toLowerCase().regex(/^[a-z0-9.-]+$/).optional(),
   PG_POOL_MAX: z.coerce.number().default(10),
+  PG_CONNECTION_TIMEOUT_MS: z.coerce.number().default(5_000),
+  PG_IDLE_TIMEOUT_MS: z.coerce.number().default(30_000),
   // Code judge for coding questions (self-hosted Judge0 CE). Without
   // JUDGE0_URL, development runs code locally; production marks coding
   // answers "grading pending" until a judge is configured and staff regrade.
@@ -50,8 +52,20 @@ export const env = parsed.data;
 export const corsOrigins = env.CORS_ORIGINS.split(',').map((o) => o.trim()).filter(Boolean);
 
 const escapeRe = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-/** A college subdomain of CAMPUS_BASE_DOMAIN: https only, except on localhost. */
+const DEV_TAILSCALE_OR_LAN_ORIGIN_RE =
+  /^https?:\/\/(?:localhost|127\.0\.0\.1|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(?:1[6-9]|2\d|3[0-1])\.\d{1,3}\.\d{1,3}|100\.(?:6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.\d{1,3}\.\d{1,3}|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.ts\.net)(?::\d{1,5})?$/i;
+const DEV_WILDCARD_PORTAL_RE =
+  /^http:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.(?:\d{1,3}\.){3}\d{1,3}\.(?:nip|sslip)\.io(?::\d{1,5})?$/i;
+
+/** A college subdomain of CAMPUS_BASE_DOMAIN: https only, except on localhost / dev wildcard Tailscale domains. */
 export function isCollegeOrigin(origin: string, base = env.CAMPUS_BASE_DOMAIN): boolean {
+  if (
+    env.NODE_ENV !== 'production' &&
+    (/^http:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.localhost(?::\d{1,5})?$/i.test(origin) ||
+      DEV_WILDCARD_PORTAL_RE.test(origin))
+  ) {
+    return true;
+  }
   if (!base) return false;
   const isLoopback = base === 'localhost' || base === '127.0.0.1' || base === '[::1]';
   const scheme = isLoopback ? 'https?' : 'https';
@@ -59,5 +73,7 @@ export function isCollegeOrigin(origin: string, base = env.CAMPUS_BASE_DOMAIN): 
   return new RegExp(`^${scheme}://[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.${escapeRe(base)}${port}$`).test(origin);
 }
 
-export const allowOrigin = (origin: string | undefined, cb: (err: Error | null, allow?: boolean) => void) =>
-  cb(null, !origin || corsOrigins.includes(origin) || isCollegeOrigin(origin));
+export const allowOrigin = (origin: string | undefined, cb: (err: Error | null, allow?: boolean) => void) => {
+  const isDevLocalOrTailscale = env.NODE_ENV !== 'production' && Boolean(origin && DEV_TAILSCALE_OR_LAN_ORIGIN_RE.test(origin));
+  cb(null, !origin || isDevLocalOrTailscale || corsOrigins.includes(origin) || isCollegeOrigin(origin));
+};

@@ -824,7 +824,7 @@ const ENTITY_LABEL: Record<string, string> = {
   organizations: 'College', campuses: 'Campus', academic_years: 'Academic year', semesters: 'Semester',
   programs: 'Program', subjects: 'Subject', subject_semesters: 'Subject mapping',
   class_groups: 'Class group', class_group_members: 'Class group member',
-  batch_faculty: 'Faculty assignment', roster_entries: 'Roster entry', role_scopes: 'Role scope',
+  batch_faculty: 'Faculty assignment', roster_entries: 'Roster entry', college_join_requests: 'Join request', role_scopes: 'Role scope',
   tests: 'Test', testseries_questions: 'Question', test_questions: 'Question in test', test_sections: 'Test section',
   question_test_cases: 'Coding test case', assignments: 'Assignment', course_assignments: 'Course assignment', test_shares: 'Test sharing',
   org_memberships: 'Member', batches: 'Batch', batch_members: 'Batch member', sections: 'Section', departments: 'Unit',

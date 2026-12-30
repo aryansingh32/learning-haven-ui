@@ -190,6 +190,19 @@ const categories = [
     }
 ];
 
+const STAGE_DOT_BY_CATEGORY: Record<string, string | null> = {
+    dashboard: '#8FB4F5',
+    learn: '#F2C14E',
+    practice: '#E8954A',
+    build: '#6B3FA0',
+    'test-series': '#2A63BC',
+    colleges: '#2A63BC',
+    careers: '#A9D3EF',
+    people: null,
+    commerce: null,
+    platform: null,
+};
+
 type SidebarProps = {
     mobileOpen?: boolean;
     onMobileClose?: () => void;
@@ -230,22 +243,29 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
                     "flex h-full transition-all duration-300 ease-in-out z-40",
                     "fixed inset-y-0 left-0 md:relative md:z-20",
                     mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0",
-                    collapsed ? "md:w-[72px]" : "md:w-[312px]", // 72px + 240px
-                    "w-[312px]"
+                    collapsed ? "md:w-[84px]" : "md:w-[324px]", // 84px + 240px
+                    "w-[324px]"
                 )}
             >
                 {/* Primary Sidebar (Icons only) */}
-                <div className="w-[72px] shrink-0 h-full border-r bg-card/80 backdrop-blur-xl flex flex-col items-center py-4 z-20 relative">
-                    {/* Brand */}
-                    <div className="w-10 h-10 rounded-xl gradient-primary flex items-center justify-center mb-6 shadow-sm">
-                        <Zap className="w-5 h-5 text-white" />
-                    </div>
+                <div className="w-[84px] shrink-0 h-full border-r border-border bg-card/90 backdrop-blur-xl flex flex-col items-center py-4 z-20 relative">
+                    {/* Forge F Monogram Brand */}
+                    <Link
+                        to="/"
+                        onClick={onMobileClose}
+                        aria-label="Forge Admin home"
+                        className="relative w-10 h-10 rounded-xl bg-test text-white border border-white/15 flex items-center justify-center mb-5 shadow-sm hover:opacity-95 overflow-hidden"
+                    >
+                        <span className="font-display font-extrabold text-lg leading-none">F</span>
+                        <span aria-hidden className="forge-spectrum-hairline absolute bottom-0 inset-x-0" />
+                    </Link>
 
                     {/* Primary Categories */}
-                    <div className="flex-1 flex flex-col gap-3 w-full px-2 overflow-y-auto hide-scrollbar">
+                    <div className="flex-1 flex flex-col gap-2 w-full px-2 overflow-y-auto hide-scrollbar">
                         {categories.map((cat) => {
                             const Icon = cat.icon;
                             const isActive = activeCategory.id === cat.id;
+                            const stageColor = STAGE_DOT_BY_CATEGORY[cat.id];
 
                             return (
                                 <Tooltip key={cat.id}>
@@ -253,14 +273,21 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
                                         <Link
                                             to={cat.items[0].href}
                                             className={cn(
-                                                "w-full aspect-square flex flex-col items-center justify-center gap-1 rounded-xl transition-all duration-200",
-                                                isActive 
-                                                    ? "bg-primary text-primary-foreground shadow-md shadow-primary/20" 
+                                                "relative w-full aspect-square flex flex-col items-center justify-center gap-1 rounded-xl transition-colors duration-150",
+                                                isActive
+                                                    ? "bg-primary text-primary-foreground shadow-sm"
                                                     : "text-muted-foreground hover:bg-accent hover:text-foreground"
                                             )}
                                         >
-                                            <Icon className={cn("w-5 h-5", isActive ? "text-primary-foreground" : "")} />
-                                            <span className={cn("text-[9px] font-semibold leading-none", isActive ? "text-primary-foreground/90" : "text-muted-foreground/70")}>
+                                            {stageColor && !isActive && (
+                                                <span
+                                                    aria-hidden="true"
+                                                    className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full"
+                                                    style={{ backgroundColor: stageColor }}
+                                                />
+                                            )}
+                                            <Icon className={cn("w-4.5 h-4.5", isActive ? "text-primary-foreground" : "")} />
+                                            <span className={cn("text-[11px] font-medium leading-none truncate max-w-full px-1", isActive ? "text-primary-foreground font-semibold" : "text-muted-foreground")}>
                                                 {cat.label}
                                             </span>
                                         </Link>
@@ -280,7 +307,7 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
                                 <button
                                     type="button"
                                     aria-label={`${user?.full_name || 'Admin'} (${user?.role || 'admin'})`}
-                                    className="w-10 h-10 rounded-xl gradient-primary flex items-center justify-center text-white text-sm font-bold shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    className="w-10 h-10 rounded-xl bg-secondary border border-border flex items-center justify-center text-foreground text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 >
                                     {user?.full_name?.charAt(0)?.toUpperCase() || 'A'}
                                 </button>
@@ -313,14 +340,22 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
                 {/* Secondary Sidebar (Links for active category) */}
                 <div
                     className={cn(
-                        "h-full border-r bg-card/40 backdrop-blur-sm flex flex-col transition-all duration-300 absolute left-[72px] top-0 bottom-0 overflow-hidden",
+                        "h-full border-r border-border bg-card/50 backdrop-blur-sm flex flex-col transition-all duration-200 absolute left-[84px] top-0 bottom-0 overflow-hidden",
                         collapsed ? "md:w-0 md:opacity-0 md:pointer-events-none w-[240px] opacity-100" : "w-[240px] opacity-100"
                     )}
                 >
-                    <div className="h-14 border-b flex items-center justify-between px-4 shrink-0">
+                    <div className="h-16 border-b border-border flex items-center justify-between px-4 shrink-0">
                         <div className="flex items-center gap-2">
-                            <activeCategory.icon className="w-4 h-4 text-primary" />
-                            <span className="font-bold tracking-tight text-sm uppercase">{activeCategory.label}</span>
+                            {STAGE_DOT_BY_CATEGORY[activeCategory.id] ? (
+                                <span
+                                    aria-hidden="true"
+                                    className="h-2.5 w-2.5 rounded-full shrink-0"
+                                    style={{ backgroundColor: STAGE_DOT_BY_CATEGORY[activeCategory.id]! }}
+                                />
+                            ) : (
+                                <activeCategory.icon className="w-4 h-4 text-primary" />
+                            )}
+                            <span className="font-display font-semibold tracking-tight text-sm text-foreground">{activeCategory.label}</span>
                         </div>
                         <div className="flex items-center gap-1">
                             <Button
@@ -380,7 +415,7 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
                         variant="outline"
                         size="icon"
                         aria-label="Expand sidebar"
-                        className="absolute left-[60px] top-4 w-6 h-6 rounded-full bg-background shadow-md border-border/50 z-30"
+                        className="absolute left-[72px] top-4 w-6 h-6 rounded-full bg-background shadow-md border-border/50 z-30"
                         onClick={() => setCollapsed(false)}
                     >
                         <ChevronRight className="w-3 h-3" />

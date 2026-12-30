@@ -27,8 +27,8 @@ const uploadSchema = z.object({
   entityId: uuid.nullable().optional(),
   fileName: z.string().trim().min(1).max(255),
   mimeType: z.string().trim().min(3).max(120),
-  /** Base64-encoded file payload (max ~2MB inline over JSON; larger direct signed uploads go via storage bucket). */
-  contentBase64: z.string().min(1).max(4_000_000),
+  /** Base64-encoded file payload (max ~2MB raw inline over JSON; larger files go via direct signed bucket upload). */
+  contentBase64: z.string().min(1).max(2_850_000),
   retentionDays: z.number().int().min(1).max(3650).optional(),
 });
 
@@ -98,12 +98,11 @@ filesRouter.post('/upload', async (req, res) => {
     await requireAnyPermission(userId, orgId, ['content.create', 'assessments.create', 'assessments.grade', 'assessments.invigilate', 'org.manage']);
   }
 
-  let buffer: Buffer;
-  try {
-    buffer = Buffer.from(body.contentBase64, 'base64');
-  } catch {
+  const cleanedB64 = body.contentBase64.replace(/\s+/g, '');
+  if (!cleanedB64 || cleanedB64.length % 4 !== 0 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(cleanedB64)) {
     throw badRequest('Invalid base64 file content.');
   }
+  const buffer = Buffer.from(cleanedB64, 'base64');
   validateUploadMeta(body.purpose, body.mimeType, buffer.length);
   const magic = validateFileMagicBytes(buffer, body.mimeType);
   if (!magic.ok) throw badRequest(magic.reason);
@@ -118,21 +117,27 @@ filesRouter.post('/upload', async (req, res) => {
 
   await adapter.upload(DEFAULT_STORAGE_BUCKET, objectKey, buffer, body.mimeType);
 
-  const created = await asSystem(async (db) => (await db.query(
-    `insert into campus.stored_files
-       (id, org_id, owner_user_id, purpose, entity_type, entity_id, bucket, object_key,
-        original_name, mime_type, size_bytes, sha256_hex, storage_provider, status, retention_until)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'active', $14)
-     returning id, org_id as "orgId", owner_user_id as "ownerUserId", purpose, entity_type as "entityType",
-               entity_id as "entityId", bucket, original_name as "originalName", mime_type as "mimeType",
-               size_bytes::int as "sizeBytes", sha256_hex as "sha256Hex", storage_provider as "storageProvider",
-               status, retention_until as "retentionUntil", created_at as "createdAt"`,
-    [
-      fileId, orgId, userId, body.purpose, body.entityType, body.entityId ?? null,
-      DEFAULT_STORAGE_BUCKET, objectKey, body.fileName, body.mimeType, buffer.length,
-      sha256Hex, adapter.provider, retentionUntil,
-    ]
-  )).rows[0]);
+  let created;
+  try {
+    created = await asSystem(async (db) => (await db.query(
+      `insert into campus.stored_files
+         (id, org_id, owner_user_id, purpose, entity_type, entity_id, bucket, object_key,
+          original_name, mime_type, size_bytes, sha256_hex, storage_provider, status, retention_until)
+       values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, 'active', $14)
+       returning id, org_id as "orgId", owner_user_id as "ownerUserId", purpose, entity_type as "entityType",
+                 entity_id as "entityId", bucket, original_name as "originalName", mime_type as "mimeType",
+                 size_bytes::int as "sizeBytes", sha256_hex as "sha256Hex", storage_provider as "storageProvider",
+                 status, retention_until as "retentionUntil", created_at as "createdAt"`,
+      [
+        fileId, orgId, userId, body.purpose, body.entityType, body.entityId ?? null,
+        DEFAULT_STORAGE_BUCKET, objectKey, body.fileName, body.mimeType, buffer.length,
+        sha256Hex, adapter.provider, retentionUntil,
+      ]
+    )).rows[0]);
+  } catch (err) {
+    await adapter.remove(DEFAULT_STORAGE_BUCKET, objectKey).catch(() => {});
+    throw err;
+  }
 
   res.status(201).json(created);
 });

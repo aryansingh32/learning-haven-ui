@@ -129,6 +129,7 @@ const CommunityTeamPage = lazy(() => import('./pages/community/CommunityTeamPage
 const SettingsPage = lazy(() => import('./pages/settings/SettingsPage'));
 const NotificationSettingsPage = lazy(() => import('./pages/settings/NotificationSettingsPage'));
 const AccountSettingsPage = lazy(() => import('./pages/settings/AccountSettingsPage'));
+const CollegeSettingsPage = lazy(() => import('./pages/settings/CollegeSettingsPage'));
 const PortfolioSettingsPage = lazy(() => import('./pages/settings/PortfolioSettingsPage'));
 const PublicPortfolioPage = lazy(() => import('./pages/PublicPortfolioPage'));
 const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'));
@@ -294,6 +295,7 @@ const App = () => (
                         <Route path="/settings" element={<SettingsPage />}>
                           <Route index element={<Navigate to="account" replace />} />
                           <Route path="account" element={<AccountSettingsPage embedded />} />
+                          <Route path="college" element={<CollegeSettingsPage embedded />} />
                           <Route path="portfolio" element={<PortfolioSettingsPage embedded />} />
                           <Route path="notifications" element={<NotificationSettingsPage embedded />} />
                         </Route>

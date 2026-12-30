@@ -2,6 +2,8 @@
 // everything else goes to the Campus API with the Supabase access token.
 
 import { deviceHeaders } from '@/lib/device';
+import { siblingAppHost } from '@/lib/collegeHost';
+import { logger } from '@/lib/logger';
 
 const FORGE = (import.meta.env.VITE_FORGE_API_URL ?? '').replace(/\/+$/, '');
 const CAMPUS = (import.meta.env.VITE_CAMPUS_API_URL ?? '').replace(/\/+$/, '');
@@ -53,19 +55,28 @@ export const onSessionChange = (l: (s: Session | null) => void) => {
   };
 };
 
-async function readError(res: Response): Promise<ApiError> {
+async function readError(res: Response, path?: string, method?: string): Promise<ApiError> {
   const body = await res.json().catch(() => ({}));
   const message = body?.error?.message ?? body?.error ?? body?.message ?? `Request failed (${res.status})`;
-  return new ApiError(typeof message === 'string' ? message : 'Request failed', res.status, body?.details);
+  const text = typeof message === 'string' ? message : 'Request failed';
+  logger.error(`HTTP Error [${res.status}]: ${text}`, {
+    path,
+    method,
+    code: body?.code || body?.error?.code,
+    requestId: body?.requestId || res.headers.get('x-request-id'),
+  });
+  return new ApiError(text, res.status, body?.details);
 }
 
 export async function signIn(email: string, password: string): Promise<Session> {
+  logger.debug('Campus API Request: POST /api/auth/signin', { email });
   const res = await fetch(`${FORGE}/api/auth/signin`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
   });
-  if (!res.ok) throw await readError(res);
+  if (!res.ok) throw await readError(res, '/api/auth/signin', 'POST');
+  logger.debug(`Campus API Response: ${res.status} /api/auth/signin`);
   const { data } = await res.json();
   const session: Session = {
     accessToken: data.session.access_token,
@@ -120,6 +131,8 @@ async function token(): Promise<string | null> {
 }
 
 async function campusFetch(path: string, init: RequestInit = {}, retried = false): Promise<Response> {
+  const method = (init.method || 'GET').toUpperCase();
+  logger.debug(`Campus API Request: ${method} /campus/v1${path}`);
   const t = await token();
   const res = await fetch(`${CAMPUS}/campus/v1${path}`, {
     ...init,
@@ -130,13 +143,16 @@ async function campusFetch(path: string, init: RequestInit = {}, retried = false
     },
   });
   if (res.status === 401 && !retried && (await refresh())) return campusFetch(path, init, true);
-  if (res.status === 401) saveSession(null);
+  if (res.status === 401) {
+    logger.warn('Campus session expired; clearing local session', { path });
+    saveSession(null);
+  }
   return res;
 }
 
 export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const res = await campusFetch(path, init);
-  if (!res.ok) throw await readError(res);
+  if (!res.ok) throw await readError(res, path, (init.method || 'GET').toUpperCase());
   if (res.status === 204) return undefined as T;
   return res.json() as Promise<T>;
 }
@@ -149,7 +165,7 @@ export const del = (path: string) => api<void>(path, { method: 'DELETE' });
 /** Download a file (e.g. a CSV report) that needs the auth header. */
 export async function download(path: string, fallbackName: string) {
   const res = await campusFetch(path);
-  if (!res.ok) throw await readError(res);
+  if (!res.ok) throw await readError(res, path, 'GET');
   const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName;
   const url = URL.createObjectURL(await res.blob());
   const a = document.createElement('a');
@@ -164,11 +180,17 @@ export interface PublicCollege { id: string; name: string; slug: string; logoUrl
 
 /** A college's name and branding for its sign-in page (no sign-in needed). Null when there's no such active college. */
 export async function fetchPublicCollege(slug: string): Promise<PublicCollege | null> {
-  const res = await fetch(`${CAMPUS}/campus/v1/public/colleges/${encodeURIComponent(slug)}`);
+  const path = `/public/colleges/${encodeURIComponent(slug)}`;
+  const res = await fetch(`${CAMPUS}/campus/v1${path}`);
   if (res.status === 404) return null;
-  if (!res.ok) throw await readError(res);
+  if (!res.ok) throw await readError(res, path, 'GET');
   return res.json();
 }
 
-export const forgeAdminUrl = import.meta.env.VITE_FORGE_ADMIN_URL ?? 'http://localhost:5174';
-export const studentAppUrl = import.meta.env.VITE_STUDENT_APP_URL ?? 'http://localhost:5173';
+function devSiblingUrl(port: number): string {
+  const protocol = typeof window !== 'undefined' ? window.location.protocol : 'http:';
+  return `${protocol}//${siblingAppHost()}:${port}`;
+}
+
+export const forgeAdminUrl = import.meta.env.VITE_FORGE_ADMIN_URL ?? devSiblingUrl(5174);
+export const studentAppUrl = import.meta.env.VITE_STUDENT_APP_URL ?? devSiblingUrl(5173);

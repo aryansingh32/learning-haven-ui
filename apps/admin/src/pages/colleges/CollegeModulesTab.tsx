@@ -172,7 +172,7 @@ export function CollegeModulesTab({ id }: { id: string }) {
 
     if (query.isLoading) {
         return (
-            <Card className="border-0 shadow-md">
+            <Card>
                 <CardContent className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
                     <Loader2 className="h-5 w-5 animate-spin" /> Loading modules…
                 </CardContent>
@@ -182,7 +182,7 @@ export function CollegeModulesTab({ id }: { id: string }) {
 
     if (query.isError) {
         return (
-            <Card className="border-0 shadow-md">
+            <Card>
                 <CardContent className="py-10 text-center space-y-3" role="alert">
                     <AlertCircle className="h-6 w-6 text-red-300 mx-auto" />
                     <p className="text-sm text-red-200">Could not load module controls: {(query.error as Error)?.message ?? 'Request failed'}</p>
@@ -194,10 +194,11 @@ export function CollegeModulesTab({ id }: { id: string }) {
         );
     }
 
+    const controlsAvailable = query.data?.controlsAvailable !== false;
     const modules = query.data?.modules ?? [];
     if (modules.length === 0) {
         return (
-            <Card className="border-0 shadow-md">
+            <Card>
                 <CardContent className="py-10 text-center text-sm text-muted-foreground">
                     <Blocks className="h-8 w-8 mx-auto mb-2 opacity-40" />
                     No modules returned for this college.
@@ -211,7 +212,7 @@ export function CollegeModulesTab({ id }: { id: string }) {
     const globalOffCount = modules.filter((m) => !m.globalEnabled).length;
 
     return (
-        <Card className="border-0 shadow-md">
+        <Card>
             <CardHeader>
                 <div className="flex flex-wrap items-start justify-between gap-2">
                     <div>
@@ -228,6 +229,11 @@ export function CollegeModulesTab({ id }: { id: string }) {
                 </div>
             </CardHeader>
             <CardContent className="space-y-3">
+                {!controlsAvailable && (
+                    <div role="status" className="rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200">
+                        Per-college module overrides and 30-day usage counters require database migration <code className="font-mono text-xs">20261226000003_s2_module_controls.sql</code>. Showing default module state (read-only until migrated).
+                    </div>
+                )}
                 {modules.map((m) => {
                     const orgEnabled = m.alwaysOn ? true : (m.orgOverride ?? true);
                     const usageEntries = Object.entries(m.usage30d ?? {});
@@ -242,7 +248,7 @@ export function CollegeModulesTab({ id }: { id: string }) {
                                 <div className="min-w-0 flex-1 space-y-1">
                                     <div className="flex flex-wrap items-center gap-2">
                                         <span className="font-medium">{m.name}</span>
-                                        <code className="rounded bg-muted px-1.5 py-0.5 text-[11px] text-muted-foreground">{m.id}</code>
+                                        <code className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{m.id}</code>
                                         {m.alwaysOn && (
                                             <Badge variant="outline" className="bg-blue-500/10 text-blue-300 border-blue-500/30">
                                                 <Lock className="mr-1 h-3 w-3" /> Always on
@@ -270,6 +276,7 @@ export function CollegeModulesTab({ id }: { id: string }) {
                                         type="button"
                                         size="sm"
                                         variant="outline"
+                                        disabled={!controlsAvailable && !m.alwaysOn}
                                         onClick={() => setConfiguring(m)}
                                     >
                                         <Settings2 className="mr-1.5 h-3.5 w-3.5" />
@@ -277,7 +284,7 @@ export function CollegeModulesTab({ id }: { id: string }) {
                                     </Button>
                                     <Switch
                                         checked={orgEnabled}
-                                        disabled={m.alwaysOn || togglingIds.has(m.id)}
+                                        disabled={m.alwaysOn || !controlsAvailable || togglingIds.has(m.id)}
                                         aria-label={`${m.name} enabled for this college`}
                                         onCheckedChange={async (nextEnabled) => {
                                             if (nextEnabled || await confirm({

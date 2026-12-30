@@ -849,6 +849,26 @@ describe('W0-A — rateLimit passes on RedisStore error with warning log', () =>
     await expect(capturedStoreOpts.sendCommand('INCR', 'k2')).rejects.toThrow(/timed out/i);
     expect(Date.now() - started).toBeLessThan(1500);
   });
+
+  it('attaches rejection handlers to eager RedisStore script promises so startup timeouts cannot fire unhandledRejection', async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (r: unknown) => unhandled.push(r);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      jest.isolateModules(() => {
+        const rs = jest.requireMock('rate-limit-redis') as jest.Mock;
+        rs.mockImplementationOnce(() => ({
+          incrementScriptSha: Promise.reject(new Error('eager script timeout')),
+          getScriptSha: Promise.reject(new Error('eager get timeout')),
+        }));
+        jest.requireActual('../middleware/rateLimit');
+      });
+      await new Promise((r) => setTimeout(r, 30));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
 });
 
 // ── 9. config/database TLS default ───────────────────────────────────────────
@@ -862,6 +882,10 @@ describe('W0-A — buildPgSslConfig defaults rejectUnauthorized to true', () => 
       .toEqual({ rejectUnauthorized: false });
     expect(buildPgSslConfig('postgresql://postgres@127.0.0.1:54329/lh_w0a', { rejectUnauthorizedEnv: undefined }))
       .toBeUndefined();
+    expect(buildPgSslConfig('postgresql://postgres@127.0.0.1:54329/lh_w0a', { rejectUnauthorizedEnv: 'false' }))
+      .toBeUndefined();
+    expect(buildPgSslConfig('postgresql://postgres@localhost:54329/lh_w0a?sslmode=require', { rejectUnauthorizedEnv: 'false' }))
+      .toEqual({ rejectUnauthorized: false });
   });
 });
 

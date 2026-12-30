@@ -72,20 +72,34 @@ export function createAuthClient() {
   });
 }
 
+function isLoopbackDbUrl(rawUrl: string | undefined): boolean {
+  if (!rawUrl) return false;
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+  } catch {
+    return false;
+  }
+}
+
 export function buildPgSslConfig(
   url: string | undefined = databaseUrl,
   options?: { ca?: string; rejectUnauthorizedEnv?: string }
 ) {
-  const sslCa = options?.ca ?? env.DATABASE_SSL_CA;
+  if (url && /[?&]sslmode=disable\b/i.test(url)) return undefined;
+  const explicitTlsUrl = Boolean(url && /[?&]sslmode=(require|verify-ca|verify-full)\b/i.test(url));
+  if (isLoopbackDbUrl(url) && !explicitTlsUrl) return undefined;
+
+  const sslCa = options && 'ca' in options ? options.ca : env.DATABASE_SSL_CA;
   const rejectUnauthorizedEnv =
-    options?.rejectUnauthorizedEnv ??
-    env.DATABASE_SSL_REJECT_UNAUTHORIZED ??
-    process.env.PG_SSL_REJECT_UNAUTHORIZED;
+    options && 'rejectUnauthorizedEnv' in options
+      ? options.rejectUnauthorizedEnv
+      : (env.DATABASE_SSL_REJECT_UNAUTHORIZED ?? process.env.PG_SSL_REJECT_UNAUTHORIZED);
 
   const requiresTls = Boolean(
     url?.includes('supabase.co') ||
     url?.includes('supabase.com') ||
-    (url && /[?&]sslmode=(require|verify-ca|verify-full)\b/i.test(url)) ||
+    explicitTlsUrl ||
     sslCa ||
     rejectUnauthorizedEnv !== undefined
   );

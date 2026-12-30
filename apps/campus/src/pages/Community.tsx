@@ -43,7 +43,11 @@ export default function Community() {
 
   return (
     <>
-      <PageHeader title="Community" description="Your students' doubts, discussions and project teams. Handle what they report; pin what helps everyone." />
+      <PageHeader
+        title="Community"
+        description="Moderate student doubts, pin authoritative solutions, and resolve community reports from your institution's Forge learners."
+        docsSection="navigation-map"
+      />
 
       <section className="mb-8">
         <h2 className="mb-3 font-medium">Reports {reports.data && reports.data.length > 0 && <span className="ml-1 rounded-full bg-destructive/10 px-2 py-0.5 text-xs text-destructive">{reports.data.length}</span>}</h2>

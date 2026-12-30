@@ -72,7 +72,8 @@ export default function ResultsHub() {
     <div className="min-w-0 space-y-6">
       <PageHeader
         title="Results & Marksheets"
-        description="Manage institutional grade scales, compute marks and SGPA/CGPA, schedule publication, amend answer keys without altering snapshots, resolve objections, and export official statements."
+        description="Manage institutional grade scales, compute marks and SGPA/CGPA, schedule publication, record immutable key amendments, resolve objections, and export official statements."
+        docsSection="lifecycle"
       />
 
       {options.isLoading ? (
@@ -81,16 +82,16 @@ export default function ResultsHub() {
         <ErrorNote error={options.error} onRetry={() => void options.refetch()} />
       ) : (
         <Tabs value={tab} onValueChange={(v) => setTab(v as TabKey)} className="min-w-0 space-y-4">
-          <div className="-mx-1 overflow-x-auto px-1 pb-1 print:hidden">
-            <TabsList className="inline-flex h-auto min-h-11 w-max flex-nowrap justify-start gap-1 p-1">
+          <div className="-mx-1 overflow-x-auto px-1 pb-1 print:hidden sm:overflow-visible">
+            <TabsList className="inline-flex h-auto min-h-11 w-max flex-nowrap justify-start gap-1 p-1 sm:w-full sm:flex-wrap">
               <TabsTrigger value="scales" className="min-h-10 px-3">Grade Scales</TabsTrigger>
-              <TabsTrigger value="exam-results" className="min-h-10 px-3">Exam Results &amp; Toppers</TabsTrigger>
-              <TabsTrigger value="gpa" className="min-h-10 px-3">Semester SGPA/CGPA</TabsTrigger>
+              <TabsTrigger value="exam-results" className="min-h-10 px-3">Exam Results</TabsTrigger>
+              <TabsTrigger value="gpa" className="min-h-10 px-3">Semester GPA</TabsTrigger>
               <TabsTrigger value="withhold" className="min-h-10 px-3">Withheld &amp; Schedule</TabsTrigger>
-              <TabsTrigger value="keys" className="min-h-10 px-3">Answer Keys &amp; Amendments</TabsTrigger>
+              <TabsTrigger value="keys" className="min-h-10 px-3">Answer Keys</TabsTrigger>
               <TabsTrigger value="objections" className="min-h-10 px-3">Objections</TabsTrigger>
               <TabsTrigger value="reevals" className="min-h-10 px-3">Re-evaluations</TabsTrigger>
-              <TabsTrigger value="marksheets" className="min-h-10 px-3">Marksheets &amp; Exports</TabsTrigger>
+              <TabsTrigger value="marksheets" className="min-h-10 px-3">Marksheets</TabsTrigger>
             </TabsList>
           </div>
 

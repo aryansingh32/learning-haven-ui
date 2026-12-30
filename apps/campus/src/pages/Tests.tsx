@@ -31,8 +31,12 @@ export default function Tests() {
 
   return (
     <>
-      <PageHeader title="Tests" description="Write your own tests, or use ready-made ones from the Forge library."
-        actions={can('content.create') && <Button onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" /> New test</Button>} />
+      <PageHeader
+        title="Tests"
+        description="Build college tests directly, import CSV question banks, inspect sections, or copy papers shared from other colleges and the Forge library."
+        docsSection="quick-vs-full"
+        actions={can('content.create') && <Button onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" /> New test</Button>}
+      />
       <Tabs defaultValue="college">
         <TabsList>
           <TabsTrigger value="college">Your tests ({own.length})</TabsTrigger>

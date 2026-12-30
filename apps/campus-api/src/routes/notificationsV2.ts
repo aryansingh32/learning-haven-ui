@@ -4,6 +4,7 @@ import { userOf } from '../auth';
 import { asSystem, asUser, Db } from '../db';
 import { env } from '../env';
 import { badRequest, conflict, forbidden, HttpError, notFound } from '../errors';
+import { logger } from '../logger';
 import { hasPermission } from '../permissions';
 
 export const AUDIENCE_TYPES = ['all', 'batch', 'department', 'staff', 'students'] as const;
@@ -730,7 +731,7 @@ export async function dispatchDueNotificationJobs(opts: DispatchDueOptions = {})
         retried++;
       }
       // Never log API keys or message bodies.
-      console.error('Notification email dispatch failed', {
+      logger.error('Notification email dispatch failed', {
         jobId: job.id,
         orgId: job.org_id,
         eventKind: job.event_kind,

@@ -461,3 +461,52 @@ export const deleteTeam = (orgId: string, id: string) => client.delete(`${commun
 export const askToJoinTeam = (orgId: string, id: string, message?: string) => client.post(`${community(orgId)}/teams/${id}/join`, { message });
 export const acceptTeamRequest = (orgId: string, id: string, userId: string) => client.post(`${community(orgId)}/teams/${id}/members/${userId}/accept`);
 export const removeTeamMember = (orgId: string, id: string, userId: string) => client.delete(`${community(orgId)}/teams/${id}/members/${userId}`);
+
+// ── College email join requests (Settings -> College access) ────────────────
+
+export interface CollegeJoinMatch {
+  orgId: string;
+  orgName: string;
+  slug: string;
+  logoUrl: string | null;
+  brandColor: string | null;
+  membershipStatus: string | null;
+  hasPendingRequest: boolean;
+}
+
+export interface CollegeJoinRequest {
+  id: string;
+  orgId: string;
+  orgName: string;
+  slug: string;
+  logoUrl: string | null;
+  brandColor: string | null;
+  collegeEmail: string;
+  rollNumber: string | null;
+  note: string | null;
+  status: 'pending' | 'approved' | 'denied' | 'cancelled';
+  assignedRole: string;
+  assignedDepartmentName: string | null;
+  assignedBatchName: string | null;
+  assignedSectionName: string | null;
+  assignedCourses: Array<{ id: string; title: string }>;
+  decisionNote: string | null;
+  reviewedAt: string | null;
+  createdAt: string;
+}
+
+export const lookupCollegeByEmail = (email: string): Promise<{ domain: string; matches: CollegeJoinMatch[] }> =>
+  client.get(`/my/college-join-requests/lookup${qs({ email })}`);
+
+export const fetchMyJoinRequests = (): Promise<{ requests: CollegeJoinRequest[] }> =>
+  client.get('/my/college-join-requests');
+
+export const submitCollegeJoinRequest = (body: {
+  collegeEmail: string;
+  orgId?: string;
+  rollNumber?: string;
+  note?: string;
+}): Promise<CollegeJoinRequest> => client.post('/my/college-join-requests', body);
+
+export const cancelCollegeJoinRequest = (requestId: string): Promise<{ ok: boolean; status: string }> =>
+  client.delete(`/my/college-join-requests/${requestId}`);

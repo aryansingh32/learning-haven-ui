@@ -271,21 +271,27 @@ export function setStorageAdapterForTest(adapter: StorageAdapter | null) {
 
 export function getStorageAdapter(): StorageAdapter {
   if (testOverrideAdapter) return testOverrideAdapter;
+  const localDir = process.env.CAMPUS_LOCAL_STORAGE_DIR;
+  if (env.NODE_ENV === 'test' && !process.env.CAMPUS_TEST_USE_REMOTE_STORAGE) {
+    return new LocalFsStorageAdapter(localDir || path.join(os.tmpdir(), 'forge-campus-storage-test'));
+  }
   if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
     return new SupabaseStorageAdapter(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY);
   }
-  const localDir = process.env.CAMPUS_LOCAL_STORAGE_DIR;
-  if (env.NODE_ENV !== 'production' && (localDir || env.NODE_ENV === 'test')) {
-    return new LocalFsStorageAdapter(localDir || path.join(os.tmpdir(), 'forge-campus-storage-test'));
+  if (env.NODE_ENV !== 'production' && localDir) {
+    return new LocalFsStorageAdapter(localDir);
   }
   throw new HttpError(503, 'Private file storage is not configured (missing SUPABASE_SERVICE_ROLE_KEY).');
 }
 
 export function storageStatus() {
+  if (env.NODE_ENV === 'test' && !process.env.CAMPUS_TEST_USE_REMOTE_STORAGE) {
+    return { configured: true, provider: 'local_dev', bucket: DEFAULT_STORAGE_BUCKET };
+  }
   if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
     return { configured: true, provider: 'supabase', bucket: DEFAULT_STORAGE_BUCKET };
   }
-  if (env.NODE_ENV !== 'production' && (process.env.CAMPUS_LOCAL_STORAGE_DIR || env.NODE_ENV === 'test')) {
+  if (env.NODE_ENV !== 'production' && process.env.CAMPUS_LOCAL_STORAGE_DIR) {
     return { configured: true, provider: 'local_dev', bucket: DEFAULT_STORAGE_BUCKET };
   }
   return { configured: false, provider: 'supabase', bucket: DEFAULT_STORAGE_BUCKET };

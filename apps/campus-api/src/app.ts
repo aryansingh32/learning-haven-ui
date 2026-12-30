@@ -9,6 +9,7 @@ import { moduleSwitch, rejectSuspended, requireOrgModule } from './controls';
 import { pool } from './db';
 import { allowOrigin, env } from './env';
 import { errorHandler, HttpError } from './errors';
+import { campusRequestContext, deriveCampusModule, logger } from './logger';
 import { analyticsRouter } from './routes/analytics';
 import { assignmentsRouter } from './routes/assignments';
 import { communityRouter } from './routes/community';
@@ -37,6 +38,7 @@ import { drivesRouter } from './routes/drives';
 import { runScheduler } from './services/notify';
 import { courseAssignmentsRouter, orgCoursesRouter } from './routes/courses';
 import { meRouter } from './routes/me';
+import { myJoinRequestsRouter, orgJoinRequestsRouter } from './routes/joinRequests';
 import { orgRouter } from './routes/org';
 import { platformRouter } from './routes/platform';
 import { publicRouter } from './routes/public';
@@ -97,7 +99,27 @@ app.use((req, res, next) => {
   const requestId = incoming && /^[a-zA-Z0-9._-]{1,128}$/.test(incoming) ? incoming : crypto.randomUUID();
   res.locals.requestId = requestId;
   res.setHeader('X-Request-Id', requestId);
-  next();
+
+  const orgMatch = /^\/campus\/v1\/(?:orgs|platform\/colleges)\/([0-9a-f-]{36})\b/i.exec(req.originalUrl || '');
+  const startedAt = Date.now();
+  campusRequestContext.run({ requestId, ...(orgMatch ? { orgId: orgMatch[1] } : {}) }, () => {
+    res.on('finish', () => {
+      const cleanPath = (req.originalUrl || req.url || '').split('?')[0];
+      if (cleanPath === '/health' && res.statusCode < 400) return;
+      const durationMs = Date.now() - startedAt;
+      const meta = {
+        action: `${req.method} ${cleanPath}`,
+        module: deriveCampusModule(cleanPath),
+        status: res.statusCode,
+        durationMs,
+        ip: req.ip ? req.ip.replace(/^::ffff:/, '') : undefined,
+      };
+      if (res.statusCode >= 500) logger.error('HTTP Request', meta);
+      else if (res.statusCode >= 400) logger.warn('HTTP Request', meta);
+      else logger.info('HTTP Request', meta);
+    });
+    next();
+  });
 });
 app.use(helmet());
 app.use(cors({ origin: allowOrigin, credentials: false, methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] }));
@@ -142,12 +164,14 @@ const api = express.Router();
 api.use(ipRateLimit(1200, 60_000));
 api.use(requireUser, rejectSuspended);
 api.use('/me', meRouter);
+api.use('/my/college-join-requests', myJoinRequestsRouter);
 api.use('/my', studentRouter);
 api.use('/my', deliveryRouter);
 api.use('/my', resultsRouter);
 api.use('/platform', platformRouter);
 api.use('/platform', platformModulesRouter);
 api.use('/orgs/:orgId', requireActiveCollege);
+api.use('/orgs/:orgId/join-requests', orgJoinRequestsRouter);
 api.use('/orgs/:orgId/modules', orgModulesRouter);
 api.use('/orgs/:orgId/academic', academicRouter);
 api.use('/orgs/:orgId/roles', rolesRouter);

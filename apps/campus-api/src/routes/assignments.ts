@@ -11,6 +11,7 @@ import { requireAnyPermission, requirePermission } from '../permissions';
 import { attemptProgress, AttemptRow, extendAttempt, forceSubmitAttempt, gradeCodingAnswers, markAnswer, markingQuestionsForAttempts, setAttemptFeedback } from '../services/attempts';
 import { judgeAvailable } from '../services/judge';
 import { logExport } from '../services/audit';
+import { logger } from '../logger';
 import { notifyAssignmentPublished, notifyFeedback, notifyResultsReleased } from '../services/notify';
 
 const rawBlindSecret = (() => {
@@ -449,7 +450,7 @@ assignmentsRouter.post('/:assignmentId/regrade', requireOrgModule('evaluation'),
           }),
         ]
       )).catch((auditErr) => {
-        console.error('Failed to write regrade audit log:', auditErr instanceof Error ? auditErr.message : String(auditErr));
+        logger.error('Failed to write regrade audit log', { error: auditErr instanceof Error ? auditErr.message : String(auditErr) });
       });
     }
   }

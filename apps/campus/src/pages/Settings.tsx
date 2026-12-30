@@ -80,7 +80,11 @@ export default function Settings() {
 
   return (
     <div className="min-w-0">
-      <PageHeader title="Settings" description="College appearance, starting rules for new tests, and custom staff roles." />
+      <PageHeader
+        title="Settings"
+        description="Manage college branding, custom primary colour contrast, email domain allowlists, exam default policies, and legacy custom roles."
+        docsSection="roles"
+      />
       {org.error && <div className="mb-4 max-w-xl"><ErrorNote error={org.error} onRetry={() => void org.refetch()} retrying={org.isFetching} /></div>}
 
       {!canManageOrg && !canManageMembers && (
@@ -153,7 +157,7 @@ export default function Settings() {
               )}
             </div>
           </Field>
-          <Field label="College email domains" htmlFor="s-domains" hint="Separate with commas, e.g. college.edu.in. Used for future single sign-on and auto-join.">
+          <Field label="College email domains" htmlFor="s-domains" hint="Separate with commas, e.g. college.edu.in. Students enter an email ending with these domains in Forge Web -> Settings -> College access to request joining.">
             <Input id="s-domains" value={domains} onChange={(e) => setDomains(e.target.value)} placeholder="college.edu.in" />
           </Field>
           <Button type="submit" disabled={save.isPending || !hexValid}>Save settings</Button>
@@ -173,7 +177,7 @@ export default function Settings() {
             Your college's short name is <code className="rounded bg-secondary px-1.5 py-0.5 text-foreground">{org.data.slug}</code>. Give it to another college that wants to share tests with you.
           </p>
           <p className="mt-2 max-w-xl break-words text-sm text-muted-foreground">
-            Your staff sign in at <a className="font-medium text-foreground underline underline-offset-2" href={collegePortalUrl(org.data.slug)}>{collegePortalUrl(org.data.slug).replace(/^https?:\/\//, '')}</a>. Students use the Forge app.
+            Your staff sign in at <a className="inline-flex min-h-7 items-center font-medium text-foreground underline underline-offset-2" href={collegePortalUrl(org.data.slug)}>{collegePortalUrl(org.data.slug).replace(/^https?:\/\//, '')}</a>. Students use the Forge app.
           </p>
         </>
       )}
@@ -285,7 +289,7 @@ function CustomRolesSection({ orgId }: { orgId: string }) {
           <h2 id="custom-roles-title" className="text-base font-semibold">Custom roles</h2>
           <p className="text-sm text-muted-foreground">
             Define focused permission sets for staff. Assign them on the{' '}
-            <Link to={`/o/${orgId}/people`} className="font-medium text-foreground underline underline-offset-2">People</Link> page.
+            <Link to={`/o/${orgId}/people`} className="inline-flex min-h-7 items-center font-medium text-foreground underline underline-offset-2">People</Link> page.
           </p>
         </div>
       </div>

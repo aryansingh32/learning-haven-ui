@@ -40,8 +40,12 @@ export default function Assignments() {
 
   return (
     <>
-      <PageHeader title="Assignments" description="Tests given to a batch, with a time window and exam rules."
-        actions={author && <Button onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" /> New assignment</Button>} />
+      <PageHeader
+        title="Assignments"
+        description="Active, upcoming, and closed exams assigned to batches with proctoring thresholds, live invigilation links, and instant result views."
+        docsSection="quick-vs-full"
+        actions={author && <Button onClick={() => setCreating(true)}><Plus className="mr-2 h-4 w-4" /> New assignment</Button>}
+      />
 
       {assignments.data!.length === 0 ? (
         <EmptyState title="Nothing assigned yet" action={author && <Button variant="outline" onClick={() => setCreating(true)}>Assign a test</Button>}>
@@ -61,7 +65,7 @@ export default function Assignments() {
                   <tr key={a.id} className="hover:bg-accent/40">
                     <td className="px-4 py-3">
                       {can('reports.view') || can('assessments.invigilate') || can('assessments.grade')
-                        ? <Link to={can('reports.view') ? a.id : can('assessments.invigilate') ? `${a.id}/live` : `${a.id}/marking`} className="font-medium hover:underline">{a.title}</Link>
+                        ? <Link to={can('reports.view') ? a.id : can('assessments.invigilate') ? `${a.id}/live` : `${a.id}/marking`} className="inline-flex min-h-7 items-center font-medium hover:underline">{a.title}</Link>
                         : <span className="font-medium">{a.title}</span>}
                       <p className="text-xs text-muted-foreground">
                         {a.batchName}{a.sectionName ? ` · Section ${a.sectionName}` : ''} · {a.testTitle ?? 'Test'}

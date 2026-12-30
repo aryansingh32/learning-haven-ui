@@ -6,15 +6,16 @@ import { componentTagger } from "lovable-tagger";
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
-  const apiBase = env.VITE_API_BASE_URL || "http://localhost:5000/api";
+  const apiBase = env.VITE_API_BASE_URL || "/api";
   // A relative base ("/api", as in .env.example) means "same origin": proxy it to the local API.
   const apiTarget = apiBase.replace(/\/api\/?$/, "") || env.API_PROXY_TARGET || "http://localhost:5000";
 
   return {
     server: {
-      host: "::",
+      host: true,
       port: 5173,
-      allowedHosts: ["unhumorous-expeditiously-sparkle.ngrok-free.dev", "pliantly-unconsummative-laurena.ngrok-free.dev"],
+      strictPort: true,
+      allowedHosts: [".localhost", "localhost", "127.0.0.1", ".ts.net", ".nip.io", ".sslip.io"],
       hmr: {
         overlay: false,
       },

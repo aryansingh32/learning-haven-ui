@@ -90,7 +90,8 @@ export default function Operations() {
     <div className="min-w-0 space-y-6">
       <PageHeader
         title="Exam Operations"
-        description="Coordinate schedules, conflict checks, centres and computer labs, seating, attendance, admit cards, interruptions, and accommodations."
+        description="Coordinate exam schedules, clash checks, physical centres and computer labs, workstation mapping, seating allocation, check-in attendance, admit cards, interruptions, and time accommodations."
+        docsSection="quick-vs-full"
       />
 
       {loading ? (

@@ -67,7 +67,8 @@ export default function PlacementHub() {
     <div className="min-w-0 space-y-6">
       <PageHeader
         title="Placement Hub"
-        description="Original Forge assessment blueprints (not official company material), multi-round cutoff shortlisting, interview tracking, immutable placement history, verified employer exports, and evidence-backed readiness."
+        description="Configure original aptitude blueprints (never official employer papers), automate multi-round cutoff shortlists, record interviews, generate employer reports, and track readiness."
+        docsSection="quick-vs-full"
       />
 
       {options.isLoading ? (

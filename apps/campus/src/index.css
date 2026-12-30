@@ -37,7 +37,7 @@
 
   --color-success: var(--success);
   --color-success-foreground: var(--success-fg);
-  --color-warning: var(--learn);
+  --color-warning: var(--warning-ink);
 
   --color-border: var(--border);
   --color-input: var(--border-input);
@@ -67,6 +67,7 @@
 
   --success: #1F7A55;
   --success-fg: #FFFFFF;
+  --warning-ink: #8C5200;
   --error: #B3362F;
   --error-fg: #FFFFFF;
 
@@ -91,6 +92,7 @@
 
   --success: #6FD3A8;
   --success-fg: #171A35;
+  --warning-ink: #F2C14E;
   --error: #FF9A91;
   --error-fg: #171A35;
 }
@@ -117,6 +119,30 @@ h1, h2, h3, h4 {
 .tabular { font-variant-numeric: tabular-nums; }
 
 :focus-visible { outline: 2px solid var(--color-ring); outline-offset: 2px; }
+
+::selection {
+  background-color: color-mix(in srgb, var(--brand, var(--primary)) 18%, transparent);
+  color: var(--text);
+}
+
+input, textarea, select {
+  caret-color: var(--brand, var(--primary));
+}
+
+.fc-nav-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+.fc-nav-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+.fc-nav-scroll::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--border-input) 55%, transparent);
+  border-radius: 999px;
+}
+.fc-nav-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
 
 /* Lightweight enter/exit animations for Radix overlays without external deps. */
 @keyframes fc-enter {
@@ -177,10 +203,13 @@ button {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  .animate-in, .fade-in-0, .zoom-in-95 {
+    animation: none !important;
+  }
+  button:not(:disabled):active {
+    transform: none !important;
+  }
+  * {
     scroll-behavior: auto !important;
   }
 }

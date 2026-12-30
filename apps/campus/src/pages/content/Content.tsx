@@ -31,7 +31,11 @@ export default function Content() {
   const tab = params.get('tab') ?? 'courses';
   return (
     <>
-      <PageHeader title="Content" description="Courses, practice problems, test series and study material for your own students. Only students of your college see them in Forge, tagged with your college's name." />
+      <PageHeader
+        title="Content"
+        description="Author private college courses, judged practice coding problems, aptitude series, and downloadable study notes visible exclusively to your institution's learners."
+        docsSection="question-types"
+      />
       <Tabs value={tab} onValueChange={(t) => setParams({ tab: t }, { replace: true })}>
         <TabsList className="mb-4 flex-wrap h-auto">
           <TabsTrigger value="courses"><BookOpen className="mr-1.5 h-4 w-4" />Courses</TabsTrigger>

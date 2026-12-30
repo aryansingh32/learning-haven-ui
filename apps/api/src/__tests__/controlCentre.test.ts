@@ -180,3 +180,21 @@ describe('CSV export', () => {
         expect(csvCell(new Date('2026-01-02T00:00:00Z'))).toBe('2026-01-02T00:00:00.000Z');
     });
 });
+
+describe('control centre DB failure backoff', () => {
+    it('backs off briefly on DB failure and skips secondary userColleges query in forViewer', async () => {
+        const realCC = jest.requireActual('../modules/core/services/controlCentre.service').ControlCentre;
+        realCC.invalidate();
+        const { ProblemsService } = require('../modules/learning/services/problems.service');
+        (ProblemsService.userColleges as jest.Mock).mockClear();
+        mockQuery.mockRejectedValue(new Error('Connection terminated due to connection timeout'));
+
+        const r1 = await realCC.forViewer('u1');
+        const r2 = await realCC.forViewer('u1');
+        expect(r1.maintenance.on).toBe(false);
+        expect(r2.signupsOpen).toBe(true);
+        // load() runs 3 queries once; the second call hits failure backoff immediately and userColleges is skipped.
+        expect(mockQuery).toHaveBeenCalledTimes(3);
+        expect(ProblemsService.userColleges).not.toHaveBeenCalled();
+    });
+});

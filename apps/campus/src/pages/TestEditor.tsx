@@ -95,7 +95,7 @@ export default function TestEditor() {
 
   return (
     <>
-      <Link to=".." relative="path" className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link to=".." relative="path" className="mb-3 inline-flex min-h-9 items-center gap-1.5 rounded-md px-1.5 -ml-1.5 text-sm text-muted-foreground hover:bg-accent/50 hover:text-foreground">
         <ArrowLeft className="h-4 w-4" /> Tests
       </Link>
       <PageHeader
@@ -625,7 +625,7 @@ function SharePanel({ orgId, testId, published }: { orgId: string; testId: strin
   const list = shares.data ?? [];
   return (
     <div className="mb-5 rounded-lg border bg-card p-4 text-sm">
-      <button className="flex w-full items-center justify-between gap-2 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
+      <button type="button" className="flex min-h-9 w-full items-center justify-between gap-2 text-left" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span className="flex items-center gap-2 font-medium"><Share2 className="h-4 w-4" /> Share with another college</span>
         <span className="text-muted-foreground">{list.length ? `Shared with ${list.map((x) => x.name).join(', ')}` : 'Not shared'}</span>
       </button>

@@ -24,7 +24,12 @@ export function ColumnChart({ data, max, unit = '', height = 160, title, valueLa
     <figure className="space-y-2">
       <figcaption className="flex items-center justify-between gap-2 text-sm">
         <span className="font-medium">{title}</span>
-        <button className="text-xs text-muted-foreground hover:text-foreground" onClick={() => setTable(!table)} aria-pressed={table}>
+        <button
+          type="button"
+          className="inline-flex min-h-7 items-center rounded px-2 text-xs font-medium text-muted-foreground hover:bg-accent hover:text-foreground"
+          onClick={() => setTable(!table)}
+          aria-pressed={table}
+        >
           {table ? 'Show chart' : 'Show table'}
         </button>
       </figcaption>

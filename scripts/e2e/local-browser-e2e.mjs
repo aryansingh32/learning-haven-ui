@@ -13,6 +13,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { createRequire } from 'node:module';
+import { seedFullCampusDomain } from '../demo/campus-demo-domain.mjs';
 
 const require = createRequire(import.meta.url);
 const REPO_ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../..');
@@ -36,7 +37,8 @@ const CDP_PORT = 9222;
 
 const AUTH_URL = `http://127.0.0.1:${AUTH_PORT}`;
 const API_URL = `http://127.0.0.1:${API_PORT}`;
-const CAMPUS_URL = `http://127.0.0.1:${CAMPUS_PORT}`;
+const CAMPUS_APEX_URL = `http://localhost:${CAMPUS_PORT}`;
+const CAMPUS_URL = `http://e2e-inst.localhost:${CAMPUS_PORT}`;
 const WEB_URL = `http://127.0.0.1:${WEB_PORT}`;
 const ADMIN_URL = `http://127.0.0.1:${ADMIN_PORT}`;
 
@@ -57,6 +59,7 @@ const USERS = {
   placement_officer: { id: 'e2e00000-0000-0000-0000-000000000007', email: 'tpo@e2e.edu',        name: 'Sneha Kulkarni',   orgRole: 'placement_officer', appRole: 'user' },
   student1:          { id: 'e2e00000-0000-0000-0000-000000000011', email: 'aarav@e2e.edu',      name: 'Aarav Sharma',     orgRole: 'student',           appRole: 'user', roll: '23CS001' },
   student2:          { id: 'e2e00000-0000-0000-0000-000000000012', email: 'diya@e2e.edu',       name: 'Diya Patel',       orgRole: 'student',           appRole: 'user', roll: '23CS002' },
+  applicant:         { id: 'e2e00000-0000-0000-0000-000000000013', email: 'applicant@personal.example', name: 'Kabir Applicant', orgRole: null, appRole: 'user' },
   forgeAdmin:        { id: 'e2e00000-0000-0000-0000-000000000099', email: 'super@forge.local',  name: 'Forge Superadmin', orgRole: null,                appRole: 'super_admin' },
 };
 
@@ -128,7 +131,7 @@ function startAuthStub(unknownCalls) {
   return new Promise((resolve, reject) => {
     const server = http.createServer(async (req, res) => {
       res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
-      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, apikey, x-client-info, x-device-id, x-device-info, x-request-id, ngrok-skip-browser-warning');
+      res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, apikey, x-client-info, x-device-id, x-device-info, x-request-id');
       res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
       if (req.method === 'OPTIONS') { res.writeHead(204); res.end(); return; }
 
@@ -205,6 +208,30 @@ function startAuthStub(unknownCalls) {
       if (req.method === 'GET' && url.pathname === '/api/settings/public') {
         return send(200, { success: true, data: {} });
       }
+      if (req.method === 'GET' && url.pathname === '/api/admin/dashboard') {
+        return send(200, {
+          total_users: 482,
+          active_today: 74,
+          new_users_today: 6,
+          monthly_revenue: 84500,
+          premium_users: 68,
+          active_subscriptions: 61,
+          retention_rate: 84,
+          course_completion_rate: 71,
+          ai_queries_today: 129,
+          user_growth_pct: 12.4,
+          revenue_growth_pct: 8.6,
+          avg_xp: 410,
+          referral_payouts: 2400,
+          failed_payments: 0,
+          flagged_referrals: 0,
+          pending_feedback: 2,
+          pending_withdrawals: 1,
+        });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/admin/health') {
+        return send(200, { status: 'operational', services: [], responseTimes: [], errors: [] });
+      }
       if (req.method === 'POST' && url.pathname === '/api/analytics/track') {
         return send(200, { success: true, data: { ok: true } });
       }
@@ -276,7 +303,7 @@ async function seedDatabase() {
     await db.query(`INSERT INTO public.users (id, email, full_name, role) VALUES ($1, $2, $3, $4)`, [u.id, u.email, u.name, u.appRole]);
   }
   await db.query(
-    `INSERT INTO campus.organizations (id, slug, name, brand_color, status) VALUES ($1, 'e2e-inst', 'E2E Institute of Technology', '#1E40AF', 'active')`,
+    `INSERT INTO campus.organizations (id, slug, name, email_domains, brand_color, status) VALUES ($1, 'e2e-inst', 'E2E Institute of Technology', array['e2e.edu'], '#1E40AF', 'active')`,
     [ORG_ID]
   );
   // Check if exam_controller is valid enum in campus.org_role; fallback to admin/faculty if not
@@ -294,167 +321,40 @@ async function seedDatabase() {
 }
 
 async function seedViaApi(seedNotes) {
-  const must = (label, r) => {
-    if (r.status < 200 || r.status >= 300) {
-      throw new Error(`Seed failed [${label}]: HTTP ${r.status} ${JSON.stringify(r.json ?? r.text)}`);
-    }
-    return r.json;
-  };
-  const soft = (label, r) => {
-    if (r.status < 200 || r.status >= 300) {
-      seedNotes.push(`${label}: HTTP ${r.status} ${JSON.stringify(r.json ?? r.text).slice(0, 180)}`);
-      return null;
-    }
-    return r.json;
-  };
-
-  // Core academic setup
-  const campus = soft('campus', await apiReq('POST', `/orgs/${ORG_ID}/academic/campuses`, 'owner', {
-    name: 'Main Campus', code: 'MAIN', city: 'Bengaluru',
-  }));
-  const dept = must('department', await apiReq('POST', `/orgs/${ORG_ID}/academic/departments`, 'owner', {
-    name: 'Computer Science & Engineering', code: 'CSE', campusId: campus?.id,
-  }));
-  const year = soft('academic-year', await apiReq('POST', `/orgs/${ORG_ID}/academic/academic-years`, 'owner', {
-    name: '2026-27', startsOn: '2026-07-01', endsOn: '2027-06-30', isCurrent: true,
-  }));
-  if (year?.id) {
-    soft('semester', await apiReq('POST', `/orgs/${ORG_ID}/academic/semesters`, 'owner', {
-      academicYearId: year.id, label: 'Semester 5', number: 5, startsOn: '2026-07-15', endsOn: '2026-12-20',
-    }));
-  }
-  soft('program', await apiReq('POST', `/orgs/${ORG_ID}/academic/programs`, 'owner', {
-    name: 'B.Tech Computer Science', code: 'BTECH-CSE', departmentId: dept.id, durationYears: 4, totalSemesters: 8,
-  }));
-  const subject = soft('subject', await apiReq('POST', `/orgs/${ORG_ID}/academic/subjects`, 'owner', {
-    name: 'Data Structures & Algorithms', code: 'CS301', credits: 4, departmentId: dept.id,
-  }));
-  const batch = must('batch', await apiReq('POST', `/orgs/${ORG_ID}/academic/batches`, 'owner', {
-    name: 'CSE-2027-A', departmentId: dept.id, academicYearId: year?.id,
-  }));
-
-  // Attach students to batch via SQL (or API member endpoint)
   const db = new Client({ host: PG_HOST, port: PG_PORT, user: 'postgres', database: E2E_DB });
   await db.connect();
-  await db.query(
-    `INSERT INTO campus.batch_members (org_id, batch_id, user_id) VALUES ($1, $2, $3), ($1, $2, $4) ON CONFLICT DO NOTHING`,
-    [ORG_ID, batch.id, USERS.student1.id, USERS.student2.id]
-  );
-  await db.query(
-    `UPDATE campus.org_memberships SET department_id = $1 WHERE org_id = $2`,
-    [dept.id, ORG_ID]
-  );
-  await db.end();
-
-  // Standalone question bank item
-  const qBank = soft('qbank-create', await apiReq('POST', `/orgs/${ORG_ID}/question-bank`, 'faculty', {
-    title: 'Binary search complexity',
-    type: 'mcq',
-    body: 'What is the worst-case time complexity of binary search on a sorted array of n elements?',
-    options: ['O(1)', 'O(log n)', 'O(n)', 'O(n log n)'],
-    correct: [1],
-    marks: 2,
-    negativeMarks: 0.5,
-    difficulty: 'easy',
-    subjectId: subject?.id,
-    topic: 'Searching',
-    explanation: 'Each comparison halves the remaining search space.',
-  }));
-  if (qBank?.id) {
-    soft('qbank-submit', await apiReq('POST', `/orgs/${ORG_ID}/question-bank/${qBank.id}/submit-review`, 'faculty', {}));
-    soft('qbank-approve', await apiReq('POST', `/orgs/${ORG_ID}/question-bank/${qBank.id}/review`, 'admin', { decision: 'approve', notes: 'Approved for E2E' }));
+  try {
+    return await seedFullCampusDomain({
+      apiReq: (method, urlPath, userOrKey, body, extraHeaders = {}) => {
+        const key = typeof userOrKey === 'string'
+          ? userOrKey
+          : Object.keys(USERS).find((k) => USERS[k].id === userOrKey?.id) || 'owner';
+        return apiReq(method, urlPath, key, body, extraHeaders);
+      },
+      db,
+      orgId: ORG_ID,
+      orgSlug: 'e2e-inst',
+      users: {
+        owner: USERS.owner,
+        admin: USERS.admin,
+        exam_controller: USERS.exam_controller,
+        faculty: USERS.faculty,
+        faculty2: USERS.faculty,
+        hod: USERS.faculty,
+        evaluator: USERS.evaluator,
+        evaluator2: USERS.faculty,
+        invigilator: USERS.invigilator,
+        placement_officer: USERS.placement_officer,
+        students: [
+          { ...USERS.student1, section: 'A', cgpa: 9.1, backlogs: 0, tenth: 94, twelfth: 92 },
+          { ...USERS.student2, section: 'B', cgpa: 8.3, backlogs: 0, tenth: 88, twelfth: 86 },
+        ],
+      },
+      notes: seedNotes,
+    });
+  } finally {
+    await db.end();
   }
-
-  // Test + questions
-  const test = must('test-create', await apiReq('POST', `/orgs/${ORG_ID}/tests`, 'faculty', {
-    title: 'CS301 Mid-Semester Assessment', durationMinutes: 30,
-  }));
-  const qSeeds = [
-    { type: 'mcq', body: 'Which data structure follows LIFO order?', options: ['Queue', 'Stack', 'Heap', 'Trie'], correct: [1], marks: 2, negativeMarks: 0.5, explanation: 'Last-In First-Out defines a stack.' },
-    { type: 'msq', body: 'Select all O(1) average-time operations on a hash table.', options: ['Insert', 'Lookup', 'Sort all keys', 'Delete by key'], correct: [0, 1, 3], marks: 3 },
-    { type: 'nat', body: 'How many edges does a tree with 8 vertices have?', natAnswer: 7, marks: 2 },
-    { type: 'descriptive', body: 'Briefly explain why balancing matters in a binary search tree.', marks: 3 },
-  ];
-  for (const q of qSeeds) {
-    must('test-question', await apiReq('POST', `/orgs/${ORG_ID}/tests/${test.id}/questions`, 'faculty', q));
-  }
-  must('test-publish', await apiReq('PATCH', `/orgs/${ORG_ID}/tests/${test.id}`, 'faculty', { published: true }));
-
-  const now = Date.now();
-  // Live open assignment for student1 to sit in Chrome
-  const openAssignment = must('open-assignment', await apiReq('POST', `/orgs/${ORG_ID}/assignments`, 'admin', {
-    batchId: batch.id,
-    testId: test.id,
-    title: 'CS301 Mid-Sem Live Exam',
-    instructions: 'Read every question carefully. Autosave runs continuously.',
-    publish: true,
-    opensAt: new Date(now - 60 * 60_000).toISOString(),
-    closesAt: new Date(now + 4 * 60 * 60_000).toISOString(),
-    resultRelease: 'immediately',
-    proctoring: { maxViolations: 5, warnFirst: true },
-  }));
-
-  // Released assignment completed by student2 for Results/Evaluation/Objection flows
-  const releasedAssignment = must('released-assignment', await apiReq('POST', `/orgs/${ORG_ID}/assignments`, 'admin', {
-    batchId: batch.id,
-    testId: test.id,
-    title: 'CS301 Unit Test 1 (Released)',
-    publish: true,
-    opensAt: new Date(now - 4 * 60 * 60_000).toISOString(),
-    closesAt: new Date(now + 2 * 60 * 60_000).toISOString(),
-    resultRelease: 'immediately',
-    proctoring: { maxViolations: 5, warnFirst: true },
-  }));
-
-  const s2Device = { 'X-Device-Id': 'a'.repeat(64) };
-  const s2Start = must('s2-start', await apiReq('POST', `/my/assignments/${releasedAssignment.id}/start`, 'student2', undefined, s2Device));
-  const s2AttemptId = s2Start.attemptId;
-  for (const q of s2Start.questions || []) {
-    if (q.type === 'mcq' && q.options?.[1]) {
-      await apiReq('PUT', `/my/attempts/${s2AttemptId}/answers/${q.id}`, 'student2', { selectedOptions: [q.options[1].id] }, s2Device);
-    } else if (q.type === 'nat') {
-      await apiReq('PUT', `/my/attempts/${s2AttemptId}/answers/${q.id}`, 'student2', { natValue: 7 }, s2Device);
-    } else if (q.type === 'descriptive') {
-      await apiReq('PUT', `/my/attempts/${s2AttemptId}/answers/${q.id}`, 'student2', { textValue: 'Balancing keeps tree height O(log n) so lookup stays fast.' }, s2Device);
-    }
-  }
-  must('s2-submit', await apiReq('POST', `/my/attempts/${s2AttemptId}/submit`, 'student2', undefined, s2Device));
-
-  // Optional rubric, drive, announcement, provisional key
-  soft('rubric', await apiReq('POST', `/orgs/${ORG_ID}/evaluation/rubrics`, 'faculty', {
-    name: 'BST Explanation Rubric',
-    kind: 'descriptive',
-    criteria: [
-      { id: 'height', title: 'Mentions O(log n) height', maxMarks: 2, levels: [] },
-      { id: 'worst', title: 'Contrasts skewed worst case', maxMarks: 1, levels: [] },
-    ],
-  }));
-  const drive = soft('drive', await apiReq('POST', `/orgs/${ORG_ID}/drives`, 'placement_officer', {
-    company: 'Acme Systems',
-    roleTitle: 'Software Engineer Intern 2027',
-    batchIds: [batch.id],
-    open: true,
-  }));
-  soft('announcement', await apiReq('POST', `/orgs/${ORG_ID}/notifications/announcements`, 'admin', {
-    title: 'Mid-Sem Exam Schedule Published',
-    body: 'Please arrive 15 minutes early and review instructions.',
-    audienceType: 'all',
-    publishNow: true,
-  }));
-  soft('key-release', await apiReq('POST', `/orgs/${ORG_ID}/results/assignments/${releasedAssignment.id}/keys/release`, 'admin', {
-    kind: 'provisional',
-  }));
-
-  return {
-    deptId: dept.id,
-    batchId: batch.id,
-    testId: test.id,
-    openAssignmentId: openAssignment.id,
-    releasedAssignmentId: releasedAssignment.id,
-    s2AttemptId,
-    driveId: drive?.id || null,
-    qBankId: qBank?.id || null,
-  };
 }
 
 async function runImpeccableDetect(targetSubstr, filename) {
@@ -593,7 +493,8 @@ async function main() {
         DATABASE_URL: `postgresql://postgres@${PG_HOST}:${PG_PORT}/${E2E_DB}`,
         SUPABASE_URL: AUTH_URL,
         SUPABASE_JWT_SECRET: JWT_SECRET,
-        CORS_ORIGINS: `${CAMPUS_URL},${WEB_URL},${ADMIN_URL}`,
+        CORS_ORIGINS: `${CAMPUS_APEX_URL},${CAMPUS_URL},${WEB_URL},${ADMIN_URL}`,
+        CAMPUS_BASE_DOMAIN: 'localhost',
         CRON_SECRET,
         BLIND_TOKEN_SECRET: BLIND_SECRET,
         WEBHOOK_SECRET_KEY: WEBHOOK_SECRET,
@@ -642,7 +543,7 @@ async function main() {
     });
 
     await Promise.all([
-      waitForHttp(CAMPUS_URL),
+      waitForHttp(CAMPUS_APEX_URL),
       waitForHttp(WEB_URL),
       waitForHttp(ADMIN_URL),
     ]);
@@ -670,7 +571,7 @@ async function main() {
         const st = res.status();
         const u = res.url();
         if (st >= 400 && !u.includes('favicon')) {
-          bucket.httpErrors.push(`${st} ${u.replace(/^http:\/\/127\.0\.0\.1:\d+/, '')}`);
+          bucket.httpErrors.push(`${st} ${u.replace(/^http:\/\/(?:127\.0\.0\.1|(?:[a-z0-9-]+\.)?localhost):\d+/, '')}`);
         }
       });
       return bucket;
@@ -679,9 +580,10 @@ async function main() {
     const s = report.seed;
     const campusRoutes = [
       ['overview', `/o/${ORG_ID}/overview`, 'campus-overview.png'],
+      ['guide', `/o/${ORG_ID}/guide`, 'campus-guide.png'],
       ['academic', `/o/${ORG_ID}/academic`, 'campus-academic.png'],
       ['roles', `/o/${ORG_ID}/roles`, null],
-      ['people', `/o/${ORG_ID}/people`, null],
+      ['people', `/o/${ORG_ID}/people`, 'campus-people.png'],
       ['batches', `/o/${ORG_ID}/batches`, null],
       ['tests', `/o/${ORG_ID}/tests`, null],
       ['test-editor', `/o/${ORG_ID}/tests/${s.testId}`, null],
@@ -714,12 +616,59 @@ async function main() {
       ['settings', `/o/${ORG_ID}/settings`, null],
     ];
 
-    // ── 1. Campus Desktop (1440x900) + Login Flow ─────────────────────────────
+    // ── 0. Bare Apex Host Landing Page + Subdomain Enforcement ────────────────
+    const apexCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+    const apexPage = await apexCtx.newPage();
+    const apexMon = attachMonitors(apexPage);
+    await apexPage.goto(CAMPUS_APEX_URL, { waitUntil: 'networkidle' });
+    const landingRes = await auditPageState(apexPage, 'campus-landing-apex', { width: 1440, height: 900 }, 'campus-landing.png');
+    landingRes.consoleErrors = [...apexMon.consoleErrors];
+    landingRes.pageErrors = [...apexMon.pageErrors];
+    landingRes.httpErrors = [...apexMon.httpErrors];
+    report.campusRoutesDesktop.push(landingRes);
+
+    report.impeccableDetect.campus_landing_apex = await runImpeccableDetect(
+      `${CAMPUS_APEX_URL}/`,
+      'detect-campus-landing.json',
+    );
+
+    apexMon.consoleErrors.length = 0; apexMon.pageErrors.length = 0; apexMon.httpErrors.length = 0;
+    await apexPage.setViewportSize({ width: 390, height: 844 });
+    await apexPage.goto(CAMPUS_APEX_URL, { waitUntil: 'domcontentloaded' });
+    const apexMob = await auditPageState(apexPage, 'campus-landing-mobile', { width: 390, height: 844 }, 'campus-landing-390.png');
+    apexMob.consoleErrors = [...apexMon.consoleErrors];
+    apexMob.pageErrors = [...apexMon.pageErrors];
+    apexMob.httpErrors = [...apexMon.httpErrors];
+    report.campusRoutesMobile.push(apexMob);
+
+    // Direct workspace URL without subdomain must stay on apex landing page (no tenant leakage).
+    await apexPage.setViewportSize({ width: 1440, height: 900 });
+    await apexPage.goto(`${CAMPUS_APEX_URL}/o/${ORG_ID}/overview`, { waitUntil: 'networkidle' });
+    const blockedApexWorkspace = !apexPage.url().includes('/o/') && await apexPage.locator('#college-slug-input').isVisible().catch(() => false);
+
+    // Subdomain finder resolves e2e-inst and navigates onto its college subdomain portal.
+    let subdomainNavigated = false;
+    try {
+      await apexPage.fill('#college-slug-input', 'e2e-inst');
+      await apexPage.click('button[type="submit"]');
+      await apexPage.waitForURL(new RegExp(`^http://e2e-inst\\.localhost:${CAMPUS_PORT}/`), { timeout: 10000 });
+      subdomainNavigated = true;
+    } catch {
+      subdomainNavigated = false;
+    }
+    report.interactiveFlows.push({
+      flow: 'campus-apex-landing-and-subdomain-lock',
+      passed: Boolean(blockedApexWorkspace && subdomainNavigated && landingRes.consoleErrors.length === 0 && landingRes.httpErrors.length === 0),
+      detail: `blockedApex=${blockedApexWorkspace} navigated=${subdomainNavigated} landingH1=${landingRes.h1}`,
+    });
+    await apexCtx.close();
+
+    // ── 1. Campus Desktop (1440x900) on College Subdomain + Login Flow ───────
     const campusCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const cPage = await campusCtx.newPage();
     let cMon = attachMonitors(cPage);
 
-    console.log('[E2E] Campus login flow...');
+    console.log('[E2E] Campus login flow on college subdomain...');
     await cPage.goto(CAMPUS_URL, { waitUntil: 'networkidle' });
     await cPage.screenshot({ path: path.join(OUT_DIR, 'campus-login.png') });
     await cPage.fill('#email', USERS.owner.email);
@@ -750,10 +699,10 @@ async function main() {
       }
     }
 
-    // ── Interactive Flow: Academic Department create + reload persistence ────
+    // ── Interactive Flow: Academic Campuses & Depts lists seeded CSE dept ─────
     try {
       await cPage.goto(`${CAMPUS_URL}/o/${ORG_ID}/academic`, { waitUntil: 'networkidle' });
-      const deptsTab = cPage.getByRole('tab', { name: /department/i }).first();
+      const deptsTab = cPage.getByRole('tab', { name: /campuses.*depts|department/i }).first();
       if (await deptsTab.isVisible({ timeout: 5000 }).catch(() => false)) await deptsTab.click();
       const hasCse = await cPage.getByText(/Computer Science/i).first().waitFor({ state: 'visible', timeout: 6000 }).then(() => true).catch(() => false);
       report.interactiveFlows.push({ flow: 'campus-academic-lists-seeded-dept', passed: hasCse, detail: hasCse ? 'CSE visible' : 'CSE not visible' });
@@ -764,7 +713,7 @@ async function main() {
     // ── Interactive Flow: Question Bank renders seeded item as Owner (no 500) ──
     try {
       await cPage.goto(`${CAMPUS_URL}/o/${ORG_ID}/question-bank`, { waitUntil: 'networkidle' });
-      const hasSeedQ = await cPage.getByText(/Binary search complexity/i).first().waitFor({ state: 'visible', timeout: 8000 }).then(() => true).catch(() => false);
+      const hasSeedQ = await cPage.locator('table').getByText(/Binary search complexity/i).first().waitFor({ state: 'visible', timeout: 8000 }).then(() => true).catch(() => false);
       report.interactiveFlows.push({ flow: 'campus-qbank-owner-lists-question', passed: hasSeedQ, detail: hasSeedQ ? 'Binary search complexity visible' : 'Missing or failed' });
     } catch (e) {
       report.interactiveFlows.push({ flow: 'campus-qbank-owner-lists-question', passed: false, detail: String(e) });
@@ -907,16 +856,122 @@ async function main() {
     report.webRoutesDesktop.push(attRes);
     await web2Ctx.close();
 
-    // ── 4. Admin /colleges Desktop (1440x900) ─────────────────────────────────
+    // ── 3b. College Email Join Request End-to-End Flow (Web -> Campus -> Web) ─
+    let joinRequestFlowPassed = false;
+    let joinRequestFlowDetail = 'not started';
+    try {
+      const appWebCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const awPage = await appWebCtx.newPage();
+      const awMon = attachMonitors(awPage);
+      const appSess = authSessionFor(USERS.applicant);
+      await awPage.goto(`${WEB_URL}/login`, { waitUntil: 'domcontentloaded' });
+      await awPage.evaluate((sess) => {
+        localStorage.setItem('auth_token', sess.access_token);
+        localStorage.setItem('auth_refresh_token', sess.refresh_token);
+      }, appSess);
+
+      await awPage.goto(`${WEB_URL}/settings/college`, { waitUntil: 'networkidle' });
+      await awPage.waitForSelector('#college-email-input', { timeout: 10000 });
+      await awPage.fill('#college-email-input', 'kabir.applicant@e2e.edu');
+      await awPage.getByText(/E2E Institute of Technology/i).first().waitFor({ state: 'visible', timeout: 8000 });
+      await awPage.fill('#college-roll-input', '23CS099');
+      await awPage.fill('#college-note-input', 'CSE transfer student request');
+      await awPage.screenshot({ path: path.join(OUT_DIR, 'web-settings-college.png') });
+      const settingsRes = await auditPageState(awPage, 'web-settings-college', { width: 1440, height: 900 }, null);
+      settingsRes.consoleErrors = [...awMon.consoleErrors];
+      settingsRes.pageErrors = [...awMon.pageErrors];
+      settingsRes.httpErrors = [...awMon.httpErrors];
+      report.webRoutesDesktop.push(settingsRes);
+
+      await awPage.getByRole('button', { name: /send join request/i }).click();
+      await awPage.getByText(/Pending approval/i).first().waitFor({ state: 'visible', timeout: 8000 });
+
+      // Mobile 390px view check on /settings/college
+      await awPage.setViewportSize({ width: 390, height: 844 });
+      const settingsMob = await auditPageState(awPage, 'web-settings-college-mobile', { width: 390, height: 844 }, 'web-settings-college-390.png');
+      settingsMob.consoleErrors = [...awMon.consoleErrors];
+      settingsMob.pageErrors = [...awMon.pageErrors];
+      settingsMob.httpErrors = [...awMon.httpErrors];
+      report.webRoutesMobile.push(settingsMob);
+      await awPage.setViewportSize({ width: 1440, height: 900 });
+
+      // Campus owner approves from People -> Waiting to join, assigning Dept + Batch + Section + Course
+      const ownerCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+      const coPage = await ownerCtx.newPage();
+      const coMon = attachMonitors(coPage);
+      await coPage.goto(CAMPUS_URL, { waitUntil: 'networkidle' });
+      await coPage.fill('#email', USERS.owner.email);
+      await coPage.fill('#password', 'local-e2e-password');
+      await coPage.click('button[type="submit"]');
+      await coPage.waitForURL(new RegExp(`/o/${ORG_ID}/overview`), { timeout: 15000 });
+      await coPage.goto(`${CAMPUS_URL}/o/${ORG_ID}/people`, { waitUntil: 'networkidle' });
+      await coPage.getByRole('tab', { name: /waiting to join/i }).click();
+      await coPage.getByText('kabir.applicant@e2e.edu').waitFor({ state: 'visible', timeout: 8000 });
+      await coPage.getByRole('button', { name: /^approve$/i }).first().click();
+      await coPage.waitForSelector('#jr-batch', { timeout: 5000 });
+      if (s.deptId) await coPage.selectOption('#jr-dept', s.deptId).catch(() => {});
+      if (s.batchId) await coPage.selectOption('#jr-batch', s.batchId);
+      const secOpts = await coPage.locator('#jr-section option').count();
+      if (secOpts > 1) {
+        const secVal = await coPage.locator('#jr-section option').nth(1).getAttribute('value');
+        if (secVal) await coPage.selectOption('#jr-section', secVal);
+      }
+      const courseCheck = coPage.locator('[role="dialog"] input[type="checkbox"]').first();
+      if (await courseCheck.isVisible({ timeout: 3000 }).catch(() => false)) {
+        await courseCheck.check();
+      }
+      await coPage.fill('#jr-note', 'Approved into CSE Batch A');
+      await coPage.screenshot({ path: path.join(OUT_DIR, 'campus-people-join-approve.png') });
+      await coPage.getByRole('button', { name: /approve & add/i }).click();
+      await coPage.getByText(/no pending join requests/i).waitFor({ state: 'visible', timeout: 8000 });
+      await ownerCtx.close();
+
+      // Applicant reloads /settings/college -> sees Approved + Batch/Course, then visits /college
+      await awPage.reload({ waitUntil: 'networkidle' });
+      await awPage.screenshot({ path: path.join(OUT_DIR, 'web-settings-college-approved.png'), fullPage: true });
+      await awPage.getByText(/Approved into CSE Batch A|Go to My College/i).first().waitFor({ state: 'visible', timeout: 8000 });
+      await awPage.goto(`${WEB_URL}/college`, { waitUntil: 'networkidle' });
+      const joinedCollegeVisible = await awPage.getByText(/E2E Institute of Technology/i).first().waitFor({ state: 'visible', timeout: 8000 }).then(() => true).catch(() => false);
+      const learnVisible = await (await awPage.goto(`${WEB_URL}/college/learn`, { waitUntil: 'networkidle' }), awPage.getByText(/Algorithms & Interview Bridge/i).first().waitFor({ state: 'visible', timeout: 8000 }).then(() => true).catch(() => false));
+      joinRequestFlowPassed = Boolean(
+        joinedCollegeVisible &&
+        learnVisible &&
+        awMon.consoleErrors.length === 0 &&
+        awMon.pageErrors.length === 0 &&
+        awMon.httpErrors.length === 0 &&
+        coMon.consoleErrors.length === 0 &&
+        coMon.pageErrors.length === 0 &&
+        coMon.httpErrors.length === 0
+      );
+      joinRequestFlowDetail = `joinedCollege=${joinedCollegeVisible} assignedCourseInLearn=${learnVisible} webErrs=${awMon.consoleErrors.length}/${awMon.pageErrors.length}/${awMon.httpErrors.length} campusErrs=${coMon.consoleErrors.length}/${coMon.pageErrors.length}/${coMon.httpErrors.length}`;
+      await appWebCtx.close();
+    } catch (e) {
+      joinRequestFlowPassed = false;
+      joinRequestFlowDetail = String(e);
+    }
+    report.interactiveFlows.push({
+      flow: 'college-email-join-request-to-approval-and-learn',
+      passed: joinRequestFlowPassed,
+      detail: joinRequestFlowDetail,
+    });
+
+    // ── 4. Admin UI Desktop (1440x900) ───────────────────────────────────────
     const adminCtx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
     const aPage = await adminCtx.newPage();
     const aMon = attachMonitors(aPage);
-    const adminJwt = signJwt(USERS.forgeAdmin.id).token;
     await aPage.goto(`${ADMIN_URL}/login`, { waitUntil: 'domcontentloaded' });
+    const loginRes = await auditPageState(aPage, 'admin-login', { width: 1440, height: 900 }, 'admin-login.png');
+    loginRes.consoleErrors = [...aMon.consoleErrors];
+    loginRes.pageErrors = [...aMon.pageErrors];
+    loginRes.httpErrors = [...aMon.httpErrors];
+    report.adminRoutesDesktop.push(loginRes);
+
+    const adminJwt = signJwt(USERS.forgeAdmin.id).token;
     await aPage.evaluate((tok) => {
       localStorage.setItem('token', tok);
     }, adminJwt);
     for (const [label, route, shot] of [
+      ['admin-dashboard', '/', 'admin-dashboard.png'],
       ['admin-colleges', '/colleges', 'admin-colleges.png'],
       ['admin-college-detail', `/colleges/${ORG_ID}`, 'admin-college-detail.png'],
     ]) {
@@ -928,6 +983,49 @@ async function main() {
       res.httpErrors = [...aMon.httpErrors];
       report.adminRoutesDesktop.push(res);
     }
+
+    report.impeccableDetect.admin_colleges = await runImpeccableDetect(
+      `${ADMIN_URL}/colleges`,
+      'detect-admin-colleges.json',
+    );
+
+    // Admin interactive check: create-college owner password + college detail reset-credentials + modules tab.
+    aMon.consoleErrors.length = 0; aMon.pageErrors.length = 0; aMon.httpErrors.length = 0;
+    let createDialogOk = false;
+    let resetDialogOk = false;
+    let modulesTabOk = false;
+    try {
+      await aPage.goto(`${ADMIN_URL}/colleges`, { waitUntil: 'networkidle' });
+      await aPage.locator('button:has-text("New college")').click();
+      await aPage.waitForSelector('#c-owner-pw', { timeout: 4000 });
+      await aPage.locator('button:has-text("Generate password")').click();
+      const generatedPw = await aPage.locator('#c-owner-pw').inputValue();
+      const pwType = await aPage.locator('#c-owner-pw').getAttribute('type');
+      createDialogOk = generatedPw.length >= 12 && pwType === 'text';
+      await aPage.locator('button:has-text("Cancel")').click();
+
+      await aPage.goto(`${ADMIN_URL}/colleges/${ORG_ID}`, { waitUntil: 'networkidle' });
+      await aPage.locator('button:has-text("Reset owner credentials")').click();
+      await aPage.waitForSelector('#rc-pw', { timeout: 4000 });
+      await aPage.locator('button:has-text("Generate")').click();
+      const resetPw = await aPage.locator('#rc-pw').inputValue();
+      await aPage.locator('button:has-text("Send email link")').click();
+      const hasSendReset = await aPage.locator('button:has-text("Send reset email")').isVisible();
+      resetDialogOk = resetPw.length >= 12 && hasSendReset;
+      await aPage.locator('button:has-text("Cancel")').click();
+
+      await aPage.locator('[role="tab"]:has-text("Modules")').click();
+      await aPage.waitForSelector('text=Module controls', { timeout: 4000 });
+      await aPage.screenshot({ path: path.join(OUT_DIR, 'admin-college-modules.png') });
+      modulesTabOk = await aPage.locator('text=Module controls').isVisible();
+    } catch {
+      // Leave boolean flags false so failure details capture in interactiveFlows
+    }
+    report.interactiveFlows.push({
+      flow: 'admin-credentials-dialogs',
+      passed: Boolean(createDialogOk && resetDialogOk && modulesTabOk && aMon.consoleErrors.length === 0 && aMon.pageErrors.length === 0 && aMon.httpErrors.length === 0),
+      detail: `createDialog=${createDialogOk} resetDialog=${resetDialogOk} modulesTab=${modulesTabOk} errs=${aMon.consoleErrors.length}/${aMon.pageErrors.length}/${aMon.httpErrors.length}`,
+    });
     await adminCtx.close();
 
     report.finishedAt = new Date().toISOString();

@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { GraduationCap, Loader2 } from 'lucide-react';
+import { ArrowLeft, GraduationCap, Loader2 } from 'lucide-react';
 import { signIn } from '@/api/client';
+import { apexPortalUrl } from '@/lib/collegeHost';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { EmptyState, Field, ErrorNote, Loading } from '@/components/common';
@@ -34,8 +35,17 @@ export default function Login() {
   if (hostSlug && hostCollege === null) {
     return (
       <main className="mx-auto max-w-lg px-4 py-24">
-        <EmptyState title="No college at this address">
-          Check the address with your college. If it is right, the college may not be active on Forge Campus right now.
+        <EmptyState
+          title="No college at this address"
+          action={
+            <Button asChild variant="outline">
+              <a href={apexPortalUrl()}>
+                <ArrowLeft className="mr-2 h-4 w-4" /> Find your college portal
+              </a>
+            </Button>
+          }
+        >
+          No active Forge Campus workspace matches "{hostSlug}". Check the subdomain with your college administrator.
         </EmptyState>
       </main>
     );
@@ -44,6 +54,13 @@ export default function Login() {
   return (
     <main className="flex min-h-screen items-center justify-center px-4">
       <div className="w-full max-w-sm">
+        <a
+          href={apexPortalUrl()}
+          className="mb-6 inline-flex min-h-9 items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          Forge Campus home
+        </a>
         <div className="mb-8 flex items-center gap-2">
           {hostCollege?.logoUrl
             ? <img src={hostCollege.logoUrl} alt="" className="h-9 w-9 rounded-lg object-contain" />

@@ -70,13 +70,14 @@ export default function ExamTemplates() {
     <>
       <PageHeader
         title="Exam Templates"
-        description="Reusable, versioned exam blueprints with private, department, and institution-wide visibility permissions."
+        description="Save and reuse versioned exam blueprints across courses, semesters, or placement tracks with private, department, or college-wide visibility."
+        docsSection="quick-vs-full"
         actions={
           <>
-            <Button variant="outline" className="min-h-11" asChild>
+            <Button variant="outline" className="min-h-10" asChild>
               <Link to={`/o/${orgId}/exam-builder`}><ArrowLeft className="mr-2 h-4 w-4" /> Exam Builder</Link>
             </Button>
-            <Button className="min-h-11" onClick={() => setCreating(true)}>
+            <Button className="min-h-10" onClick={() => setCreating(true)}>
               <Plus className="mr-2 h-4 w-4" /> New Template
             </Button>
           </>

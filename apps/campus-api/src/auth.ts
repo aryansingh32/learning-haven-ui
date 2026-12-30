@@ -3,6 +3,7 @@ import { createRemoteJWKSet, jwtVerify, JWTPayload } from 'jose';
 import { pool } from './db';
 import { env } from './env';
 import { HttpError } from './errors';
+import { campusRequestContext, logger } from './logger';
 
 export interface AuthedRequest extends Request {
   userId: string;
@@ -126,30 +127,44 @@ export async function verifyAccessToken(token: string): Promise<JWTPayload> {
 export async function requireUser(req: Request, _res: Response, next: NextFunction) {
   const header = req.headers.authorization ?? '';
   const token = header.startsWith('Bearer ') ? header.slice(7) : '';
-  if (!token) return next(new HttpError(401, 'Sign in to continue.'));
+  if (!token) {
+    logger.warn('Auth rejected: missing Authorization header');
+    return next(new HttpError(401, 'Sign in to continue.'));
+  }
   let payload: JWTPayload;
   try {
     payload = await verifyAccessToken(token);
-  } catch {
+  } catch (err) {
+    logger.warn('Auth rejected: invalid or expired access token', {
+      reason: err instanceof Error ? err.message : 'verification failed',
+    });
     return next(new HttpError(401, 'Your session has expired. Sign in again.'));
   }
 
   const parsedSession = parseSessionIdClaim(payload);
   if (!parsedSession.ok) {
+    logger.warn('Auth rejected: malformed session_id claim', { userId: payload.sub });
     return next(new HttpError(401, 'Your session is invalid. Sign in again.'));
   }
   const { sessionId } = parsedSession;
   if (sessionId) {
     try {
       if (await isSessionRevoked(sessionId, payload.sub!)) {
+        logger.warn('Auth rejected: revoked session', { userId: payload.sub, sessionId });
         return next(new HttpError(401, 'Your session has been signed out. Sign in again.'));
       }
-    } catch {
+    } catch (err) {
+      logger.error('Auth failed: session check error', {
+        userId: payload.sub,
+        error: err instanceof Error ? err.message : String(err),
+      });
       return next(new HttpError(503, 'Could not verify your session. Please try again.'));
     }
   }
 
   (req as unknown as AuthedRequest).userId = payload.sub!;
   (req as unknown as AuthedRequest).sessionId = sessionId;
+  const ctx = campusRequestContext.getStore();
+  if (ctx) ctx.userId = payload.sub!;
   next();
 }

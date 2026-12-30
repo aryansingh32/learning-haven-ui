@@ -42,7 +42,8 @@ export default function Integrations() {
     <div className="min-w-0 space-y-5">
       <PageHeader
         title="Integrations &amp; Developer Hub"
-        description="Connect external ERP/SIS pipelines via scoped API keys, HMAC-signed outbound webhooks with retries, server-side .xlsx tools, queue monitors, and OpenAPI 3.1 specs."
+        description="Generate scoped ERP/SIS API keys, configure HMAC-SHA256 outbound webhooks, validate .xlsx/CSV uploads, monitor background queues, and browse live OpenAPI 3.1 specs."
+        docsSection="integrations-compliance"
       />
 
       <Tabs value={tab} onValueChange={(v) => setTab(v as IntegrationsTabKey)} className="min-w-0 space-y-4">

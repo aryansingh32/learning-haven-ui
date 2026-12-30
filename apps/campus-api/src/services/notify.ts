@@ -4,6 +4,7 @@
 
 import { asSystem, Db } from '../db';
 import { env } from '../env';
+import { logger } from '../logger';
 
 export type NotificationKind =
   | 'test_assigned' | 'test_closing' | 'result_released' | 'feedback' | 'course_assigned' | 'course_due'
@@ -42,7 +43,7 @@ async function sendEmail(to: string, subject: string, html: string): Promise<boo
     headers: { Authorization: `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
     body: JSON.stringify({ from: env.RESEND_FROM_EMAIL, to, subject, html }),
   });
-  if (!res.ok) console.error('Email failed', { status: res.status, subject });
+  if (!res.ok) logger.error('Email failed', { status: res.status, subject });
   return res.ok;
 }
 
@@ -153,13 +154,13 @@ export async function runScheduler() {
   // W6: drain queued coding grade jobs cleanly (no Redis required).
   const { processCodingGradeJobs } = await import('./judgeQueue');
   const codingJobs = await processCodingGradeJobs({ limit: 20 }).catch((err) => {
-    console.error('Coding grade job sweep failed:', err instanceof Error ? err.message : err);
+    logger.error('Coding grade job sweep failed', { error: err instanceof Error ? err.message : String(err) });
     return { claimed: 0, completed: 0, retrying: 0, failed: 0 };
   });
   // W7: activate/close scheduled exams & sessions idempotently.
   const { runExamOpsTick } = await import('../routes/ops');
   const opsTick = await asSystem((db) => runExamOpsTick(db)).catch((err) => {
-    console.error('Exam ops tick failed:', err instanceof Error ? err.message : err);
+    logger.error('Exam ops tick failed', { error: err instanceof Error ? err.message : String(err) });
     return null;
   });
   // W9: release scheduled results whose scheduled_for has arrived.
@@ -172,13 +173,13 @@ export async function runScheduler() {
     );
     return rows.length;
   }).catch((err) => {
-    console.error('Scheduled result publication sweep failed:', err instanceof Error ? err.message : err);
+    logger.error('Scheduled result publication sweep failed', { error: err instanceof Error ? err.message : String(err) });
     return 0;
   });
   // W13: dispatch due scheduled notification jobs.
   const { dispatchDueNotificationJobs } = await import('../routes/notificationsV2');
   const notificationJobs = await dispatchDueNotificationJobs({ limit: 50 }).catch((err) => {
-    console.error('Notification job dispatch failed:', err instanceof Error ? err.message : err);
+    logger.error('Notification job dispatch failed', { error: err instanceof Error ? err.message : String(err) });
     return null;
   });
   const email = await sendPendingEmails();

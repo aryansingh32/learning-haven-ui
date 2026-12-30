@@ -83,7 +83,8 @@ export default function Evaluation() {
     <div className="min-w-0 space-y-6">
       <PageHeader
         title="Evaluation &amp; Grading"
-        description="Coordinate SLA queues, blind marking policies, rubrics, multi-pass reconciliation, moderation, grade locks, peer assessment, scorecards, and static code complexity."
+        description="Coordinate SLA queues, enforce blind anonymous marking policies, create rubrics, run double-evaluator reconciliation, apply audited moderations, lock grades, and inspect complexity."
+        docsSection="lifecycle"
       />
 
       {optionsQuery.isLoading ? (

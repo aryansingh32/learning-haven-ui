@@ -3,9 +3,9 @@ import { useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Download, FileUp, Search } from 'lucide-react';
+import { Check, Download, FileUp, Search, UserPlus, X } from 'lucide-react';
 import { api, ApiError, del, patch, post } from '@/api/client';
-import type { AcademicRecord, Batch, CustomRole, Department, Member, Permission, Role, RosterEntry, RosterIssue, RosterPreview } from '@/api/types';
+import type { AcademicRecord, Batch, CollegeJoinRequest, CustomRole, Department, JoinRequestOptions, Member, Permission, Role, RosterEntry, RosterIssue, RosterPreview } from '@/api/types';
 import { ROLE_LABEL } from '@/api/types';
 import { EmptyState, ErrorNote, Field, Loading, PageHeader } from '@/components/common';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
@@ -23,20 +23,40 @@ const ASSIGNABLE: Role[] = ['admin', 'placement_officer', 'faculty', 'evaluator'
 export default function People() {
   const { orgId } = useParams();
   const { can } = useOrg(orgId);
+  const canManage = can('members.manage');
+  const joinReqs = useQuery({
+    queryKey: ['join-requests', orgId, 'pending'],
+    queryFn: () => api<{ pendingCount: number; requests: CollegeJoinRequest[] }>(`/orgs/${orgId}/join-requests?status=pending`),
+    enabled: Boolean(orgId) && canManage,
+  });
+  const pendingJoinCount = joinReqs.data?.pendingCount ?? 0;
   return (
     <>
-      <PageHeader title="People" description="Students and staff in your college. Add people by uploading a roster." />
+      <PageHeader
+        title="People"
+        description="Search college staff and students, preview CSV/Excel rosters with validation, approve college email join requests with batch & courses, and configure academic profiles."
+        docsSection="lifecycle"
+      />
       <Tabs defaultValue="members">
         <TabsList>
           <TabsTrigger value="members">Members</TabsTrigger>
-          {can('members.manage') && <TabsTrigger value="upload">Upload roster</TabsTrigger>}
-          {can('members.manage') && <TabsTrigger value="pending">Waiting to join</TabsTrigger>}
-          {can('members.manage') && <TabsTrigger value="roles">Roles</TabsTrigger>}
+          {canManage && <TabsTrigger value="upload">Upload roster</TabsTrigger>}
+          {canManage && (
+            <TabsTrigger value="pending" className="gap-1.5">
+              <span>Waiting to join</span>
+              {pendingJoinCount > 0 && (
+                <span className="inline-flex min-w-5 items-center justify-center rounded-full bg-primary px-1.5 py-0.5 text-[11px] font-semibold leading-none text-primary-foreground tabular">
+                  {pendingJoinCount}
+                </span>
+              )}
+            </TabsTrigger>
+          )}
+          {canManage && <TabsTrigger value="roles">Roles</TabsTrigger>}
         </TabsList>
-        <TabsContent value="members" className="mt-4"><Members orgId={orgId!} canManage={can('members.manage')} /></TabsContent>
-        {can('members.manage') && <TabsContent value="upload" className="mt-4"><RosterUpload orgId={orgId!} /></TabsContent>}
-        {can('members.manage') && <TabsContent value="pending" className="mt-4"><Pending orgId={orgId!} /></TabsContent>}
-        {can('members.manage') && <TabsContent value="roles" className="mt-4"><Roles orgId={orgId!} /></TabsContent>}
+        <TabsContent value="members" className="mt-4"><Members orgId={orgId!} canManage={canManage} /></TabsContent>
+        {canManage && <TabsContent value="upload" className="mt-4"><RosterUpload orgId={orgId!} /></TabsContent>}
+        {canManage && <TabsContent value="pending" className="mt-4"><Pending orgId={orgId!} /></TabsContent>}
+        {canManage && <TabsContent value="roles" className="mt-4"><Roles orgId={orgId!} /></TabsContent>}
       </Tabs>
     </>
   );
@@ -330,29 +350,444 @@ function RosterUpload({ orgId }: { orgId: string }) {
   );
 }
 
+const JOIN_ASSIGNABLE_ROLES: Role[] = ['student', 'faculty', 'evaluator', 'invigilator', 'placement_officer'];
+
 function Pending({ orgId }: { orgId: string }) {
+  const qc = useQueryClient();
+  const [reqFilter, setReqFilter] = useState<'pending' | 'all'>('pending');
+  const [approving, setApproving] = useState<CollegeJoinRequest | null>(null);
+  const [denying, setDenying] = useState<CollegeJoinRequest | null>(null);
+
   const roster = useQuery({ queryKey: ['roster', orgId], queryFn: () => api<RosterEntry[]>(`/orgs/${orgId}/roster`) });
+  const joinReqs = useQuery({
+    queryKey: ['join-requests', orgId, reqFilter],
+    queryFn: () => api<{ pendingCount: number; requests: CollegeJoinRequest[] }>(`/orgs/${orgId}/join-requests?status=${reqFilter}`),
+  });
+  const options = useQuery({
+    queryKey: ['join-request-options', orgId],
+    queryFn: () => api<JoinRequestOptions>(`/orgs/${orgId}/join-requests/options`),
+  });
+
+  const approve = useMutation({
+    mutationFn: ({ id, body }: {
+      id: string;
+      body: {
+        role: Role;
+        rollNumber: string | null;
+        departmentId: string | null;
+        batchId: string | null;
+        sectionId: string | null;
+        courseIds: string[];
+        decisionNote: string | null;
+      };
+    }) => post<{ ok: boolean }>(`/orgs/${orgId}/join-requests/${id}/approve`, body),
+    onSuccess: () => {
+      toast.success('Student approved and added to college');
+      setApproving(null);
+      qc.invalidateQueries({ queryKey: ['join-requests', orgId] });
+      qc.invalidateQueries({ queryKey: ['members', orgId] });
+      qc.invalidateQueries({ queryKey: ['batches', orgId] });
+      qc.invalidateQueries({ queryKey: ['roster', orgId] });
+      qc.invalidateQueries({ queryKey: ['course-assignments', orgId] });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  const deny = useMutation({
+    mutationFn: ({ id, decisionNote }: { id: string; decisionNote: string | null }) =>
+      post<{ ok: boolean }>(`/orgs/${orgId}/join-requests/${id}/deny`, { decisionNote }),
+    onSuccess: () => {
+      toast.success('Join request declined');
+      setDenying(null);
+      qc.invalidateQueries({ queryKey: ['join-requests', orgId] });
+    },
+    onError: (e) => toast.error(e.message),
+  });
+
+  if (joinReqs.error && !joinReqs.data) return <ErrorNote error={joinReqs.error} onRetry={() => void joinReqs.refetch()} retrying={joinReqs.isFetching} />;
   if (roster.error && !roster.data) return <ErrorNote error={roster.error} onRetry={() => void roster.refetch()} retrying={roster.isFetching} />;
-  if (roster.isLoading || !roster.data) return <Loading />;
-  const pending = (roster.data ?? []).filter((r) => r.status === 'pending');
-  if (pending.length === 0) return <EmptyState title="Everyone on your roster has joined" />;
+  if (joinReqs.isLoading || roster.isLoading) return <Loading />;
+
+  const requests = joinReqs.data?.requests ?? [];
+  const pendingCount = joinReqs.data?.pendingCount ?? 0;
+  const pendingRoster = (roster.data ?? []).filter((r) => r.status === 'pending');
+
   return (
-    <div className="space-y-2">
-      <p className="text-sm text-muted-foreground">{pending.length} people have been added but haven't signed in yet. Ask them to sign up at Forge with exactly this email and verify it.</p>
-      <div className="overflow-x-auto rounded-lg border bg-card">
-        <Table>
-          <TableHeader><TableRow><TableHead>Email</TableHead><TableHead>Name</TableHead><TableHead>Roll no.</TableHead><TableHead>Batch</TableHead><TableHead>Role</TableHead></TableRow></TableHeader>
-          <TableBody>
-            {pending.map((r) => (
-              <TableRow key={r.id}>
-                <TableCell>{r.email}</TableCell><TableCell>{r.fullName ?? '—'}</TableCell><TableCell className="tabular">{r.rollNumber ?? '—'}</TableCell>
-                <TableCell>{r.batch ?? '—'}</TableCell><TableCell>{ROLE_LABEL[r.role]}</TableCell>
-              </TableRow>
-            ))}
-          </TableBody>
-        </Table>
-      </div>
+    <div className="space-y-8">
+      <section className="space-y-3" aria-labelledby="jr-heading">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 id="jr-heading" className="text-base font-semibold">Student college-email requests</h2>
+            <p className="text-sm text-muted-foreground">
+              Students who entered their college email under Forge Web &rarr; Settings &rarr; College access wait here for you to approve, place in a batch, and assign courses.
+            </p>
+          </div>
+          <div className="inline-flex rounded-md border bg-card p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setReqFilter('pending')}
+              className={`min-h-8 rounded px-3 font-medium transition-colors ${reqFilter === 'pending' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+            >
+              Pending ({pendingCount})
+            </button>
+            <button
+              type="button"
+              onClick={() => setReqFilter('all')}
+              className={`min-h-8 rounded px-3 font-medium transition-colors ${reqFilter === 'all' ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+            >
+              History
+            </button>
+          </div>
+        </div>
+
+        {requests.length === 0 ? (
+          <EmptyState title={reqFilter === 'pending' ? 'No pending join requests' : 'No join requests yet'}>
+            When students send a request using one of your registered email domains in Settings &rarr; College access, it will appear here.
+          </EmptyState>
+        ) : (
+          <div className="overflow-x-auto rounded-lg border bg-card">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Student</TableHead>
+                  <TableHead>College email</TableHead>
+                  <TableHead>Roll no.</TableHead>
+                  <TableHead>Note / assignment</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {requests.map((r) => (
+                  <TableRow key={r.id}>
+                    <TableCell>
+                      <p className="font-medium">{r.fullName ?? '—'}</p>
+                      <p className="text-xs text-muted-foreground">{r.accountEmail ?? '—'}</p>
+                    </TableCell>
+                    <TableCell className="font-mono text-xs">{r.collegeEmail}</TableCell>
+                    <TableCell className="tabular">{r.rollNumber ?? '—'}</TableCell>
+                    <TableCell className="max-w-xs text-xs">
+                      {r.status === 'approved' ? (
+                        <div className="space-y-0.5">
+                          <p className="font-medium text-foreground">
+                            {ROLE_LABEL[r.assignedRole]}
+                            {r.assignedDepartmentName ? ` · ${r.assignedDepartmentName}` : ''}
+                            {r.assignedBatchName ? ` · ${r.assignedBatchName}` : ''}
+                            {r.assignedSectionName ? ` (${r.assignedSectionName})` : ''}
+                          </p>
+                          {r.assignedCourses.length > 0 && (
+                            <p className="text-muted-foreground">Courses: {r.assignedCourses.map((c) => c.title).join(', ')}</p>
+                          )}
+                          {r.decisionNote && <p className="text-muted-foreground">{r.decisionNote}</p>}
+                        </div>
+                      ) : r.status === 'denied' ? (
+                        <p className="text-muted-foreground">{r.decisionNote ?? 'Declined without note.'}</p>
+                      ) : (
+                        <p className="text-muted-foreground">{r.note ?? '—'}</p>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant={r.status === 'approved' ? 'secondary' : r.status === 'denied' ? 'destructive' : 'outline'}>
+                        {r.status === 'pending' ? 'Waiting' : r.status.charAt(0).toUpperCase() + r.status.slice(1)}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {r.status === 'pending' ? (
+                        <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                          <Button size="sm" onClick={() => setApproving(r)} className="gap-1">
+                            <UserPlus className="h-3.5 w-3.5" /> Approve
+                          </Button>
+                          <Button size="sm" variant="outline" onClick={() => setDenying(r)}>
+                            <X className="h-3.5 w-3.5" /> Deny
+                          </Button>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">
+                          {r.reviewedAt ? new Date(r.reviewedAt).toLocaleDateString() : '—'}
+                        </span>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
+        )}
+      </section>
+
+      <section className="space-y-2" aria-labelledby="roster-pending-h">
+        <h2 id="roster-pending-h" className="text-base font-semibold">Roster invitations awaiting signup</h2>
+        {pendingRoster.length === 0 ? (
+          <EmptyState title="Everyone on your uploaded roster has joined" />
+        ) : (
+          <>
+            <p className="text-sm text-muted-foreground">{pendingRoster.length} people have been pre-added by CSV/Excel and haven't signed in yet. Ask them to sign up at Forge with their matching email and verify it.</p>
+            <div className="overflow-x-auto rounded-lg border bg-card">
+              <Table>
+                <TableHeader><TableRow><TableHead>Email</TableHead><TableHead>Name</TableHead><TableHead>Roll no.</TableHead><TableHead>Batch</TableHead><TableHead>Role</TableHead></TableRow></TableHeader>
+                <TableBody>
+                  {pendingRoster.map((r) => (
+                    <TableRow key={r.id}>
+                      <TableCell>{r.email}</TableCell><TableCell>{r.fullName ?? '—'}</TableCell><TableCell className="tabular">{r.rollNumber ?? '—'}</TableCell>
+                      <TableCell>{r.batch ?? '—'}</TableCell><TableCell>{ROLE_LABEL[r.role]}</TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+          </>
+        )}
+      </section>
+
+      {approving && (
+        <ApproveJoinRequestDialog
+          request={approving}
+          options={options.data ?? { departments: [], batches: [], courses: [] }}
+          saving={approve.isPending}
+          onClose={() => setApproving(null)}
+          onSubmit={(body) => approve.mutate({ id: approving.id, body })}
+        />
+      )}
+
+      {denying && (
+        <DenyJoinRequestDialog
+          request={denying}
+          saving={deny.isPending}
+          onClose={() => setDenying(null)}
+          onConfirm={(decisionNote) => deny.mutate({ id: denying.id, decisionNote })}
+        />
+      )}
     </div>
+  );
+}
+
+function ApproveJoinRequestDialog({ request, options, saving, onClose, onSubmit }: {
+  request: CollegeJoinRequest;
+  options: JoinRequestOptions;
+  saving: boolean;
+  onClose: () => void;
+  onSubmit: (body: {
+    role: Role;
+    rollNumber: string | null;
+    departmentId: string | null;
+    batchId: string | null;
+    sectionId: string | null;
+    courseIds: string[];
+    decisionNote: string | null;
+  }) => void;
+}) {
+  const [role, setRole] = useState<Role>('student');
+  const [rollNumber, setRollNumber] = useState(request.rollNumber ?? '');
+  const [departmentId, setDepartmentId] = useState('');
+  const [batchId, setBatchId] = useState('');
+  const [sectionId, setSectionId] = useState('');
+  const [selectedCourses, setSelectedCourses] = useState<string[]>([]);
+  const [courseSearch, setCourseSearch] = useState('');
+  const [decisionNote, setDecisionNote] = useState('');
+
+  const selectedBatch = options.batches.find((b) => b.id === batchId) ?? null;
+  const visibleCourses = options.courses.filter((c) =>
+    !courseSearch.trim() || c.title.toLowerCase().includes(courseSearch.trim().toLowerCase())
+  );
+
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o && !saving) onClose(); }}>
+      <DialogContent className="max-h-[90vh] max-w-xl overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Approve &amp; assign · {request.fullName ?? request.collegeEmail}</DialogTitle>
+        </DialogHeader>
+        <p className="text-xs text-muted-foreground">
+          College email: <span className="font-mono text-foreground">{request.collegeEmail}</span>
+          {request.accountEmail && request.accountEmail !== request.collegeEmail ? ` · Forge account: ${request.accountEmail}` : ''}
+        </p>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (selectedCourses.length > 0 && !batchId) {
+              toast.error('Select a batch before assigning courses.');
+              return;
+            }
+            onSubmit({
+              role,
+              rollNumber: role === 'student' ? (rollNumber.trim() || null) : null,
+              departmentId: departmentId || null,
+              batchId: role === 'student' ? (batchId || null) : null,
+              sectionId: role === 'student' && batchId ? (sectionId || null) : null,
+              courseIds: role === 'student' && batchId ? selectedCourses : [],
+              decisionNote: decisionNote.trim() || null,
+            });
+          }}
+        >
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Role" htmlFor="jr-role">
+              <select
+                id="jr-role"
+                value={role}
+                onChange={(e) => {
+                  const next = e.target.value as Role;
+                  setRole(next);
+                  if (next !== 'student') {
+                    setBatchId('');
+                    setSectionId('');
+                    setSelectedCourses([]);
+                  }
+                }}
+                className="w-full rounded-md border bg-card px-3 py-2 text-sm"
+              >
+                {JOIN_ASSIGNABLE_ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}
+              </select>
+            </Field>
+            {role === 'student' && (
+              <Field label="Roll number (optional)" htmlFor="jr-roll">
+                <Input id="jr-roll" maxLength={40} value={rollNumber} onChange={(e) => setRollNumber(e.target.value)} placeholder="e.g. 23CS042" />
+              </Field>
+            )}
+          </div>
+
+          <Field label="Department / branch (optional)" htmlFor="jr-dept">
+            <select
+              id="jr-dept"
+              value={departmentId}
+              onChange={(e) => setDepartmentId(e.target.value)}
+              className="w-full rounded-md border bg-card px-3 py-2 text-sm"
+            >
+              <option value="">None</option>
+              {options.departments.map((d) => <option key={d.id} value={d.id}>{d.name} ({d.code})</option>)}
+            </select>
+          </Field>
+
+          {role === 'student' && (
+            <>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Batch (optional)" htmlFor="jr-batch">
+                  <select
+                    id="jr-batch"
+                    value={batchId}
+                    onChange={(e) => {
+                      const nextBatch = e.target.value;
+                      setBatchId(nextBatch);
+                      setSectionId('');
+                      if (!nextBatch) setSelectedCourses([]);
+                    }}
+                    className="w-full rounded-md border bg-card px-3 py-2 text-sm"
+                  >
+                    <option value="">No batch yet</option>
+                    {options.batches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                  </select>
+                </Field>
+                <Field label="Section (optional)" htmlFor="jr-section">
+                  <select
+                    id="jr-section"
+                    value={sectionId}
+                    disabled={!selectedBatch || selectedBatch.sections.length === 0}
+                    onChange={(e) => setSectionId(e.target.value)}
+                    className="w-full rounded-md border bg-card px-3 py-2 text-sm disabled:opacity-50"
+                  >
+                    <option value="">{selectedBatch ? 'Whole batch' : 'Select a batch first'}</option>
+                    {(selectedBatch?.sections ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  </select>
+                </Field>
+              </div>
+
+              <div className="space-y-2 rounded-lg border p-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-medium">Assign courses ({selectedCourses.length} selected)</span>
+                  <Input
+                    value={courseSearch}
+                    onChange={(e) => setCourseSearch(e.target.value)}
+                    placeholder="Filter courses…"
+                    aria-label="Filter courses"
+                    className="h-8 w-44 text-xs"
+                  />
+                </div>
+                {!batchId && (
+                  <p className="text-xs text-muted-foreground">Choose a batch above to enroll this student in batch courses immediately.</p>
+                )}
+                {visibleCourses.length === 0 ? (
+                  <p className="text-xs text-muted-foreground">No published courses match your filter.</p>
+                ) : (
+                  <div className="max-h-44 space-y-1.5 overflow-y-auto pr-1">
+                    {visibleCourses.map((c) => {
+                      const checked = selectedCourses.includes(c.id);
+                      return (
+                        <label
+                          key={c.id}
+                          className={`flex cursor-pointer items-center justify-between gap-2 rounded-md border px-2.5 py-2 text-xs ${!batchId ? 'opacity-60' : 'hover:bg-accent/50'}`}
+                        >
+                          <span className="flex items-center gap-2">
+                            <input
+                              type="checkbox"
+                              disabled={!batchId}
+                              checked={checked}
+                              onChange={(e) => setSelectedCourses((prev) => (
+                                e.target.checked ? [...prev, c.id] : prev.filter((x) => x !== c.id)
+                              ))}
+                            />
+                            <span className="font-medium text-foreground">{c.title}</span>
+                          </span>
+                          <span className="shrink-0 text-muted-foreground">{c.chapters} ch · {c.owner}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+
+          <Field label="Note for student (optional)" htmlFor="jr-note">
+            <Input id="jr-note" maxLength={500} value={decisionNote} onChange={(e) => setDecisionNote(e.target.value)} placeholder="Welcome to CSE 2027 Batch A" />
+          </Field>
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
+            <Button type="submit" disabled={saving} className="gap-1.5">
+              <Check className="h-4 w-4" /> Approve &amp; add
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function DenyJoinRequestDialog({ request, saving, onClose, onConfirm }: {
+  request: CollegeJoinRequest;
+  saving: boolean;
+  onClose: () => void;
+  onConfirm: (decisionNote: string | null) => void;
+}) {
+  const [reason, setReason] = useState('');
+  return (
+    <Dialog open onOpenChange={(o) => { if (!o && !saving) onClose(); }}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Decline request from {request.fullName ?? request.collegeEmail}?</DialogTitle>
+        </DialogHeader>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            onConfirm(reason.trim() || null);
+          }}
+        >
+          <Field label="Reason shown to the student (optional)" htmlFor="jr-deny-reason">
+            <Input
+              id="jr-deny-reason"
+              maxLength={500}
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="e.g. Please attach your department-issued email / roll number."
+            />
+          </Field>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
+            <Button type="submit" variant="destructive" disabled={saving}>Decline request</Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
 

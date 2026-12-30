@@ -1,0 +1,794 @@
+{
+  "data_count": 19,
+  "sample_data": [
+    {
+      "id": "14b48251-1145-42ce-aa51-cca9f1928b5f",
+      "type": "courses",
+      "attributes": {
+        "buildpacks-last-synced-at": "2026-12-30T07:24:02.524Z",
+        "completion-message-markdown": null,
+        "completion-percentage": 15,
+        "concept-slugs": [],
+        "definition-repository-full-name": "codecrafters-io/build-your-own-interpreter",
+        "description-markdown": "This challenge follows the book [Crafting Interpreters](https://craftinginterpreters.com/) by Robert Nystrom.\n\nIn this challenge you'll build an interpreter for [Lox](https://craftinginterpreters.com/the-lox-language.html), a simple scripting\nlanguage. Along the way, you'll learn about tokenization, ASTs, tree-walk interpreters and more.\n\nBefore starting this challenge, make sure you've read the \"Welcome\" part of the book that contains these chapters:\n\n- [Introduction](https://craftinginterpreters.com/introduction.html) (chapter 1)\n- [A Map of the Territory](https://craftinginterpreters.com/a-map-of-the-territory.html) (chapter 2)\n- [The Lox Language](https://craftinginterpreters.com/the-lox-language.html) (chapter 3)\n\nThese chapters don't involve writing code, so they won't be covered in this challenge. This challenge will start\nfrom chapter 4, [Scanning](https://craftinginterpreters.com/scanning.html).",
+        "difficulty": "hard",
+        "forum-url": "https://forum.codecrafters.io/session/sso?return_path=/tag/challenge:interpreter",
+        "frequently-asked-questions": [],
+        "is-free-until": null,
+        "name": "Build your own Interpreter",
+        "release-status": "live",
+        "sample-extension-idea-description": "An interpreter that can handle control flow statements like if/else",
+        "sample-extension-idea-title": "Control flow",
+        "short-description": "Learn about tokenization, ASTs, tree-walk interpreters and more.",
+        "short-name": "Interpreter",
+        "slug": "interpreter",
+        "tester-repository-full-name": "codecrafters-io/interpreter-tester",
+        "testimonials": [
+          {
+            "link": "https://github.com/anu294",
+            "text": "There are few sites I like as much that have a step by step guide. The real-time feedback is so good, it's creepy!",
+            "author_name": "Ananthalakshmi Sankar",
+            "author_avatar": "https://codecrafters.io/images/external/testimonials/oxta.jpeg",
+            "author_description": "Automation Engineer at Apple"
+          },
+          {
+            "link": "https://github.com/Jumballaya",
+            "text": "I think the instant feedback right there in the git push is really cool.\nDidn't even know that was possible!",
+            "author_name": "Patrick Burris",
+            "author_avatar": "https://codecrafters.io/images/external/testimonials/patrick-burris.jpeg",
+            "author_description": "Senior Software Developer, CenturyLink"
+          }
+        ],
+        "visibility": "public"
+      },
+      "relationships": {
+        "buildpacks": {},
+        "extensions": {
+          "data": [
+            {
+              "id": "3c3729ed-3dd7-45c9-ac5f-c225241761be",
+              "type": "course-extensions"
+            },
+            {
+              "id": "7236e22a-540d-425f-9372-b1860adf150f",
+              "type": "course-extensions"
+            },
+            {
+              "id": "06cd4c1f-3999-4dbb-92e8-b92bbc5d7443",
+              "type": "course-extensions"
+            },
+            {
+              "id": "4cbdbae6-fa3c-42dd-a7a2-abd5e3d770cd",
+              "type": "course-extensions"
+            },
+            {
+              "id": "1e3b5860-d940-436f-9201-d306ec0085b3",
+              "type": "course-extensions"
+            },
+            {
+              "id": "bac5b515-da6d-4173-a650-794b1421fbe7",
+              "type": "course-extensions"
+            },
+            {
+              "id": "be3ed61b-b800-4615-9408-91d6cf60bb85",
+              "type": "course-extensions"
+            },
+            {
+              "id": "4f18f5c4-c20c-4afb-8801-2e0618fd2778",
+              "type": "course-extensions"
+            }
+          ]
+        },
+        "language-configurations": {},
+        "stages": {
+          "data": [
+            {
+              "id": "06d082f2-3f57-4887-9ac7-2e789984ed8d",
+              "type": "course-stages"
+            },
+            {
+              "id": "01a7704c-6368-459c-be9a-54cf31d82078",
+              "type": "course-stages"
+            },
+            {
+              "id": "63846b5b-ac4a-4931-ba8d-748e4f7e99ac",
+              "type": "course-stages"
+            },
+            {
+              "id": "f4ca754e-590a-4164-9def-acf4c472942d",
+              "type": "course-stages"
+            },
+            {
+              "id": "3d42afdc-e1e1-4085-b357-ee003faf22b5",
+              "type": "course-stages"
+            },
+            {
+              "id": "3693ac86-15d4-4220-8241-5ddc4ce025d0",
+              "type": "course-stages"
+            },
+            {
+              "id": "6a34aad4-a54c-4a49-ad0b-7e913b80b97c",
+              "type": "course-stages"
+            },
+            {
+              "id": "91c62821-f965-4aa7-832c-dcb5bbac4f76",
+              "type": "course-stages"
+            },
+            {
+              "id": "40762972-17ae-4998-baaf-d253b45acf51",
+              "type": "course-stages"
+            },
+            {
+              "id": "78168317-6741-41f5-8b5c-ed35067f4c12",
+              "type": "course-stages"
+            },
+            {
+              "id": "936153e1-58cb-4fd8-9f9c-cd1f27b01cc9",
+              "type": "course-stages"
+            },
+            {
+              "id": "a2fbee28-552a-4e8d-8a82-daab36b91315",
+              "type": "course-stages"
+            },
+            {
+              "id": "33162c42-f94c-4983-af10-393b5239a6e4",
+              "type": "course-stages"
+            },
+            {
+              "id": "e306ad8c-eadf-4d11-9d6f-97881933b1ec",
+              "type": "course-stages"
+            },
+            {
+              "id": "269d597c-f260-49da-8295-23bb3d98458c",
+              "type": "course-stages"
+            },
+            {
+              "id": "af56e9bc-7173-448b-a938-a8e6adc3cbc5",
+              "type": "course-stages"
+            },
+            {
+              "id": "2569fc64-453a-438b-af8a-cfe3febf2f20",
+              "type": "course-stages"
+            },
+            {
+              "id": "1e08c409-d624-40a0-b021-bb64dbded336",
+              "type": "course-stages"
+            },
+            {
+              "id": "7e136175-3456-400f-bba0-dca0e5d282b3",
+              "type": "course-stages"
+            },
+            {
+              "id": "137e7e9e-daea-4848-9941-c4779d07b252",
+              "type": "course-stages"
+            },
+            {
+              "id": "02d11292-6464-4bc8-a62a-33e9aa34d021",
+              "type": "course-stages"
+            },
+            {
+              "id": "4ed9256c-96b4-4592-a852-e455b9345964",
+              "type": "course-stages"
+            },
+            {
+              "id": "681d5083-83e8-4141-9821-61d0515e879b",
+              "type": "course-stages"
+            },
+            {
+              "id": "32d005ce-2c9a-4e09-b1cc-f6a8923c89e3",
+              "type": "course-stages"
+            },
+            {
+              "id": "6a821bc0-e0d7-46ac-8845-aff582c16a05",
+              "type": "course-stages"
+            },
+            {
+              "id": "e1502ca2-784f-4804-9478-3b2c293cd2ca",
+              "type": "course-stages"
+            },
+            {
+              "id": "ab944750-28b0-4f90-a011-54787c46fc1e",
+              "type": "course-stages"
+            },
+            {
+              "id": "0fcaec2e-ca62-4f1a-a9b9-5ce9b89922f6",
+              "type": "course-stages"
+            },
+            {
+              "id": "a92673b9-d41d-4573-b7bc-4225b469371c",
+              "type": "course-stages"
+            },
+            {
+              "id": "8fd30229-a668-48a4-8bf1-994ba3b6fa07",
+              "type": "course-stages"
+            },
+            {
+              "id": "e9ab63ba-57ce-4cf2-b0f8-9a40e419942e",
+              "type": "course-stages"
+            },
+            {
+              "id": "8bebcfa3-5e1f-400b-a138-aa1d20d52900",
+              "type": "course-stages"
+            },
+            {
+              "id": "b6a920d1-fcb2-4e3d-8035-6c134dccb11d",
+              "type": "course-stages"
+            },
+            {
+              "id": "6fd2b856-1c43-4db9-958f-81c8ef7f4c9b",
+              "type": "course-stages"
+            },
+            {
+              "id": "abe1b058-5651-467a-a3d3-e4af22573f6d",
+              "type": "course-stages"
+            },
+            {
+              "id": "ff3d6363-0f8c-4464-aca2-9f520222f2b4",
+              "type": "course-stages"
+            },
+            {
+              "id": "d0f12aaf-c56f-4aa6-8783-784ee5131f3b",
+              "type": "course-stages"
+            },
+            {
+              "id": "13f81ffa-4aaa-4e16-96fe-c628b86ea98f",
+              "type": "course-stages"
+            },
+            {
+              "id": "93cab264-dbe3-449c-9be7-d366d58987f7",
+              "type": "course-stages"
+            },
+            {
+              "id": "817629a6-3345-46bc-be8b-cbb014e5a2f8",
+              "type": "course-stages"
+            },
+            {
+              "id": "9368ef25-0c1b-4a30-baec-61a6d36541a1",
+              "type": "course-stages"
+            },
+            {
+              "id": "efce16f5-e004-41b2-9495-654ad01b5683",
+              "type": "course-stages"
+            },
+            {
+              "id": "54fb7e27-0480-42e0-8466-8d3a86e0381b",
+              "type": "course-stages"
+            },
+            {
+              "id": "5e36ee17-f2f3-4554-889f-38836e7db89c",
+              "type": "course-stages"
+            },
+            {
+              "id": "4b1a33f4-0b34-43a5-8d7d-1ad632513729",
+              "type": "course-stages"
+            },
+            {
+              "id": "af25667e-a0c8-4010-b0db-d7117309d229",
+              "type": "course-stages"
+            },
+            {
+              "id": "11738472-e50d-4420-b2e9-52d02838430a",
+              "type": "course-stages"
+            },
+            {
+              "id": "35aed5f1-4cf6-48dc-921b-3ac4bfec4b67",
+              "type": "course-stages"
+            },
+            {
+              "id": "53d9b650-90c0-4e73-a269-f5f07c2d5bdd",
+              "type": "course-stages"
+            },
+            {
+              "id": "9a4b4e7e-58a4-43e2-bff6-5b10dfc1b99e",
+              "type": "course-stages"
+            },
+            {
+              "id": "c8348349-015e-4e3c-99b2-f266dee9bd6c",
+              "type": "course-stages"
+            },
+            {
+              "id": "8c5c4f27-e6bf-4d87-b526-de84f6f3c67e",
+              "type": "course-stages"
+            },
+            {
+              "id": "757aafff-f07e-4c6c-979f-ad08db25c41f",
+              "type": "course-stages"
+            },
+            {
+              "id": "44ae45b2-6396-4d5f-bc5b-a59624975e3f",
+              "type": "course-stages"
+            },
+            {
+              "id": "6cab1a7d-77e4-4039-b320-e55407e00bc8",
+              "type": "course-stages"
+            },
+            {
+              "id": "689c9a0b-0130-4878-9d05-68aa0e0df161",
+              "type": "course-stages"
+            },
+            {
+              "id": "850181f4-2fd3-4edb-a733-660aee0689b1",
+              "type": "course-stages"
+            },
+            {
+              "id": "fb60b12f-628e-45f0-9d65-8ecfaff2ebd3",
+              "type": "course-stages"
+            },
+            {
+              "id": "d26b12ba-11d1-477a-b2f1-d6653ace7b0c",
+              "type": "course-stages"
+            },
+            {
+              "id": "120074d6-1fd8-4275-9f3a-4d08bf53d275",
+              "type": "course-stages"
+            },
+            {
+              "id": "db75f7ae-340b-43a9-8976-051d7fa9d51f",
+              "type": "course-stages"
+            },
+            {
+              "id": "7384c95d-a1af-4908-a5c1-63dc0084c5cd",
+              "type": "course-stages"
+            },
+            {
+              "id": "7a71f3a9-e1b7-4d81-b34b-e3ead361486e",
+              "type": "course-stages"
+            },
+            {
+              "id": "b0a2f8e9-39f3-4d63-9e85-d2d3a0ff5c4e",
+              "type": "course-stages"
+            },
+            {
+              "id": "2e6efdf9-3146-4509-b59d-f9e769f5de78",
+              "type": "course-stages"
+            },
+            {
+              "id": "737df2ce-ae1f-4f7d-adf0-ce9054d9fb1f",
+              "type": "course-stages"
+            },
+            {
+              "id": "07a39e7f-10ab-4664-b912-6b763a498b8f",
+              "type": "course-stages"
+            },
+            {
+              "id": "60ca4150-549e-4932-b89a-f55ccf42a4ab",
+              "type": "course-stages"
+            },
+            {
+              "id": "fb0c8e79-22e0-4f8f-831e-1fa24ce0f9ef",
+              "type": "course-stages"
+            },
+            {
+              "id": "c541268d-e3a3-4663-a514-d582b97901ef",
+              "type": "course-stages"
+            },
+            {
+              "id": "3f74e6b5-6e2a-4a4d-a899-969f3d1b8c05",
+              "type": "course-stages"
+            },
+            {
+              "id": "0bc77b36-04c4-4694-adab-16bff58cd954",
+              "type": "course-stages"
+            },
+            {
+              "id": "b9653e98-fbf8-4a70-88c8-156b7c3e8bf7",
+              "type": "course-stages"
+            },
+            {
+              "id": "cb52f64b-3c82-4765-9135-6f22bccdd3da",
+              "type": "course-stages"
+            },
+            {
+              "id": "ec4c839f-aee3-4d07-b089-8029bbc9e151",
+              "type": "course-stages"
+            },
+            {
+              "id": "23ab6377-9d89-45fd-9451-8ec260f08a08",
+              "type": "course-stages"
+            },
+            {
+              "id": "73add769-2749-4329-8600-56ded13fa581",
+              "type": "course-stages"
+            },
+            {
+              "id": "7ec79f14-dc3c-49ca-a7c1-5b70a03bbd5e",
+              "type": "course-stages"
+            },
+            {
+              "id": "744d6391-37fa-465d-82d9-54b45995aa97",
+              "type": "course-stages"
+            },
+            {
+              "id": "b2f3b4c8-4b1e-4bfe-b468-92eeb33fac4f",
+              "type": "course-stages"
+            },
+            {
+              "id": "d8d415fc-1fdd-4498-a6c8-9b931946fc96",
+              "type": "course-stages"
+            },
+            {
+              "id": "95e36860-64a7-40dc-8e04-f38662009006",
+              "type": "course-stages"
+            },
+            {
+              "id": "0eb2bc5e-ec70-43bd-bdd9-43964bfa4134",
+              "type": "course-stages"
+            },
+            {
+              "id": "c7ed737c-ca5d-4219-acfe-673f7cf209a5",
+              "type": "course-stages"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "fc9c654b-4bba-4120-a6e9-8285c18e5a0d",
+      "type": "courses",
+      "attributes": {
+        "buildpacks-last-synced-at": "2026-12-30T07:24:00.717Z",
+        "completion-message-markdown": "You've completed the Gleam Chess Bot challenge!\n\nYou're now enrolled in in the tournament.\n\nWatch out for [Isaac's next video](https://www.youtube.com/IsaacHarrisHolt) on the tournament.",
+        "completion-percentage": 5,
+        "concept-slugs": [],
+        "definition-repository-full-name": "codecrafters-io/build-your-own-gleam-chess-bot",
+        "description-markdown": "Welcome to the inaugural [Unofficial Gleam Chess Tournament](https://github.com/isaacharrisholt/gleam-chess-tournament)!\n\nThis is a friendly competition to see who can create the best chess bot in the [Gleam programming language](https://gleam.run). Once submissions\nare closed, the tournament will be turned into a Twitch stream or YouTube video on [my channel](https://www.youtube.com/IsaacHarrisHolt).\n\nWhen you complete this CodeCrafters challenge, you'll automatically be enrolled in the tournament.\n\nThis challenge is specifically for Gleam targeting Erlang/OTP.\nIf you're interested in building your bot using Gleam targeting JavaScript, you can find that option [here](https://app.codecrafters.io/courses/gleam-chess-bot-js/overview).",
+        "difficulty": "medium",
+        "forum-url": "https://forum.codecrafters.io/session/sso?return_path=/tag/challenge:gleam-chess-bot",
+        "frequently-asked-questions": [],
+        "is-free-until": null,
+        "name": "Build your own Gleam Chess Bot",
+        "release-status": "deprecated",
+        "sample-extension-idea-description": "A Gleam Chess Bot that can participate in chess tournaments by responding to HTTP requests with chess moves",
+        "sample-extension-idea-title": "Chess Bot",
+        "short-description": "Build a chess bot in Gleam (targeting Erlang/OTP)",
+        "short-name": "Chess Bot",
+        "slug": "gleam-chess-bot",
+        "tester-repository-full-name": "codecrafters-io/gleam-chess-bot-tester",
+        "testimonials": [
+          {
+            "link": "https://github.com/shaldengeki",
+            "text": "The Redis challenge was extremely fun. I ended up having to read the\nRedis Protocol specification doc pretty carefully in its entirety! The result\nfelt like lightly-guided independent study, if that makes sense. (Which, again, was lots of fun)",
+            "author_name": "Charles Guo",
+            "author_avatar": "https://codecrafters.io/images/external/testimonials/charles-guo.png",
+            "author_description": "Software Engineer, Stripe"
+          },
+          {
+            "link": "https://github.com/Jumballaya",
+            "text": "I think the instant feedback right there in the git push is really cool.\nDidn't even know that was possible!",
+            "author_name": "Patrick Burris",
+            "author_avatar": "https://codecrafters.io/images/external/testimonials/patrick-burris.jpeg",
+            "author_description": "Senior Software Developer, CenturyLink"
+          }
+        ],
+        "visibility": "private"
+      },
+      "relationships": {
+        "buildpacks": {},
+        "extensions": {
+          "data": []
+        },
+        "language-configurations": {},
+        "stages": {
+          "data": [
+            {
+              "id": "38c889bd-2738-4939-b918-67863ed16a09",
+              "type": "course-stages"
+            },
+            {
+              "id": "b9ca494d-fccf-4648-b6f7-e338a315a479",
+              "type": "course-stages"
+            },
+            {
+              "id": "b9b1e26b-9add-421d-a41b-32f4438d5b0e",
+              "type": "course-stages"
+            },
+            {
+              "id": "46889200-37c7-469d-a922-25154cc0686f",
+              "type": "course-stages"
+            },
+            {
+              "id": "6287cd81-b1b1-4a5f-b2b7-b7353c158748",
+              "type": "course-stages"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "8e67269c-662e-4b7a-8148-8de9a380a6c1",
+      "type": "courses",
+      "attributes": {
+        "buildpacks-last-synced-at": "2026-12-30T07:24:00.934Z",
+        "completion-message-markdown": null,
+        "completion-percentage": 15,
+        "concept-slugs": [],
+        "definition-repository-full-name": "codecrafters-io/build-your-own-dummy",
+        "description-markdown": "Add a description for your course here.",
+        "difficulty": "medium",
+        "forum-url": "https://forum.codecrafters.io/session/sso?return_path=/tag/challenge:dummy",
+        "frequently-asked-questions": [],
+        "is-free-until": null,
+        "name": "Build your own Dummy",
+        "release-status": "alpha",
+        "sample-extension-idea-description": "A description for my course extension idea",
+        "sample-extension-idea-title": "My course extension idea",
+        "short-description": "Add a short description for your course here.",
+        "short-name": "dummy",
+        "slug": "dummy",
+        "tester-repository-full-name": "codecrafters-io/dummy-tester",
+        "testimonials": [
+          {
+            "link": "https://github.com/anu294",
+            "text": "There are few sites I like as much that have a step by step guide. The real-time feedback is so good, it's creepy!",
+            "author_name": "Ananthalakshmi Sankar",
+            "author_avatar": "https://codecrafters.io/images/external/testimonials/oxta.jpeg",
+            "author_description": "Automation Engineer at Apple"
+          },
+          {
+            "link": "https://github.com/Jumballaya",
+            "text": "I think the instant feedback right there in the git push is really cool.\nDidn't even know that was possible!",
+            "author_name": "Patrick Burris",
+            "author_avatar": "https://codecrafters.io/images/external/testimonials/patrick-burris.jpeg",
+            "author_description": "Senior Software Developer, CenturyLink"
+          }
+        ],
+        "visibility": "public"
+      },
+      "relationships": {
+        "buildpacks": {},
+        "extensions": {
+          "data": [
+            {
+              "id": "8cde99f9-1434-4fc5-9dbb-66a94cd3fe7a",
+              "type": "course-extensions"
+            },
+            {
+              "id": "a52cac22-b58b-42fb-83f5-7b448218f3d5",
+              "type": "course-extensions"
+            }
+          ]
+        },
+        "language-configurations": {},
+        "stages": {
+          "data": [
+            {
+              "id": "37d0c197-a4b2-4301-83fb-61e1d0eb74f5",
+              "type": "course-stages"
+            },
+            {
+              "id": "43ae77cf-a1d2-4b85-b6fe-03b3ea8f6356",
+              "type": "course-stages"
+            },
+            {
+              "id": "4796f5d6-8ed0-4d70-bb98-350f59351756",
+              "type": "course-stages"
+            },
+            {
+              "id": "80cd8df0-7fe5-4eba-b347-5ae3697da297",
+              "type": "course-stages"
+            },
+            {
+              "id": "8a6c9f93-64ce-4776-8f5a-0ddc51b1dfef",
+              "type": "course-stages"
+            },
+            {
+              "id": "d13ac62b-6484-49d5-ae8d-cfe2b7a48b31",
+              "type": "course-stages"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "included_types": {
+    "course-extensions": {
+      "count": 48,
+      "attribute_keys": [
+        "description-markdown",
+        "name",
+        "position",
+        "slug"
+      ],
+      "relationship_keys": [
+        "course"
+      ],
+      "sample": {
+        "id": "3c3729ed-3dd7-45c9-ac5f-c225241761be",
+        "type": "course-extensions",
+        "attributes": {
+          "description-markdown": "This extension covers chapters 7 of the book ([Evaluating Expressions](https://craftinginterpreters.com/evaluating-expressions.html)).\n\nIn this extension, you'll add the ability to evaluate expressions.\n",
+          "name": "Evaluating Expressions",
+          "position": 2,
+          "slug": "evaluating-expressions"
+        },
+        "relationships": {
+          "course": {
+            "data": {
+              "id": "14b48251-1145-42ce-aa51-cca9f1928b5f",
+              "type": "courses"
+            }
+          }
+        }
+      }
+    },
+    "course-stages": {
+      "count": 476,
+      "attribute_keys": [
+        "approved-comments-count",
+        "community-solution-counts",
+        "concept-slugs",
+        "description-markdown-template",
+        "difficulty",
+        "is-paid",
+        "marketing-markdown",
+        "name",
+        "position",
+        "position-within-course",
+        "position-within-extension",
+        "primary-extension-slug",
+        "secondary-extension-slugs",
+        "slug",
+        "tester-source-code-url"
+      ],
+      "relationship_keys": [
+        "course",
+        "screencasts",
+        "solutions"
+      ],
+      "sample": {
+        "id": "06d082f2-3f57-4887-9ac7-2e789984ed8d",
+        "type": "course-stages",
+        "attributes": {
+          "approved-comments-count": 0,
+          "community-solution-counts": {
+            "c": 102,
+            "go": 245,
+            "ada": null,
+            "cpp": 138,
+            "nim": null,
+            "php": 4,
+            "zig": 64,
+            "dart": null,
+            "java": 94,
+            "mojo": null,
+            "odin": 8,
+            "ruby": 2,
+            "rust": 589,
+            "blood": null,
+            "gleam": 26,
+            "ocaml": 25,
+            "scala": 1,
+            "swift": null,
+            "csharp": 44,
+            "elixir": 7,
+            "fsharp": null,
+            "kotlin": 25,
+            "python": 304,
+            "racket": null,
+            "clojure": 2,
+            "crystal": null,
+            "haskell": 5,
+            "reasonml": null,
+            "commonlisp": null,
+            "javascript": 40,
+            "typescript": 37
+          },
+          "concept-slugs": [],
+          "description-markdown-template": "In this stage, you'll add support for scanning lexical errors, which span multiple lines.\n\n### Book reference\n\nThe code for this stage is implemented in [Section 4.5.1: Lexical Errors](https://craftinginterpreters.com/scanning.html#lexical-errors).\n\n### Tests\n\nThe tester will run a series of tests with `test.lox` files that contain lexical errors spanning multiple lines.\n\nFor example, if `test.lox` contains the following:\n\n```\n#<|SPACE|>(\n)<|TAB|>@\n```\n\nThe tester will run your program like this:\n\n```\n$ ./your_program.sh tokenize test.lox\n[line 1] Error: Unexpected character: #\n[line 2] Error: Unexpected character: @\nLEFT_PAREN ( null\nRIGHT_PAREN ) null\nEOF  null\n```\n\nErrors should be printed to the stderr stream, starting with the `[line N]` prefix. If lexical errors were present,\nyour program must exit with exit code 65.\n\nThe tester will assert that:\n\n- The stderr stream contains one line for each lexical error (if present)\n  - Each line must match the format `[line N] Error: Unexpected character: <character>`\n- The stdout stream contains one line for each valid token (even if other lexical errors are present)\n- Your program exits with exit code 65 if lexical errors are present, and exit code 0 if not\n\nLine numbers should start at 1.\n\n### Notes\n\n- This output format matches the spec in the [book's repository](https://github.com/munificent/craftinginterpreters/tree/01e6f5b8f3e5dfa65674c2f9cf4700d73ab41cf8/test/scanning)\n- Since stdout and stderr are separate streams, the relative order of errors vs. valid tokens doesn't matter. You're free to print\n  errors first, errors last, or errors interleaved with valid tokens.\n- Only lines that start with `[line N]` are considered errors, so you can still print other lines to stderr for debugging purposes.\n- When scanning for tokens, it's valid to have \"unbalanced\" parentheses or braces. When we get to parsing expressions in later stages, these cases will be highlighted as errors.",
+          "difficulty": "medium",
+          "is-paid": true,
+          "marketing-markdown": "In this stage, you'll implement support for scanning multi-line errors.",
+          "name": "Scanning: Multi-line errors",
+          "position": 11,
+          "position-within-course": 11,
+          "position-within-extension": null,
+          "primary-extension-slug": null,
+          "secondary-extension-slugs": [],
+          "slug": "tz7",
+          "tester-source-code-url": null
+        },
+        "relationships": {
+          "course": {
+            "data": {
+              "id": "14b48251-1145-42ce-aa51-cca9f1928b5f",
+              "type": "courses"
+            }
+          },
+          "screencasts": {},
+          "solutions": {}
+        }
+      }
+    },
+    "leaderboards": {
+      "count": 26,
+      "attribute_keys": [
+        "highest-possible-score"
+      ],
+      "relationship_keys": [
+        "contest",
+        "language"
+      ],
+      "sample": {
+        "id": "e7c46ba2-d983-481f-96e5-1691d3faed2d",
+        "type": "leaderboards",
+        "attributes": {
+          "highest-possible-score": 6170
+        },
+        "relationships": {
+          "contest": {
+            "data": null
+          },
+          "language": {
+            "data": {
+              "id": "e227e09f-3d4b-4780-9949-9973c191f06b",
+              "type": "languages"
+            }
+          }
+        }
+      }
+    },
+    "languages": {
+      "count": 26,
+      "attribute_keys": [
+        "name",
+        "slug",
+        "track-status"
+      ],
+      "relationship_keys": [
+        "leaderboard",
+        "primer-concept-group"
+      ],
+      "sample": {
+        "id": "e227e09f-3d4b-4780-9949-9973c191f06b",
+        "type": "languages",
+        "attributes": {
+          "name": "Clojure",
+          "slug": "clojure",
+          "track-status": "beta"
+        },
+        "relationships": {
+          "leaderboard": {
+            "data": {
+              "id": "e7c46ba2-d983-481f-96e5-1691d3faed2d",
+              "type": "leaderboards"
+            }
+          },
+          "primer-concept-group": {}
+        }
+      }
+    },
+    "course-language-configurations": {
+      "count": 216,
+      "attribute_keys": [
+        "alpha-tester-usernames",
+        "release-status"
+      ],
+      "relationship_keys": [
+        "course",
+        "language"
+      ],
+      "sample": {
+        "id": "36f2c294-530a-4804-a235-bfd40f8ea450",
+        "type": "course-language-configurations",
+        "attributes": {
+          "alpha-tester-usernames": [],
+          "release-status": "live"
+        },
+        "relationships": {
+          "course": {
+            "data": {
+              "id": "14b48251-1145-42ce-aa51-cca9f1928b5f",
+              "type": "courses"
+            }
+          },
+          "language": {
+            "data": {
+              "id": "e227e09f-3d4b-4780-9949-9973c191f06b",
+              "type": "languages"
+            }
+          }
+        }
+      }
+    }
+  }
+}

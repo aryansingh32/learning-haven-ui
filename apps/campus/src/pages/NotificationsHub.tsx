@@ -50,7 +50,8 @@ export default function NotificationsHub() {
     <div className="min-w-0 space-y-5">
       <PageHeader
         title="Notifications & Announcements"
-        description="Manage your inbox, college announcements, scheduled broadcasts, delivery retries, and channel preferences."
+        description="Deliver college-wide announcements, schedule batch broadcasts with automatic retry logs, check your inbox, and configure per-channel delivery preferences."
+        docsSection="integrations-compliance"
         actions={
           configQuery.data ? (
             <Badge variant={emailConfigured ? 'success' : 'warning'} className="gap-1.5 py-1">

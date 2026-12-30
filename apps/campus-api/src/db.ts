@@ -11,11 +11,26 @@
 import fs from 'fs';
 import { Pool, PoolClient } from 'pg';
 import { env } from './env';
+import { logger } from './logger';
+
+function isLoopbackDbUrl(rawUrl: string): boolean {
+  try {
+    const host = new URL(rawUrl).hostname.toLowerCase();
+    return host === 'localhost' || host === '127.0.0.1' || host === '::1' || host === '[::1]';
+  } catch {
+    return false;
+  }
+}
 
 function buildPgSslConfig() {
+  if (/[?&]sslmode=disable\b/i.test(env.DATABASE_URL)) return undefined;
+  const explicitTlsUrl = /[?&]sslmode=(require|verify-ca|verify-full)\b/i.test(env.DATABASE_URL);
+  if (isLoopbackDbUrl(env.DATABASE_URL) && !explicitTlsUrl) return undefined;
+
   const requiresTls = Boolean(
     env.DATABASE_URL.includes('supabase.co') ||
     env.DATABASE_URL.includes('supabase.com') ||
+    explicitTlsUrl ||
     env.DATABASE_SSL_CA ||
     env.DATABASE_SSL_REJECT_UNAUTHORIZED
   );
@@ -38,10 +53,14 @@ function buildPgSslConfig() {
 export const pool = new Pool({
   connectionString: env.DATABASE_URL,
   max: env.PG_POOL_MAX,
+  connectionTimeoutMillis: env.PG_CONNECTION_TIMEOUT_MS,
+  idleTimeoutMillis: env.PG_IDLE_TIMEOUT_MS,
+  keepAlive: true,
+  keepAliveInitialDelayMillis: 10_000,
   ssl: buildPgSslConfig(),
 });
 
-pool.on('error', (err) => console.error('Idle Postgres client error:', err.message));
+pool.on('error', (err) => logger.error('Idle Postgres client error', { error: err.message }));
 
 export type Db = PoolClient;
 

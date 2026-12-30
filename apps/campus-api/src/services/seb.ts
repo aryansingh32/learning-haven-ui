@@ -16,6 +16,8 @@ export interface SebPolicyConfig {
   permittedProcesses?: string[];
   allowQuit?: boolean;
   quitPassword?: string;
+  /** Pre-hashed SHA-256 hex digest of quit password (used when updating/downloading without re-entering plaintext). */
+  quitPasswordHash?: string | null;
   allowScreenCapture?: boolean;
   allowVirtualMachine?: boolean;
   enablePrintScreen?: boolean;
@@ -151,7 +153,9 @@ export function buildSebBundle(config: SebPolicyConfig): GeneratedSebBundle {
     enableURLContentFilter: urlFilterRules.length > 0,
     enableURLFilter: urlFilterRules.length > 0,
     examKeySalt,
-    hashedQuitPassword: config.quitPassword ? sha256Hex(config.quitPassword) : '',
+    hashedQuitPassword: config.quitPassword
+      ? sha256Hex(config.quitPassword)
+      : (config.quitPasswordHash ?? ''),
     permittedProcesses,
     prohibitedProcesses,
     sendBrowserExamKey: config.sendBrowserExamKey ?? true,

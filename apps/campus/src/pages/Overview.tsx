@@ -1,9 +1,9 @@
 import { Link, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { ArrowRight, CheckCircle2, Circle } from 'lucide-react';
+import { ArrowRight, BookOpen, CheckCircle2, Circle, ClipboardList, Database, SlidersHorizontal } from 'lucide-react';
 import { api } from '@/api/client';
 import type { Assignment, Batch, Department, Member, Org, TestSummary } from '@/api/types';
-import { EmptyState, ErrorNote, formatDateTime, Loading, PageHeader, Stat } from '@/components/common';
+import { EmptyState, ErrorNote, formatDateTime, Loading, PageHeader, StatStrip } from '@/components/common';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { useOrg } from '@/context/CampusContext';
@@ -34,12 +34,40 @@ export default function Overview() {
   const upcoming = (assignments.data ?? []).filter((a) => a.status === 'published' && new Date(a.opensAt) > now);
   const recent = (assignments.data ?? []).slice(0, 6);
 
+  const quickLinks = [
+    can('content.create') && {
+      to: '../question-bank',
+      title: 'Question Bank',
+      hint: 'Versioned items, approvals & passages',
+      icon: Database,
+    },
+    can('assessments.create') && {
+      to: '../exam-builder',
+      title: 'Exam Builder',
+      hint: 'Rules, pools, sections & eligibility',
+      icon: SlidersHorizontal,
+    },
+    (can('assessments.create') || can('assessments.invigilate')) && {
+      to: '../operations',
+      title: 'Operations & Admit Cards',
+      hint: 'Rooms, seating & attendance checks',
+      icon: ClipboardList,
+    },
+    {
+      to: '../guide',
+      title: 'Platform Guide',
+      hint: 'Roles matrix, workflows & demo notes',
+      icon: BookOpen,
+    },
+  ].filter(Boolean) as Array<{ to: string; title: string; hint: string; icon: typeof Database }>;
+
   return (
     <>
       <PageHeader
         title={membership?.orgName ?? 'Overview'}
-        description="What's happening across your batches."
-        actions={can('assessments.create') && <Button asChild><Link to="../assignments?new=1">New assignment</Link></Button>}
+        description="Institutional command centre across batches, open exams, setup readiness, and recent evaluation activity."
+        docsSection="lifecycle"
+        actions={can('assessments.create') && <Button asChild className="min-h-10"><Link to="../assignments?new=1">New assignment</Link></Button>}
       />
 
       {can('members.manage') && <GettingStarted orgId={orgId!} org={org.data!} batches={batches.data} assignments={assignments.data} />}
@@ -48,13 +76,50 @@ export default function Overview() {
         <div className="mb-4"><ErrorNote error={batches.error} onRetry={() => void batches.refetch()} retrying={batches.isFetching} /></div>
       )}
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Stat label="Active students" value={org.data?.activeStudents ?? 0}
-          hint={org.data?.seatLimit ? `of ${org.data.seatLimit} seats` : undefined} />
-        <Stat label="Batches" value={batches.data?.filter((b) => b.status === 'active').length ?? '—'} />
-        <Stat label="Tests open now" value={assignments.data ? live.length : '—'} />
-        <Stat label="Scheduled" value={assignments.data ? upcoming.length : '—'} />
-      </div>
+      <StatStrip
+        items={[
+          {
+            label: 'Active students',
+            value: org.data?.activeStudents ?? 0,
+            hint: org.data?.seatLimit ? `of ${org.data.seatLimit} seats` : 'Enrolled in active batches',
+          },
+          {
+            label: 'Active batches',
+            value: batches.data?.filter((b) => b.status === 'active').length ?? '—',
+            hint: 'Student cohorts',
+          },
+          {
+            label: 'Tests open now',
+            value: assignments.data ? live.length : '—',
+            hint: 'Currently within exam window',
+          },
+          {
+            label: 'Scheduled',
+            value: assignments.data ? upcoming.length : '—',
+            hint: 'Upcoming releases',
+          },
+        ]}
+      />
+
+      {quickLinks.length > 0 && (
+        <section className="mt-6" aria-label="Quick shortcuts">
+          <div className="grid divide-y rounded-lg border bg-card sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
+            {quickLinks.map((q) => (
+              <Link
+                key={q.to}
+                to={q.to}
+                className="flex min-h-16 items-start gap-3 px-4 py-3.5 transition-colors hover:bg-accent/50"
+              >
+                <q.icon className="mt-0.5 h-4 w-4 shrink-0 text-primary" aria-hidden="true" />
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-foreground">{q.title}</p>
+                  <p className="mt-0.5 text-xs text-muted-foreground">{q.hint}</p>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {can('assessments.create') && (
         <section className="mt-8">

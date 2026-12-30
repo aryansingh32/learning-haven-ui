@@ -25,7 +25,11 @@ export default function Insights() {
   const tab = params.get('tab') ?? 'overview';
   return (
     <>
-      <PageHeader title="Insights" description="How your batches are doing, who needs help, and exports for placements." />
+      <PageHeader
+        title="Insights"
+        description="Monitor cohort participation trends, batch averages, and identify at-risk students early across closed exams and course progress."
+        docsSection="quick-vs-full"
+      />
       <Tabs value={tab} onValueChange={(v) => setParams({ tab: v }, { replace: true })}>
         <TabsList>
           <TabsTrigger value="overview">College</TabsTrigger>

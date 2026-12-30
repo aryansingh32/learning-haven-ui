@@ -64,7 +64,7 @@ export default function Marking() {
   if (data.error && !data.data) {
     return (
       <>
-        <Link to={backTo} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <Link to={backTo} className="mb-3 inline-flex min-h-9 items-center gap-1.5 rounded-md px-1.5 -ml-1.5 text-sm text-muted-foreground hover:bg-accent/50 hover:text-foreground">
           <ArrowLeft className="h-4 w-4" /> {backLabel}
         </Link>
         <ErrorNote error={data.error} onRetry={() => void data.refetch()} retrying={data.isFetching} />
@@ -81,10 +81,11 @@ export default function Marking() {
 
   return (
     <>
-      <Link to={backTo} className="mb-3 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+      <Link to={backTo} className="mb-3 inline-flex min-h-9 items-center gap-1.5 rounded-md px-1.5 -ml-1.5 text-sm text-muted-foreground hover:bg-accent/50 hover:text-foreground">
         <ArrowLeft className="h-4 w-4" /> {backLabel}
       </Link>
       <PageHeader title={`Marking · ${d.assignment.title}`}
+        docsSection="lifecycle"
         description={pendingTotal ? `${pendingTotal} written ${pendingTotal === 1 ? 'answer' : 'answers'} still to mark.` : 'Every written answer is marked.'}
         actions={
           <label className="flex items-center gap-2 text-sm">

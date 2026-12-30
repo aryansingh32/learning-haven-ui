@@ -1,0 +1,103 @@
+uid=59_0 RootWebArea "Learn Go: Learn Go | Boot.dev" url="https://www.boot.dev/lessons/224252be-adc9-452f-8ed0-0b305b25d0cb"
+  uid=59_1 status atomic live="polite" relevant="additions text"
+  uid=59_2 navigation
+    uid=59_3 link "Boot.dev" url="https://www.boot.dev/dashboard"
+      uid=59_4 image "Boot.dev" url="https://www.boot.dev/img/bootdev-logo-full-240.webp"
+    uid=59_5 button "Upgrade"
+    uid=59_6 link "Dashboard" url="https://www.boot.dev/dashboard"
+    uid=59_8 link "Courses" url="https://www.boot.dev/courses"
+    uid=59_10 link "Practice" url="https://www.boot.dev/practice/challenges"
+    uid=59_12 link "Pricing" url="https://www.boot.dev/pricing"
+    uid=59_14 link "Leaderboard" url="https://www.boot.dev/leaderboard"
+    uid=59_16 link "Community" url="https://www.boot.dev/community"
+    uid=59_18 button "Open settings"
+    uid=59_19 button "Open shop"
+    uid=59_20 button "New Notifications Toggle notifications 12"
+    uid=59_21 "No Role"
+    uid=59_22 "Level 2"
+    uid=59_23 button "Open profile menu" expandable
+  uid=59_24 button "sharpshooter armor sharpshooter"
+  uid=59_25 button "streak embers"
+  uid=59_26 button "daily streak"
+  uid=59_27 button "Explain difficulty"
+  uid=59_28 button "xp potions" disableable disabled
+  uid=59_29 button "Accept an available quest"
+  uid=59_30 button "CH1: Variables" expandable haspopup="menu"
+  uid=59_31 button "L1: Learn Go" expandable haspopup="menu"
+  uid=59_32 link "Next" url="https://www.boot.dev/lessons/a1eae01c-0a40-47d5-9b98-94fe48199073"
+  uid=59_34 region "Lesson"
+    uid=59_35 tabpanel "Lesson"
+  uid=59_36 region "Activity"
+    uid=59_37 tabpanel "Activity"
+  uid=59_38 status atomic live="polite" relevant="additions text"
+    uid=59_39 "Activity opened"
+  uid=59_40 alert atomic live="assertive" relevant="additions text"
+  uid=59_41 generic
+    uid=59_42 region "Lesson instructions"
+      uid=59_43 button "Toggle Lesson Audio Player"
+      uid=59_44 heading "Learn Go" level="1"
+      uid=59_45 button "Expand image: Go gopher logo by Renee French"
+      uid=59_46 "Go is one of the fastest-growing languages in the world, and it's the language Boot.dev's own backend is written in! In this course, you'll learn it by building parts of a make-believe "
+      uid=59_47 link "SaaS" url="https://www.salesforce.com/saas/"
+      uid=59_49 " app: "
+      uid=59_50 "Textio"
+      uid=59_51 ", which programmatically sends SMS (text messages) to customers."
+      uid=59_52 "The code on the right is a complete program:"
+      uid=59_53 "package main"
+      uid=59_54 " tells the Go compiler this code is a standalone program, not a library for other programs to import."
+      uid=59_55 "import "fmt""
+      uid=59_56 " pulls in the "
+      uid=59_57 link "fmt package" url="https://pkg.go.dev/fmt"
+      uid=59_60 " from the "
+      uid=59_61 link "standard library" url="https://pkg.go.dev/std"
+      uid=59_63 " so we can print to the console."
+      uid=59_64 "func main()"
+      uid=59_65 " is the entry point."
+      uid=59_66 "This course assumes you're already familiar with programming basics in at least one other language. If you're "
+      uid=59_67 "brand brand new"
+      uid=59_68 " to coding, start with "
+      uid=59_69 link "Python for beginners" url="https://boot.dev/courses/learn-python-beginners"
+      uid=59_71 " instead."
+      uid=59_72 DisclosureTriangle "Assignment" expandable expanded
+      uid=59_73 "Edit the code to print "
+      uid=59_74 "starting server..."
+      uid=59_75 " to the console instead of "
+      uid=59_76 "edit me"
+      uid=59_77 "."
+      uid=59_78 "Capitalization and punctuation matter!"
+      uid=59_79 button "Find similar challenge"
+      uid=59_80 button "Toggle bookmark"
+      uid=59_81 button "Share your work"
+      uid=59_82 button "Arrange layout"
+      uid=59_83 button "Report issue"
+      uid=59_84 button "Reset lesson"
+      uid=59_85 tab "Boots" selectable selected
+      uid=59_86 tab "Spellbook" selectable
+      uid=59_87 tab "Notes" selectable
+      uid=59_88 image "Boots" url="https://www.boot.dev/_nuxt/new_boots_profile.DriFHGho.webp"
+      uid=59_89 "Need help?"
+      uid=59_90 " I, Boots the Lover of Salmon, can assist... "
+      uid=59_91 "for a price"
+      uid=59_92 "."
+      uid=59_93 textbox "Ask Boots a question" multiline
+      uid=59_94 button "Dictate message"
+      uid=59_95 button "Personal instructions"
+  uid=59_96 generic
+    uid=59_97 button "Editor settings" expandable
+    uid=59_98 generic live="polite" relevant="additions text"
+    uid=59_99 generic
+      uid=59_100 textbox "Code editor" autocomplete="list" focusable focused multiline value="package main
+
+
+import "fmt"
+
+
+func main() {
+	fmt.Println("edit me")
+}
+
+"
+    uid=59_101 button "Submit"
+    uid=59_102 button "Run"
+    uid=59_103 button "Solution"
+    uid=59_104 button "Format code"

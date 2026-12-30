@@ -8,6 +8,7 @@ import { app } from '../app';
 import { forgetSessionCache } from '../auth';
 import { forgetControls } from '../controls';
 import { pool } from '../db';
+import { deriveCampusModule, redactLogMeta } from '../logger';
 import { gradeCodingAnswers, markAnswer } from '../services/attempts';
 import * as judgeModule from '../services/judge';
 
@@ -754,5 +755,22 @@ describe('W0-B requireOrgModule gating per route on assignments.ts', () => {
     }
     const mine = await request(app).get('/campus/v1/my/assignments').set(await as(U.s1));
     expect(mine.status).toBe(200);
+  });
+
+  it('redacts credentials and connection URLs in structured logger metadata and derives module names', () => {
+    const clean = redactLogMeta({
+      ownerPassword: 'SecretPassword#123',
+      authorization: 'Bearer eyJhbGciOiJIUzI1NiJ9.payload.sig',
+      dbUrl: 'postgresql://postgres:supersecret@db.host:5432/postgres',
+      nested: { token: 're_live_1234567890abcd', ok: 'visible' },
+    }) as Record<string, any>;
+    expect(clean.ownerPassword).toBe('[REDACTED]');
+    expect(clean.authorization).toBe('[REDACTED]');
+    expect(clean.dbUrl).toBe('postgresql://[REDACTED]@db.host:5432/postgres');
+    expect(clean.nested.token).toBe('[REDACTED]');
+    expect(clean.nested.ok).toBe('visible');
+
+    expect(deriveCampusModule('/campus/v1/platform/colleges')).toBe('platform');
+    expect(deriveCampusModule('/campus/v1/orgs/00000000-0000-0000-0000-000000000001/question-bank/items')).toBe('question-bank');
   });
 });

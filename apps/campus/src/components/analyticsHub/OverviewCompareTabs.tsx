@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { api } from '@/api/client';
 import { ColumnChart } from '@/components/charts';
-import { EmptyState, ErrorNote, Stat } from '@/components/common';
+import { EmptyState, ErrorNote, StatStrip } from '@/components/common';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -23,22 +23,29 @@ export function InstitutionOverviewTab({ orgId }: { orgId: string }) {
   const { kpis, monthlyTrend } = data;
 
   return (
-    <div className="min-w-0 space-y-6">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Stat label="Active Students" value={<span className="tabular-nums">{kpis.students}</span>} hint={`${kpis.departments} active departments`} />
-        <Stat label="Average Score" value={<span className="tabular-nums">{fmtPct(kpis.averageScorePercent)}</span>} hint={`${kpis.completedAttempts} completed attempts`} />
-        <Stat label="Pass Rate" value={<span className="tabular-nums">{fmtPct(kpis.passRatePercent)}</span>} hint={`${kpis.activeBacklogs} active backlogs`} />
-        <Stat label="Attendance Rate" value={<span className="tabular-nums">{fmtPct(kpis.attendanceRatePercent)}</span>} hint={`${kpis.publishedExams} published exams`} />
-        <Stat label="Faculty & Staff" value={<span className="tabular-nums">{kpis.faculty}</span>} />
-        <Stat
-          label="Open Incidents"
-          value={<span className="tabular-nums">{kpis.openIncidents}</span>}
-          hint={`${kpis.recentIncidents30d} logged in 30 days`}
-          tone={kpis.openIncidents > 0 ? 'warning' : undefined}
-        />
-        <Stat label="Active Remedial Plans" value={<span className="tabular-nums">{kpis.activeRemedialPlans}</span>} />
-        <Stat label="Published Exams" value={<span className="tabular-nums">{kpis.publishedExams}</span>} />
-      </div>
+    <div className="min-w-0 space-y-5">
+      <StatStrip
+        items={[
+          { label: 'Active Students', value: kpis.students, hint: `${kpis.departments} active departments` },
+          { label: 'Average Score', value: fmtPct(kpis.averageScorePercent), hint: `${kpis.completedAttempts} completed attempts` },
+          { label: 'Pass Rate', value: fmtPct(kpis.passRatePercent), hint: `${kpis.activeBacklogs} active backlogs` },
+          { label: 'Attendance Rate', value: fmtPct(kpis.attendanceRatePercent), hint: `${kpis.publishedExams} published exams` },
+        ]}
+      />
+
+      <StatStrip
+        items={[
+          { label: 'Faculty & Staff', value: kpis.faculty },
+          {
+            label: 'Open Incidents',
+            value: kpis.openIncidents,
+            hint: `${kpis.recentIncidents30d} logged in 30 days`,
+            tone: kpis.openIncidents > 0 ? 'warning' : undefined,
+          },
+          { label: 'Active Remedial Plans', value: kpis.activeRemedialPlans },
+          { label: 'Published Exams', value: kpis.publishedExams },
+        ]}
+      />
 
       <Card>
         <CardHeader>

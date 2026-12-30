@@ -168,14 +168,15 @@ def main():
                 continue
 
             if mode == "sql_query":
-                # Execute single SELECT/WITH query cleanly (reject multi-statement injection).
-                clean = student_sql.rstrip().rstrip(";").strip()
+                # Execute single SELECT/WITH query cleanly (sqlite3.execute rejects multi-statement SQL natively).
+                clean = student_sql.strip()
+                if clean.endswith(";"):
+                    clean = clean[:-1].strip()
+                if not clean:
+                    out_cases.append({"id": cid, "label": label, "passed": False, "error": "Empty SQL submission."})
+                    continue
                 if not sqlite3.complete_statement(clean + ";"):
                     out_cases.append({"id": cid, "label": label, "passed": False, "error": "Incomplete SQL statement."})
-                    continue
-                if ";" in clean:
-                    # Catch obvious multi-statement attempts; also verify via sqlite3 error check.
-                    out_cases.append({"id": cid, "label": label, "passed": False, "error": "Only a single SELECT/WITH query is allowed."})
                     continue
                 cols, rows, truncated = run_single(clean, con, max_rows)
                 if truncated:
@@ -234,6 +235,8 @@ def main():
                 msg = "Query exceeded execution step limit (possible infinite recursion or Cartesian product)."
             elif "not authorized" in msg.lower():
                 msg = "Disallowed SQL operation in sandbox."
+            elif "one statement at a time" in msg.lower():
+                msg = "Only a single SELECT/WITH query is allowed."
             out_cases.append({"id": cid, "label": label, "passed": False, "error": msg[:300]})
         except Exception as e:
             out_cases.append({"id": cid, "label": label, "passed": False, "error": str(e)[:300]})
@@ -331,6 +334,7 @@ export async function evaluateSqlSubmission(input: SqlSandboxInput): Promise<Sql
         }
       }
     );
+    child.stdin?.on('error', () => {});
     child.stdin?.write(payload);
     child.stdin?.end();
   });

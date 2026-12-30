@@ -29,6 +29,7 @@ import { recordDevice } from '../controls';
 import type { DeviceInfo } from '@repo/assessment-core';
 import { badRequest, HttpError, notFound } from '../errors';
 import { env } from '../env';
+import { logger } from '../logger';
 import { JudgedLanguage, judgeCode, JudgeUnavailableError, languagesOf, StarterCode } from './judge';
 import { enqueueCodingGradeJob } from './judgeQueue';
 
@@ -392,7 +393,7 @@ async function finalize(attempt: AttemptRow, reason: 'manual' | 'timeout' | 'vio
           language: item.language,
         });
       } catch (err) {
-        console.error('Enqueueing coding grade job failed', { attemptId: attempt.id, questionId: item.questionId, error: err instanceof Error ? err.message : String(err) });
+        logger.error('Enqueueing coding grade job failed', { attemptId: attempt.id, questionId: item.questionId, error: err instanceof Error ? err.message : String(err) });
       }
     }
     return asSystem(async (db) => (await db.query<AttemptRow>(`select * from public.test_attempts where id = $1`, [attempt.id])).rows[0]);
@@ -401,7 +402,7 @@ async function finalize(attempt: AttemptRow, reason: 'manual' | 'timeout' | 'vio
     await gradeCodingAnswers(attempt.id);
   } catch (err) {
     // The attempt is safely closed with coding marks pending; staff can regrade.
-    console.error('Grading coding answers failed', { attemptId: attempt.id, error: err instanceof Error ? err.message : String(err) });
+    logger.error('Grading coding answers failed', { attemptId: attempt.id, error: err instanceof Error ? err.message : String(err) });
   }
   return asSystem(async (db) => (await db.query<AttemptRow>(`select * from public.test_attempts where id = $1`, [attempt.id])).rows[0]);
 }
@@ -753,7 +754,7 @@ export async function startAttempt(
     try {
       await recordDevice(userId, client);
     } catch (err) {
-      console.warn('Failed to record device on attempt start:', err instanceof Error ? err.message : String(err));
+      logger.warn('Failed to record device on attempt start', { userId, error: err instanceof Error ? err.message : String(err) });
     }
   }
 
@@ -854,7 +855,7 @@ export async function sweepExpiredAttempts(limit = 50): Promise<number> {
       await finalize(a, 'timeout');
       closed++;
     } catch (err) {
-      console.error('sweepExpiredAttempts failed', { attemptId: a.id, error: err instanceof Error ? err.message : String(err) });
+      logger.error('sweepExpiredAttempts failed', { attemptId: a.id, error: err instanceof Error ? err.message : String(err) });
     }
   }
   return closed;

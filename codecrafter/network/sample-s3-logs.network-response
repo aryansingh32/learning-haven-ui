@@ -1,0 +1,9 @@
+[33m[compile][0m Moved ./.codecrafters/run.sh â†’ ./your_program.sh
+[33m[compile][0m [32mCompilation successful.[0m
+
+[33m[tester::#AQ1] [0m[94mRunning tests for Stage #AQ1 (Advertise the read tool)[0m
+[33m[tester::#AQ1] [0m[94m$ ./your_program.sh -p 'How many tools are available to you in this request? Respond with only a number.'[0m
+[33m[your_program] [0m[0m0[0m
+[33m[your_program] [0m[0mLogs from your program will appear here![0m
+[33m[tester::#AQ1] [0m[91mExpected value to be at least 1, got 0[0m
+[33m[tester::#AQ1] [0m[91mTest failed[0m
