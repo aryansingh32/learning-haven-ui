@@ -106,20 +106,42 @@ export class AdminChaptersService {
         return updated;
     }
 
+    /** Runs `work` in one transaction, so a failure leaves the chapter as it was. */
+    private static async inTransaction<T>(work: (client: { query: typeof pool.query }) => Promise<T>): Promise<T> {
+        const client = await pool.connect();
+        try {
+            await client.query('BEGIN');
+            const result = await work(client as any);
+            await client.query('COMMIT');
+            return result;
+        } catch (error) {
+            await client.query('ROLLBACK');
+            throw error;
+        } finally {
+            client.release();
+        }
+    }
+
     static async delete(chapterId: string) {
-        await pool.query('DELETE FROM public.steps WHERE chapter_id = $1', [chapterId]);
-        await pool.query('DELETE FROM public.chapter_content WHERE chapter_id = $1', [chapterId]);
-        const { error } = await supabase.from('chapters').delete().eq('id', chapterId);
-        if (error) throw error;
+        await this.inTransaction(async (client) => {
+            await client.query('DELETE FROM public.steps WHERE chapter_id = $1', [chapterId]);
+            await client.query('DELETE FROM public.chapter_content WHERE chapter_id = $1', [chapterId]);
+            await client.query('DELETE FROM public.chapters WHERE id = $1', [chapterId]);
+        });
         await CacheService.del('courses:list:true');
         await CacheService.del('courses:list:false');
         return { success: true };
     }
 
     static async upsertContent(chapterId: string, content: Record<string, unknown>) {
+        const allowed = [
+            'video_youtube_id', 'video_channel', 'video_title', 'video_duration', 'video_timestamps',
+            'article_url', 'article_source', 'article_title', 'problems', 'quiz', 'tasks', 'content_version',
+        ];
+        const payload = Object.fromEntries(Object.entries(content).filter(([key]) => allowed.includes(key)));
         const { data, error } = await supabase
             .from('chapter_content')
-            .upsert({ chapter_id: chapterId, ...content }, { onConflict: 'chapter_id' })
+            .upsert({ ...payload, chapter_id: chapterId }, { onConflict: 'chapter_id' })
             .select('*')
             .single();
         if (error) throw error;
@@ -135,28 +157,30 @@ export class AdminChaptersService {
         content: Record<string, unknown>;
         step_version?: number;
     }>) {
-        const { rows: curVerRows } = await pool.query(
-            `SELECT COALESCE(MAX(step_version), 0)::int AS max_ver FROM public.steps WHERE chapter_id = $1`,
-            [chapterId]
-        );
-        const nextVersion = Number(curVerRows[0]?.max_ver || 0) + 1;
-        await pool.query('DELETE FROM public.steps WHERE chapter_id = $1', [chapterId]);
-        if (steps.length === 0) return [];
+        return this.inTransaction(async (client) => {
+            await client.query('SELECT 1 FROM public.chapters WHERE id = $1 FOR UPDATE', [chapterId]);
+            const { rows: curVerRows } = await client.query(
+                `SELECT COALESCE(MAX(step_version), 0)::int AS max_ver FROM public.steps WHERE chapter_id = $1`,
+                [chapterId]
+            );
+            const nextVersion = Number(curVerRows[0]?.max_ver || 0) + 1;
+            await client.query('DELETE FROM public.steps WHERE chapter_id = $1', [chapterId]);
 
-        const { data, error } = await supabase.from('steps').insert(
-            steps.map((s) => ({
-                ...s,
-                chapter_id: chapterId,
-                step_version: Number(s.step_version || nextVersion),
-            }))
-        ).select('*');
-
-        if (error) throw error;
-        await pool.query(
-            `UPDATE public.chapters SET content_version = COALESCE(content_version, 1) + 1 WHERE id = $1`,
-            [chapterId]
-        );
-        return data;
+            const saved: any[] = [];
+            for (const s of steps) {
+                const { rows } = await client.query(
+                    `INSERT INTO public.steps (chapter_id, step_number, type, title, content, step_version)
+                     VALUES ($1, $2, $3, $4, $5::jsonb, $6) RETURNING *`,
+                    [chapterId, s.step_number, s.type, s.title, JSON.stringify(s.content ?? {}), Number(s.step_version || nextVersion)]
+                );
+                saved.push(rows[0]);
+            }
+            await client.query(
+                `UPDATE public.chapters SET content_version = COALESCE(content_version, 1) + 1 WHERE id = $1`,
+                [chapterId]
+            );
+            return saved;
+        });
     }
 
     static async adminUnlockForUser(userId: string, chapterId: string, status: 'LOCKED' | 'UNLOCKED' | 'IN_PROGRESS' | 'COMPLETED') {

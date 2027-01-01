@@ -3,6 +3,9 @@
  */
 import { judge0Memory, judgeSolution, peakKbFromStatus } from '..';
 
+// The local runner is an explicit development opt-in.
+process.env.FORGE_ALLOW_LOCAL_CODE_EXEC = 'true';
+
 const tests = [{ input: 'n = 3', expected: '3', isSample: true }];
 
 describe('memory used by a run', () => {

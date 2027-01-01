@@ -19,7 +19,7 @@ import { clientOf } from '../controls';
 import { asSystem, asUser } from '../db';
 import { badRequest, HttpError, notFound } from '../errors';
 import { requireAnyPermission } from '../permissions';
-import { assertAttemptDevice, getAttemptView, saveAnswer } from '../services/attempts';
+import { assertAttemptDevice, assertNotPaused, getAttemptView, saveAnswer, visibleQuestionIds } from '../services/attempts';
 import { JUDGED_LANGUAGES } from '../services/judge';
 import { getQueueOverview, GradeJobStatus, requeueFailedJob } from '../services/judgeQueue';
 
@@ -112,6 +112,7 @@ deliveryRouter.put('/attempts/:attemptId/scratchpad', async (req, res) => {
   const body = scratchpadBody.parse(req.body ?? {});
   const attempt = await loadOwnedAttempt(userId, attemptId, optionalOrgIdParam(req));
   const guarded = await assertAttemptDevice(userId, attemptId, clientOf(req));
+  if (guarded.status === 'in_progress') assertNotPaused(guarded);
   if (guarded.status !== 'in_progress' || new Date(attempt.expires_at) <= new Date()) {
     throw new HttpError(409, 'This attempt has ended; scratchpad is read-only.');
   }
@@ -158,6 +159,8 @@ deliveryRouter.post('/attempts/:attemptId/sync-batch', async (req, res) => {
   const attemptId = uuid.parse(req.params.attemptId);
   const { items } = syncBatchBody.parse(req.body ?? {});
   const attempt = await loadOwnedAttempt(userId, attemptId, optionalOrgIdParam(req));
+  // Paused: refuse the whole batch so the page keeps every answer queued.
+  if (attempt.status === 'in_progress') assertNotPaused(await assertAttemptDevice(userId, attemptId, clientOf(req)));
   if (attempt.status !== 'in_progress' || new Date(attempt.expires_at) <= new Date()) {
     throw new HttpError(409, 'This attempt has already been submitted.');
   }
@@ -213,6 +216,8 @@ deliveryRouter.post('/attempts/:attemptId/sync-batch', async (req, res) => {
       synced++;
       results.push({ questionId: item.questionId, status: 'saved', answerStatus: saved.status });
     } catch (err) {
+      // Paused part-way: fail the batch so the page keeps the rest queued.
+      if (err instanceof HttpError && err.code === 'ATTEMPT_PAUSED') throw err;
       if (err instanceof HttpError && err.status === 409) {
         closed = true;
         results.push({ questionId: item.questionId, status: 'closed', message: err.message });
@@ -350,6 +355,7 @@ deliveryRouter.post('/attempts/:attemptId/question-timer/:questionId', async (re
   const body = startTimerBody.parse(req.body ?? {});
   const attempt = await loadOwnedAttempt(userId, attemptId, optionalOrgIdParam(req));
   const guarded = await assertAttemptDevice(userId, attemptId, clientOf(req));
+  if (guarded.status === 'in_progress') assertNotPaused(guarded);
   if (guarded.status !== 'in_progress' || new Date(attempt.expires_at) <= new Date()) {
     throw new HttpError(409, 'This attempt has ended.');
   }
@@ -400,6 +406,7 @@ deliveryRouter.post('/attempts/:attemptId/language', async (req, res) => {
   const { language } = languageBody.parse(req.body ?? {});
   const attempt = await loadOwnedAttempt(userId, attemptId, optionalOrgIdParam(req));
   const guarded = await assertAttemptDevice(userId, attemptId, clientOf(req));
+  if (guarded.status === 'in_progress') assertNotPaused(guarded);
   if (guarded.status !== 'in_progress' || new Date(attempt.expires_at) <= new Date()) {
     throw new HttpError(409, 'This attempt has ended.');
   }
@@ -418,10 +425,12 @@ deliveryRouter.post('/attempts/:attemptId/language', async (req, res) => {
         [attemptId]
       )
     ).rows;
+    // Timed sections: never send wording for a section that isn't open.
+    const visible = visibleQuestionIds(guarded);
     const questionIds = dealtQuestionIds(
       attempt,
       snapRows.map((s) => s.question_id)
-    );
+    ).filter((id) => !visible || visible.has(id));
     const sourceMeta = (
       await db.query<{
         id: string;
@@ -617,6 +626,7 @@ deliveryRouter.post('/attempts/:attemptId/adaptive-next', async (req, res) => {
   const { currentQuestionId } = adaptiveNextBody.parse(req.body ?? {});
   const attempt = await loadOwnedAttempt(userId, attemptId, optionalOrgIdParam(req));
   const guarded = await assertAttemptDevice(userId, attemptId, clientOf(req));
+  if (guarded.status === 'in_progress') assertNotPaused(guarded);
   if (guarded.status !== 'in_progress' || new Date(attempt.expires_at) <= new Date()) {
     throw new HttpError(409, 'This attempt has ended.');
   }

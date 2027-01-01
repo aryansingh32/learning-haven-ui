@@ -88,6 +88,10 @@ export function asUser<T>(userId: string, fn: (c: PoolClient) => Promise<T>): Pr
     await c.query(`select set_config('request.jwt.claims', $1, true)`, [
       JSON.stringify({ sub: userId, role: 'authenticated' }),
     ]);
+    // Marks and re-evaluations are hidden from students' own direct (PostgREST)
+    // reads; this marks the query as coming from this API, which applies the
+    // release rules. PostgREST clients cannot set it.
+    await c.query(`select set_config('app.campus_api', 'on', true)`);
     await c.query('set local role authenticated');
   }, fn);
 }

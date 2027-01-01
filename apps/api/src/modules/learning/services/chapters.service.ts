@@ -260,6 +260,13 @@ export class ChaptersService {
                 ? targetLesson.solution_files
                 : content.solution_files) || {};
 
+        const workspaceConfig = targetLesson?.workspace_config || content.workspace_config;
+        if (workspaceConfig?.allow_solution_reveal === false) {
+            const err = new Error('The reference solution is not available for this challenge.') as any;
+            err.statusCode = 403;
+            throw err;
+        }
+
         if (!Object.keys(solutionFiles).length) {
             const err = new Error('No reference solution available for this lesson yet.') as any;
             err.statusCode = 404;
@@ -381,7 +388,7 @@ export class ChaptersService {
                    challenge_attempts = COALESCE(public.user_chapter_progress.challenge_attempts, 0) + 1,
                    last_run_category = $5,
                    steps_completed = CASE
-                     WHEN $4 THEN ARRAY(SELECT DISTINCT x FROM unnest(COALESCE(public.user_chapter_progress.steps_completed, '{}'::uuid[]) || ARRAY[$6::uuid]) AS x)
+                     WHEN $4 THEN ARRAY(SELECT DISTINCT x FROM unnest(COALESCE(public.user_chapter_progress.steps_completed, '{}'::text[]) || ARRAY[$6::text]) AS x)
                      ELSE public.user_chapter_progress.steps_completed
                    END,
                    updated_at = $7`,
@@ -839,7 +846,54 @@ export class ChaptersService {
         }
     }
 
+    /** True once the server graded this project_stage step's Build stage as passed. */
+    private static async projectStagePassed(
+        userId: string,
+        chapterId: string,
+        content: Record<string, any> | null | undefined,
+    ): Promise<boolean> {
+        const { rows } = await pool.query(
+            `SELECT 1
+               FROM public.build_enrollments e
+               JOIN public.build_stages s ON s.program_id = e.program_id
+               JOIN public.apprenticeship_programs p ON p.id = e.program_id
+               JOIN public.chapters c ON c.id = $2
+              WHERE e.user_id = $1 AND e.deleted_at IS NULL
+                AND s.stage_number = ANY(e.completed_stages)
+                AND (s.id = c.project_stage_id
+                     OR (p.slug = $3 AND s.stage_number = COALESCE($4::int, c.chapter_number)))
+              LIMIT 1`,
+            [userId, chapterId, content?.program_slug || null, Number(content?.stage_number) || null]
+        );
+        return rows.length > 0;
+    }
+
+    /** Only a step of this chapter, and never one the server's graders own. */
+    private static async assertStepCompletable(userId: string, chapterId: string, stepId: string) {
+        const { rows } = await pool.query(
+            'SELECT type, content FROM public.steps WHERE id::text = $1 AND chapter_id = $2',
+            [stepId, chapterId]
+        );
+        const step = rows[0];
+        if (!step) throw Object.assign(new Error('Step not found in this chapter'), { statusCode: 404 });
+
+        let passed = true;
+        if (step.type === 'project_stage') {
+            passed = await ChaptersService.projectStagePassed(userId, chapterId, step.content);
+        } else if (step.type === 'challenge') {
+            const progress = await pool.query(
+                'SELECT challenge_passed FROM public.user_chapter_progress WHERE user_id = $1 AND chapter_id = $2',
+                [userId, chapterId]
+            );
+            passed = progress.rows[0]?.challenge_passed === true;
+        }
+        if (!passed) {
+            throw Object.assign(new Error('Pass this step on the server before marking it complete'), { statusCode: 403 });
+        }
+    }
+
     static async updateStepProgress(userId: string, chapterId: string, stepId: string) {
+        await ChaptersService.assertStepCompletable(userId, chapterId, stepId);
         try {
             const { data: existing, error: fetchError } = await supabase
                 .from('user_chapter_progress')
@@ -914,9 +968,12 @@ export class ChaptersService {
             const completedStepSet = new Set<string>(Array.isArray(progress.steps_completed) ? progress.steps_completed : []);
 
             const challengeOk = !hasChallengeStep || progress.challenge_passed === true;
-            const projectOk = !hasProjectStep || stepsList
-                .filter((s: any) => s.type === 'project_stage')
-                .every((s: any) => completedStepSet.has(s.id));
+            let projectOk = true;
+            for (const s of stepsList.filter((row: any) => row.type === 'project_stage')) {
+                // Rows written before steps were server-checked can't be trusted on their own.
+                projectOk = projectOk && completedStepSet.has(s.id)
+                    && await ChaptersService.projectStagePassed(userId, chapterId, s.content);
+            }
             const taskOk = hasProjectStep
                 ? projectOk
                 : (progress.tasks_completed || 0) >= 1 || (!hasTaskStep && !hasProjectStep);

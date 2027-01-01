@@ -46,6 +46,7 @@ import { asSystem, asUser, Db } from '../db';
 import { badRequest, conflict, forbidden, HttpError, notFound } from '../errors';
 import { hasPermission, requireAnyPermission } from '../permissions';
 import { assertAttemptDevice, forceSubmitAttempt } from '../services/attempts';
+import { pauseAttempts, resumeAttempts } from '../services/clock';
 
 export const securityRouter = Router({ mergeParams: true });
 
@@ -64,7 +65,6 @@ const REVISION_MIN_INTERVAL_MS = 2_000;
 const MAX_REVISIONS_PER_QUESTION = 50;
 const MAX_REVISIONS_PER_ATTEMPT = 500;
 const ACTIVE_SESSION_HIJACK_WINDOW_MS = 2 * 60_000;
-const MAX_RESUME_PAUSE_SECONDS = 4 * 60 * 60;
 const MAX_SIMILARITY_QUESTIONS = 20;
 const MAX_SIMILARITY_CHARS = 25_000;
 const MAX_SIMILARITY_PAIRS_PER_Q = 2_000;
@@ -1414,31 +1414,10 @@ securityRouter.post('/attempts/:attemptId/actions', async (req, res) => {
     if (attempt.status !== 'in_progress') throw conflict('Only in-progress attempts can be terminated.');
   } else if (body.action === 'pause') {
     if (attempt.status !== 'in_progress') throw conflict('Only in-progress attempts can be paused.');
-    await asSystem((db) =>
-      db.query(
-        `update public.test_attempts
-            set paused_at = coalesce(paused_at, now()),
-                paused_by = $2
-          where id = $1 and org_id = $3 and status = 'in_progress'`,
-        [attemptId, userId, orgId],
-      ),
-    );
+    await asSystem((db) => pauseAttempts(db, [attemptId], userId));
   } else if (body.action === 'resume') {
     if (attempt.status !== 'in_progress') throw conflict('Only in-progress attempts can be resumed.');
-    await asSystem((db) =>
-      db.query(
-        `update public.test_attempts
-            set expires_at = case
-                  when paused_at is not null
-                    then expires_at + (least($3::numeric, greatest(0::numeric, extract(epoch from (now() - paused_at)))) * interval '1 second')
-                  else expires_at
-                end,
-                paused_at = null,
-                paused_by = null
-          where id = $1 and org_id = $2 and status = 'in_progress'`,
-        [attemptId, orgId, MAX_RESUME_PAUSE_SECONDS],
-      ),
-    );
+    await asSystem((db) => resumeAttempts(db, [attemptId]));
   }
 
   // Record audit row before terminating so RLS/audit failures never leave an unaudited force submit.

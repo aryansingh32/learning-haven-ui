@@ -1,6 +1,6 @@
 import dns from 'node:dns/promises';
 import net from 'node:net';
-import { chromium, Browser, Page } from 'playwright-core';
+import { chromium, Browser, BrowserContext, Page, Route } from 'playwright-core';
 import logger from '../../config/logger';
 import type { Journey, JourneyStep, GateResult, VibeVerificationResult } from './types';
 
@@ -322,14 +322,57 @@ async function captureScreenshot(page: Page): Promise<string | null> {
   }
 }
 
-async function installNetworkGuard(
-  page: Page,
+export async function installNetworkGuard(
+  context: BrowserContext,
   baseUrl: URL,
   opts: { enforcePublicNetwork: boolean; lookupFn: DnsLookupFn }
 ): Promise<void> {
   const checkedHosts = new Map<string, { allowed: boolean; expiresAt: number }>();
 
-  await page.route('**/*', async (route) => {
+  const assertAllowed = async (url: string) => {
+    validateSubmissionUrl(url);
+    await assertPublicHostname(normalizeHostname(new URL(url).hostname), opts.lookupFn);
+  };
+
+  // Playwright does not call the route handler again for redirect hops, so
+  // every hop is fetched and checked here.
+  const forward = async (route: Route) => {
+    const navigation = route.request().isNavigationRequest();
+    let url = route.request().url();
+    let response = await route.fetch({ maxRedirects: 0 });
+    for (let hops = 0; response.status() >= 300 && response.status() < 400; hops += 1) {
+      const location = response.headers()['location'];
+      if (!location) break;
+      url = new URL(location, url).toString();
+      await assertAllowed(url);
+      if (hops >= 5 || route.request().method() === 'PUT' || [307, 308].includes(response.status()) && route.request().method() !== 'GET') {
+        throw new Error('Redirect not allowed');
+      }
+      if (navigation) {
+        // A fresh navigation keeps the page's URL right and is checked again.
+        const target = url.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+        return route.fulfill({
+          status: 200,
+          headers: { ...response.headers(), 'content-type': 'text/html', location: '' },
+          body: `<meta http-equiv="refresh" content="0;url=${target}">`,
+        });
+      }
+      response = await route.fetch({ url, maxRedirects: 0, method: 'GET' });
+    }
+    return route.fulfill({ response });
+  };
+
+  await context.routeWebSocket(/.*/, async (socket) => {
+    try {
+      const url = new URL(socket.url().replace(/^ws/, 'http'));
+      if (opts.enforcePublicNetwork || url.origin !== baseUrl.origin) await assertAllowed(url.toString());
+      socket.connectToServer();
+    } catch {
+      await socket.close();
+    }
+  });
+
+  await context.route('**/*', async (route) => {
     const req = route.request();
     const rawUrl = req.url();
     let reqUrl: URL;
@@ -362,11 +405,11 @@ async function installNetworkGuard(
       const now = Date.now();
       const cached = !req.isNavigationRequest() ? checkedHosts.get(hostname) : undefined;
       if (cached && cached.expiresAt > now) {
-        return cached.allowed ? route.continue() : route.abort('blockedbyclient');
+        return cached.allowed ? await forward(route) : route.abort('blockedbyclient');
       }
       await assertPublicHostname(hostname, opts.lookupFn);
       checkedHosts.set(hostname, { allowed: true, expiresAt: now + 10_000 });
-      return route.continue();
+      return await forward(route);
     } catch {
       checkedHosts.set(hostname, { allowed: false, expiresAt: Date.now() + 10_000 });
       return route.abort('blockedbyclient');
@@ -381,7 +424,8 @@ async function runJourney(
   opts: { enforcePublicNetwork: boolean; lookupFn: DnsLookupFn }
 ): Promise<GateResult> {
   const steps = journey.steps || [];
-  const context = await browser.newContext({ viewport: SCREENSHOT_VIEWPORT });
+  // Service workers would make requests the guard never sees.
+  const context = await browser.newContext({ viewport: SCREENSHOT_VIEWPORT, serviceWorkers: 'block' });
   const page = await context.newPage();
   let stepsPassed = 0;
   let failureStep: string | undefined;
@@ -389,7 +433,7 @@ async function runJourney(
   let screenshotUrl: string | null = null;
 
   try {
-    await installNetworkGuard(page, baseUrl, opts);
+    await installNetworkGuard(context, baseUrl, opts);
     for (const step of steps) {
       try {
         await runStep(page, step, baseUrl, opts);
@@ -397,7 +441,8 @@ async function runJourney(
       } catch (err) {
         failureStep = step.label || `${step.action} ${step.target || ''}`.trim();
         failureReason = err instanceof Error ? err.message.split('\n')[0] : String(err);
-        screenshotUrl = await captureScreenshot(page);
+        // Never hand back a picture of some other site.
+        screenshotUrl = new URL(page.url()).origin === baseUrl.origin ? await captureScreenshot(page) : null;
         break;
       }
     }

@@ -4,11 +4,11 @@ export interface Problem {
     id: string;
     title: string;
     slug: string;
-    difficulty: 'Easy' | 'Medium' | 'Hard';
+    difficulty: 'easy' | 'medium' | 'hard';
     category_id: string;
     description: string;
     test_cases: any[];
-    code_templates: any[];
+    starter_code: Record<string, string>;
     is_premium: boolean;
     created_at: string;
 }
@@ -34,8 +34,8 @@ export const problemsService = {
         return response.data;
     },
 
-    getProblem: async (slug: string): Promise<Problem> => {
-        const response = await api.get<Problem>(`/problems/${slug}`);
+    getProblem: async (id: string): Promise<Problem> => {
+        const response = await api.get<Problem>(`/admin/problems/${id}`);
         return response.data;
     },
 

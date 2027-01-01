@@ -130,7 +130,9 @@ export class ApprenticeshipAdminService {
   }
 
   static async getAnalytics(programId?: string) {
-    const programFilter = programId ? `and ae.program_id = '${programId}'` : '';
+    // programId comes from the query string: it is always bound, never spliced into the SQL.
+    const params = programId ? [programId] : [];
+    const programFilter = programId ? 'and ae.program_id = $1' : '';
     const [funnel, dropoff, aiQueries, qualityDistribution] = await Promise.all([
       pool.query(`
         select
@@ -142,17 +144,17 @@ export class ApprenticeshipAdminService {
           count(*) filter (where completed_projects >= 5)::int as certified
         from apprenticeship_enrollments ae
         where 1 = 1 ${programFilter}
-      `),
+      `, params),
       pool.query(`
         select ap.title, ap.project_number,
                count(app.id) filter (where app.status in ('in_progress','passed'))::int as started,
                count(app.id) filter (where app.status = 'passed')::int as passed
         from apprenticeship_projects ap
         left join apprenticeship_project_progress app on app.project_id = ap.id
-        ${programId ? `where ap.program_id = '${programId}'` : ''}
+        ${programId ? 'where ap.program_id = $1' : ''}
         group by ap.id
         order by ap.project_number
-      `),
+      `, params),
       supabase
         .from('apprenticeship_events')
         .select('event_data, project_id')
@@ -165,9 +167,9 @@ export class ApprenticeshipAdminService {
                max(code_quality_score)::int as max
         from apprenticeship_submissions
         where code_quality_score is not null
-        ${programId ? `and project_id in (select id from apprenticeship_projects where program_id = '${programId}')` : ''}
+        ${programId ? 'and project_id in (select id from apprenticeship_projects where program_id = $1)' : ''}
         group by project_id
-      `),
+      `, params),
     ]);
 
     return {

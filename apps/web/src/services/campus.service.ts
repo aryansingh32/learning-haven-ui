@@ -24,15 +24,17 @@ client.interceptors.request.use(async (config: InternalAxiosRequestConfig) => {
 
 export class CampusApiError extends Error {
   status?: number;
-  constructor(message: string, status?: number) {
+  code?: string;
+  constructor(message: string, status?: number, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
 client.interceptors.response.use(
   (res) => res.data,
-  async (error: AxiosError<{ error?: string }>) => {
+  async (error: AxiosError<{ error?: string; code?: string }>) => {
     const config = error.config as (InternalAxiosRequestConfig & { _retry?: boolean }) | undefined;
     const status = error.response?.status;
     if (status === 401 && config && !config._retry && getRefreshToken()) {
@@ -45,7 +47,7 @@ client.interceptors.response.use(
     }
     const message = error.response?.data?.error
       || (error.code === 'ERR_NETWORK' ? 'Couldn’t reach Forge Campus. Check your connection and try again.' : error.message);
-    return Promise.reject(new CampusApiError(message, status));
+    return Promise.reject(new CampusApiError(message, status, error.response?.data?.code));
   }
 );
 
@@ -195,6 +197,7 @@ export interface AttemptView {
   startedAt: string;
   expiresAt: string;
   serverNow: string;
+  pausedAt?: string | null;
   proctoring: ProctoringPolicy;
   violationCount: number;
   questions: ExamQuestion[];
@@ -373,7 +376,10 @@ export const uploadSnapshot = (attemptId: string, image: string): Promise<{ save
   client.post(`/my/attempts/${attemptId}/snapshots`, { image });
 
 /** "Still here" ping so invigilators can see who has dropped off. */
-export const campusHeartbeat = (attemptId: string): Promise<{ status: 'in_progress' | 'completed'; expiresAt: string }> =>
+export const campusHeartbeat = (attemptId: string): Promise<{
+  status: 'in_progress' | 'completed'; expiresAt: string; serverNow: string;
+  currentSection: { index: number; endsAt: string } | null; pausedAt: string | null;
+}> =>
   client.post(`/my/attempts/${attemptId}/heartbeat`);
 
 /** Finish the current timed section early; returns the next section (or the result after the last). */

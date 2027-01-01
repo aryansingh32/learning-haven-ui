@@ -37,6 +37,7 @@ function releaseProgressChannel(userId: string) {
 }
 
 export type CourseChapter = {
+  xp_reward?: number;
   id: string;
   chapter_number: number;
   title: string;

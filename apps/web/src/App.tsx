@@ -2,12 +2,13 @@ import { MotionConfig } from "framer-motion";
 import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from "react-router-dom";
 import { SiteConfigProvider } from "@/context/SiteConfigContext";
 import { initErrorTracking } from "@/lib/analytics";
 import { Component, type ErrorInfo, type ReactNode, lazy, Suspense, useLayoutEffect } from "react";
-import { AuthProvider } from "@/context/AuthContext";
+import { AuthProvider, useAuth } from "@/context/AuthContext";
 import { SystemStatusProvider } from "@/features/system/SystemStatus";
 import { CheckoutProvider } from "@/features/checkout/CheckoutProvider";
 
@@ -177,6 +178,22 @@ function PageLoader() {
   );
 }
 
+/**
+ * Query keys are not per account, and a session that ends without a page load
+ * would leave the last account's data cached for whoever signs in next.
+ */
+function ResetCacheOnAccountChange() {
+  const { user } = useAuth();
+  const client = useQueryClient();
+  const previous = useRef<string | null>(null);
+  useEffect(() => {
+    const id = user?.id ?? null;
+    if (previous.current && previous.current !== id) client.clear();
+    previous.current = id;
+  }, [user?.id, client]);
+  return null;
+}
+
 const App = () => (
   <MotionConfig reducedMotion="user">
   <QueryClientProvider client={queryClient}>
@@ -187,6 +204,7 @@ const App = () => (
         <BrowserRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
         <ScrollToTop />
         <AuthProvider>
+          <ResetCacheOnAccountChange />
           {/* BH-002: Suspense boundary required for all React.lazy() components */}
           <SystemStatusProvider>
           <CheckoutProvider>

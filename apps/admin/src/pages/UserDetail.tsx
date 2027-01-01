@@ -419,9 +419,10 @@ const UserDetail = () => {
                                         <SelectTrigger><SelectValue placeholder="Select plan..." /></SelectTrigger>
                                         <SelectContent>
                                             <SelectItem value="free">Free</SelectItem>
-                                            <SelectItem value="basic">Basic</SelectItem>
+                                            <SelectItem value="path_pack">Path Pack</SelectItem>
                                             <SelectItem value="pro">Pro</SelectItem>
-                                            <SelectItem value="ultra">Ultra</SelectItem>
+                                            <SelectItem value="super">Super</SelectItem>
+                                            <SelectItem value="career_accelerator">Career Accelerator</SelectItem>
                                         </SelectContent>
                                     </Select>
                                 </div>

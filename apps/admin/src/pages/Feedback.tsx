@@ -97,8 +97,9 @@ const Feedback = () => {
                                                     >
                                                         <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
                                                         <SelectContent>
-                                                            <SelectItem value="pending">Pending</SelectItem>
-                                                            <SelectItem value="reviewed">Reviewed</SelectItem>
+                                                            <SelectItem value="new">New</SelectItem>
+                                                            <SelectItem value="read">Read</SelectItem>
+                                                            <SelectItem value="in_progress">In progress</SelectItem>
                                                             <SelectItem value="resolved">Resolved</SelectItem>
                                                             <SelectItem value="dismissed">Dismissed</SelectItem>
                                                         </SelectContent>

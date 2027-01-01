@@ -3,6 +3,7 @@ import { learningService } from '../api/learning.service';
 import { CheckCircle2, Loader2, RotateCcw } from 'lucide-react';
 import { toast } from 'sonner';
 import { ChapterCta } from './ChapterCta';
+import { readDraft, writeDraft } from '@/lib/userStorage';
 
 interface Task {
   title: string;
@@ -34,8 +35,7 @@ export const TaskSection: React.FC<TaskSectionProps> = ({
   const draftTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
-    const saved = localStorage.getItem(storageKey);
-    if (saved) setNotes(saved);
+    setNotes(readDraft(storageKey) ?? '');
     setCompleted(isCompleted);
     setEditing(false);
     setDraftSaved(false);
@@ -50,7 +50,11 @@ export const TaskSection: React.FC<TaskSectionProps> = ({
     const val = e.target.value;
     setNotes(val);
     // Save to localStorage immediately for fast restore
-    localStorage.setItem(storageKey, val);
+    try {
+      writeDraft(storageKey, val);
+    } catch {
+      /* storage full or blocked: the server draft below still runs */
+    }
     setDraftSaved(false);
 
     // BH-009: Debounce server-side draft save (1.5s after last keystroke)

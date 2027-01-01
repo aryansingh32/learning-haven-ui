@@ -5,6 +5,7 @@
 import { asSystem, Db } from '../db';
 import { env } from '../env';
 import { logger } from '../logger';
+import { publishDueResults, releasedToStudent } from './publication';
 
 export type NotificationKind =
   | 'test_assigned' | 'test_closing' | 'result_released' | 'feedback' | 'course_assigned' | 'course_due'
@@ -165,13 +166,7 @@ export async function runScheduler() {
   });
   // W9: release scheduled results whose scheduled_for has arrived.
   const scheduledResultsReleased = await asSystem(async (db) => {
-    const { rows } = await db.query<{ assignment_id: string }>(
-      `update campus.result_publications
-          set status = 'published', published_at = coalesce(published_at, now()), updated_at = now()
-        where status = 'scheduled' and scheduled_for is not null and scheduled_for <= now()
-        returning assignment_id`
-    );
-    return rows.length;
+    return publishDueResults(db);
   }).catch((err) => {
     logger.error('Scheduled result publication sweep failed', { error: err instanceof Error ? err.message : String(err) });
     return 0;
@@ -235,17 +230,16 @@ export async function notifyCourseAssigned(courseAssignmentId: string) {
 
 /** An evaluator marked or commented on a student's attempt. Keyed per revision so edits re-notify. */
 export async function notifyFeedback(attemptId: string, revisionKey?: string) {
-  const { resultsReleased } = await import('./attempts');
   return asSystem(async (db) => {
     const t = (await db.query<{
-      user_id: string; org_id: string; title: string;
+      user_id: string; org_id: string; title: string; assignment_id: string;
       result_release: 'immediately' | 'after_close' | 'manual';
       closes_at: string; results_released_at: string | null;
     }>(
-      `select t.user_id, t.org_id, a.title, a.result_release, a.closes_at, a.results_released_at
+      `select t.user_id, t.org_id, t.assignment_id, a.title, a.result_release, a.closes_at, a.results_released_at
          from public.test_attempts t join campus.assignments a on a.id = t.assignment_id
         where t.id = $1`, [attemptId])).rows[0];
-    if (!t || !resultsReleased(t)) return 0;
+    if (!t || !(await releasedToStudent(db, t.user_id, [{ ...t, id: t.assignment_id }])).has(t.assignment_id)) return 0;
     const key = revisionKey ? `feedback:${attemptId}:${revisionKey}` : `feedback:${attemptId}`;
     return notify([t.user_id], { orgId: t.org_id, kind: 'feedback', title: `Feedback on ${t.title}`,
       body: 'Your evaluator marked your answers. Your score may have changed.', link: `/college/attempts/${attemptId}`, dedupeKey: key }, db);

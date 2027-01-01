@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import { Request, Response } from 'express';
 import { ProgramsService } from './programs.service';
 import { ProjectsService } from './projects.service';
@@ -484,7 +485,11 @@ export class ApprenticeshipController {
 
   static async adminAnalytics(req: Request, res: Response) {
     try {
-      const analytics = await ApprenticeshipAdminService.getAnalytics(req.query.programId as string | undefined);
+      const programId = req.query.programId || undefined;
+      if (programId !== undefined && !z.string().uuid().safeParse(programId).success) {
+        return res.status(400).json(fail('programId must be a UUID', 'E_ADMIN_ANALYTICS_400'));
+      }
+      const analytics = await ApprenticeshipAdminService.getAnalytics(programId as string | undefined);
       res.json(ok({ analytics }));
     } catch (error) {
       logger.error('Error in adminAnalytics:', error);

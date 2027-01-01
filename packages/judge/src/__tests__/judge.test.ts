@@ -4,6 +4,9 @@
  */
 import { declaredJsFunctions, functionHint, judgeSolution as judgeWith, JudgeConfig, JudgeRequest, JudgeTest, JudgeUnavailableError, parseMarked, pythonHarness, wrapJavaCode } from '..';
 
+// The local runner is an explicit development opt-in.
+process.env.FORGE_ALLOW_LOCAL_CODE_EXEC = 'true';
+
 const LOCAL: JudgeConfig = { environment: 'test' };
 const judgeSolution = (req: JudgeRequest) => judgeWith(req, LOCAL);
 

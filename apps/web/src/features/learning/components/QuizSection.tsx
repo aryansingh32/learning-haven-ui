@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { ChapterCta } from './ChapterCta';
 import { api } from '@/services/api.svc';
+import { readDraft, writeDraft, removeDraft } from '@/lib/userStorage';
 
 export interface QuizQuestion {
   q?: string;
@@ -93,7 +94,7 @@ export const QuizSection: React.FC<QuizSectionProps> = ({
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(storageKey);
+      const raw = readDraft(storageKey);
       if (raw && phase === 'form') {
         const parsed = JSON.parse(raw) as {
           answers?: Record<number, number>;
@@ -125,7 +126,7 @@ export const QuizSection: React.FC<QuizSectionProps> = ({
     nextCurrent: number
   ) => {
     try {
-      localStorage.setItem(
+      writeDraft(
         storageKey,
         JSON.stringify({ answers: nextAnswers, submitted: isSubmitted, current: nextCurrent })
       );
@@ -206,7 +207,7 @@ export const QuizSection: React.FC<QuizSectionProps> = ({
     setPhase('form');
     setCheckResults({});
     try {
-      localStorage.removeItem(storageKey);
+      removeDraft(storageKey);
     } catch {
       /* ignore */
     }

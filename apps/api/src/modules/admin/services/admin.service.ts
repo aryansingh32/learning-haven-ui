@@ -1,7 +1,8 @@
-import { supabase } from '../../../config/database';
+import { supabase, pool } from '../../../config/database';
 import { CacheService } from '../../core/services/cache.service';
 import { UsersService } from '../../auth/services/users.service';
 import logger from '../../../config/logger';
+import type { ProblemInput } from '../schemas/content.schemas';
 
 
 export class AdminService {
@@ -196,8 +197,9 @@ export class AdminService {
 
             // Log the action
             await this.createAuditLog(adminId, 'update_role', {
-                target_user: targetUserId,
-                new_role: newRole,
+                resource_type: 'user',
+                resource_id: targetUserId,
+                new_value: { role: newRole },
             });
 
             await CacheService.delPattern(`user:${targetUserId}:*`);
@@ -222,7 +224,8 @@ export class AdminService {
             if (error) throw error;
 
             await this.createAuditLog(adminId, banned ? 'ban_user' : 'unban_user', {
-                target_user: targetUserId,
+                resource_type: 'user',
+                resource_id: targetUserId,
             });
 
             await CacheService.delPattern(`user:${targetUserId}:*`);
@@ -236,41 +239,88 @@ export class AdminService {
 
     // ── Content Management ──────────────────────────────────
 
+    /** Everything the editor needs, by id (the public route is by slug and hides tests). */
+    static async getProblem(problemId: string) {
+        const { rows: [problem] } = await pool.query(
+            `SELECT id, slug, title, description, difficulty, category_id, topic, is_premium, starter_code
+               FROM public.problems WHERE id = $1`,
+            [problemId],
+        );
+        if (!problem) return null;
+        const { rows } = await pool.query(
+            `SELECT input, expected_output, is_sample, explanation
+               FROM public.problem_test_cases WHERE problem_id = $1 ORDER BY sort_order, created_at`,
+            [problemId],
+        );
+        return { ...problem, test_cases: rows };
+    }
+
     /**
-     * Create or update a problem
+     * Create (no id) or update a problem and its test cases in one transaction.
+     * `input` must already be validated: its keys become column names.
      */
-    static async upsertProblem(adminId: string, problemData: any) {
+    static async upsertProblem(adminId: string, input: ProblemInput, problemId?: string) {
+        const { test_cases, ...fields } = input;
+        const columns: Record<string, unknown> = { ...fields };
+        if (fields.starter_code) columns.starter_code = JSON.stringify(fields.starter_code);
+
+        const client = await pool.connect();
+        let saved: any;
+        let oldSlug: string | undefined;
         try {
-            const isUpdate = !!problemData.id;
-
-            const { data, error } = isUpdate
-                ? await supabase
-                    .from('problems')
-                    .update(problemData)
-                    .eq('id', problemData.id)
-                    .select()
-                    .single()
-                : await supabase
-                    .from('problems')
-                    .insert(problemData)
-                    .select()
-                    .single();
-
-            if (error) throw error;
-
-            await this.createAuditLog(adminId, isUpdate ? 'update_problem' : 'create_problem', {
-                problem_id: data?.id,
-                title: problemData.title,
-            });
-
-            // Invalidate problems cache
-            await CacheService.delPattern('problems:*');
-
-            return data;
+            await client.query('BEGIN');
+            if (!columns.topic && columns.category_id) {
+                const { rows: [category] } = await client.query('SELECT name FROM public.categories WHERE id = $1', [columns.category_id]);
+                if (category) columns.topic = category.name;
+            }
+            if (problemId) {
+                const { rows: [old] } = await client.query('SELECT slug FROM public.problems WHERE id = $1 FOR UPDATE', [problemId]);
+                if (!old) throw Object.assign(new Error('Problem not found'), { statusCode: 404 });
+                oldSlug = old.slug;
+                const keys = Object.keys(columns);
+                const sets = keys.map((k, i) => `${k} = $${i + 2}`).concat('updated_at = NOW()');
+                ({ rows: [saved] } = await client.query(
+                    `UPDATE public.problems SET ${sets.join(', ')} WHERE id = $1 RETURNING id, slug, title`,
+                    [problemId, ...keys.map((k) => columns[k])],
+                ));
+            } else {
+                columns.topic ??= 'General';
+                columns.slug ??= String(columns.title).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+                const keys = Object.keys(columns);
+                ({ rows: [saved] } = await client.query(
+                    `INSERT INTO public.problems (${keys.join(', ')}, order_index)
+                     VALUES (${keys.map((_, i) => `$${i + 1}`).join(', ')}, (SELECT COALESCE(MAX(order_index), 0) + 1 FROM public.problems))
+                     RETURNING id, slug, title`,
+                    keys.map((k) => columns[k]),
+                ));
+            }
+            if (test_cases) {
+                await client.query('DELETE FROM public.problem_test_cases WHERE problem_id = $1', [saved.id]);
+                for (const [i, t] of test_cases.entries()) {
+                    await client.query(
+                        `INSERT INTO public.problem_test_cases (problem_id, input, expected_output, is_sample, explanation, sort_order)
+                         VALUES ($1, $2, $3, $4, $5, $6)`,
+                        [saved.id, t.input, t.expected_output, t.is_sample ?? false, t.explanation ?? null, i],
+                    );
+                }
+            }
+            await client.query('COMMIT');
         } catch (error) {
+            await client.query('ROLLBACK');
             logger.error('Upsert problem error:', { adminId, error });
-            throw new Error('Failed to save problem');
+            throw error;
+        } finally {
+            client.release();
         }
+
+        await this.createAuditLog(adminId, problemId ? 'update_problem' : 'create_problem', {
+            resource_type: 'problem',
+            resource_id: saved.id,
+            new_value: { title: saved.title, fields: Object.keys(input) },
+        });
+        await CacheService.delPattern('problems:*');
+        for (const slug of new Set([oldSlug, saved.slug].filter(Boolean))) await CacheService.delPattern(`problem:${slug}:*`);
+        return saved;
     }
 
     /**
@@ -321,7 +371,7 @@ export class AdminService {
      */
     static async createAuditLog(adminId: string, action: string, details: Record<string, any>) {
         try {
-            await supabase.from('admin_logs').insert({
+            const { error } = await supabase.from('admin_logs').insert({
                 admin_id: adminId,
                 action,
                 resource_type: details.resource_type || null,
@@ -331,6 +381,7 @@ export class AdminService {
                 ip_address: null,
                 created_at: new Date().toISOString(),
             });
+            if (error) logger.error('Audit log creation error:', { adminId, action, error });
         } catch (error) {
             logger.error('Audit log creation error:', { adminId, action, error });
             // Don't throw — audit log failure shouldn't block the operation
@@ -466,59 +517,69 @@ export class AdminService {
     }
 
     /**
-     * Process withdrawal (approve/reject)
+     * Process withdrawal (approve/reject). One transaction with the row locked,
+     * so a request is paid or refunded exactly once. Approve records a payment
+     * already made by hand (UPI), so it needs the transaction reference.
      */
-    static async processWithdrawal(adminId: string, withdrawalId: string, action: 'approve' | 'reject') {
+    static async processWithdrawal(
+        adminId: string,
+        withdrawalId: string,
+        action: 'approve' | 'reject',
+        details: { transactionId?: string; note?: string } = {},
+    ) {
+        const fail = (message: string, statusCode: number) => Object.assign(new Error(message), { statusCode });
+        if (action === 'approve' && !details.transactionId) throw fail('Enter the UPI transaction id of the payment', 400);
+
+        const client = await pool.connect();
+        let userId: string;
         try {
-            const { data: withdrawal, error: fetchError } = await supabase
-                .from('withdrawals')
-                .select('*')
-                .eq('id', withdrawalId)
-                .single();
+            await client.query('BEGIN');
+            const { rows: [row] } = await client.query(
+                'SELECT user_id, amount, status FROM public.withdrawals WHERE id = $1 FOR UPDATE',
+                [withdrawalId],
+            );
+            if (!row) throw fail('Withdrawal not found', 404);
+            if (!['pending', 'processing'].includes(row.status)) throw fail('Withdrawal already processed', 409);
+            userId = row.user_id;
 
-            if (fetchError || !withdrawal) {
-                throw new Error('Withdrawal not found');
-            }
-
-            if (withdrawal.status !== 'pending') {
-                throw new Error('Withdrawal already processed');
-            }
-
-            if (action === 'approve') {
-                await supabase
-                    .from('withdrawals')
-                    .update({ status: 'approved', processed_at: new Date().toISOString(), processed_by: adminId })
-                    .eq('id', withdrawalId);
-            } else {
-                // Refund to wallet
-                const { data: user } = await supabase
-                    .from('users')
-                    .select('wallet_balance')
-                    .eq('id', withdrawal.user_id)
-                    .single();
-
-                if (user) {
-                    await supabase
-                        .from('users')
-                        .update({ wallet_balance: (user.wallet_balance || 0) + withdrawal.amount })
-                        .eq('id', withdrawal.user_id);
+            if (action === 'reject') {
+                // Approvals used to fail silently, leaving paid requests "pending".
+                // The request log still shows them: never refund one of those.
+                const { rows: approved } = await client.query(
+                    `SELECT 1 FROM public.admin_logs
+                      WHERE action LIKE 'POST %/withdrawals/' || $1 || '/process%' AND new_value->>'action' = 'approve'
+                      LIMIT 1`,
+                    [withdrawalId],
+                );
+                if (approved.length) {
+                    throw fail('This request was approved earlier and may already be paid. Approve it with the transaction id instead of refunding it.', 409);
                 }
-
-                await supabase
-                    .from('withdrawals')
-                    .update({ status: 'rejected', processed_at: new Date().toISOString(), processed_by: adminId })
-                    .eq('id', withdrawalId);
-
-                await CacheService.delPattern(`user:${withdrawal.user_id}:*`);
+                await client.query('UPDATE public.users SET wallet_balance = COALESCE(wallet_balance, 0) + $1 WHERE id = $2', [row.amount, row.user_id]);
             }
 
-            await this.createAuditLog(adminId, `withdrawal_${action}`, { withdrawal_id: withdrawalId });
-
-            return { message: `Withdrawal ${action}d successfully` };
+            await client.query(
+                `UPDATE public.withdrawals
+                    SET status = $2, transaction_id = $3, admin_note = $4, processed_by = $5, processed_at = NOW(), updated_at = NOW()
+                  WHERE id = $1`,
+                [withdrawalId, action === 'approve' ? 'completed' : 'rejected', details.transactionId ?? null, details.note ?? null, adminId],
+            );
+            await client.query('COMMIT');
         } catch (error: any) {
+            await client.query('ROLLBACK');
             logger.error('Process withdrawal error:', { adminId, withdrawalId, error: error.message });
             throw error;
+        } finally {
+            client.release();
         }
+
+        await CacheService.delPattern(`user:${userId}:*`);
+        await this.createAuditLog(adminId, `withdrawal_${action}`, {
+            resource_type: 'withdrawal',
+            resource_id: withdrawalId,
+            new_value: { user_id: userId, transaction_id: details.transactionId, note: details.note },
+        });
+
+        return { message: `Withdrawal ${action === 'approve' ? 'approved' : 'rejected'}` };
     }
 
     // ── Flagged Referrals ───────────────────────────────────

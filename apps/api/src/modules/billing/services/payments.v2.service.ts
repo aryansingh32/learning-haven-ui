@@ -36,7 +36,6 @@ export class PaymentsV2Service {
     planId: string,
     billingCycle: 'monthly' | 'annual' | 'lifetime' | 'one_time',
     couponCode?: string,
-    resource?: { type?: string; id?: string },
   ) {
     // 1. Fetch plan
     const planResult = await pool.query(
@@ -95,11 +94,7 @@ export class PaymentsV2Service {
     }
 
     // 6. Insert payment record
-    const metadata = {
-      purchase_kind: resource?.type && resource?.id ? 'resource' : 'plan',
-      resource_type: resource?.type || null,
-      resource_id: resource?.id || null,
-    };
+    const metadata = { purchase_kind: 'plan' };
 
     const paymentResult = await pool.query(
       `INSERT INTO public.payments (
@@ -300,14 +295,17 @@ export class PaymentsV2Service {
 
     // What this payment unlocks, besides a plan.
     const grants: Array<{ feature: string; type: string; id: string }> = [];
-    if (meta.resource_type === 'bundle') {
+    // A plan payment buys the plan only: its price says nothing about any named resource.
+    if (payment.plan_id) {
+      // no resource grants
+    } else if (meta.resource_type === 'bundle') {
       for (const courseId of (meta.course_ids ?? []) as string[]) grants.push({ feature: 'course_access', type: 'course', id: courseId });
     } else if (this.featureForResource(meta.resource_type) && meta.resource_id) {
       grants.push({ feature: this.featureForResource(meta.resource_type)!, type: meta.resource_type, id: meta.resource_id });
     }
 
     let subscriptionId: string | null = null;
-    if (plan && grants.length === 0) {
+    if (plan) {
       // Plan purchase: replace the active subscription.
       await client.query(
         `UPDATE public.subscriptions SET status = 'cancelled', cancelled_at = NOW(), updated_at = NOW()

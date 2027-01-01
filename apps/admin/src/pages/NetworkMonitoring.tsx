@@ -1,30 +1,10 @@
-import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
-import { Loader2, Activity, AlertCircle, AlertTriangle, Users, MousePointer2, Save } from 'lucide-react';
+import { Loader2, Activity, AlertCircle, AlertTriangle, Users, MousePointer2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { adminService } from '../services/admin.service';
-import { toast } from 'sonner';
 
 export default function NetworkMonitoring() {
-    // We would fetch this from a real analytics endpoint
-    // using a placeholder here for the structure.
-    const [retentionDays, setRetentionDays] = useState('30');
-    const [saving, setSaving] = useState(false);
-
-    const handleSaveRetention = async () => {
-        try {
-            setSaving(true);
-            await adminService.api.post('/analytics/retention', { days: parseInt(retentionDays) });
-            toast.success('Retention policy updated successfully');
-        } catch (error) {
-            toast.error('Failed to update retention policy');
-        } finally {
-            setSaving(false);
-        }
-    };
-
     const { data: analyticsData, isLoading, isError, isFetching, refetch } = useQuery({
         queryKey: ['network-monitoring'],
         queryFn: async () => {
@@ -147,27 +127,6 @@ export default function NetworkMonitoring() {
                     </CardContent>
                 </Card>
 
-                <Card className="border-0 shadow-md h-fit">
-                    <CardHeader>
-                        <CardTitle className="text-base">Data Retention Policy</CardTitle>
-                        <CardDescription>Configure how long analytics logs are kept before being auto-deleted.</CardDescription>
-                    </CardHeader>
-                    <CardContent className="space-y-4">
-                        <div className="flex items-center gap-4">
-                            <Input 
-                                type="number" 
-                                value={retentionDays} 
-                                onChange={(e) => setRetentionDays(e.target.value)}
-                                className="w-24"
-                            />
-                            <span className="text-sm text-muted-foreground">Days to retain logs</span>
-                        </div>
-                        <Button onClick={handleSaveRetention} disabled={saving || !retentionDays}>
-                            <Save className="w-4 h-4 mr-2" />
-                            {saving ? 'Saving...' : 'Save Policy'}
-                        </Button>
-                    </CardContent>
-                </Card>
             </div>
         </div>
     );

@@ -70,14 +70,13 @@ export class PaymentsV2Controller {
   static async createOrder(req: Request, res: Response) {
     try {
       const userId = (req as AuthRequest).user!.id;
-      const { plan_id, billing_cycle, coupon_code, resource_type, resource_id } = req.body;
+      const { plan_id, billing_cycle, coupon_code } = req.body;
 
       const order = await PaymentsV2Service.createOrder(
         userId,
         plan_id,
         billing_cycle,
         coupon_code,
-        resource_type && resource_id ? { type: resource_type, id: resource_id } : undefined,
       );
       return created(res, order);
     } catch (error: any) {

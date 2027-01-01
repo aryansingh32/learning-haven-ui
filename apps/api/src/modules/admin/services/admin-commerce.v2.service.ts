@@ -202,7 +202,7 @@ export class AdminCommerceV2Service {
   }
 
   /**
-   * Referrals & Withdrawals
+   * Referrals
    */
   static async getSuspiciousReferrals() {
     const res = await pool.query(
@@ -223,46 +223,6 @@ export class AdminCommerceV2Service {
       [newStatus, adminId, note, referralId]
     );
     return res.rows[0];
-  }
-
-  static async getPendingWithdrawals() {
-    const res = await pool.query(
-      `SELECT w.*, u.first_name, u.last_name, u.email 
-       FROM public.withdrawals w
-       JOIN public.users u ON u.id = w.user_id
-       WHERE w.status = 'pending' ORDER BY w.created_at ASC`
-    );
-    return res.rows;
-  }
-
-  static async processWithdrawal(adminId: string, withdrawalId: string, transactionId: string, failureReason?: string) {
-    const status = failureReason ? 'failed' : 'completed';
-    const client = await pool.connect();
-    try {
-      await client.query('BEGIN');
-      
-      const wRes = await client.query(`SELECT user_id, amount, status FROM public.withdrawals WHERE id = $1 FOR UPDATE`, [withdrawalId]);
-      if (wRes.rows.length === 0) throw new Error('Not found');
-      if (wRes.rows[0].status !== 'pending') throw new Error('Already processed');
-
-      await client.query(
-        `UPDATE public.withdrawals SET status = $1, transaction_id = $2, failure_reason = $3, processed_by = $4, processed_at = NOW(), updated_at = NOW() WHERE id = $5`,
-        [status, transactionId, failureReason, adminId, withdrawalId]
-      );
-
-      // If failed, refund wallet
-      if (failureReason) {
-        await client.query(`UPDATE public.users SET wallet_balance = wallet_balance + $1 WHERE id = $2`, [wRes.rows[0].amount, wRes.rows[0].user_id]);
-      }
-
-      await client.query('COMMIT');
-      return { success: true, status };
-    } catch (e) {
-      await client.query('ROLLBACK');
-      throw e;
-    } finally {
-      client.release();
-    }
   }
 
   /**

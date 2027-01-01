@@ -1,7 +1,8 @@
 import { Response } from 'express';
 import { AuthRequest } from '../../middleware/auth';
 import { fail, ok } from './http';
-import { supabase } from '../../config/database';
+import { pool, supabase } from '../../config/database';
+import { calculateGST } from '../../utils/plans';
 import logger from '../../config/logger';
 import razorpay, { verifyPaymentSignature } from '../../config/razorpay';
 import { ReferralsService } from '../billing/services/referrals.service';
@@ -61,6 +62,116 @@ function computeDiscount(price: number, coupon: any) {
   return Math.min(price, Math.round(price * ((coupon.discount_value || 0) / 100)));
 }
 
+/**
+ * Spends one apprenticeship payment on one enrollment. The order must be the caller's own,
+ * created by createOrder for this program, and not used before. All or nothing.
+ */
+async function createPaidEnrollment(input: {
+  userId: string;
+  programId: string;
+  paymentId: string;
+  orderId: string;
+  signature: string;
+}) {
+  const { userId, programId, paymentId, orderId, signature } = input;
+  const rejected = (status: number, error: string, code: string) => ({ status, error, code });
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const abort = async (status: number, error: string, code: string) => {
+      await client.query('ROLLBACK');
+      return rejected(status, error, code);
+    };
+
+    const payment = (await client.query(
+      `SELECT id, plan_id, status, metadata FROM public.payments
+        WHERE razorpay_order_id = $1 AND user_id = $2 FOR UPDATE`,
+      [orderId, userId],
+    )).rows[0];
+
+    // 'captured' is allowed: the Razorpay webhook may get here before the browser does.
+    if (
+      !payment ||
+      payment.plan_id ||
+      payment.metadata?.type !== 'apprenticeship' ||
+      payment.metadata?.program_id !== programId ||
+      payment.status === 'refunded'
+    ) {
+      return await abort(400, 'This payment is not valid for this program', 'E_ENROLL_402');
+    }
+
+    const existing = (await client.query(
+      `SELECT * FROM public.apprenticeship_enrollments WHERE user_id = $1 AND program_id = $2`,
+      [userId, programId],
+    )).rows[0];
+    if (existing) {
+      await client.query('COMMIT');
+      return { alreadyEnrolled: true as const, enrollment: existing };
+    }
+
+    const used = await client.query(
+      `SELECT 1 FROM public.apprenticeship_enrollments WHERE payment_id = $1`,
+      [payment.id],
+    );
+    if (used.rows.length > 0) {
+      return await abort(409, 'This payment has already been used', 'E_ENROLL_403');
+    }
+
+    const program = (await client.query(
+      `SELECT id, title, duration_days FROM public.apprenticeship_programs WHERE id = $1`,
+      [programId],
+    )).rows[0];
+    if (!program) return await abort(404, 'Program not found', 'E_ENROLL_404');
+
+    await client.query(
+      `UPDATE public.payments SET status = 'captured', razorpay_payment_id = $1,
+              razorpay_signature = $2, updated_at = NOW() WHERE id = $3`,
+      [paymentId, signature, payment.id],
+    );
+
+    const projects = (await client.query(
+      `SELECT id FROM public.apprenticeship_projects
+        WHERE program_id = $1 AND is_active = true ORDER BY sort_order ASC`,
+      [programId],
+    )).rows;
+
+    const enrolledAt = new Date();
+    const expiresAt = new Date(enrolledAt.getTime() + (program.duration_days || 0) * 24 * 60 * 60 * 1000);
+
+    const enrollment = (await client.query(
+      `INSERT INTO public.apprenticeship_enrollments (
+         user_id, program_id, payment_id, referral_code, learning_path, enrolled_at, expires_at,
+         current_project_number, completed_projects, total_projects, progress_percentage, status
+       ) VALUES ($1, $2, $3, $4, 'traditional', $5, $6, 1, 0, $7, 0, 'active') RETURNING *`,
+      [userId, programId, payment.id, payment.metadata.coupon_code || null, enrolledAt, expiresAt, projects.length],
+    )).rows[0];
+
+    for (const [index, project] of projects.entries()) {
+      await client.query(
+        `INSERT INTO public.apprenticeship_project_progress (enrollment_id, project_id, user_id, status)
+         VALUES ($1, $2, $3, $4)`,
+        [enrollment.id, project.id, userId, index === 0 ? 'available' : 'locked'],
+      );
+    }
+
+    await client.query(
+      `UPDATE public.apprenticeship_programs SET enrolled_count = COALESCE(enrolled_count, 0) + 1 WHERE id = $1`,
+      [programId],
+    );
+
+    await client.query('COMMIT');
+    return { alreadyEnrolled: false as const, enrollment, program };
+  } catch (error: any) {
+    await client.query('ROLLBACK');
+    // Unique (user, program) or payment_id: another request got there first.
+    if (error?.code === '23505') return rejected(409, 'Enrollment already in progress or completed', 'E_ENROLL_409');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 export class EnrollmentController {
   static async createOrder(req: AuthRequest, res: Response) {
     try {
@@ -114,21 +225,27 @@ export class EnrollmentController {
         },
       });
 
-      await supabase.from('payments').insert({
-        user_id: userId,
-        razorpay_order_id: order.id,
-        amount: finalAmount,
-        currency: 'INR',
-        status: 'created',
-        description: `${program.title} Apprenticeship`,
-        metadata: {
-          program_id: programId,
-          original_amount: program.price_inr,
-          discount_amount: discountAmount,
-          coupon_code: coupon?.code || null,
-          type: 'apprenticeship',
-        },
-      });
+      // enroll() trusts this row to say who paid, for which program, and how much,
+      // so a failure to write it must fail the checkout.
+      await pool.query(
+        `INSERT INTO public.payments (
+           user_id, plan_id, amount, discount_amount, tax_amount, final_amount,
+           currency, status, razorpay_order_id, coupon_code, billing_cycle, description, metadata
+         ) VALUES ($1, NULL, $2, $3, $4, $5, 'INR', 'created', $6, $7, 'one_time', $8, $9)`,
+        [
+          userId, program.price_inr, discountAmount, calculateGST(finalAmount).gst_amount, finalAmount,
+          order.id, coupon?.code || null, `${program.title} Apprenticeship`,
+          {
+            type: 'apprenticeship',
+            program_id: programId,
+            resource_type: 'apprenticeship_program',
+            resource_id: programId,
+            original_amount: program.price_inr,
+            discount_amount: discountAmount,
+            coupon_code: coupon?.code || null,
+          },
+        ],
+      );
 
       res.json(ok({
         order_id: order.id,
@@ -146,8 +263,8 @@ export class EnrollmentController {
 
   static async enroll(req: AuthRequest, res: Response) {
     try {
-      const userId = req.user?.id;
-      const { programId, paymentId, orderId, signature, referralCode, couponCode } = req.body;
+      const userId = req.user!.id;
+      const { programId, paymentId, orderId, signature, referralCode } = req.body;
 
       if (!programId || !paymentId || !orderId || !signature) {
         return res.status(400).json(fail('programId, paymentId, orderId and signature are required', 'E_ENROLL_400'));
@@ -158,113 +275,41 @@ export class EnrollmentController {
         return res.status(400).json(fail('Payment verification failed', 'E_ENROLL_401'));
       }
 
-      const { data: existingEnrollment } = await supabase
-        .from('apprenticeship_enrollments')
-        .select('id')
-        .eq('user_id', userId)
-        .eq('program_id', programId)
-        .maybeSingle();
-
-      if (existingEnrollment) {
-        return res.json(ok({ enrollment: existingEnrollment, alreadyEnrolled: true }));
+      const result = await createPaidEnrollment({ userId, programId, paymentId, orderId, signature });
+      if ('error' in result) {
+        return res.status(result.status).json(fail(result.error, result.code));
       }
-
-      const { data: program, error: programError } = await supabase
-        .from('apprenticeship_programs')
-        .select('*')
-        .eq('id', programId)
-        .single();
-
-      if (programError || !program) {
-        return res.status(404).json(fail('Program not found', 'E_ENROLL_404'));
+      if (result.alreadyEnrolled) {
+        return res.json(ok({ enrollment: result.enrollment, alreadyEnrolled: true }));
       }
-
-      const { data: payment } = await supabase
-        .from('payments')
-        .update({
-          razorpay_payment_id: paymentId,
-          razorpay_signature: signature,
-          status: 'captured',
-        })
-        .eq('razorpay_order_id', orderId)
-        .select('id, metadata')
-        .single();
-
-      const { data: projects, error: projectsError } = await supabase
-        .from('apprenticeship_projects')
-        .select('id, sort_order')
-        .eq('program_id', programId)
-        .eq('is_active', true)
-        .order('sort_order', { ascending: true });
-
-      if (projectsError) throw projectsError;
-
-      const enrolledAt = new Date();
-      const expiresAt = new Date(enrolledAt.getTime() + (program.duration_days || 0) * 24 * 60 * 60 * 1000);
-      const totalProjects = projects?.length || 0;
-
-      const { data: enrollment, error: enrollmentError } = await supabase
-        .from('apprenticeship_enrollments')
-        .insert({
-          user_id: userId,
-          program_id: programId,
-          payment_id: payment?.id || null,
-          referral_code: couponCode || null,
-          learning_path: 'traditional',
-          enrolled_at: enrolledAt.toISOString(),
-          expires_at: expiresAt.toISOString(),
-          current_project_number: 1,
-          completed_projects: 0,
-          total_projects: totalProjects,
-          progress_percentage: 0,
-          status: 'active',
-        })
-        .select()
-        .single();
-
-      if (enrollmentError || !enrollment) throw enrollmentError;
-
-      if ((projects || []).length > 0) {
-        const rows = projects!.map((project: any, index: number) => ({
-          enrollment_id: enrollment.id,
-          project_id: project.id,
-          user_id: userId,
-          status: index === 0 ? 'available' : 'locked',
-        }));
-
-        const { error } = await supabase
-          .from('apprenticeship_project_progress')
-          .insert(rows);
-        if (error) throw error;
-      }
-
-      await supabase
-        .from('apprenticeship_programs')
-        .update({ enrolled_count: (program.enrolled_count || 0) + 1 })
-        .eq('id', programId);
+      const { enrollment, program } = result;
 
       if (referralCode) {
         try {
           await ReferralsService.applyReferralCode(userId, referralCode, req.ip);
         } catch (referralError: any) {
-      logger.error('Error:', referralError);
           logger.warn('Failed to apply apprenticeship referral code', referralError);
         }
       }
 
-      const { data: user } = await supabase
-        .from('users')
-        .select('full_name, email')
-        .eq('id', userId)
-        .maybeSingle();
+      // The enrollment is committed; a mail problem must not report it as failed.
+      try {
+        const { data: user } = await supabase
+          .from('users')
+          .select('full_name, email')
+          .eq('id', userId)
+          .maybeSingle();
 
-      if (user?.email) {
-        await sendApprenticeshipWelcomeEmail({
-          to: user.email,
-          name: user.full_name || 'Student',
-          programTitle: program.title,
-          discordInviteLink: process.env.APPRENTICESHIP_DISCORD_INVITE || null,
-        });
+        if (user?.email) {
+          await sendApprenticeshipWelcomeEmail({
+            to: user.email,
+            name: user.full_name || 'Student',
+            programTitle: program.title,
+            discordInviteLink: process.env.APPRENTICESHIP_DISCORD_INVITE || null,
+          });
+        }
+      } catch (mailError) {
+        logger.warn('Failed to send apprenticeship welcome email', mailError);
       }
 
       res.status(201).json(ok({
@@ -273,7 +318,7 @@ export class EnrollmentController {
       }));
     } catch (error: any) {
       logger.error('Error enrolling in apprenticeship:', error);
-      res.status(500).json(fail(error.message || 'Failed to create enrollment', 'E_ENROLL_501'));
+      res.status(500).json(fail('Failed to create enrollment', 'E_ENROLL_501'));
     }
   }
 }

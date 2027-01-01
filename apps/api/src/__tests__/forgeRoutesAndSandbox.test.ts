@@ -453,7 +453,7 @@ describe('BuildHavenService security & break-round workflow', () => {
 
     // 1) Under 3 failed Submit attempts -> 403 SOLUTION_LOCKED
     mockNextResponse({ data: mockStage }); // resolveStageForExecution
-    mockNextResponse({ data: { id: ENROLL_ID, completed_stages: [] } }); // enrollment
+    mockNextResponse({ data: { id: ENROLL_ID, program_id: 'prog-1', completed_stages: [] } }); // enrollment
     mockNextResponse({ count: 2 }); // failedCount
 
     await expect(BuildHavenService.unlockStageSolution(ENROLL_ID, STAGE_ID, USER_ID)).rejects.toMatchObject({
@@ -463,7 +463,7 @@ describe('BuildHavenService security & break-round workflow', () => {
 
     // 2) 3+ failed attempts -> unlocks solution_files & sets solution_viewed = true
     mockNextResponse({ data: mockStage }); // resolveStageForExecution
-    mockNextResponse({ data: { id: ENROLL_ID, completed_stages: [] } }); // enrollment
+    mockNextResponse({ data: { id: ENROLL_ID, program_id: 'prog-1', completed_stages: [] } }); // enrollment
     mockNextResponse({ count: 3 }); // failedCount
     mockNextResponse({ data: { id: 'attempt-latest' } }); // latest attempt
     mockNextResponse({ data: {} }); // update solution_viewed
@@ -715,6 +715,7 @@ describe('Forge Folio access & unified payload boundaries', () => {
   });
 
   it('ChaptersService tracks multi-lesson challenge drafts, passes, and reveals solutions per lesson', async () => {
+    process.env.FORGE_ALLOW_LOCAL_CODE_EXEC = 'true'; // local runner: explicit dev opt-in
     mockPoolQuery
       .mockResolvedValueOnce({
         rows: [
@@ -796,6 +797,7 @@ describe('Forge Folio access & unified payload boundaries', () => {
   });
 
   it('runDeclarativeChallengeSandbox executes real Python, JS, TypeScript, Java, and Go challenges and hides submit edge inputs on run', async () => {
+    process.env.FORGE_ALLOW_LOCAL_CODE_EXEC = 'true'; // local runner: explicit dev opt-in
     const pyRun = await runDeclarativeChallengeSandbox({
       evaluation: {
         mode: 'function_tests',

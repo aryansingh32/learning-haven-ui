@@ -428,7 +428,7 @@ export class BuildHavenController {
       res.json(ok(result));
     } catch (error: any) {
       logger.error('submitEditorStage error:', error);
-      const status = error.statusCode === 403 || error.statusCode === 404 || error.statusCode === 429 ? error.statusCode : 400;
+      const status = [403, 404, 429, 503].includes(error.statusCode) ? error.statusCode : 400;
       res.status(status).json(fail(error.message || 'Verification failed', error.code || 'E_BUILD_SUBMIT'));
     }
   }

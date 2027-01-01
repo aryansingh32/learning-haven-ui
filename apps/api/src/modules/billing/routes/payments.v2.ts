@@ -14,10 +14,11 @@ const createOrderV2Schema = z.object({
     plan_id: z.string().uuid(),
     billing_cycle: z.enum(['monthly', 'annual', 'lifetime', 'one_time']),
     coupon_code: z.string().max(50).optional(),
-    resource_type: z.enum(['course', 'career_path', 'project', 'apprenticeship_program']).optional(),
-    resource_id: z.string().uuid().optional(),
-    /** Convenience shorthand: course_id sets resource_type='course' + resource_id automatically */
-    course_id: z.string().uuid().optional(),
+    // A plan order is priced from the plan alone, so it must never name something else to unlock.
+    // Courses and bundles have their own routes, which price the thing being bought.
+    resource_type: z.never().optional(),
+    resource_id: z.never().optional(),
+    course_id: z.never().optional(),
   }),
 });
 

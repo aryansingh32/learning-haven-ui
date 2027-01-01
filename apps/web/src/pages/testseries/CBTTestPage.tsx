@@ -70,6 +70,7 @@ export default function CBTTestPage() {
   const [remainingSeconds, setRemainingSeconds] = useState(0);
   const [result, setResult] = useState<AttemptResult | null>(null);
   const [confirmSubmitOpen, setConfirmSubmitOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(false);
   const autoSubmittedRef = useRef(false);
   const visitedInFlightRef = useRef<Set<string>>(new Set());
 
@@ -283,8 +284,6 @@ export default function CBTTestPage() {
     },
     {} as Record<string, number>
   );
-
-  const [paletteOpen, setPaletteOpen] = useState(false);
 
   const renderPaletteBody = () => (
     <div className="space-y-4">

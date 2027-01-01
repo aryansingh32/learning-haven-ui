@@ -366,12 +366,17 @@ export function summarize(results: TestCaseResult[], output = ''): JavaExecution
     };
 }
 
+/** The local JDK has no isolation: explicit development opt-in, never in production. */
+export function isLocalCodeExecAllowed(): boolean {
+    return process.env.FORGE_ALLOW_LOCAL_CODE_EXEC === 'true' && process.env.NODE_ENV !== 'production';
+}
+
 /**
- * Execute Java code against test cases (non-production local fallback only).
+ * Execute Java code against test cases (development-only local fallback).
  */
 export async function executeJava(code: string, testCases: TestCase[]): Promise<JavaExecutionResult> {
-    if (process.env.NODE_ENV === 'production') {
-        throw new Error('Local unsandboxed Java execution is disabled in production; configure JUDGE0_URL.');
+    if (!isLocalCodeExecAllowed()) {
+        throw new Error('Local unsandboxed Java execution is disabled; configure JUDGE0_URL.');
     }
     const workDir = path.join(tmpdir(), `java-exec-${randomUUID()}`);
 

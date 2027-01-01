@@ -42,6 +42,9 @@ import { EntitlementsRepository } from '../modules/entitlements/entitlements.rep
 import { SubmissionHistoryService } from '../modules/learning/services/submissionHistory.service';
 import { EditorPrefsService, RunHistoryService } from '../modules/learning/services/runHistory.service';
 
+// The local runner is an explicit development opt-in.
+process.env.FORGE_ALLOW_LOCAL_CODE_EXEC = 'true';
+
 const mocked = <T>(fn: T) => fn as unknown as jest.Mock;
 
 function call(handler: (req: any, res: any) => Promise<unknown>, body: unknown, id = 'p1') {

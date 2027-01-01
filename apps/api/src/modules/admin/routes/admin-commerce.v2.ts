@@ -18,16 +18,13 @@ router.delete('/plans/:id/entitlements/:entitlementId', requireSuperAdmin, Admin
 
 // Coupons
 router.get('/coupons', AdminCommerceV2Controller.getCoupons);
-router.post('/coupons', AdminCommerceV2Controller.createCoupon);
-router.patch('/coupons/:id/toggle', AdminCommerceV2Controller.toggleCoupon);
+router.post('/coupons', requireSuperAdmin, AdminCommerceV2Controller.createCoupon);
+router.patch('/coupons/:id/toggle', requireSuperAdmin, AdminCommerceV2Controller.toggleCoupon);
 
 // Referrals
 router.get('/referrals/suspicious', AdminCommerceV2Controller.getSuspiciousReferrals);
-router.post('/referrals/:id/review', AdminCommerceV2Controller.reviewReferral);
-router.post('/referrals/influencer', AdminCommerceV2Controller.createInfluencerCode);
+router.post('/referrals/:id/review', requireSuperAdmin, AdminCommerceV2Controller.reviewReferral);
+router.post('/referrals/influencer', requireSuperAdmin, AdminCommerceV2Controller.createInfluencerCode);
 
-// Withdrawals
-router.get('/withdrawals/pending', AdminCommerceV2Controller.getPendingWithdrawals);
-router.post('/withdrawals/:id/process', requireSuperAdmin, AdminCommerceV2Controller.processWithdrawal);
-
+// Withdrawals are handled only by /admin/withdrawals (one transaction, one set of rules).
 export default router;

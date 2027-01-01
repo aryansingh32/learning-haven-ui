@@ -8,7 +8,7 @@ import { asSystem, asUser, Db } from '../db';
 import { env } from '../env';
 import { badRequest, forbidden, HttpError, notFound } from '../errors';
 import { requireAnyPermission, requirePermission } from '../permissions';
-import { attemptProgress, AttemptRow, extendAttempt, forceSubmitAttempt, gradeCodingAnswers, markAnswer, markingQuestionsForAttempts, setAttemptFeedback } from '../services/attempts';
+import { assertGradesNotLockedTx, attemptProgress, AttemptRow, extendAttempt, forceSubmitAttempt, gradeCodingAnswers, markAnswer, markingQuestionsForAttempts, setAttemptFeedback } from '../services/attempts';
 import { judgeAvailable } from '../services/judge';
 import { logExport } from '../services/audit';
 import { logger } from '../logger';
@@ -402,8 +402,10 @@ assignmentsRouter.post('/:assignmentId/regrade', requireOrgModule('evaluation'),
   const orgId = orgIdOf(req);
   const assignmentId = uuid.parse(req.params.assignmentId);
   const { rejudge } = regradeBody.parse(req.body ?? {});
-  await requireAnyPermission(userId, orgId, ['assessments.grade', 'reports.view']);
+  // Regrading rewrites scores, so reading reports is not enough.
+  await requirePermission(userId, orgId, 'assessments.grade');
   await visibleToStaff(userId, orgId, assignmentId);
+  await asSystem((db) => assertGradesNotLockedTx(db, orgId, assignmentId));
   if (!judgeAvailable()) throw new HttpError(503, 'The code judge is not configured yet, so coding answers cannot be graded.');
 
   // RLS proves this college's staff may see these attempts.

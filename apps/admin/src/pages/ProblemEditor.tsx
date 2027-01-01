@@ -22,12 +22,12 @@ const ProblemEditor = () => {
     const [formData, setFormData] = useState({
         title: '',
         slug: '',
-        difficulty: 'Easy',
+        difficulty: 'easy',
         category_id: '',
         description: '',
         is_premium: false,
         test_cases: '[]',
-        code_templates: '[]',
+        starter_code: '{}',
     });
 
     const { data: categories } = useQuery({
@@ -47,12 +47,12 @@ const ProblemEditor = () => {
                 title: problem.title,
                 slug: problem.slug,
                 difficulty: problem.difficulty,
-                category_id: problem.category_id,
+                category_id: problem.category_id ?? '',
                 description: problem.description,
                 is_premium: problem.is_premium,
                 // These might be objects in API response, need stringify for textarea
                 test_cases: JSON.stringify(problem.test_cases || [], null, 2),
-                code_templates: JSON.stringify(problem.code_templates || [], null, 2),
+                starter_code: JSON.stringify(problem.starter_code || {}, null, 2),
             });
         }
     }, [problem]);
@@ -61,8 +61,10 @@ const ProblemEditor = () => {
         mutationFn: (data: any) => {
             const payload = {
                 ...data,
+                slug: data.slug || undefined,
+                category_id: data.category_id || null,
                 test_cases: JSON.parse(data.test_cases),
-                code_templates: JSON.parse(data.code_templates),
+                starter_code: JSON.parse(data.starter_code),
             };
             return isEditMode
                 ? problemsService.updateProblem(id!, payload)
@@ -140,9 +142,9 @@ const ProblemEditor = () => {
                                         <SelectValue placeholder="Select difficulty" />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="Easy">Easy</SelectItem>
-                                        <SelectItem value="Medium">Medium</SelectItem>
-                                        <SelectItem value="Hard">Hard</SelectItem>
+                                        <SelectItem value="easy">Easy</SelectItem>
+                                        <SelectItem value="medium">Medium</SelectItem>
+                                        <SelectItem value="hard">Hard</SelectItem>
                                     </SelectContent>
                                 </Select>
                             </div>
@@ -179,7 +181,7 @@ const ProblemEditor = () => {
 
                         <div className="space-y-2">
                             <div className="flex items-center justify-between">
-                                <Label htmlFor="test_cases">Test Cases (JSON)</Label>
+                                <Label htmlFor="test_cases">{'Test Cases (JSON: [{"input", "expected_output", "is_sample"}])'}</Label>
                                 <Button
                                     type="button"
                                     variant="outline"
@@ -213,17 +215,17 @@ const ProblemEditor = () => {
 
                         <div className="space-y-2">
                             <div className="flex items-center justify-between">
-                                <Label htmlFor="code_templates">Code Templates (JSON)</Label>
+                                <Label htmlFor="starter_code">{'Starter Code (JSON: {"python": "..."})'}</Label>
                                 <Button
                                     type="button"
                                     variant="outline"
                                     size="sm"
                                     onClick={() => {
                                         try {
-                                            const formatted = JSON.stringify(JSON.parse(formData.code_templates), null, 2);
-                                            handleChange('code_templates', formatted);
+                                            const formatted = JSON.stringify(JSON.parse(formData.starter_code), null, 2);
+                                            handleChange('starter_code', formatted);
                                         } catch (e) {
-                                            toast.error("Invalid JSON in Code Templates");
+                                            toast.error("Invalid JSON in Starter Code");
                                         }
                                     }}
                                 >
@@ -231,16 +233,16 @@ const ProblemEditor = () => {
                                 </Button>
                             </div>
                             <Textarea
-                                id="code_templates"
-                                value={formData.code_templates}
-                                onChange={(e) => handleChange('code_templates', e.target.value)}
+                                id="starter_code"
+                                value={formData.starter_code}
+                                onChange={(e) => handleChange('starter_code', e.target.value)}
                                 className={`min-h-[150px] font-mono text-xs ${(() => {
-                                    try { JSON.parse(formData.code_templates); return ""; }
+                                    try { JSON.parse(formData.starter_code); return ""; }
                                     catch (e) { return "border-destructive focus-visible:ring-destructive"; }
                                 })()}`}
                             />
                             {(() => {
-                                try { JSON.parse(formData.code_templates); return null; }
+                                try { JSON.parse(formData.starter_code); return null; }
                                 catch (e: any) { return <p className="text-[10px] text-destructive">Invalid JSON: {e.message}</p>; }
                             })()}
                         </div>

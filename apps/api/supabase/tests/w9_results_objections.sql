@@ -236,6 +236,7 @@ begin
 
   -- 6. RLS check: Student 1 sees own published result & summary, NOT student 2, NOT amendments before key release
   perform set_config('request.jwt.claims', json_build_object('sub', v_stu_1, 'role', 'authenticated')::text, true);
+  perform set_config('app.campus_api', 'on', true); -- students act through the Campus API
   set local role authenticated;
 
   select count(*) into v_cnt from campus.result_records;

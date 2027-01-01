@@ -146,6 +146,15 @@ export default function MyCollegeLayout() {
 
   const grouped = useMemo(() => groupAssignments(assignments.data), [assignments.data]);
   const showPlacements = shouldShowPlacementsTab(drives);
+  // Above the early returns: hooks must run in the same order on every render.
+  const { content: campusCms } = usePageCms('campus_and_settings', {
+    collegeUnlinkedTitle: "Your college isn't connected yet",
+    collegeUnlinkedSteps: [
+      'Share your account email with your placement cell or faculty coordinator.',
+      'Your college adds your email to the institutional batch roster.',
+      'Once approved, assigned courses, tests, and placement drives appear automatically.',
+    ],
+  });
 
   if (me.isLoading) {
     return <CollegeLoadingSkeleton />;
@@ -189,15 +198,6 @@ export default function MyCollegeLayout() {
       </div>
     );
   }
-
-  const { content: campusCms } = usePageCms('campus_and_settings', {
-    collegeUnlinkedTitle: "Your college isn't connected yet",
-    collegeUnlinkedSteps: [
-      'Share your account email with your placement cell or faculty coordinator.',
-      'Your college adds your email to the institutional batch roster.',
-      'Once approved, assigned courses, tests, and placement drives appear automatically.',
-    ],
-  });
 
   if (!me.isStudent) {
     return (

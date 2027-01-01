@@ -152,11 +152,11 @@ export default function WorkspacePage() {
 
     const channel = supabase
       .channel(`submission:${viewedSubmissionId}`)
-      .on({ type: "broadcast", event: "stage_result" } as any, () => {
+      .on("broadcast", { event: "stage_result" }, () => {
         void queryClient.invalidateQueries({ queryKey: ["apprenticeship-stages", viewedSubmissionId] });
         void queryClient.invalidateQueries({ queryKey: ["apprenticeship-submissions", progress?.enrollment_id, projectId] });
       })
-      .on({ type: "broadcast", event: "verification_complete" } as any, () => {
+      .on("broadcast", { event: "verification_complete" }, () => {
         void queryClient.invalidateQueries({ queryKey: ["apprenticeship-stages", viewedSubmissionId] });
         void queryClient.invalidateQueries({ queryKey: ["apprenticeship-submissions", progress?.enrollment_id, projectId] });
         void queryClient.invalidateQueries({ queryKey: ["apprenticeship-workspace", projectId] });

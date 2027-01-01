@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { NextFunction, Request, Response } from 'express';
 import { pool } from '../config/database';
+import logger from '../config/logger';
 import { conflict, fail } from '../utils/api-response';
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
@@ -105,8 +106,24 @@ export const requireIdempotencyKey = async (req: Request, res: Response, next: N
     return next(error);
   }
 
+  // A 5xx is not a result to replay: free the key so the same request can be retried.
+  // Handlers behind this middleware must therefore be safe to run again after a 5xx
+  // (transaction, unique constraint or lookup first), because a failed request may
+  // have partly committed. A request that never answers (crash) stays locked.
+  // Released at most once, so a late call cannot delete a retry's in-flight row.
+  let released = false;
+  const releaseOnServerError = () => {
+    if (released || res.statusCode < 500) return;
+    released = true;
+    void pool
+      .query('delete from idempotency_keys where key = $1 and request_hash = $2 and response is null', [key, hash])
+      .catch((error) => logger.error('Failed to release idempotency key', { error: error?.message }));
+  };
+  res.once('finish', releaseOnServerError);
+
   const originalJson = res.json.bind(res);
   res.json = ((body: unknown) => {
+    releaseOnServerError();
     if (res.statusCode >= 200 && res.statusCode < 500) {
       void pool.query(
         'update idempotency_keys set response = $1, status_code = $2, updated_at = now() where key = $3',

@@ -1,6 +1,11 @@
 import { api, unwrap } from '../../../services/api.svc';
+import { randomUuid } from '../../../lib/utils';
 
 const BASE = '/v1/apprenticeship';
+
+// These routes refuse writes without a key. A new key per call (kept if the request is
+// re-sent after a token refresh), so a failed attempt never blocks the next one.
+const idempotent = () => ({ headers: { 'Idempotency-Key': randomUuid() } });
 
 export const apprenticeshipService = {
   getPrograms: (params?: { difficulty?: string; tech_stack?: string }) =>
@@ -22,7 +27,7 @@ export const apprenticeshipService = {
     unwrap(api.get(`${BASE}/projects/${projectId}`)),
 
   startProject: (projectId: string) =>
-    unwrap(api.post(`${BASE}/projects/${projectId}/start`)),
+    unwrap(api.post(`${BASE}/projects/${projectId}/start`, undefined, idempotent())),
 
   getMySubmissions: (params?: { enrollmentId?: string; projectId?: string }) =>
     unwrap(api.get(`${BASE}/submissions/mine`, { params })),
@@ -52,7 +57,7 @@ export const apprenticeshipService = {
   }) => unwrap(api.post(`${BASE}/ai/project-help`, data)),
 
   createOrder: (data: { programId: string; couponCode?: string }) =>
-    unwrap(api.post(`${BASE}/payments/create-order`, data)),
+    unwrap(api.post(`${BASE}/payments/create-order`, data, idempotent())),
 
   enroll: (data: {
     programId: string;
@@ -61,7 +66,7 @@ export const apprenticeshipService = {
     signature: string;
     referralCode?: string | null;
     couponCode?: string;
-  }) => unwrap(api.post(`${BASE}/enroll`, data)),
+  }) => unwrap(api.post(`${BASE}/enroll`, data, idempotent())),
 
   getGithubAuthUrl: (returnTo?: string) =>
     unwrap(

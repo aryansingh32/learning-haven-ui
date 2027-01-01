@@ -32,6 +32,8 @@ import { env } from '../env';
 import { logger } from '../logger';
 import { JudgedLanguage, judgeCode, JudgeUnavailableError, languagesOf, StarterCode } from './judge';
 import { enqueueCodingGradeJob } from './judgeQueue';
+import { clockNow, extendAttempts } from './clock';
+import { releasedToStudent, resultsReleased } from './publication';
 
 interface QuestionRow {
   id: string;
@@ -143,11 +145,7 @@ const toScoring = (q: QuestionRow): ScoringQuestion => ({
   case_sensitive: q.judge_config?.caseSensitive === true,
 });
 
-export function resultsReleased(a: Pick<AssignmentRow, 'result_release' | 'closes_at' | 'results_released_at'>, now = new Date()) {
-  if (a.result_release === 'immediately') return true;
-  if (a.result_release === 'after_close') return now > new Date(a.closes_at);
-  return a.results_released_at !== null;
-}
+export { resultsReleased };
 
 async function loadQuestions(db: Db, testId: string): Promise<QuestionRow[]> {
   const { rows } = await db.query<QuestionRow>(
@@ -314,9 +312,10 @@ function rescore(questions: QuestionRow[], answers: AnswerState[]) {
  * answers count as "grading pending" (0 marks) until the judge has run.
  * Idempotent under races: only the request that closes the attempt grades it.
  */
-function assertNotPaused(attempt: Pick<AttemptRow, 'paused_at'>) {
+export function assertNotPaused(attempt: Pick<AttemptRow, 'paused_at'>) {
+  // Its own code: the page must keep unsaved answers and wait, not treat this as a closed section.
   if (attempt.paused_at) {
-    throw new HttpError(423, 'Exam is paused by invigilator.');
+    throw new HttpError(423, 'Exam is paused by invigilator.', undefined, 'ATTEMPT_PAUSED');
   }
 }
 
@@ -324,7 +323,7 @@ export async function assertAttemptDevice(userId: string, attemptId: string, cli
   return guardDevice(await ownAttempt(userId, attemptId), client);
 }
 
-async function assertGradesNotLockedTx(db: Db, orgId: string, assignmentId: string | null | undefined): Promise<void> {
+export async function assertGradesNotLockedTx(db: Db, orgId: string, assignmentId: string | null | undefined): Promise<void> {
   if (!assignmentId) return;
   const locked = (
     await db.query<{ grade_locked: boolean }>(
@@ -344,6 +343,14 @@ async function assertGradesNotLockedTx(db: Db, orgId: string, assignmentId: stri
 
 async function finalize(attempt: AttemptRow, reason: 'manual' | 'timeout' | 'violations' | 'closed' | 'invigilator'): Promise<AttemptRow> {
   const closed = await asSystem(async (db) => {
+    if (reason === 'timeout') {
+      // The caller read the clock earlier: check again under the row lock, so a
+      // pause or extra time granted since then is honoured.
+      const now = (await db.query<AttemptRow>(`select * from public.test_attempts where id = $1 for update`, [attempt.id])).rows[0];
+      if (now?.status === 'in_progress' && !timeIsUp(now)) {
+        return { row: now, closedNow: false, needsJudge: false, codingAnswers: [] as Array<{ questionId: string; language: JudgedLanguage }> };
+      }
+    }
     const questions = await loadAttemptQuestions(db, attempt);
     const { rows } = await db.query<AttemptRow>(
       `update public.test_attempts
@@ -422,6 +429,7 @@ export async function gradeCodingAnswers(attemptId: string, rejudge = false): Pr
       [attemptId]
     )).rows[0];
     if (!attempt) return null;
+    await assertGradesNotLockedTx(db, attempt.org_id, attempt.assignment_id);
     const questions = await loadAttemptQuestions(db, attempt);
     const fromSnapshot = questions.some((q) => q.snapshot_test_cases !== undefined);
     const tests = fromSnapshot
@@ -478,6 +486,7 @@ export async function gradeCodingAnswers(attemptId: string, rejudge = false): Pr
       [attemptId]
     )).rows[0];
     if (!fresh) return;
+    await assertGradesNotLockedTx(db, fresh.org_id, fresh.assignment_id);
     const freshQuestions = await loadAttemptQuestions(db, fresh);
     const codingSet = codingIds(freshQuestions);
     const mergedAnswers: AnswerState[] = (fresh.answers ?? []).map((a) => {
@@ -499,8 +508,19 @@ export async function gradeCodingAnswers(attemptId: string, rejudge = false): Pr
   return { judged, pending };
 }
 
+/** Whether the test or its last timed section has run out. A pause freezes both clocks. */
+function timeIsUp(attempt: AttemptRow) {
+  return new Date(attempt.expires_at) <= clockNow(attempt) || Boolean(clockOf(attempt)?.finished);
+}
+
+/** The questions a student may currently see: the open section only, in a timed-section test. */
+export function visibleQuestionIds(attempt: Pick<AttemptRow, 'question_order' | 'current_section' | 'section_started_at' | 'started_at' | 'expires_at' | 'paused_at'>): Set<string> | null {
+  const clock = clockOf(attempt);
+  return clock ? new Set(attempt.question_order!.sections![clock.index].questionIds) : null;
+}
+
 /** Where a timed-section attempt is now (null for tests without timed sections). */
-function clockOf(attempt: AttemptRow, now = new Date()) {
+function clockOf(attempt: Pick<AttemptRow, 'question_order' | 'current_section' | 'section_started_at' | 'started_at' | 'expires_at' | 'paused_at'>, now = clockNow(attempt)) {
   const sections = attempt.question_order?.sections;
   if (!sections?.length) return null;
   return sectionClock(
@@ -542,10 +562,9 @@ async function timedSectionsFor(db: Db, testId: string, questions: QuestionRow[]
 
 async function closeIfExpired(attempt: AttemptRow): Promise<AttemptRow> {
   if (attempt.status !== 'in_progress') return attempt;
-  if (new Date(attempt.expires_at) <= new Date()) return finalize(attempt, 'timeout');
+  if (timeIsUp(attempt)) return finalize(attempt, 'timeout');
   const clock = clockOf(attempt);
   if (!clock) return attempt;
-  if (clock.finished) return finalize(attempt, 'timeout');
   if (clock.index !== attempt.current_section) return moveToSection(attempt, clock.index, clock.startedAt);
   return attempt;
 }
@@ -780,10 +799,21 @@ async function touch(attemptId: string) {
   await asSystem((db) => db.query(`update public.test_attempts set last_seen_at = now() where id = $1 and status = 'in_progress'`, [attemptId]));
 }
 
+/** The server's clock for an attempt, as the exam page needs it. */
+function timingOf(attempt: AttemptRow) {
+  const clock = attempt.status === 'in_progress' ? clockOf(attempt) : null;
+  return {
+    expiresAt: attempt.expires_at,
+    currentSection: clock ? { index: clock.index, endsAt: clock.endsAt.toISOString() } : null,
+    pausedAt: attempt.status === 'in_progress' ? attempt.paused_at ?? null : null,
+    serverNow: new Date().toISOString(),
+  };
+}
+
 export async function heartbeat(userId: string, attemptId: string, client?: ClientContext) {
   const attempt = await guardDevice(await closeIfExpired(await ownAttempt(userId, attemptId)), client);
   if (attempt.status === 'in_progress') await touch(attemptId);
-  return { status: attempt.status, expiresAt: attempt.expires_at };
+  return { status: attempt.status, ...timingOf(attempt) };
 }
 
 /**
@@ -797,15 +827,9 @@ export async function extendAttempt(
   audit?: { orgId: string; actorId: string; reason: string }
 ) {
   return asSystem(async (db) => {
-    const { rows } = await db.query<AttemptRow>(
-      `update public.test_attempts
-          set expires_at = expires_at + make_interval(mins => $2),
-              section_started_at = case when question_order ? 'sections' then section_started_at + make_interval(mins => $2) else section_started_at end
-        where id = $1 and status = 'in_progress' and expires_at > now()
-        returning *`,
-      [attemptId, minutes]
-    );
-    if (!rows[0]) throw new HttpError(409, 'This attempt has already ended.');
+    const extended = await extendAttempts(db, [attemptId], minutes);
+    if (extended.length === 0) throw new HttpError(409, 'This attempt has already ended.');
+    const { rows } = await db.query<AttemptRow>(`select * from public.test_attempts where id = $1`, [attemptId]);
     if (audit) {
       await db.query(
         `insert into campus.attempt_adjustments (org_id, attempt_id, kind, minutes, reason, actor_id) values ($1, $2, 'extend', $3, $4, $5)`,
@@ -844,7 +868,7 @@ export async function forceSubmitAttempt(attemptId: string, audit?: { orgId: str
 export async function sweepExpiredAttempts(limit = 50): Promise<number> {
   const expired = await asSystem(async (db) => (await db.query<AttemptRow>(
     `select * from public.test_attempts
-      where status = 'in_progress' and assignment_id is not null and expires_at <= now()
+      where status = 'in_progress' and assignment_id is not null and paused_at is null and expires_at <= now()
       order by expires_at asc
       limit $1`,
     [limit]
@@ -866,7 +890,7 @@ export async function getAttemptView(userId: string, attemptId: string, client?:
   if (attempt.status === 'in_progress') await touch(attemptId);
   const assignment = await assignmentFor(attempt);
   const policy = normalizePolicy(assignment.proctoring);
-  const released = resultsReleased(assignment);
+  const released = (await asSystem((db) => releasedToStudent(db, userId, [assignment]))).has(assignment.id);
 
   const questions = attempt.status === 'in_progress' || released
     ? await asSystem((db) => loadAttemptQuestions(db, attempt))
@@ -882,7 +906,7 @@ export async function getAttemptView(userId: string, attemptId: string, client?:
 
   // Timed sections: only the current section's questions are sent.
   const clock = attempt.status === 'in_progress' ? clockOf(attempt) : null;
-  const visible = clock ? new Set(order.sections![clock.index].questionIds) : null;
+  const visible = attempt.status === 'in_progress' ? visibleQuestionIds(attempt) : null;
 
   const publicQuestions = attempt.status === 'in_progress'
     ? order.questionIds.filter((id) => byId.has(id) && (!visible || visible.has(id))).map((id) => {
@@ -915,6 +939,7 @@ export async function getAttemptView(userId: string, attemptId: string, client?:
     startedAt: attempt.started_at,
     expiresAt: attempt.expires_at,
     serverNow: new Date().toISOString(),
+    pausedAt: attempt.status === 'in_progress' ? attempt.paused_at ?? null : null,
     proctoring: policy,
     consent: attempt.consent ?? null,
     violationCount: attempt.violation_count,
@@ -977,10 +1002,10 @@ export async function saveAnswer(
       `select * from public.test_attempts where id = $1 for update`,
       [attemptId]
     )).rows[0];
+    if (locked?.status === 'in_progress') assertNotPaused(locked);
     if (!locked || locked.status !== 'in_progress' || new Date(locked.expires_at) <= new Date()) {
       throw new HttpError(409, 'Time is up — this attempt has been submitted.');
     }
-    assertNotPaused(locked);
     if (
       locked.question_order?.adaptiveBranches
       && Object.prototype.hasOwnProperty.call(locked.question_order.adaptiveBranches, questionId)
@@ -1239,6 +1264,7 @@ export async function finishCurrentSection(userId: string, attemptId: string, cl
 export async function submitAttempt(userId: string, attemptId: string, client?: ClientContext) {
   const attempt = await guardDevice(await ownAttempt(userId, attemptId), client);
   if (attempt.status === 'in_progress') {
+    assertNotPaused(attempt);
     const expired = new Date(attempt.expires_at) <= new Date();
     await finalize(attempt, expired ? 'timeout' : 'manual');
   }

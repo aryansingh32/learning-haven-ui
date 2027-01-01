@@ -43,6 +43,8 @@ import { VisualizerSection } from './VisualizerSection';
 import { FolioDrawer } from './SpellbookDrawer';
 import { ProgressOrbsRail, type ProgressOrbNode } from './ProgressOrbsRail';
 import { fetchChapterNotes, saveChapterNotes } from '@/data/notebook';
+import { useNoteDraft } from '@/hooks/useNoteDraft';
+import { getStorageOwner, readDraft, writeDraft } from '@/lib/userStorage';
 import type {
   ChallengeLessonSpec,
   ChallengeWorkspaceConfig,
@@ -264,7 +266,7 @@ function mergeInitialFiles(
   let localDraft: Record<string, string> | null = null;
   if (storageKey) {
     try {
-      const raw = localStorage.getItem(storageKey);
+      const raw = readDraft(storageKey);
       if (raw) {
         const parsed = JSON.parse(raw);
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
@@ -420,10 +422,8 @@ export function ChallengeSplitWorkspace({
   const [localCompareMode, setLocalCompareMode] = useState(false);
   const [loadingSolution, setLoadingSolution] = useState(false);
   const [revealedSolutions, setRevealedSolutions] = useState<Record<string, Record<string, string>>>({});
-  const [noteDraft, setNoteDraft] = useState('');
   const [desktopDocToolbarHost, setDesktopDocToolbarHost] = useState<HTMLDivElement | null>(null);
   const [mobileDocToolbarHost, setMobileDocToolbarHost] = useState<HTMLDivElement | null>(null);
-  const notesHydratedKeyRef = useRef<string | null>(null);
   const manualDismissedRef = useRef(false);
   const shellRef = useRef<HTMLDivElement>(null);
   const carouselTrackRef = useRef<HTMLDivElement>(null);
@@ -539,10 +539,13 @@ export function ChallengeSplitWorkspace({
   const [activeFile, setActiveFile] = useState<string>(() => pickInitialEntryFile(Object.keys(files)));
 
   // Sync when switching chapter/stage OR switching multi-lesson tab inside a chapter
-  const prevKeyRef = useRef(effectiveDraftKey);
+  // The account is part of the identity: a guest page may render before sign-in resolves.
+  const storageOwner = getStorageOwner();
+  const draftIdentity = `${effectiveDraftKey}|${storageOwner ?? ''}`;
+  const prevKeyRef = useRef(draftIdentity);
   useEffect(() => {
-    if (prevKeyRef.current !== effectiveDraftKey) {
-      prevKeyRef.current = effectiveDraftKey;
+    if (prevKeyRef.current !== draftIdentity) {
+      prevKeyRef.current = draftIdentity;
       const next = mergeInitialFiles(activeStarterFiles, initialDraftFiles, effectiveDraftKey, effectiveLessonId, stageScopeId);
       setFiles(next);
       setActiveFile(pickInitialEntryFile(Object.keys(next)));
@@ -550,7 +553,7 @@ export function ChallengeSplitWorkspace({
       setLocalCompareMode(false);
       setLeftTab((prev) => (prev === 'notes' ? 'notes' : 'instructions'));
     }
-  }, [effectiveDraftKey, activeStarterFiles, initialDraftFiles, effectiveLessonId]);
+  }, [draftIdentity, effectiveDraftKey, activeStarterFiles, initialDraftFiles, effectiveLessonId]);
 
   const handleSwitchLesson = (targetId: string) => {
     if (!isMultiLesson || targetId === effectiveLessonId) return;
@@ -569,25 +572,22 @@ export function ChallengeSplitWorkspace({
     enabled: Boolean(chapterId && !isGuest),
   });
 
-  useEffect(() => {
-    if (!chapterId) return;
-    const key = `${chapterId}:${isGuest ? 'guest' : 'auth'}`;
-    if (isGuest) {
-      if (notesHydratedKeyRef.current !== key) {
-        try {
-          setNoteDraft(localStorage.getItem(`forge_guest_notes_${chapterId}`) || '');
-        } catch {
-          setNoteDraft('');
-        }
-        notesHydratedKeyRef.current = key;
-      }
-      return;
+  let savedNote: string | undefined;
+  if (isGuest) {
+    try {
+      savedNote = localStorage.getItem(`forge_guest_notes_${chapterId}`) || '';
+    } catch {
+      savedNote = '';
     }
-    if (notesQuery.data && notesHydratedKeyRef.current !== key) {
-      setNoteDraft(notesQuery.data.content || '');
-      notesHydratedKeyRef.current = key;
-    }
-  }, [chapterId, isGuest, notesQuery.data]);
+  } else if (notesQuery.data) {
+    savedNote = notesQuery.data.content || '';
+  }
+  const {
+    text: noteDraft,
+    ready: noteReady,
+    setText: setNoteDraft,
+    markSaved: markNoteSaved,
+  } = useNoteDraft(chapterId ? `${isGuest ? 'guest' : 'auth'}:${chapterId}` : undefined, savedNote);
 
   const saveNotesMutation = useMutation({
     mutationFn: async (text: string) => {
@@ -597,7 +597,8 @@ export function ChallengeSplitWorkspace({
       }
       return saveChapterNotes(chapterId, text);
     },
-    onSuccess: () => {
+    onSuccess: (_result, text) => {
+      markNoteSaved(`${isGuest ? 'guest' : 'auth'}:${chapterId}`, text);
       toast.success(isGuest ? 'Notes saved in browser' : 'Chapter notes saved');
       setLiveStatusMsg('Notes saved');
       if (!isGuest && chapterId) {
@@ -634,7 +635,7 @@ export function ChallengeSplitWorkspace({
     setFiles(updated);
 
     try {
-      localStorage.setItem(effectiveDraftKey, JSON.stringify(updated));
+      writeDraft(effectiveDraftKey, JSON.stringify(updated));
       setSavedLabel(isGuest ? 'Saved in browser' : 'Saving…');
     } catch {
       /* ignore quota errors */
@@ -682,7 +683,7 @@ export function ChallengeSplitWorkspace({
       setActiveFile(pickInitialEntryFile(Object.keys(next)));
     }
     try {
-      localStorage.setItem(effectiveDraftKey, JSON.stringify(next));
+      writeDraft(effectiveDraftKey, JSON.stringify(next));
     } catch {
       /* ignore */
     }
@@ -1078,7 +1079,16 @@ export function ChallengeSplitWorkspace({
                 Open Folio
               </button>
             </div>
+            {!noteReady && notesQuery.isError && (
+              <p role="alert" className="text-sm text-destructive">
+                Your saved note could not be loaded, so editing is off.{' '}
+                <button type="button" className="font-semibold underline" onClick={() => void notesQuery.refetch()}>
+                  Retry
+                </button>
+              </p>
+            )}
             <Textarea
+              disabled={!noteReady}
               value={noteDraft}
               onChange={(e) => setNoteDraft(e.target.value)}
               rows={9}
@@ -1089,7 +1099,7 @@ export function ChallengeSplitWorkspace({
             <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
-                disabled={saveNotesMutation.isPending}
+                disabled={!noteReady || saveNotesMutation.isPending}
                 onClick={() => saveNotesMutation.mutate(noteDraft)}
                 className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-ink px-4 text-sm font-semibold text-ink-foreground hover:opacity-90 disabled:opacity-60"
               >

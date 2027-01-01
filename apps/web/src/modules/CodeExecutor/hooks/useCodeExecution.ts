@@ -4,6 +4,7 @@ import { executeCode } from '../runtimes';
 import { ExecutionResult, QuestionData, SupportedLanguage } from '../types';
 import { logger } from '../logger';
 import { shapeCustomResult, type CustomRunInput } from '../customRun';
+import { readDraft, writeDraft, removeDraft } from '@/lib/userStorage';
 
 export interface RunContext { code: string; language: SupportedLanguage; custom?: CustomRunInput }
 
@@ -28,7 +29,7 @@ interface UseCodeExecutionOptions {
 
 const savedCode = (key: string | undefined, lang: SupportedLanguage): string | null => {
     if (!key) return null;
-    try { return localStorage.getItem(`forge-code:${key}:${lang}`); } catch { return null; }
+    return readDraft(`forge-code:${key}:${lang}`);
 };
 
 export const useCodeExecution = ({
@@ -85,8 +86,8 @@ export const useCodeExecution = ({
         const id = setTimeout(() => {
             try {
                 const key = `forge-code:${storageKey}:${language}`;
-                if (code === resolveStarterCode(language)) localStorage.removeItem(key);
-                else localStorage.setItem(key, code);
+                if (code === resolveStarterCode(language)) removeDraft(key);
+                else writeDraft(key, code);
             } catch { /* storage unavailable */ }
         }, 500);
         return () => clearTimeout(id);

@@ -295,6 +295,24 @@ export default function BuildWorkspacePage() {
     }
   };
 
+  const stageLessons = Array.isArray(viewedStage?.lessons) ? viewedStage.lessons : [];
+  const isStageMultiLesson = stageLessons.length > 0;
+  const activeStageLessonId = isStageMultiLesson && viewedStage
+    ? (stageLessons.some((l: any) => l.id === activeLessonByStage[viewedStage.id])
+        ? activeLessonByStage[viewedStage.id]
+        : stageLessons[0].id)
+    : undefined;
+  const effectiveSolutionFiles = useMemo(() => {
+    if (!viewedStage) return null;
+    if (isStageMultiLesson && activeStageLessonId) {
+      const unlockedLes = unlockedSolutionByStage[`${viewedStage.id}:${activeStageLessonId}`];
+      if (unlockedLes) return unlockedLes;
+      const found = stageLessons.find((l: any) => l.id === activeStageLessonId);
+      if (found?.solution_files) return found.solution_files as Record<string, string>;
+    }
+    return unlockedSolutionByStage[viewedStage.id] || viewedStage.solution_files || null;
+  }, [viewedStage, isStageMultiLesson, activeStageLessonId, unlockedSolutionByStage, stageLessons]);
+
   // A workspace that can't be loaded used to leave the spinner up forever.
   if (!workspaceQuery.isLoading && (workspaceQuery.isError || !challenge)) {
     return (
@@ -359,13 +377,6 @@ export default function BuildWorkspacePage() {
   };
 
   const safeDemoUrl = safeHttpUrl(challenge.reference_demo_url);
-  const stageLessons = Array.isArray(viewedStage?.lessons) ? viewedStage.lessons : [];
-  const isStageMultiLesson = stageLessons.length > 0;
-  const activeStageLessonId = isStageMultiLesson && viewedStage
-    ? (stageLessons.some((l: any) => l.id === activeLessonByStage[viewedStage.id])
-        ? activeLessonByStage[viewedStage.id]
-        : stageLessons[0].id)
-    : undefined;
   const passedStageLessonIds = viewedStage
     ? passedLessonsByStage[viewedStage.id] || viewedStage.passed_lessons || []
     : [];
@@ -516,16 +527,6 @@ export default function BuildWorkspacePage() {
     editorRunState.metrics && Object.keys(editorRunState.metrics).length > 0
       ? editorRunState.metrics
       : ((lastResult as any)?.run_metrics || (structured.metrics as Record<string, unknown>) || {});
-  const effectiveSolutionFiles = useMemo(() => {
-    if (!viewedStage) return null;
-    if (isStageMultiLesson && activeStageLessonId) {
-      const unlockedLes = unlockedSolutionByStage[`${viewedStage.id}:${activeStageLessonId}`];
-      if (unlockedLes) return unlockedLes;
-      const found = stageLessons.find((l: any) => l.id === activeStageLessonId);
-      if (found?.solution_files) return found.solution_files as Record<string, string>;
-    }
-    return unlockedSolutionByStage[viewedStage.id] || viewedStage.solution_files || null;
-  }, [viewedStage, isStageMultiLesson, activeStageLessonId, unlockedSolutionByStage, stageLessons]);
   const breakQuestions = viewedStage?.break_config?.explainQuestions || [];
   const firstBreakStage = stagesSorted.find((s: any) => s.stage_kind === 'break_round');
 

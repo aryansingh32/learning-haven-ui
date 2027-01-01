@@ -6,8 +6,8 @@ import { ControlCentre, announcementRow } from '../../core/services/controlCentr
 
 /**
  * Admin control centre (mounted at /admin/control, behind requireAdmin):
- * maintenance mode and sign-ups (super admins), feature flags and module kill
- * switches, announcements. Every change clears the cached control state.
+ * maintenance mode, sign-ups, feature flags and module kill
+ * switches (super admins), announcements (admins). Every change clears the cached control state.
  */
 const router = Router();
 
@@ -76,7 +76,7 @@ const updateFlagSchema = z.object({
     orgIds: orgIds.optional(),
 }).strict();
 
-router.post('/flags', async (req, res) => {
+router.post('/flags', requireSuperAdmin, async (req, res) => {
     const body = parse(createFlagSchema, req.body, res);
     if (!body) return;
     if (body.key.startsWith('module.')) return res.status(400).json({ error: '"module." is kept for kill switches' });
@@ -93,7 +93,7 @@ router.post('/flags', async (req, res) => {
     res.status(201).json((await ControlCentre.state()).flags.find((f) => f.key === body.key));
 });
 
-router.put('/flags/:key', async (req, res) => {
+router.put('/flags/:key', requireSuperAdmin, async (req, res) => {
     const body = parse(updateFlagSchema, req.body, res);
     if (!body) return;
     const { rows: [flag] } = await pool.query(`select kind from public.feature_flags where key = $1`, [req.params.key]);
@@ -115,7 +115,7 @@ router.put('/flags/:key', async (req, res) => {
     res.json((await ControlCentre.state()).flags.find((f) => f.key === req.params.key));
 });
 
-router.delete('/flags/:key', async (req, res) => {
+router.delete('/flags/:key', requireSuperAdmin, async (req, res) => {
     const { rows: [flag] } = await pool.query(`select kind from public.feature_flags where key = $1`, [req.params.key]);
     if (!flag) return res.status(404).json({ error: 'Flag not found' });
     if (flag.kind === 'kill_switch') return res.status(400).json({ error: 'Kill switches can be turned off, not deleted' });

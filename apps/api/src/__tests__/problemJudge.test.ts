@@ -4,6 +4,9 @@
  */
 import { declaredJsFunctions, functionHint, judgeSolution, JudgeTest, parseMarked } from '../modules/execution/services/problemJudge.service';
 
+// The local runner is an explicit development opt-in.
+process.env.FORGE_ALLOW_LOCAL_CODE_EXEC = 'true';
+
 const twoSumTests: JudgeTest[] = [
   { input: 'nums = [2,7,11,15], target = 9', expected: '[0,1]', isSample: true },
   { input: 'nums = [3,2,4], target = 6', expected: '[1,2]', isSample: true },

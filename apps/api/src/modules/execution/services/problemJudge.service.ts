@@ -6,8 +6,8 @@
  * itself lives in @repo/judge (shared with the Campus API); this file only
  * builds its configuration from the Forge API environment.
  *
- * Execution: Judge0 when JUDGE0_URL is set. In development only, a local
- * runner stands in; production refuses to run code without Judge0.
+ * Execution: Judge0 when JUDGE0_URL is set. A local runner stands in only with
+ * FORGE_ALLOW_LOCAL_CODE_EXEC=true outside production.
  */
 
 import { canJudge, judgeSolution as judge, JudgeConfig, JudgeRequest, JudgeResult } from '@repo/judge';

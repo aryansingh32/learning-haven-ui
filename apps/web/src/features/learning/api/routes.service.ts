@@ -194,6 +194,7 @@ export interface ChallengeLessonSpec {
   starter_files: Record<string, string>;
   read_only_files?: string[];
   has_solution?: boolean;
+  solution_files?: Record<string, string>;
   visualizer?: {
     url?: string;
     task?: string;

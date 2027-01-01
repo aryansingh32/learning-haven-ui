@@ -6,6 +6,8 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { compareOutputs } from '@repo/assessment-core';
 import logger from '../../config/logger';
+import { env } from '../../config/env';
+import { isJudge0Configured, prepareForJudge0, runOnJudge0 } from '../execution/services/judge0.service';
 
 const execFileAsync = promisify(execFile);
 
@@ -1064,6 +1066,79 @@ function loadTypeScript(): any {
   return cachedTs || null;
 }
 
+/**
+ * Learner code must never run as a plain host process in production. Judge0 is
+ * used when configured; the local runner has no isolation and needs an explicit
+ * development flag that is ignored when NODE_ENV=production.
+ */
+function selectCodeBackend(lang: DeclarativeLanguage): 'judge0' | 'local' {
+  // Judge0 has no `go test` harness here, so Go is local-development only.
+  if (isJudge0Configured() && lang !== 'go') return 'judge0';
+  if (process.env.FORGE_ALLOW_LOCAL_CODE_EXEC === 'true' && process.env.NODE_ENV !== 'production') return 'local';
+  throw codeRunnerUnavailable(
+    lang === 'go'
+      ? 'Go challenges cannot be run right now: no isolated Go runner is available.'
+      : 'Code execution is not available right now.'
+  );
+}
+
+function codeRunnerUnavailable(message: string): Error {
+  return Object.assign(new Error(message), { statusCode: 503, code: 'CODE_RUNNER_UNAVAILABLE' });
+}
+
+type RunResult = {
+  status: number;
+  stdout: string;
+  stderr: string;
+  timedOut: boolean;
+  compileFailed?: boolean;
+  spawnError?: string;
+};
+
+async function runJudge0Source(languageId: number, source: string, stdin: string): Promise<RunResult> {
+  let run;
+  try {
+    run = await runOnJudge0(languageId, source, stdin);
+  } catch (err: any) {
+    logger.error('[sandboxRunner] Judge0 execution failed', { error: err?.detail || err?.message });
+    throw codeRunnerUnavailable('Code runner is unavailable. Please try again shortly.');
+  }
+  const compileFailed = run.outcome === 'compile_error';
+  return {
+    status: run.outcome === 'ok' ? 0 : 1,
+    stdout: capText(run.stdout),
+    stderr: capText(compileFailed ? run.compileOutput : run.stderr),
+    timedOut: run.outcome === 'time_limit',
+    compileFailed,
+  };
+}
+
+/** Judge0 takes one source file: recreate any other files inside its box first. */
+function withSideFiles(
+  lang: 'python' | 'javascript',
+  source: string,
+  files: Record<string, string>,
+  entry: string
+): string {
+  const rest = Object.entries(files).filter(([name]) => name !== entry);
+  if (rest.length === 0) return source;
+  const payload = Buffer.from(JSON.stringify(Object.fromEntries(rest)), 'utf8').toString('base64');
+  return lang === 'python'
+    ? `import base64, json, os, sys
+for _p, _c in json.loads(base64.b64decode("${payload}")).items():
+    os.makedirs(os.path.dirname(_p) or ".", exist_ok=True)
+    open(_p, "w").write(_c)
+sys.path.insert(0, os.getcwd())
+${source}`
+    : `const __fs = require('fs'), __path = require('path');
+for (const [p, c] of Object.entries(JSON.parse(Buffer.from('${payload}', 'base64').toString()))) {
+  __fs.mkdirSync(__path.dirname(p), { recursive: true });
+  __fs.writeFileSync(p, c);
+}
+require = require('module').createRequire(process.cwd() + '/__entry.js');
+${source}`;
+}
+
 async function runLocalSandboxCmd(
   command: string,
   args: string[],
@@ -1157,6 +1232,7 @@ function checkTypeScriptProgram(
     skipLibCheck: true,
     skipDefaultLibCheck: true,
     esModuleInterop: true,
+    types: ['node'],
   };
 
   const tsEntries = Object.entries(files).filter(([k]) => /\.(?:ts|tsx)$/.test(k));
@@ -1166,15 +1242,22 @@ function checkTypeScriptProgram(
   }
 
   const baseHost = ts.createCompilerHost(compilerOptions);
+  // Imports and /// references in learner code must not reach host files.
+  const libDir = path.dirname(ts.getDefaultLibFilePath(compilerOptions));
+  const isToolchainFile = (f: string) => {
+    const full = path.resolve(f);
+    return full.startsWith(libDir + path.sep) || /[\\/]node_modules[\\/](?:@types[\\/]node|undici-types)[\\/]/.test(full);
+  };
   const customHost = {
     ...baseHost,
-    fileExists: (f: string) => virtualFiles.has(f) || baseHost.fileExists(f),
-    readFile: (f: string) => virtualFiles.get(f) ?? baseHost.readFile(f),
+    fileExists: (f: string) => virtualFiles.has(f) || (isToolchainFile(f) && baseHost.fileExists(f)),
+    readFile: (f: string) => virtualFiles.get(f) ?? (isToolchainFile(f) ? baseHost.readFile(f) : undefined),
     getSourceFile: (fileName: string, languageVersion: any) => {
       if (virtualFiles.has(fileName)) {
         return ts.createSourceFile(fileName, virtualFiles.get(fileName)!, languageVersion);
       }
       const cacheKey = `${fileName}:${languageVersion}`;
+      if (!isToolchainFile(fileName)) return undefined;
       if (tsLibCache.has(cacheKey)) return tsLibCache.get(cacheKey);
       const sf = baseHost.getSourceFile(fileName, languageVersion);
       if (sf && fileName.includes('typescript/lib')) tsLibCache.set(cacheKey, sf);
@@ -1210,7 +1293,7 @@ function checkTypeScriptProgram(
     if (/\.(?:ts|tsx)$/.test(k)) {
       const out = ts.transpileModule(v, {
         compilerOptions: {
-          target: ts.ScriptTarget.ES2022,
+          target: ts.ScriptTarget.ES2019, // Judge0 CE ships an old Node
           module: ts.ModuleKind.CommonJS,
           esModuleInterop: true,
         },
@@ -1273,9 +1356,10 @@ export async function runDeclarativeChallengeSandbox(params: {
   const startedAt = Date.now();
   const timeoutMs = Math.min(Math.max(params.timeoutMs ?? 15000, 3000), 45000);
   const runId = crypto.randomBytes(4).toString('hex');
-  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), `bh-decl-${runId}-`));
   const evalSpec = params.evaluation;
   const lang = evalSpec.language;
+  const backend = selectCodeBackend(lang);
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), `bh-decl-${runId}-`));
 
   try {
     const cleanFiles: Record<string, string> = {};
@@ -1333,9 +1417,40 @@ export async function runDeclarativeChallengeSandbox(params: {
     // ── MODE 1: STDOUT / CONSOLE PROGRAM OUTPUT CHECKS ───────────────────────
     if (evalSpec.mode === 'stdout') {
       const stdinVal = evalSpec.stdin || '';
-      let res: { status: number; stdout: string; stderr: string; timedOut: boolean; spawnError?: string };
+      let res: RunResult;
 
-      if (lang === 'python') {
+      if (backend === 'judge0') {
+        if (lang === 'java') {
+          const sources = Object.keys(runnableFiles).filter((f) => f.endsWith('.java') && !f.endsWith('Test.java'));
+          if (sources.length !== 1) throw codeRunnerUnavailable('Multi-file Java challenges cannot be run right now.');
+          res = await runJudge0Source(
+            env.JUDGE0_JAVA_LANGUAGE_ID,
+            prepareForJudge0(stripMainJavaClassPublic(runnableFiles[sources[0]])),
+            stdinVal
+          );
+          if (res.compileFailed) {
+            return {
+              passed: false,
+              category: 'compile_error',
+              summary: 'Java found a compile clue to fix first.',
+              checks: [
+                { name: 'java_compile', passed: false, sent: `javac ${sources[0]}`, expected: 'Clean Java compile', actual: res.stderr.slice(0, 600) },
+              ],
+              metrics: { durationMs: Date.now() - startedAt },
+              logs: res.stderr,
+              exitCode: 1,
+              executionTimeMs: Date.now() - startedAt,
+            };
+          }
+        } else {
+          const family = lang === 'python' ? 'python' : 'javascript';
+          res = await runJudge0Source(
+            family === 'python' ? env.JUDGE0_PYTHON_LANGUAGE_ID : env.JUDGE0_JS_LANGUAGE_ID,
+            withSideFiles(family, runnableFiles[effectiveEntry] || '', runnableFiles, effectiveEntry),
+            stdinVal
+          );
+        }
+      } else if (lang === 'python') {
         res = await runLocalSandboxCmd('python3', [effectiveEntry], tmpDir, timeoutMs, stdinVal);
       } else if (lang === 'javascript' || lang === 'typescript') {
         res = await runLocalSandboxCmd(process.execPath, [effectiveEntry], tmpDir, timeoutMs, stdinVal);
@@ -1490,6 +1605,8 @@ export async function runDeclarativeChallengeSandbox(params: {
     const cases = params.mode === 'run' ? runCases : [...runCases, ...submitCases];
     const visibleCount = params.mode === 'run' ? cases.length : runCases.length;
     const fnName = evalSpec.fn_name || '';
+    // Only inputs reach the program; expected values stay here.
+    const casesStdin = JSON.stringify(cases.map((c) => ({ args: c.args, call_expr: c.call_expr })));
 
     let rawOutputs: Array<{ ok: boolean; value?: string; error?: string }> = [];
     let userConsole = '';
@@ -1550,8 +1667,17 @@ for _c in _cases:
 
 print("FORGE_EVAL_JSON=" + json.dumps({"outputs": _outs, "console": _buf.getvalue()}))
 `;
-      await fs.writeFile(path.join(tmpDir, '__forge_eval.py'), runnerCode, 'utf8');
-      const res = await runLocalSandboxCmd('python3', ['__forge_eval.py'], tmpDir, timeoutMs, JSON.stringify(cases));
+      let res: RunResult;
+      if (backend === 'judge0') {
+        res = await runJudge0Source(
+          env.JUDGE0_PYTHON_LANGUAGE_ID,
+          withSideFiles('python', runnerCode, cleanFiles, effectiveEntry),
+          casesStdin
+        );
+      } else {
+        await fs.writeFile(path.join(tmpDir, '__forge_eval.py'), runnerCode, 'utf8');
+        res = await runLocalSandboxCmd('python3', ['__forge_eval.py'], tmpDir, timeoutMs, casesStdin);
+      }
       if (res.timedOut) {
         return {
           passed: false,
@@ -1599,8 +1725,8 @@ print("FORGE_EVAL_JSON=" + json.dumps({"outputs": _outs, "console": _buf.getvalu
         .filter(Boolean);
 
       const runnerJs = `
-const fs = require('node:fs');
-const vm = require('node:vm');
+const fs = require('fs');
+const vm = require('vm');
 const cases = JSON.parse(fs.readFileSync(0, 'utf8'));
 const hint = ${JSON.stringify(fnName)};
 const logs = [];
@@ -1669,8 +1795,17 @@ const outputs = cases.map((c) => {
 });
 console.log('FORGE_EVAL_JSON=' + JSON.stringify({ outputs, console: logs.join('\\n') }));
 `;
-      await fs.writeFile(path.join(tmpDir, '__forge_eval.cjs'), runnerJs, 'utf8');
-      const res = await runLocalSandboxCmd(process.execPath, ['__forge_eval.cjs'], tmpDir, timeoutMs, JSON.stringify(cases));
+      let res: RunResult;
+      if (backend === 'judge0') {
+        res = await runJudge0Source(
+          env.JUDGE0_JS_LANGUAGE_ID,
+          withSideFiles('javascript', runnerJs, runnableFiles, effectiveEntry),
+          casesStdin
+        );
+      } else {
+        await fs.writeFile(path.join(tmpDir, '__forge_eval.cjs'), runnerJs, 'utf8');
+        res = await runLocalSandboxCmd(process.execPath, ['__forge_eval.cjs'], tmpDir, timeoutMs, casesStdin);
+      }
       const parsed = parseJsonMarker(res.stdout, 'FORGE_EVAL_JSON=');
       if (parsed?.compileError) {
         return {
@@ -1795,8 +1930,24 @@ public class __ForgeEval {
     }
 }
 `;
-      await fs.writeFile(path.join(tmpDir, '__ForgeEval.java'), javaDriver, 'utf8');
-      const comp = await runLocalSandboxCmd('javac', ['-J-Xmx256m', '-encoding', 'UTF-8', '__ForgeEval.java'], tmpDir, timeoutMs);
+      const stdinLines = cases
+        .map((c) => (c.args || []).map((a) => JSON.stringify(a)).join('\t'))
+        .concat(['__END__'])
+        .join('\n');
+      let comp: RunResult;
+      let run: RunResult;
+      if (backend === 'judge0') {
+        run = await runJudge0Source(
+          env.JUDGE0_JAVA_LANGUAGE_ID,
+          prepareForJudge0(javaDriver.replace('public class __ForgeEval', 'class __ForgeEval')),
+          stdinLines
+        );
+        comp = run.compileFailed ? run : { ...run, status: 0 };
+      } else {
+        await fs.writeFile(path.join(tmpDir, '__ForgeEval.java'), javaDriver, 'utf8');
+        comp = await runLocalSandboxCmd('javac', ['-J-Xmx256m', '-encoding', 'UTF-8', '__ForgeEval.java'], tmpDir, timeoutMs);
+        run = comp;
+      }
       if (comp.status !== 0) {
         return {
           passed: false,
@@ -1818,11 +1969,9 @@ public class __ForgeEval {
         };
       }
 
-      const stdinLines = cases
-        .map((c) => (c.args || []).map((a) => JSON.stringify(a)).join('\t'))
-        .concat(['__END__'])
-        .join('\n');
-      const run = await runLocalSandboxCmd('java', ['-Xmx256m', '__ForgeEval'], tmpDir, timeoutMs, stdinLines);
+      if (backend === 'local') {
+        run = await runLocalSandboxCmd('java', ['-Xmx256m', '__ForgeEval'], tmpDir, timeoutMs, stdinLines);
+      }
       if (run.timedOut) {
         return {
           passed: false,

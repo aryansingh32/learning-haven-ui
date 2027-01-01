@@ -62,6 +62,9 @@ export interface BuildStagePublic {
   concepts_content?: string | null;
   docs_url?: string | null;
   lessons?: ChallengeLessonSpec[];
+  acceptance_contract?: Record<string, unknown> | null;
+  test_command?: string | null;
+  success_criteria?: string | null;
   workspace_config?: ChallengeWorkspaceConfig;
   short_docs_md?: string | null;
   tutorial_md?: string | null;

@@ -62,8 +62,8 @@ const Analytics = () => {
                                 <Users className="w-5 h-5 text-white" />
                             </div>
                             <div>
-                                <p className="text-sm text-muted-foreground">User Growth</p>
-                                <p className="text-2xl font-bold">{report.user_growth ?? report.new_users ?? 0}</p>
+                                <p className="text-sm text-muted-foreground">New users (7 days)</p>
+                                <p className="text-2xl font-bold">{report.growth?.new_users_7d ?? 0}</p>
                             </div>
                         </div>
                     </CardContent>
@@ -76,7 +76,7 @@ const Analytics = () => {
                             </div>
                             <div>
                                 <p className="text-sm text-muted-foreground">Total Submissions</p>
-                                <p className="text-2xl font-bold">{report.total_submissions ?? 0}</p>
+                                <p className="text-2xl font-bold">{report.engagement?.total_submissions ?? 0}</p>
                             </div>
                         </div>
                     </CardContent>
@@ -88,8 +88,8 @@ const Analytics = () => {
                                 <TrendingUp className="w-5 h-5 text-white" />
                             </div>
                             <div>
-                                <p className="text-sm text-muted-foreground">Avg. Completion</p>
-                                <p className="text-2xl font-bold">{report.avg_completion ?? 0}%</p>
+                                <p className="text-sm text-muted-foreground">Monthly active solvers</p>
+                                <p className="text-2xl font-bold">{report.active_users?.mau ?? 0}</p>
                             </div>
                         </div>
                     </CardContent>
@@ -108,10 +108,13 @@ const Analytics = () => {
                     <CardContent>
                         <div className="space-y-4">
                             {[
-                                { label: 'Easy', value: report.easy_count ?? 0, pct: report.easy_pct ?? 0, color: 'bg-emerald-500' },
-                                { label: 'Medium', value: report.medium_count ?? 0, pct: report.medium_pct ?? 0, color: 'bg-amber-500' },
-                                { label: 'Hard', value: report.hard_count ?? 0, pct: report.hard_pct ?? 0, color: 'bg-destructive' },
-                            ].map((d) => (
+                                { label: 'Easy', value: report.problems?.easy ?? 0, color: 'bg-emerald-500' },
+                                { label: 'Medium', value: report.problems?.medium ?? 0, color: 'bg-amber-500' },
+                                { label: 'Hard', value: report.problems?.hard ?? 0, color: 'bg-destructive' },
+                            ].map((d, _, all) => {
+                                const total = all.reduce((sum, x) => sum + x.value, 0);
+                                return { ...d, pct: total ? Math.round((d.value / total) * 100) : 0 };
+                            }).map((d) => (
                                 <div key={d.label} className="space-y-1.5">
                                     <div className="flex justify-between text-sm">
                                         <span className="text-muted-foreground">{d.label}</span>
@@ -132,13 +135,13 @@ const Analytics = () => {
                     <CardHeader>
                         <CardTitle className="text-base flex items-center gap-2">
                             <TrendingUp className="w-4 h-4 text-primary" />
-                            Category Performance
+                            Problems by category
                         </CardTitle>
                     </CardHeader>
                     <CardContent>
                         <div className="space-y-3">
-                            {(report.categories ?? report.category_stats ?? []).length > 0 ? (
-                                (report.categories ?? report.category_stats ?? []).slice(0, 6).map((cat: any, i: number) => (
+                            {(report.categories ?? []).length > 0 ? (
+                                (report.categories ?? []).slice(0, 6).map((cat: any, i: number) => (
                                     <div key={i} className="flex items-center justify-between p-2 rounded-lg hover:bg-accent/50 transition-colors">
                                         <span className="text-sm">{cat.name ?? cat.category_name ?? `Category ${i + 1}`}</span>
                                         <span className="text-sm font-semibold">{cat.count ?? cat.problems_count ?? 0}</span>

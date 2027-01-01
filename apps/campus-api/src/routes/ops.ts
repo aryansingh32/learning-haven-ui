@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { userOf } from '../auth';
 import { asSystem, asUser, Db } from '../db';
 import { badRequest, conflict, forbidden, HttpError, notFound } from '../errors';
+import { extendAttempts, pauseAttempts, reopenedSectionClock, resumeAttempts } from '../services/clock';
 import { hasPermission, requireAnyPermission, requirePermission } from '../permissions';
 
 export const opsRouter = Router({ mergeParams: true });
@@ -1938,6 +1939,28 @@ opsRouter.post('/sessions/:sessionId/delay', async (req, res) => {
   res.json(result);
 });
 
+/**
+ * Open attempts belonging to a session: the students seated or checked in to it.
+ * With nobody listed, the whole assignment only if this is its one session.
+ * Call with system access after RLS has proven the session.
+ */
+async function sessionAttemptIds(db: Db, orgId: string, sessionId: string, assignmentId: string): Promise<string[]> {
+  const { rows } = await db.query<{ id: string }>(
+    `with roster as (
+       select user_id from campus.exam_seating where session_id = $1 and org_id = $2
+       union select user_id from campus.exam_attendance where session_id = $1 and org_id = $2
+     )
+     select t.id from public.test_attempts t
+      where t.org_id = $2 and t.assignment_id = $3 and t.status = 'in_progress'
+        and (t.user_id in (select user_id from roster)
+             or (not exists (select 1 from roster)
+                 and not exists (select 1 from campus.exam_sessions o
+                                  where o.assignment_id = $3 and o.id <> $1 and o.status <> 'cancelled')))`,
+    [sessionId, orgId, assignmentId]
+  );
+  return rows.map((r) => r.id);
+}
+
 opsRouter.post('/sessions/:sessionId/pause', async (req, res) => {
   const userId = userOf(req);
   const orgId = orgIdOf(req);
@@ -1985,7 +2008,11 @@ opsRouter.post('/sessions/:sessionId/pause', async (req, res) => {
     };
   });
 
-  res.json(result);
+  // The session is proven above (RLS); now stop the students' clocks.
+  const pausedAttempts = await asSystem(async (db) =>
+    pauseAttempts(db, await sessionAttemptIds(db, orgId, sessionId, result.session.assignmentId), userId, sessionId));
+
+  res.json({ ...result, pausedAttempts });
 });
 
 opsRouter.post('/sessions/:sessionId/resume', async (req, res) => {
@@ -2038,7 +2065,26 @@ opsRouter.post('/sessions/:sessionId/resume', async (req, res) => {
     };
   });
 
-  res.json(result);
+  const attempts = await asSystem(async (db) => {
+    const { rows } = await db.query<{ id: string }>(
+      `select id from public.test_attempts where paused_session_id = $1 and org_id = $2 and status = 'in_progress'`,
+      [sessionId, orgId]
+    );
+    const resumed = await resumeAttempts(db, rows.map((r) => r.id));
+    let extended: string[] = [];
+    if (body.extendMinutes > 0) {
+      extended = await extendAttempts(db, await sessionAttemptIds(db, orgId, sessionId, result.session.assignmentId), body.extendMinutes);
+      // One audit row per student; adjustments hold at most 240 minutes.
+      await db.query(
+        `insert into campus.attempt_adjustments (org_id, attempt_id, kind, minutes, reason, actor_id)
+         select $1, x, 'extend', least($3::int, 240), $4, $5 from unnest($2::uuid[]) as x`,
+        [orgId, extended, body.extendMinutes, body.resolutionNote || 'Exam session extended', userId]
+      );
+    }
+    return { resumedAttempts: resumed, extendedAttempts: extended.length };
+  });
+
+  res.json({ ...result, ...attempts });
 });
 
 opsRouter.post('/sessions/:sessionId/reschedule', async (req, res) => {
@@ -2143,8 +2189,14 @@ opsRouter.post('/attempts/:attemptId/reopen', async (req, res) => {
         user_id: string;
         status: string;
         started_at: string;
+        expires_at: string;
+        submitted_at: string | null;
+        current_section: number;
+        section_started_at: string | null;
+        question_order: { sections?: Array<{ id: string; durationSeconds: number }> } | null;
       }>(
-        `select id, org_id, assignment_id, user_id, status, started_at
+        `select id, org_id, assignment_id, user_id, status, started_at, expires_at, submitted_at,
+                current_section, section_started_at, question_order
            from public.test_attempts
           where id = $1 and org_id = $2`,
         [attemptId, orgId]
@@ -2186,6 +2238,8 @@ opsRouter.post('/attempts/:attemptId/reopen', async (req, res) => {
     const minValidExpiry = new Date(new Date(target.started_at).getTime() + 60_000);
     const finalExpiry = reopenedUntil > minValidExpiry ? reopenedUntil : minValidExpiry;
 
+    const section = reopenedSectionClock(target, finalExpiry);
+
     // Atomically transition attempt FIRST before writing reopen audit records.
     const attempt = (
       await db.query(
@@ -2193,10 +2247,15 @@ opsRouter.post('/attempts/:attemptId/reopen', async (req, res) => {
             set status = 'in_progress',
                 submitted_at = null,
                 submit_reason = null,
-                expires_at = $3
+                expires_at = $3,
+                current_section = coalesce($4::int, current_section),
+                section_started_at = coalesce($5::timestamptz, section_started_at),
+                paused_at = null,
+                paused_by = null,
+                paused_session_id = null
           where id = $1 and org_id = $2 and status = 'completed'
           returning id, status, expires_at as "expiresAt"`,
-        [attemptId, orgId, finalExpiry]
+        [attemptId, orgId, finalExpiry, section?.index ?? null, section?.startedAt.toISOString() ?? null]
       )
     ).rows[0];
     if (!attempt) {

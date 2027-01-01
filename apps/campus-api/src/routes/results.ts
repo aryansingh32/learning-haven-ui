@@ -27,6 +27,7 @@ import { asSystem, asUser, Db } from '../db';
 import { badRequest, conflict, forbidden, HttpError, notFound } from '../errors';
 import { requireAnyPermission, requirePermission } from '../permissions';
 import { logExport } from '../services/audit';
+import { publishResultRecords, ReleaseFields, releasedToStudent } from '../services/publication';
 
 export const resultsRouter = Router({ mergeParams: true });
 
@@ -634,7 +635,8 @@ const gradeScalePatchSchema = z.object({
 
 const computeResultsSchema = z.object({
   gradeScaleId: uuid.optional(),
-  internalMaxMarks: z.number().finite().min(0).max(1000).optional().default(0),
+  // Omitted on a recompute means "keep what was used last time".
+  internalMaxMarks: z.number().finite().min(0).max(1000).optional(),
   internalMarksByStudent: z.record(uuid, z.number().finite().min(0).max(1000)).optional(),
   credits: z.number().finite().min(0).max(50).optional(),
   reason: z.string().trim().max(500).optional(),
@@ -1046,8 +1048,9 @@ async function computeAssignmentResults(params: {
       withheld_reason: string | null;
       version: number;
       published_at: string | null;
+      internal_max_marks: string | null;
     }>(
-      `select id, student_id, internal_marks, credits, withheld, withheld_reason, version, published_at
+      `select id, student_id, internal_marks, credits, withheld, withheld_reason, version, published_at, internal_max_marks
          from campus.result_records
         where org_id = $1 and assignment_id = $2
         for update`,
@@ -1118,11 +1121,14 @@ async function computeAssignmentResults(params: {
     )).rows[0];
     const defaultPublishedAt = pubRow?.status === 'published' ? (pubRow.published_at ?? new Date().toISOString()) : null;
 
-    const internalMaxMarks = params.internalMaxMarks ?? 0;
+    // A student new to this recompute gets the maximum already used for the assignment.
+    const storedMaxes = existingRecords.filter((r) => r.internal_max_marks !== null).map((r) => Number(r.internal_max_marks));
+    const assignmentInternalMax = storedMaxes.length > 0 ? Math.max(...storedMaxes) : 0;
     const passingMarks = meta.passing_marks !== null ? Number(meta.passing_marks) : null;
     const defaultCredits = params.credits ?? (meta.subject_credits !== null ? Number(meta.subject_credits) : 0);
 
     interface PreparedEntry {
+      internalMaxMarks: number;
       studentId: string;
       attemptId: string | null;
       internalMarks: number;
@@ -1221,6 +1227,8 @@ async function computeAssignmentResults(params: {
       }
 
       const totalMarks = round2(internalMarks + finalMarks);
+      const internalMaxMarks = params.internalMaxMarks
+        ?? (existing && existing.internal_max_marks !== null ? Number(existing.internal_max_marks) : assignmentInternalMax);
       const maxMarks = round2(examMax + internalMaxMarks);
       const percent = maxMarks > 0 ? round2((totalMarks / maxMarks) * 100) : 0;
 
@@ -1250,6 +1258,7 @@ async function computeAssignmentResults(params: {
         : existing ? 'recompute' : 'compute';
 
       prepared.push({
+        internalMaxMarks,
         studentId,
         attemptId: bestAttemptId,
         internalMarks,
@@ -1297,12 +1306,12 @@ async function computeAssignmentResults(params: {
            org_id, assignment_id, student_id, academic_year_id, semester_id, subject_id, batch_id,
            attempt_id, grade_scale_id, internal_marks, final_marks, total_marks, max_marks,
            percent, letter_grade, grade_point, credits, passed, is_absent, is_backlog,
-           withheld, withheld_reason, rank_in_cohort, percentile, version, published_at
+           withheld, withheld_reason, rank_in_cohort, percentile, version, published_at, internal_max_marks
          ) values (
            $1, $2, $3, $4, $5, $6, $7,
            $8, $9, $10, $11, $12, $13,
            $14, $15, $16, $17, $18, $19, $20,
-           $21, $22, $23, $24, $25, $26
+           $21, $22, $23, $24, $25, $26, $27
          )
          on conflict (org_id, assignment_id, student_id) do update set
            academic_year_id = excluded.academic_year_id,
@@ -1324,6 +1333,7 @@ async function computeAssignmentResults(params: {
            is_backlog       = excluded.is_backlog,
            rank_in_cohort   = excluded.rank_in_cohort,
            percentile       = excluded.percentile,
+           internal_max_marks = excluded.internal_max_marks,
            version          = campus.result_records.version + 1,
            published_at     = coalesce(campus.result_records.published_at, excluded.published_at)
          returning id, version`,
@@ -1331,7 +1341,7 @@ async function computeAssignmentResults(params: {
           orgId, assignmentId, p.studentId, meta.academic_year_id, meta.semester_id, meta.subject_id, meta.batch_id,
           p.attemptId, scale.id, p.internalMarks, p.finalMarks, p.totalMarks, p.maxMarks,
           p.percent, p.letterGrade, p.gradePoint, p.credits, p.passed, p.isAbsent, p.isBacklog,
-          p.withheld, p.withheldReason, rp.rank, rp.percentile, p.nextVersion, p.publishedAt,
+          p.withheld, p.withheldReason, rp.rank, rp.percentile, p.nextVersion, p.publishedAt, p.internalMaxMarks,
         ]
       );
       const recordId = rows[0].id;
@@ -2400,26 +2410,11 @@ resultsRouter.post('/assignments/:assignmentId/publish-schedule', async (req, re
     );
 
     if (body.action === 'publish_now') {
-      const updatedRecords = (await db.query<{ id: string; student_id: string; version: number }>(
-        `update campus.result_records
-            set published_at = now(), version = version + 1
-          where org_id = $1 and assignment_id = $2
-          returning id, student_id, version`,
-        [orgId, assignmentId]
-      )).rows;
-      for (const r of updatedRecords) {
-        await db.query(
-          `insert into campus.result_history (
-             org_id, result_record_id, assignment_id, student_id, version, event_type, snapshot, reason, actor_id
-           ) values ($1, $2, $3, $4, $5, 'publish', $6::jsonb, $7, $8)`,
-          [orgId, r.id, assignmentId, r.student_id, r.version, JSON.stringify({ status: 'published', visibilityNote: body.visibilityNote ?? null }), body.reason ?? 'Results published', userId]
-        );
-      }
-      await db.query(
-        `update campus.assignments set results_released_at = now() where id = $1 and org_id = $2`,
-        [assignmentId, orgId]
-      );
-    } else if (body.action === 'revoke') {
+      await publishResultRecords(db, {
+        orgId, assignmentId, actorId: userId, reason: body.reason ?? 'Results published', visibilityNote: body.visibilityNote ?? null,
+      });
+    } else if (body.action === 'revoke' || body.action === 'draft') {
+      // Pulling a publication back (revoke or back to draft) hides it again.
       const updatedRecords = (await db.query<{ id: string; student_id: string; version: number }>(
         `update campus.result_records
             set published_at = null, version = version + 1
@@ -3114,6 +3109,9 @@ resultsRouter.post('/assignments/:assignmentId/reevaluations', async (req, res) 
   });
   if (!access) throw notFound('Completed attempt not found.');
   await assertOrgResultsActive(access.org_id);
+  if (!(await releasedAssignmentIds(userId, [assignmentId])).has(assignmentId)) {
+    throw forbidden('You can ask for a re-evaluation once your results are released.');
+  }
 
   const row = await asUser(userId, async (db) => {
     const { rows } = await db.query(
@@ -3129,6 +3127,17 @@ resultsRouter.post('/assignments/:assignmentId/reevaluations', async (req, res) 
 
   return res.status(201).json(row);
 });
+
+/** Which of these assignments currently show this student marks. Pass only ids they already have rows for. */
+async function releasedAssignmentIds(studentId: string, assignmentIds: string[]): Promise<Set<string>> {
+  return asSystem(async (db) => {
+    const { rows } = await db.query<ReleaseFields>(
+      `select id, result_release, closes_at, results_released_at from campus.assignments where id = any($1::uuid[])`,
+      [assignmentIds]
+    );
+    return releasedToStudent(db, studentId, rows);
+  });
+}
 
 resultsRouter.patch('/reevaluations/:id/resolve', async (req, res) => {
   const userId = userOf(req);

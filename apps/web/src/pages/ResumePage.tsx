@@ -5,6 +5,7 @@ import { useApiMutation, useApiQuery } from '@/hooks/useApi';
 import { api } from '@/services/api.svc';
 import { PageHeader } from '@/components/shared';
 import { usePageCms } from '@/hooks/usePageCms';
+import { readDraft, removeDraft, writeDraft } from '@/lib/userStorage';
 import { MOTION_DURATION, MOTION_EASE, SCALE_IN_PROPS } from '@/lib/motion';
 import { FileText, Download, CheckCircle2, ChevronDown, Plus, Trash2, Wand2, LayoutTemplate, Loader2, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
@@ -24,7 +25,36 @@ const SECTIONS = [
 
 type SaveStatus = 'idle' | 'saving' | 'saved' | 'error';
 
+// Before drafts were per account they all lived under this one key.
+const LEGACY_DRAFT_KEY = 'dsa_os_resume_v2';
+const DRAFT_KEY = 'forge_resume';
+const UNSYNCED_KEY = 'forge_resume_unsynced';
+
+/** This account's browser draft, adopting the old shared one only if it carries the same email. */
+function readResumeDraft(email?: string): ResumeData | null {
+    try {
+        const own = readDraft(DRAFT_KEY);
+        if (own) return JSON.parse(own);
+        const legacy = localStorage.getItem(LEGACY_DRAFT_KEY);
+        if (!legacy || !email) return null;
+        const parsed = JSON.parse(legacy);
+        if (String(parsed?.personalInfo?.email ?? '').toLowerCase() !== email.toLowerCase()) return null;
+        writeDraft(DRAFT_KEY, legacy);
+        writeDraft(UNSYNCED_KEY, '1');
+        localStorage.removeItem(LEGACY_DRAFT_KEY);
+        return parsed;
+    } catch {
+        return null;
+    }
+}
+
 export default function ResumePage() {
+    const { user } = useAuth() as any;
+    // A different account gets a fresh editor, never the previous one's state.
+    return <ResumeEditor key={user?.id ?? 'anonymous'} />;
+}
+
+function ResumeEditor() {
     const { user } = useAuth() as any;
     const isPro = user?.role === 'pro' || user?.role === 'standard';
     const reduce = useReducedMotion();
@@ -43,64 +73,58 @@ export default function ResumePage() {
 
     // Saved resume: GET /api/user-resume → { resume, version } (this page used to call
     // /api/resume, which doesn't exist, so nothing was ever loaded or saved).
-    const { data: apiResumeResponse, isSuccess, isError } = useApiQuery<any>(['resume'], '/user-resume', { retry: 1 });
+    const { data: apiResumeResponse, isSuccess, isError, refetch } = useApiQuery<any>(['resume', user?.id], '/user-resume', { retry: 1 });
     const apiResumeData = (apiResumeResponse as any)?.data?.resume ?? (apiResumeResponse as any)?.resume ?? null;
-    // Settled either way: on an error the browser's copy is still used.
-    const apiLoaded = isSuccess || isError;
+    // Only a successful load unlocks autosave: after a failure we don't know what
+    // the server holds, and saving would overwrite it.
+    const apiLoaded = isSuccess;
 
     const saveMutation = useApiMutation<any, any>(
         (variables) => api.post('/user-resume', { data: variables })
     );
 
     // BH-2.4: Single, ordered data-loading effect.
-    // Priority: API > localStorage > user profile defaults.
-    // Only runs once after the API query settles (success or empty).
+    // Priority: unsynced browser edits > API > browser draft > user profile defaults.
+    // Only runs once after the API query succeeds (with or without a saved resume).
     useEffect(() => {
         if (!apiLoaded) return; // wait for query to settle
 
-        if (apiResumeData && Object.keys(apiResumeData).length > 0) {
-            // Server data wins — merge onto defaults so partial payloads never crash
+        const local = readResumeDraft(user?.email);
+        const unsynced = Boolean(local && readDraft(UNSYNCED_KEY));
+        const source = unsynced ? local : apiResumeData;
+
+        if (source && Object.keys(source).length > 0) {
+            // Merge onto defaults so partial payloads never crash
             const normalized: ResumeData = {
                 ...defaultResumeData,
-                ...apiResumeData,
+                ...source,
                 personalInfo: {
                     ...defaultResumeData.personalInfo,
-                    ...(apiResumeData.personalInfo || {}),
+                    ...(source.personalInfo || {}),
                 },
-                experience: Array.isArray(apiResumeData.experience) ? apiResumeData.experience : defaultResumeData.experience,
-                projects: Array.isArray(apiResumeData.projects) ? apiResumeData.projects : defaultResumeData.projects,
-                education: Array.isArray(apiResumeData.education) ? apiResumeData.education : defaultResumeData.education,
-                certifications: Array.isArray(apiResumeData.certifications) ? apiResumeData.certifications : defaultResumeData.certifications,
-                languages: Array.isArray(apiResumeData.languages) ? apiResumeData.languages : defaultResumeData.languages,
-                skills: Array.isArray(apiResumeData.skills) ? apiResumeData.skills : defaultResumeData.skills,
+                experience: Array.isArray(source.experience) ? source.experience : defaultResumeData.experience,
+                projects: Array.isArray(source.projects) ? source.projects : defaultResumeData.projects,
+                education: Array.isArray(source.education) ? source.education : defaultResumeData.education,
+                certificates: Array.isArray(source.certificates) ? source.certificates : defaultResumeData.certificates,
+                languages: Array.isArray(source.languages) ? source.languages : defaultResumeData.languages,
+                skills: Array.isArray(source.skills) ? source.skills : defaultResumeData.skills,
             };
             setData(normalized);
-            localStorage.setItem('dsa_os_resume_v2', JSON.stringify(normalized));
-        } else {
-            // No server data — try localStorage
-            const saved = localStorage.getItem('dsa_os_resume_v2');
-            if (saved) {
-                try {
-                    const parsed = JSON.parse(saved);
-                    setData(parsed);
-                    // Sync the localStorage data up to the server (fire once)
-                    saveMutation.mutateAsync(parsed).catch(() => {
-                        // Non-fatal on initial sync; user edits will retry
-                    });
-                } catch {
-                    // Corrupt localStorage — fall through to profile defaults
-                }
-            } else if (user) {
-                // Neither source has data — pre-fill from profile
-                setData(prev => ({
-                    ...prev,
-                    personalInfo: { ...prev.personalInfo, fullName: user.full_name || '', email: user.email || '' }
-                }));
-            }
+        } else if (local) {
+            // No server resume yet: the autosave below uploads this draft.
+            setData(local);
+        } else if (user) {
+            // Neither source has data — pre-fill from profile
+            setData(prev => ({
+                ...prev,
+                personalInfo: { ...prev.personalInfo, fullName: user.full_name || '', email: user.email || '' }
+            }));
         }
         setHasLoadedInitialData(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [apiLoaded]); // intentionally excludes saveMutation to avoid re-runs
+    }, [apiLoaded]);
+
+    const lastSeenRef = useRef<string | null>(null);
 
     // Debounce ref for save
     const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -130,7 +154,20 @@ export default function ResumePage() {
         if (data.references.length > 0) score += 5;
 
         setAtsScore(Math.min(100, score));
-        localStorage.setItem('dsa_os_resume_v2', JSON.stringify(data));
+        const serialized = JSON.stringify(data);
+        const persistDraft = (unsynced: boolean) => {
+            try {
+                writeDraft(DRAFT_KEY, serialized);
+                if (unsynced) writeDraft(UNSYNCED_KEY, '1');
+                else removeDraft(UNSYNCED_KEY);
+            } catch {
+                /* storage full or blocked: the server save still runs */
+            }
+        };
+        // The first pass after loading is not an edit.
+        const edited = lastSeenRef.current !== null && lastSeenRef.current !== serialized;
+        lastSeenRef.current = serialized;
+        persistDraft(edited || Boolean(readDraft(UNSYNCED_KEY)));
 
         // Debounced API save — waits 1.5s after last change before persisting
         if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
@@ -138,6 +175,7 @@ export default function ResumePage() {
         saveTimerRef.current = setTimeout(async () => {
             try {
                 await saveMutation.mutateAsync(data);
+                if (lastSeenRef.current === serialized) persistDraft(false);
                 setSaveStatus('saved');
                 // Reset to idle after 3s
                 setTimeout(() => setSaveStatus('idle'), 3000);
@@ -261,6 +299,22 @@ export default function ResumePage() {
             window.print();
         }, 500);
     };
+
+    if (isError && !hasLoadedInitialData) {
+        return (
+            <div role="alert" className="mx-auto max-w-md space-y-3 py-20 text-center">
+                <h1 className="text-xl font-semibold text-foreground">Your resume could not be loaded</h1>
+                <p className="text-sm text-muted-foreground">Nothing has been changed. Check your connection and try again.</p>
+                <button
+                    type="button"
+                    onClick={() => void refetch()}
+                    className="inline-flex min-h-11 items-center rounded-full bg-ink px-6 text-sm font-semibold text-ink-foreground"
+                >
+                    Retry
+                </button>
+            </div>
+        );
+    }
 
     return (
         <div className="max-w-[1400px] mx-auto space-y-6 pb-20 min-w-0">

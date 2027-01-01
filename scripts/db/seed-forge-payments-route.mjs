@@ -1440,6 +1440,9 @@ export function resolveRetryAction(
       );
     }
 
+    // Route nodes and banners depend on the rows seeded above (migration 20270101000100).
+    await client.query('SELECT public.seed_forge_backend_route_map();');
+
     await client.query('COMMIT');
     console.log('✓ Seeded Forge V1 Backend Route, Simulated Payments Challenge (3 stages + 3 break rounds), Companion Course (3 chapters / 18 steps), and 6 Spellbook cards.');
   } catch (err) {

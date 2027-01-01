@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { routesService } from '../api/routes.service';
 import { fetchChapterNotes, saveChapterNotes } from '@/data/notebook';
+import { useNoteDraft } from '@/hooks/useNoteDraft';
 import { useAuth } from '@/context/AuthContext';
 import { useCheckout } from '@/features/checkout/CheckoutProvider';
 import { usePageCms } from '@/hooks/usePageCms';
@@ -45,6 +46,7 @@ export function FolioDrawer({
   chapterTitle,
   courseId,
 }: FolioDrawerProps) {
+  const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
   const checkout = useCheckout();
   const { content: chapterCms } = usePageCms('chapter_experience', {
@@ -58,8 +60,6 @@ export function FolioDrawer({
   const [tab, setTab] = useState<'cards' | 'notes'>(initialTab);
   const [search, setSearch] = useState('');
   const [copiedSlug, setCopiedSlug] = useState<string | null>(null);
-  const [noteContent, setNoteContent] = useState('');
-  const notesHydratedRef = useRef<string | null>(null);
   const dialogRef = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -87,20 +87,17 @@ export function FolioDrawer({
     enabled: open && Boolean(chapterId) && isAuthenticated && !isPremiumLocked,
   });
 
-  useEffect(() => {
-    if (!open) {
-      notesHydratedRef.current = null;
-      return;
-    }
-    if (chapterId && notesQuery.data && notesHydratedRef.current !== chapterId) {
-      setNoteContent(notesQuery.data.content || '');
-      notesHydratedRef.current = chapterId;
-    }
-  }, [open, chapterId, notesQuery.data]);
+  const {
+    text: noteContent,
+    ready: noteReady,
+    setText: setNoteContent,
+    markSaved: markNoteSaved,
+  } = useNoteDraft(chapterId, notesQuery.data ? notesQuery.data.content || '' : undefined);
 
   const saveNotesMut = useMutation({
-    mutationFn: () => saveChapterNotes(chapterId!, noteContent),
-    onSuccess: () => {
+    mutationFn: (text: string) => saveChapterNotes(chapterId!, text),
+    onSuccess: (_result, text) => {
+      markNoteSaved(chapterId!, text);
       toast.success('Saved to Forge Folio');
       void qc.invalidateQueries({ queryKey: ['chapter-notes', chapterId] });
       if (courseId) void qc.invalidateQueries({ queryKey: ['notebook', courseId] });
@@ -357,7 +354,17 @@ export function FolioDrawer({
                 </div>
               ) : (
                 <>
+                  {!noteReady && notesQuery.isError && (
+                    <p role="alert" className="text-sm text-destructive">
+                      Your saved note could not be loaded, so editing is off.{' '}
+                      <button type="button" className="font-semibold underline" onClick={() => void notesQuery.refetch()}>
+                        Retry
+                      </button>
+                    </p>
+                  )}
                   <Textarea
+                    disabled={!noteReady}
+                    aria-label="Chapter study notes"
                     value={noteContent}
                     onChange={(e) => setNoteContent(e.target.value)}
                     placeholder="Write takeaways, SQL constraints, HTTP status caveats, or bug post-mortems..."
@@ -373,8 +380,8 @@ export function FolioDrawer({
                     </button>
                     <button
                       type="button"
-                      disabled={saveNotesMut.isPending}
-                      onClick={() => saveNotesMut.mutate()}
+                      disabled={!noteReady || saveNotesMut.isPending}
+                      onClick={() => saveNotesMut.mutate(noteContent)}
                       className="inline-flex min-h-11 items-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-ink-foreground hover:opacity-90 disabled:opacity-60 transition-opacity"
                     >
                       {saveNotesMut.isPending ? (

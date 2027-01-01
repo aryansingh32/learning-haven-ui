@@ -1,7 +1,7 @@
-// Program execution for the judge: Judge0 when configured, otherwise (outside
-// production only) a local runner — child processes with a stripped
-// environment and a hard time limit. The local runner has no real isolation,
-// so it is a development convenience and is refused in production.
+// Program execution for the judge: Judge0 when configured, otherwise a local
+// runner — child processes with a stripped environment and a hard time limit.
+// The local runner has no real isolation, so it runs only when
+// FORGE_ALLOW_LOCAL_CODE_EXEC=true and is always refused in production.
 
 import { spawn } from 'child_process';
 import { randomUUID } from 'crypto';
@@ -43,8 +43,13 @@ export class JudgeUnavailableError extends Error {
 const DEFAULT_IDS: Record<RunLanguage, number> = { javascript: 63, python: 71, java: 62, cpp: 54 };
 const COMPILER_OPTIONS: Partial<Record<RunLanguage, string>> = { cpp: '-O2 -std=gnu++17' };
 
+function localExecAllowed(config: JudgeConfig): boolean {
+  return process.env.FORGE_ALLOW_LOCAL_CODE_EXEC === 'true'
+    && config.environment !== 'production' && process.env.NODE_ENV !== 'production';
+}
+
 export function canJudge(config: JudgeConfig): boolean {
-  return Boolean(config.judge0Url) || config.environment !== 'production';
+  return Boolean(config.judge0Url) || localExecAllowed(config);
 }
 
 // ── Judge0 ─────────────────────────────────────────────────────────────────
@@ -191,9 +196,9 @@ function toRun(r: ExecResult): ProgramRun {
   return { stdout: r.stdout, stderr, compileOutput: '', outcome: r.code === 0 ? 'ok' : 'runtime_error', timeMs: r.timeMs, ...memory };
 }
 
-/** Run one program with stdin, on Judge0 or (non-production) locally. */
+/** Run one program with stdin, on Judge0 or (explicit development opt-in) locally. */
 export async function runProgram(config: JudgeConfig, language: RunLanguage, source: string, stdin: string): Promise<ProgramRun> {
   if (config.judge0Url) return runOnJudge0(config, language, source, stdin);
-  if (config.environment === 'production') throw new JudgeUnavailableError();
+  if (!localExecAllowed(config)) throw new JudgeUnavailableError();
   return runLocally(language, source, stdin);
 }

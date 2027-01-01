@@ -9,6 +9,7 @@ import { Loader2, DollarSign, CheckCircle, XCircle, ChevronDown, ChevronRight, U
 import { toast } from 'sonner';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
 
 const Withdrawals = () => {
     const [page, setPage] = useState(1);
@@ -16,6 +17,7 @@ const Withdrawals = () => {
     const [expandedId, setExpandedId] = useState<string | null>(null);
     const [processDialog, setProcessDialog] = useState<{ id: string; action: 'approve' | 'reject' } | null>(null);
     const [processNotes, setProcessNotes] = useState('');
+    const [transactionId, setTransactionId] = useState('');
 
     const { data, isLoading } = useQuery({
         queryKey: ['admin-withdrawals', page],
@@ -23,20 +25,26 @@ const Withdrawals = () => {
     });
 
     const processMut = useMutation({
-        mutationFn: ({ id, action, notes }: { id: string; action: 'approve' | 'reject'; notes?: string }) =>
-            withdrawalsService.process(id, action, notes),
+        mutationFn: ({ id, action, notes, transactionId }: { id: string; action: 'approve' | 'reject'; notes?: string; transactionId?: string }) =>
+            withdrawalsService.process(id, action, notes, transactionId),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['admin-withdrawals'] });
             toast.success('Withdrawal processed');
             setProcessDialog(null);
             setProcessNotes('');
+            setTransactionId('');
         },
         onError: (e: any) => toast.error(e.response?.data?.error || e.message),
     });
 
     const handleProcess = () => {
         if (!processDialog) return;
-        processMut.mutate({ id: processDialog.id, action: processDialog.action, notes: processNotes });
+        processMut.mutate({
+            id: processDialog.id,
+            action: processDialog.action,
+            notes: processNotes || undefined,
+            transactionId: processDialog.action === 'approve' ? transactionId.trim() : undefined,
+        });
     };
 
     const withdrawalsList = Array.isArray(data) ? data : data?.withdrawals ?? data?.data ?? [];
@@ -82,7 +90,7 @@ const Withdrawals = () => {
                                             <TableCell><Badge variant="outline">{w.method || 'UPI'}</Badge></TableCell>
                                             <TableCell>
                                                 <Badge variant="outline" className={
-                                                    w.status === 'approved' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' :
+                                                    w.status === 'completed' ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' :
                                                         w.status === 'rejected' ? 'bg-destructive/15 text-red-300 border-destructive/30' :
                                                             'bg-amber-500/15 text-amber-300 border-amber-500/30'
                                                 }>{w.status}</Badge>
@@ -177,6 +185,12 @@ const Withdrawals = () => {
                         </DialogTitle>
                     </DialogHeader>
                     <div className="py-4">
+                        {processDialog?.action === 'approve' && (
+                            <div className="mb-4">
+                                <label htmlFor="txn" className="text-sm font-medium mb-2 block">UPI transaction id of your payment</label>
+                                <Input id="txn" value={transactionId} onChange={(e) => setTransactionId(e.target.value)} />
+                            </div>
+                        )}
                         <label className="text-sm font-medium mb-2 block">Notes (optional)</label>
                         <Textarea 
                             placeholder="Add any internal notes..."
@@ -189,7 +203,7 @@ const Withdrawals = () => {
                         <Button 
                             variant={processDialog?.action === 'reject' ? 'destructive' : 'default'}
                             onClick={handleProcess}
-                            disabled={processMut.isPending}
+                            disabled={processMut.isPending || (processDialog?.action === 'approve' && transactionId.trim().length < 4)}
                         >
                             {processMut.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                             Confirm {processDialog?.action}

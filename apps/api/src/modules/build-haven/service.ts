@@ -1213,6 +1213,8 @@ export class BuildHavenService {
         structuredFeedback,
       };
     } catch (error: any) {
+      // No runner is not the learner's failure: don't record an attempt.
+      if (error?.code === 'CODE_RUNNER_UNAVAILABLE') throw error;
       const msg = redactSecrets(String(error?.message || 'Stage verification failed'), secretsToRedact);
       logger.error('Stage verification failed', { stageId: params.stageId, repoFullName: params.repoFullName, error: msg });
       const structuredFeedback: Record<string, unknown> = {
@@ -1447,9 +1449,9 @@ export class BuildHavenService {
           const stepIds = projSteps.map((st: any) => st.id);
           await pool.query(
             `INSERT INTO public.user_chapter_progress (user_id, chapter_id, steps_completed, tasks_completed, status, updated_at)
-             VALUES ($1, $2, $3::uuid[], 1, 'IN_PROGRESS', now())
+             VALUES ($1, $2, $3::text[], 1, 'IN_PROGRESS', now())
              ON CONFLICT (user_id, chapter_id) DO UPDATE SET
-               steps_completed = ARRAY(SELECT DISTINCT x FROM unnest(COALESCE(public.user_chapter_progress.steps_completed, '{}'::uuid[]) || $3::uuid[]) AS x),
+               steps_completed = ARRAY(SELECT DISTINCT x FROM unnest(COALESCE(public.user_chapter_progress.steps_completed, '{}'::text[]) || $3::text[]) AS x),
                tasks_completed = GREATEST(COALESCE(public.user_chapter_progress.tasks_completed, 0), 1),
                updated_at = now()`,
             [updatedRow.user_id, ch.id, stepIds]
@@ -1504,7 +1506,10 @@ export class BuildHavenService {
 
     const { rows } = await pool.query(
       `UPDATE public.build_enrollments
-       SET editor_draft = $3::jsonb,
+       SET editor_draft = $3::jsonb || jsonb_strip_nulls(jsonb_build_object(
+             '__lessons', editor_draft->'__lessons',
+             '__stage_passed', editor_draft->'__stage_passed'
+           )),
            editor_draft_saved_at = now(),
            updated_at = now()
        WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL
@@ -1714,6 +1719,23 @@ export class BuildHavenService {
     };
   }
 
+  /** A stage's solution belongs to its own challenge and paid tier. */
+  private static async assertStageAccess(
+    stage: { program_id: string; access_tier?: string },
+    enrollment: { program_id: string },
+    userId: string
+  ) {
+    if (stage.program_id !== enrollment.program_id) {
+      throw Object.assign(new Error('Stage not found'), { statusCode: 404 });
+    }
+    if (stage.access_tier === 'paid' && !(await CourseAccessService.hasPaidPlan(userId))) {
+      throw Object.assign(new Error('Upgrade to Forge Pro to view paid break rounds'), {
+        statusCode: 403,
+        code: 'PAID_STAGE_LOCKED',
+      });
+    }
+  }
+
   static async unlockStageSolution(enrollmentId: string, stageId: string, userId: string, lessonId?: string) {
     const stage = await this.resolveStageForExecution(stageId);
     if (!stage) {
@@ -1724,7 +1746,7 @@ export class BuildHavenService {
 
     const { data: enrollment } = await supabase
       .from('build_enrollments')
-      .select('id, completed_stages')
+      .select('id, completed_stages, program_id')
       .eq('id', enrollmentId)
       .eq('user_id', userId)
       .is('deleted_at', null)
@@ -1735,6 +1757,7 @@ export class BuildHavenService {
       err.statusCode = 404;
       throw err;
     }
+    await this.assertStageAccess(stage, enrollment, userId);
 
     const completed = Array.isArray(enrollment.completed_stages) && enrollment.completed_stages.includes(stage.stage_number);
     const { count: failedCount } = await supabase
@@ -1809,6 +1832,8 @@ export class BuildHavenService {
       err.statusCode = 404;
       throw err;
     }
+
+    await this.assertStageAccess(stage, enrollment, userId);
 
     const stagePassed = Array.isArray(enrollment.completed_stages) && enrollment.completed_stages.includes(stage.stage_number);
     if (!stagePassed) {

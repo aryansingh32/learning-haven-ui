@@ -29,7 +29,7 @@ function ReferralOverview() {
         { label: 'Total Referrals', value: s.total ?? 0, icon: Users, color: 'bg-blue-500/15 text-blue-300 border border-blue-500/30' },
         { label: 'Pending Review', value: s.pending ?? 0, icon: Clock, color: 'bg-amber-500/15 text-amber-300 border border-amber-500/30' },
         { label: 'Active Referrals', value: s.active ?? 0, icon: CheckCircle, color: 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' },
-        { label: 'Paid Out', value: s.paid ?? 0, icon: DollarSign, color: 'bg-amber-500/15 text-amber-300 border border-amber-500/30' },
+        { label: 'Credited', value: s.paid ?? 0, icon: DollarSign, color: 'bg-amber-500/15 text-amber-300 border border-amber-500/30' },
         { label: 'Rejected', value: s.rejected ?? 0, icon: XCircle, color: 'bg-destructive/15 text-red-300 border border-destructive/30' },
         { label: 'Total Earned', value: `₹${((s.total_earned ?? 0) / 100).toLocaleString('en-IN')}`, icon: TrendingUp, color: 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30' },
     ];
@@ -54,7 +54,7 @@ function ReferralOverview() {
                     <CardContent className="p-4">
                         <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider mb-1">Total Paid Out</p>
                         <p className="text-3xl font-bold text-emerald-600">₹{((s.total_paid ?? 0) / 100).toLocaleString('en-IN')}</p>
-                        <p className="text-xs text-muted-foreground mt-1">Across {s.paid ?? 0} completed referrals</p>
+                        <p className="text-xs text-muted-foreground mt-1">Completed withdrawals. {s.paid ?? 0} referrals credited.</p>
                     </CardContent>
                 </Card>
             )}

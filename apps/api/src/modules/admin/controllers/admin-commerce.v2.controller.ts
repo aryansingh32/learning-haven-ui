@@ -136,29 +136,6 @@ export class AdminCommerceV2Controller {
     }
   }
 
-  static async getPendingWithdrawals(req: Request, res: Response) {
-    try {
-      const result = await AdminCommerceV2Service.getPendingWithdrawals();
-      return ok(res, result);
-    } catch (e) {
-      logger.error('Admin get withdrawals error', e);
-      return serverError(res);
-    }
-  }
-
-  static async processWithdrawal(req: Request, res: Response) {
-    try {
-      const adminId = (req as AuthRequest).user!.id;
-      const id = req.params.id as string;
-      const { transaction_id, failure_reason } = req.body;
-      const result = await AdminCommerceV2Service.processWithdrawal(adminId, id, transaction_id, failure_reason);
-      return ok(res, result);
-    } catch (e: any) {
-      logger.error('Admin process withdrawal error', e);
-      return badRequest(res, e.message);
-    }
-  }
-
   static async createInfluencerCode(req: Request, res: Response) {
     try {
       const adminId = (req as AuthRequest).user!.id;

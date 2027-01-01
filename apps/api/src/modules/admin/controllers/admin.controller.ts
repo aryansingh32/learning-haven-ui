@@ -11,10 +11,27 @@ import { JobsService } from '../../apprenticeship/services/jobs.service';
 import { AdminChaptersService } from '../services/admin-chapters.service';
 import { RoutesService } from '../../learning/services/routes.service';
 import { CacheService } from '../../core/services/cache.service';
-import { supabase } from '../../../config/database';
+import { supabase, pool } from '../../../config/database';
+import { z } from 'zod';
+import {
+    problemSchema, newProblemSchema, categorySchema, patternSchema, feedbackSchema, withdrawalSchema, chapterStepsSchema,
+} from '../schemas/content.schemas';
 import { AdminHealthService } from '../services/admin-health.service';
 import logger from '../../../config/logger';
 import { env } from '../../../config/env';
+
+/** Bad input and known refusals keep their message; anything else is logged and hidden. */
+function writeError(res: Response, error: any, fallback: string) {
+    if (error instanceof z.ZodError) {
+        const issue = error.issues[0];
+        return res.status(400).json({ error: issue?.path.length ? `${issue.path.join('.')}: ${issue.message}` : issue?.message });
+    }
+    if (error?.statusCode) return res.status(error.statusCode).json({ error: error.message });
+    if (error?.code === '23505') return res.status(409).json({ error: 'That name or address is already in use' });
+    if (error?.code === '23503' || error?.code === '23514') return res.status(400).json({ error: 'Some values are not allowed' });
+    logger.error(`${fallback}:`, error);
+    return res.status(500).json({ error: fallback });
+}
 
 export class AdminController {
     // ══════════════════════════════════════════════════════════
@@ -91,26 +108,34 @@ export class AdminController {
     // PROBLEM MANAGEMENT
     // ══════════════════════════════════════════════════════════
 
+    static async getProblem(req: Request, res: Response) {
+        try {
+            const id = z.string().uuid().safeParse(req.params.id);
+            const problem = id.success ? await AdminService.getProblem(id.data) : null;
+            if (!problem) return res.status(404).json({ error: 'Problem not found' });
+            res.json(problem);
+        } catch (error) {
+            writeError(res, error, 'Failed to load problem');
+        }
+    }
+
     static async createProblem(req: Request, res: Response) {
         try {
             const adminId = (req as AuthRequest).user!.id;
-            const result = await AdminService.upsertProblem(adminId, req.body);
+            const result = await AdminService.upsertProblem(adminId, newProblemSchema.parse(req.body));
             res.status(201).json(result);
         } catch (error) {
-            logger.error('Create problem error:', error);
-            res.status(500).json({ error: 'Failed to create problem' });
+            writeError(res, error, 'Failed to create problem');
         }
     }
 
     static async updateProblem(req: Request, res: Response) {
         try {
             const adminId = (req as AuthRequest).user!.id;
-            const problemId = req.params.id as string;
-            const result = await AdminService.upsertProblem(adminId, { ...req.body, id: problemId });
-            res.json(result);
+            const id = z.string().uuid().parse(req.params.id);
+            res.json(await AdminService.upsertProblem(adminId, problemSchema.parse(req.body), id));
         } catch (error) {
-            logger.error('Update problem error:', error);
-            res.status(500).json({ error: 'Failed to update problem' });
+            writeError(res, error, 'Failed to update problem');
         }
     }
 
@@ -160,21 +185,19 @@ export class AdminController {
 
     static async createCategory(req: Request, res: Response) {
         try {
-            const result = await CategoriesService.createCategory(req.body);
+            const result = await CategoriesService.createCategory(categorySchema.required({ name: true }).parse(req.body) as any);
             res.status(201).json(result);
         } catch (error) {
-            logger.error('Create category error:', error);
-            res.status(500).json({ error: 'Failed to create category' });
+            writeError(res, error, 'Failed to create category');
         }
     }
 
     static async updateCategory(req: Request, res: Response) {
         try {
-            const result = await CategoriesService.updateCategory(req.params.id as string, req.body);
+            const result = await CategoriesService.updateCategory(req.params.id as string, categorySchema.parse(req.body));
             res.json(result);
         } catch (error) {
-            logger.error('Update category error:', error);
-            res.status(500).json({ error: 'Failed to update category' });
+            writeError(res, error, 'Failed to update category');
         }
     }
 
@@ -194,21 +217,19 @@ export class AdminController {
 
     static async createPattern(req: Request, res: Response) {
         try {
-            const result = await CategoriesService.createPattern(req.body);
+            const result = await CategoriesService.createPattern(patternSchema.required({ name: true, category_id: true }).parse(req.body) as any);
             res.status(201).json(result);
         } catch (error) {
-            logger.error('Create pattern error:', error);
-            res.status(500).json({ error: 'Failed to create pattern' });
+            writeError(res, error, 'Failed to create pattern');
         }
     }
 
     static async updatePattern(req: Request, res: Response) {
         try {
-            const result = await CategoriesService.updatePattern(req.params.id as string, req.body);
+            const result = await CategoriesService.updatePattern(req.params.id as string, patternSchema.parse(req.body));
             res.json(result);
         } catch (error) {
-            logger.error('Update pattern error:', error);
-            res.status(500).json({ error: 'Failed to update pattern' });
+            writeError(res, error, 'Failed to update pattern');
         }
     }
 
@@ -422,12 +443,11 @@ export class AdminController {
 
     static async replaceChapterSteps(req: Request, res: Response) {
         try {
-            const { steps } = req.body;
-            const saved = await AdminChaptersService.replaceSteps(req.params.id as string, steps || []);
+            const steps = chapterStepsSchema.parse(req.body?.steps);
+            const saved = await AdminChaptersService.replaceSteps(req.params.id as string, steps as any);
             res.json({ steps: saved });
         } catch (error) {
-            logger.error('Admin replace chapter steps error:', error);
-            res.status(500).json({ error: 'Failed to save steps' });
+            writeError(res, error, 'Failed to save steps');
         }
     }
 
@@ -446,69 +466,6 @@ export class AdminController {
         } catch (error) {
             logger.error('Admin set chapter progress error:', error);
             res.status(500).json({ error: 'Failed to update progress' });
-        }
-    }
-
-    // ══════════════════════════════════════════════════════════
-    // PLANS MANAGEMENT (Dynamic)
-    // ══════════════════════════════════════════════════════════
-
-    static async listPlans(req: Request, res: Response) {
-        try {
-            const { data, error } = await supabase
-                .from('plans_config')
-                .select('*')
-                .order('order_index', { ascending: true });
-
-            if (error) throw error;
-            res.json(data || []);
-        } catch (error) {
-            logger.error('List plans error:', error);
-            res.status(500).json({ error: 'Failed to list plans' });
-        }
-    }
-
-    static async createPlan(req: Request, res: Response) {
-        try {
-            const { data, error } = await supabase
-                .from('plans_config')
-                .insert(req.body)
-                .select()
-                .single();
-
-            if (error) throw error;
-            res.status(201).json(data);
-        } catch (error) {
-            logger.error('Create plan error:', error);
-            res.status(500).json({ error: 'Failed to create plan' });
-        }
-    }
-
-    static async updatePlan(req: Request, res: Response) {
-        try {
-            const { data, error } = await supabase
-                .from('plans_config')
-                .update(req.body)
-                .eq('id', req.params.id)
-                .select()
-                .single();
-
-            if (error) throw error;
-            res.json(data);
-        } catch (error) {
-            logger.error('Update plan error:', error);
-            res.status(500).json({ error: 'Failed to update plan' });
-        }
-    }
-
-    static async deletePlan(req: Request, res: Response) {
-        try {
-            const { error } = await supabase.from('plans_config').delete().eq('id', req.params.id);
-            if (error) throw error;
-            res.json({ message: 'Plan deleted' });
-        } catch (error) {
-            logger.error('Delete plan error:', error);
-            res.status(500).json({ error: 'Failed to delete plan' });
         }
     }
 
@@ -552,7 +509,7 @@ export class AdminController {
                     .from('system_settings')
                     .upsert({
                         key,
-                        value: JSON.stringify(value),
+                        value,
                         updated_by: adminId,
                         updated_at: new Date().toISOString(),
                     }, { onConflict: 'key' });
@@ -602,7 +559,7 @@ export class AdminController {
                     .upsert(
                         {
                             key,
-                            value: JSON.stringify(value),
+                            value,
                             updated_by: adminId,
                             updated_at: new Date().toISOString(),
                         },
@@ -625,21 +582,15 @@ export class AdminController {
 
     static async getReferralStats(req: Request, res: Response) {
         try {
-            const { data: referrals, error } = await supabase
-                .from('referrals')
-                .select('status, earned_amount, paid_amount');
-
-            if (error) throw error;
-
-            const stats = {
-                total: referrals?.length || 0,
-                pending: referrals?.filter(r => r.status === 'pending').length || 0,
-                active: referrals?.filter(r => r.status === 'active').length || 0,
-                paid: referrals?.filter(r => r.status === 'paid').length || 0,
-                rejected: referrals?.filter(r => r.status === 'rejected').length || 0,
-                total_earned: referrals?.reduce((sum, r) => sum + (r.earned_amount || 0), 0) || 0,
-                total_paid: referrals?.reduce((sum, r) => sum + (r.paid_amount || 0), 0) || 0,
-            };
+            const { rows: [stats] } = await pool.query(`
+                select count(*)::int as total,
+                       count(*) filter (where status = 'pending')::int as pending,
+                       count(*) filter (where status = 'active')::int as active,
+                       count(*) filter (where credited_at is not null)::int as paid,
+                       count(*) filter (where status = 'rejected')::int as rejected,
+                       coalesce(sum(earned_amount), 0)::int as total_earned,
+                       (select coalesce(sum(amount), 0)::int from public.withdrawals where status = 'completed') as total_paid
+                  from public.referrals`);
             res.json(stats);
         } catch (error) {
             logger.error('Referral stats error:', error);
@@ -714,52 +665,35 @@ export class AdminController {
 
     static async getAnalyticsReport(req: Request, res: Response) {
         try {
-            const now = new Date();
-            const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000).toISOString();
-            const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000).toISOString();
-            const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
-
-            // Active users
-            const { count: dauCount } = await supabase
-                .from('submissions')
-                .select('user_id', { count: 'exact', head: true })
-                .gte('submitted_at', todayStart);
-
-            const { count: mauCount } = await supabase
-                .from('submissions')
-                .select('user_id', { count: 'exact', head: true })
-                .gte('submitted_at', thirtyDaysAgo);
-
-            // Revenue
-            const { data: recentPayments } = await supabase
-                .from('payments')
-                .select('amount, created_at')
-                .eq('status', 'captured')
-                .gte('created_at', thirtyDaysAgo);
-
-            const revenue30d = recentPayments?.reduce((sum, p) => sum + p.amount, 0) || 0;
-
-            // Growth
-            const { count: newUsers7d } = await supabase
-                .from('users')
-                .select('id', { count: 'exact', head: true })
-                .gte('created_at', sevenDaysAgo);
-
-            const { count: totalUsers } = await supabase
-                .from('users')
-                .select('id', { count: 'exact', head: true });
-
-            // Submissions
-            const { count: submissions7d } = await supabase
-                .from('submissions')
-                .select('id', { count: 'exact', head: true })
-                .gte('submitted_at', sevenDaysAgo);
+            // Totals are computed in SQL: row-by-row reads stop at PostgREST's 1,000-row cap.
+            const [totals, categories] = await Promise.all([
+                pool.query(`
+                    select
+                      (select count(distinct user_id)::int from public.submissions where submitted_at >= date_trunc('day', now())) as dau,
+                      (select count(distinct user_id)::int from public.submissions where submitted_at >= now() - interval '30 days') as mau,
+                      (select coalesce(sum(amount), 0)::bigint from public.payments where status = 'captured' and created_at >= now() - interval '30 days') as revenue_30d,
+                      (select count(*)::int from public.users where created_at >= now() - interval '7 days') as new_users_7d,
+                      (select count(*)::int from public.users) as total_users,
+                      (select count(*)::int from public.submissions where submitted_at >= now() - interval '7 days') as submissions_7d,
+                      (select count(*)::int from public.submissions) as total_submissions,
+                      (select count(*)::int from public.problems where deleted_at is null and difficulty = 'easy') as easy,
+                      (select count(*)::int from public.problems where deleted_at is null and difficulty = 'medium') as medium,
+                      (select count(*)::int from public.problems where deleted_at is null and difficulty = 'hard') as hard`),
+                pool.query(`
+                    select c.name, count(p.id)::int as count
+                      from public.categories c
+                      left join public.problems p on p.category_id = c.id and p.deleted_at is null
+                     group by c.id, c.name order by count desc, c.name limit 6`),
+            ]);
+            const t = totals.rows[0];
 
             res.json({
-                active_users: { dau: dauCount || 0, mau: mauCount || 0 },
-                revenue: { last_30_days: revenue30d, currency: 'INR' },
-                growth: { new_users_7d: newUsers7d || 0, total_users: totalUsers || 0 },
-                engagement: { submissions_7d: submissions7d || 0 },
+                active_users: { dau: t.dau, mau: t.mau },
+                revenue: { last_30_days: Number(t.revenue_30d), currency: 'INR' },
+                growth: { new_users_7d: t.new_users_7d, total_users: t.total_users },
+                engagement: { submissions_7d: t.submissions_7d, total_submissions: t.total_submissions },
+                problems: { easy: t.easy, medium: t.medium, hard: t.hard },
+                categories: categories.rows,
             });
         } catch (error) {
             logger.error('Analytics report error:', error);
@@ -788,11 +722,10 @@ export class AdminController {
 
     static async updateFeedbackStatus(req: Request, res: Response) {
         try {
-            const result = await FeedbackService.updateFeedback(req.params.id as string, req.body);
+            const result = await FeedbackService.updateFeedback(req.params.id as string, feedbackSchema.parse(req.body));
             res.json(result);
         } catch (error) {
-            logger.error('Update feedback error:', error);
-            res.status(500).json({ error: 'Failed to update feedback' });
+            writeError(res, error, 'Failed to update feedback');
         }
     }
 
@@ -851,7 +784,7 @@ export class AdminController {
                 .from('system_settings')
                 .upsert({
                     key: 'leaderboard_visible_count',
-                    value: JSON.stringify(visible_count),
+                    value: visible_count,
                     updated_by: adminId,
                     updated_at: new Date().toISOString(),
                 }, { onConflict: 'key' });
@@ -934,7 +867,7 @@ export class AdminController {
                     .from('system_settings')
                     .upsert({
                         key,
-                        value: JSON.stringify(value),
+                        value,
                         category: 'ai',
                         updated_by: adminId,
                         updated_at: new Date().toISOString(),
@@ -997,17 +930,11 @@ export class AdminController {
         try {
             const adminId = (req as AuthRequest).user!.id;
             const withdrawalId = req.params.id as string;
-            const { action } = req.body;
-            if (!['approve', 'reject'].includes(action)) {
-                return res.status(400).json({ error: 'Action must be approve or reject' });
-            }
-            const result = await AdminService.processWithdrawal(adminId, withdrawalId, action);
+            const { action, transactionId, notes } = withdrawalSchema.parse(req.body);
+            const result = await AdminService.processWithdrawal(adminId, z.string().uuid().parse(withdrawalId), action, { transactionId, note: notes });
             res.json(result);
-        } catch (error: any) {
-            logger.error('Process withdrawal error:', error);
-            const known = ['Withdrawal not found', 'Withdrawal already processed'];
-            if (known.includes(error.message)) return res.status(400).json({ error: error.message });
-            res.status(500).json({ error: 'Failed to process withdrawal' });
+        } catch (error) {
+            writeError(res, error, 'Failed to process withdrawal');
         }
     }
 

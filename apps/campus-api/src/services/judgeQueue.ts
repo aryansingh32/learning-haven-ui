@@ -384,12 +384,25 @@ async function mergeVerdictIntoAttempt(
 ): Promise<void> {
   const markJudged = options?.markJudged ?? true;
   const attempt = (
-    await db.query<{ id: string; status: string; answers: AnswerState[]; test_id: string }>(
-      `select id, status, answers, test_id from public.test_attempts where id = $1 for update`,
+    await db.query<{ id: string; status: string; answers: AnswerState[]; test_id: string; org_id: string; assignment_id: string | null }>(
+      `select id, status, answers, test_id, org_id, assignment_id from public.test_attempts where id = $1 for update`,
       [job.attempt_id]
     )
   ).rows[0];
   if (!attempt || attempt.status !== 'completed') return;
+  const locked = (await db.query(
+    `select 1 from campus.assignment_eval_policies where org_id = $1 and assignment_id = $2 and grade_locked`,
+    [attempt.org_id, attempt.assignment_id]
+  )).rowCount;
+  if (locked) {
+    // The verdict stays on the job; requeue it after unlocking to apply it.
+    await db.query(
+      `update campus.coding_grade_jobs set status = 'failed', last_error = 'Grades are locked. Unlock them, then retry.' where id = $1`,
+      [job.id]
+    );
+    await refreshAttemptGradingStatus(db, job.attempt_id);
+    return;
+  }
 
   const snapRows = (
     await db.query<SnapshotQuestionRow>(

@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { authenticateUser } from '../../../middleware/auth';
 import { ChaptersService } from '../services/chapters.service';
 import logger from '../../../config/logger';
+import { submissionRateLimit } from '../../../middleware/rateLimit';
 import { pool } from '../../../config/database';
 import { LearningGateService } from '../services/learningGate.service';
 import { gradeQuiz, loadChapterQuiz } from '../services/chapterQuiz';
@@ -164,8 +165,9 @@ router.post('/:chapterId/progress/step', authenticateUser, async (req: any, res:
         if (!(await LearningGateService.allowChapterWrite(userId, chapterId, res))) return;
         const result = await ChaptersService.updateStepProgress(userId, chapterId, step_id);
         return res.json(result);
-    } catch (err) {
+    } catch (err: any) {
         logger.error('Step progress POST error', err);
+        if (err?.statusCode) return res.status(err.statusCode).json({ error: err.message });
         return res.status(500).json({ error: 'Internal Server Error' });
     }
 });
@@ -291,7 +293,7 @@ router.put('/:chapterId/challenge/draft', authenticateUser, async (req: any, res
  * POST /api/chapters/:chapterId/challenge/run
  * Execute student challenge code in an isolated networkless sandbox (quick check).
  */
-router.post('/:chapterId/challenge/run', authenticateUser, async (req: any, res: Response) => {
+router.post('/:chapterId/challenge/run', authenticateUser, submissionRateLimit, async (req: any, res: Response) => {
     try {
         const { chapterId } = req.params;
         const userId = req.user?.id;
@@ -314,7 +316,7 @@ router.post('/:chapterId/challenge/run', authenticateUser, async (req: any, res:
  * POST /api/chapters/:chapterId/challenge/submit
  * Grade challenge attempt on the server and unlock chapter step + Spellbook cards if passing.
  */
-router.post('/:chapterId/challenge/submit', authenticateUser, async (req: any, res: Response) => {
+router.post('/:chapterId/challenge/submit', authenticateUser, submissionRateLimit, async (req: any, res: Response) => {
     try {
         const { chapterId } = req.params;
         const userId = req.user?.id;

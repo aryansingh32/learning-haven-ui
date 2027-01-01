@@ -25,6 +25,7 @@ import { CodingQuestion } from '@/features/campus/CodingQuestion';
 import { enterFullscreen, exitFullscreen, fullscreenSupported, useLockdown } from '@/features/campus/useLockdown';
 import { assignmentStatus, formatWhen } from '@/features/campus/assignmentStatus';
 import { cameraSupported, requestCamera, stopCamera, useWebcamSnapshots } from '@/features/campus/useWebcamSnapshots';
+import { clockFrom, isPauseError, secondsLeft, type ServerTiming } from '@/features/campus/examClock';
 import {
   ExamAccessibilityBar,
   ExamCalculator,
@@ -661,9 +662,26 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
 
   // Server-corrected clock: the server decides when time is up.
   const clockOffset = useRef(new Date(initial.serverNow).getTime() - Date.now());
-  const expiresAt = new Date(sections ? initial.currentSection!.endsAt : initial.expiresAt).getTime();
-  const secondsLeft = () => (expiresAt - (Date.now() + clockOffset.current)) / 1000;
-  const [remaining, setRemaining] = useState(secondsLeft);
+  // Replaced whenever the server says so: extra time, pause and resume.
+  const clock = useRef(clockFrom(initial, Boolean(sections)));
+  const timeLeft = () => secondsLeft(clock.current, clockOffset.current);
+  const [remaining, setRemaining] = useState(timeLeft);
+  const [paused, setPaused] = useState(clock.current.pausedAt !== null);
+  const checkingClock = useRef(false);
+  const warned = useRef({ five: false, one: false });
+  const applyTiming = useCallback((timing: ServerTiming & { serverNow: string }) => {
+    clockOffset.current = new Date(timing.serverNow).getTime() - Date.now();
+    clock.current = clockFrom(timing, Boolean(sections));
+    const left = secondsLeft(clock.current, clockOffset.current);
+    if (left > 300) warned.current = { five: false, one: false };
+    setRemaining(left);
+    setPaused(clock.current.pausedAt !== null);
+  }, [sections]);
+  /** A save or submit was refused because of a pause: freeze now, details follow by heartbeat. */
+  const markPaused = useCallback(() => {
+    clock.current = { ...clock.current, pausedAt: clock.current.pausedAt ?? Date.now() + clockOffset.current };
+    setPaused(true);
+  }, []);
 
   const pending = useRef(new Map<string, SavePayload>());
   const lastSavedRef = useRef<Record<string, AttemptAnswer>>(
@@ -859,6 +877,10 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
           });
         }
       } catch (e) {
+        if (isPauseError(e)) {
+          markPaused();
+          break;
+        }
         if (e instanceof CampusApiError && (e.status === 409 || e.status === 423)) {
           if (pending.current.get(qid) === payload) pending.current.delete(qid);
           removeOfflineItem(qid);
@@ -888,7 +910,7 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
       setSaveState('error');
     }
     return { failedCount, rejectedCount, rejectedEntries };
-  }, [allRejectedEntries, attemptId, flushDraftTimers, persistPending, removeOfflineItem, revertToLastSaved]);
+  }, [allRejectedEntries, attemptId, flushDraftTimers, markPaused, persistPending, removeOfflineItem, revertToLastSaved]);
 
   const toResult = useCallback((reason: string, unsyncedCount = 0, receipt?: SubmissionReceipt | null) => {
     exitFullscreen();
@@ -944,11 +966,12 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     } catch (e) {
       finished.current = false;
       setFinishing(false);
+      if (isPauseError(e)) return markPaused();
       const msg = (e as Error).message || 'Could not move to the next section. Check your connection and try again.';
       setSubmitError(msg);
       toast.error(msg);
     }
-  }, [attemptId, drainSaves, onSectionChange, persistUnsyncedToLocal, sectionIndex, section?.name, toResult]);
+  }, [attemptId, drainSaves, markPaused, onSectionChange, persistUnsyncedToLocal, sectionIndex, section?.name, toResult]);
 
   const finish = useCallback(async (reason: 'manual' | 'timeout' | 'violations', options?: { ignoreRejected?: boolean }) => {
     if (finished.current) return;
@@ -984,6 +1007,12 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
         receipt = submitted?.receipt ?? null;
       }
     } catch (e) {
+      if (isPauseError(e)) {
+        finished.current = false;
+        setFinishing(false);
+        markPaused();
+        return;
+      }
       if (!(e instanceof CampusApiError && e.status === 409)) {
         finished.current = false;
         setFinishing(false);
@@ -1002,7 +1031,7 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
       } catch { /* ignore */ }
     }
     toResult(reason, reason === 'manual' ? failedCount : totalUnsynced, receipt);
-  }, [attemptId, drainSaves, pendingKey, persistUnsyncedToLocal, toResult]);
+  }, [attemptId, drainSaves, markPaused, pendingKey, persistUnsyncedToLocal, toResult]);
 
   // ── Autosave queue ──
   const flush = useCallback(async (): Promise<void> => {
@@ -1046,6 +1075,14 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
         await flush();
       } catch (e) {
         inFlight.current = false;
+        if (isPauseError(e)) {
+          // Keep the answer queued; it is sent when the exam resumes.
+          persistPending();
+          setSaveState('error');
+          setSyncError('Your exam is paused. Your answer will be saved when it resumes.');
+          markPaused();
+          return;
+        }
         if (e instanceof CampusApiError && e.status === 409) {
           if (pending.current.get(qid) === payload) {
             pending.current.delete(qid);
@@ -1090,7 +1127,7 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
     try { await run; } finally {
       if (flushPromiseRef.current === run) flushPromiseRef.current = null;
     }
-  }, [attemptId, enqueueOffline, finish, leaveSection, persistPending, removeOfflineItem, revertToLastSaved]);
+  }, [attemptId, enqueueOffline, finish, leaveSection, markPaused, persistPending, removeOfflineItem, revertToLastSaved]);
 
   /** Replays persisted offline batch items idempotently via POST /sync-batch. */
   const replayOfflineQueue = useCallback(async () => {
@@ -1249,19 +1286,38 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
   }, [attemptId, flushDraftTimers, persistPending, retrySaves]);
 
   // ── Timer ──
-  const warned = useRef({ five: false, one: false });
+  // Zero on this page is not the end: ask the server first, in case it granted time or paused.
+  const onClockZero = useCallback(async () => {
+    if (checkingClock.current || finished.current) return;
+    checkingClock.current = true;
+    try {
+      const view = await fetchAttemptView(attemptId);
+      if (view.status === 'in_progress') {
+        applyTiming(view);
+        if (view.pausedAt || (timeLeft() > 0 && (view.currentSection?.index ?? 0) === sectionIndex)) return;
+      }
+      await (sections ? leaveSection('timeout') : finish('timeout'));
+    } catch {
+      // Offline: try again on the next tick. The server closes the attempt on its own clock.
+    } finally {
+      checkingClock.current = false;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [applyTiming, attemptId, finish, leaveSection, sectionIndex]);
+
   useEffect(() => {
     const id = setInterval(() => {
-      const left = secondsLeft();
+      const left = timeLeft();
       setRemaining(left);
+      if (clock.current.pausedAt !== null) return;
       const where = sections ? ' in this section' : '';
       if (left <= 300 && left > 60 && !warned.current.five) { warned.current.five = true; toast.warning(`5 minutes left${where}.`); }
       if (left <= 60 && left > 0 && !warned.current.one) { warned.current.one = true; toast.warning(`1 minute left${where}. Your answers are saved.`); }
-      if (left <= -1.5) void (sections ? leaveSection('timeout') : finish('timeout'));
+      if (left <= -1.5) void onClockZero();
     }, 1000);
     return () => clearInterval(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [finish, leaveSection]);
+  }, [onClockZero]);
 
   // ── Opening a question marks it seen and loads its numeric draft ──
   useEffect(() => {
@@ -1274,19 +1330,28 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
   }, [current]);
 
   // ── Heartbeat ──
+  const wasPaused = useRef(paused);
+  useEffect(() => {
+    if (wasPaused.current && !paused) void retrySaves();
+    wasPaused.current = paused;
+  }, [paused, retrySaves]);
   useEffect(() => {
     const id = setInterval(() => {
       if (finished.current) return;
       campusHeartbeat(attemptId).then((r) => {
-        if (r.status === 'completed' && !finished.current) {
+        if (finished.current) return;
+        if (r.status === 'completed') {
           toast.info('This test has been submitted.');
           finished.current = true;
           toResult('closed');
+          return;
         }
+        applyTiming(r);
+        if (r.currentSection && r.currentSection.index !== sectionIndex) void leaveSection('timeout');
       }).catch(() => { /* offline: the board shows it */ });
-    }, 30_000);
+    }, paused ? 5_000 : 30_000);
     return () => clearInterval(id);
-  }, [attemptId, toResult]);
+  }, [applyTiming, attemptId, leaveSection, paused, sectionIndex, toResult]);
 
   // ── Leaving the page mid-test ──
   useEffect(() => {
@@ -1506,7 +1571,8 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
       return await runCampusCode(attemptId, q.id, { code, language });
     } catch (e) {
       if (e instanceof CampusApiError && e.status === 409) void finish('timeout');
-      if (e instanceof CampusApiError && e.status === 423) void leaveSection('timeout');
+      if (isPauseError(e)) markPaused();
+      else if (e instanceof CampusApiError && e.status === 423) void leaveSection('timeout');
       throw e;
     }
   };
@@ -1851,6 +1917,18 @@ function ExamRunner({ initial, collegeName, onSectionChange, camera = null }: {
 
       {/* Persistent rough-work scratchpad */}
       <ExamScratchpad attemptId={attemptId} open={scratchOpen} onOpenChange={setScratchOpen} />
+
+      {/* Paused by the invigilator: nothing can be changed, and the clock is stopped. */}
+      <AlertDialog open={paused && !finishing}>
+        <AlertDialogContent onEscapeKeyDown={(e) => e.preventDefault()}>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Your exam is paused</AlertDialogTitle>
+            <AlertDialogDescription>
+              Your invigilator paused it. The clock is stopped at {formatClock(remaining)} and your answers are kept. This closes by itself when the exam resumes.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {/* Submit confirmation */}
       <AlertDialog open={confirmOpen} onOpenChange={setConfirmOpen}>

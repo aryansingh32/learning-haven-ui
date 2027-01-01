@@ -2,6 +2,8 @@ import { supabase } from '../../../config/database';
 import { CacheService } from '../../core/services/cache.service';
 import logger from '../../../config/logger';
 
+import { ReferralsV2Service } from './referrals.v2.service';
+
 const FRAUD_SCORE_THRESHOLD = 70;
 
 // Fetch the referral reward amount (in paise) from admin settings, fallback to ₹100
@@ -363,7 +365,7 @@ export class ReferralsService {
         try {
             const { data: user } = await supabase
                 .from('users')
-                .select('wallet_balance')
+                .select('id')
                 .eq('id', userId)
                 .single();
 
@@ -375,27 +377,8 @@ export class ReferralsService {
                 throw new Error(`Minimum withdrawal amount is ₹${minWithdrawalInr}`);
             }
 
-            if ((user.wallet_balance || 0) < amount) {
-                throw new Error('Insufficient wallet balance');
-            }
-
-            // Create withdrawal request
-            const { data: withdrawal } = await supabase
-                .from('withdrawals')
-                .insert({
-                    user_id: userId,
-                    amount,
-                    upi_id: upiId,
-                    status: 'pending',
-                })
-                .select()
-                .single();
-
-            // Deduct from wallet
-            await supabase
-                .from('users')
-                .update({ wallet_balance: (user.wallet_balance || 0) - amount })
-                .eq('id', userId);
+            // Locks the wallet row, then debits and records the request in one transaction.
+            const withdrawal = await ReferralsV2Service.requestWithdrawal(userId, amount, upiId);
 
             await CacheService.delPattern(`user:${userId}:*`);
 

@@ -2,7 +2,7 @@ export type StageProgressStatus = 'locked' | 'not_started' | 'in_progress' | 'co
 
 export function stageStatus(
   stageNumber: number,
-  enrollment: { current_stage: number; completed_stages?: number[] } | null | undefined
+  enrollment: { current_stage?: number; completed_stages?: number[]; build_mode?: string } | null | undefined
 ): StageProgressStatus {
   if (!enrollment) return 'not_started';
   const done = enrollment.completed_stages || [];

@@ -86,7 +86,12 @@ router.post('/users/bulk', async (req: any, res) => {
   res.json(await AdminUsersService.bulk(req.user.id, body.data.userIds, body.data.action, body.data.role));
 });
 router.get('/users/:id', AdminController.getUserDetail);
-router.put('/users/:id/role', requireSuperAdmin, AdminController.updateUserRole);
+router.put('/users/:id/role', requireSuperAdmin, (req: any, res, next) => {
+  if (!z.string().uuid().safeParse(req.params.id).success) return res.status(400).json({ error: 'Invalid user id' });
+  // Refusing self-change also means the last super admin can't be removed.
+  if (req.params.id === req.user.id) return res.status(400).json({ error: "You can't change your own role" });
+  next();
+}, AdminController.updateUserRole);
 // One account: { banned: boolean }. Same rules as the bulk action.
 router.put('/users/:id/ban', async (req: any, res) => {
   const id = z.string().uuid().safeParse(req.params.id);
@@ -99,6 +104,7 @@ router.put('/users/:id/ban', async (req: any, res) => {
 // ══════════════════════════════════════════════════════════
 // PROBLEM MANAGEMENT
 // ══════════════════════════════════════════════════════════
+router.get('/problems/:id', AdminController.getProblem);
 router.post('/problems', AdminController.createProblem);
 router.put('/problems/:id', AdminController.updateProblem);
 router.delete('/problems/:id', AdminController.deleteProblem);
@@ -174,14 +180,6 @@ router.put('/chapters/:id/steps', AdminController.replaceChapterSteps);
 router.put('/chapters/:id/progress', AdminController.setUserChapterProgress);
 
 // ══════════════════════════════════════════════════════════
-// PLANS MANAGEMENT (Dynamic)
-// ══════════════════════════════════════════════════════════
-router.get('/plans', AdminController.listPlans);
-router.post('/plans', requireSuperAdmin, AdminController.createPlan);
-router.put('/plans/:id', requireSuperAdmin, AdminController.updatePlan);
-router.delete('/plans/:id', requireSuperAdmin, AdminController.deletePlan);
-
-// ══════════════════════════════════════════════════════════
 // FULL PER-PAGE CMS STUDIO
 // ══════════════════════════════════════════════════════════
 router.get('/cms/pages', async (_req, res) => {
@@ -237,7 +235,7 @@ router.post('/cms/pages/:pageKey/reset', async (req, res) => {
 // ══════════════════════════════════════════════════════════
 router.get('/settings', AdminController.getSettings);
 router.put('/settings', requireSuperAdmin, AdminController.updateSettings);
-router.put('/referrals/config', AdminController.updateReferralConfig);
+router.put('/referrals/config', requireSuperAdmin, AdminController.updateReferralConfig);
 
 import { getCustomReferrals, createCustomReferral, updateCustomReferral } from '../controllers/admin.referrals.controller';
 import * as AdminCommerceController from '../controllers/admin.commerce.controller';
@@ -255,13 +253,13 @@ router.get('/analytics/revenue', AdminCommerceController.getRevenueStats);
 router.get('/referrals/stats', AdminController.getReferralStats);
 router.get('/referrals/all', AdminController.listAllReferrals);
 router.get('/referrals/flagged', AdminController.getFlaggedReferrals);
-router.put('/referrals/:id/verify', AdminController.verifyReferral);
-router.put('/referrals/:id/reject', AdminController.rejectReferral);
+router.put('/referrals/:id/verify', requireSuperAdmin, AdminController.verifyReferral);
+router.put('/referrals/:id/reject', requireSuperAdmin, AdminController.rejectReferral);
 
 // Custom Referrals
 router.get('/referrals/custom', getCustomReferrals);
-router.post('/referrals/custom', createCustomReferral);
-router.put('/referrals/custom/:id', updateCustomReferral);
+router.post('/referrals/custom', requireSuperAdmin, createCustomReferral);
+router.put('/referrals/custom/:id', requireSuperAdmin, updateCustomReferral);
 
 // ══════════════════════════════════════════════════════════
 // FEEDBACK MANAGEMENT
@@ -359,7 +357,7 @@ router.delete('/certificates/:id', requireSuperAdmin, async (req, res) => {
 // WITHDRAWALS
 // ══════════════════════════════════════════════════════════
 router.get('/withdrawals', AdminController.getWithdrawals);
-router.post('/withdrawals/:id/process', AdminController.processWithdrawal);
+router.post('/withdrawals/:id/process', requireSuperAdmin, AdminController.processWithdrawal);
 
 // ══════════════════════════════════════════════════════════
 // JOBS
@@ -424,7 +422,7 @@ router.put('/certificate-templates/:id', async (req, res) => {
     catch (e) { templateError(res, e, 'Failed to save the template'); }
 });
 router.delete('/certificate-templates/:id', async (req, res) => {
-    try { await CertificateTemplatesService.remove(z.string().uuid().parse(req.params.id)); res.status(204).end(); }
+    try { await CertificateTemplatesService.remove(z.string().uuid().parse(req.params.id)); res.status(204).send(); }
     catch (e) { templateError(res, e, 'Failed to delete the template'); }
 });
 /** A sample certificate for unsaved changes. */
@@ -457,23 +455,23 @@ const bundleError = (res: any, error: any, fallback: string) => {
 router.get('/bundles', async (_req, res) => {
     try { res.json(await BundlesService.adminList()); } catch (e) { bundleError(res, e, 'Failed to load bundles'); }
 });
-router.post('/bundles', async (req: any, res) => {
+router.post('/bundles', requireSuperAdmin, async (req: any, res) => {
     try {
         const body = bundleBody.parse(req.body);
         if (body.isPublished && body.courseIds.length < 2) return res.status(400).json({ error: 'A bundle needs at least two courses before it is published' });
         res.status(201).json(await BundlesService.create(body, req.user.id));
     } catch (e) { bundleError(res, e, 'Failed to create the bundle'); }
 });
-router.put('/bundles/:id', async (req, res) => {
+router.put('/bundles/:id', requireSuperAdmin, async (req, res) => {
     try {
         await BundlesService.update(z.string().uuid().parse(req.params.id), bundleBody.partial().parse(req.body));
         res.json({ ok: true });
     } catch (e) { bundleError(res, e, 'Failed to save the bundle'); }
 });
-router.delete('/bundles/:id', async (req, res) => {
+router.delete('/bundles/:id', requireSuperAdmin, async (req, res) => {
     try {
         await BundlesService.remove(z.string().uuid().parse(req.params.id));
-        res.status(204).end();
+        res.status(204).send();
     } catch (e) { bundleError(res, e, 'Failed to delete the bundle'); }
 });
 
@@ -599,7 +597,7 @@ router.put('/users/:id/xp', requireSuperAdmin, async (req: any, res: any) => {
 // TASK 3: Manual Plan Override Endpoint
 // ══════════════════════════════════════════════════════════
 const planOverrideSchema = z.object({
-  plan: z.enum(['free', 'basic', 'pro', 'ultra']),
+  plan: z.enum(['free', 'path_pack', 'pro', 'super', 'career_accelerator']), // users_current_plan_check
   reason: z.string().trim().max(500).optional(),
 });
 
@@ -670,24 +668,19 @@ router.post('/users/:id/grant-certificate', requireSuperAdmin, async (req: any, 
     const { pool } = await import('../../../config/database');
     const code = `CERT-MANUAL-${Date.now().toString(36).toUpperCase()}`;
 
+    // Re-granting keeps the verification code, so links already shared keep working.
     const existing = await pool.query(
-      `SELECT id FROM public.certificates WHERE user_id = $1 AND topic = $2 LIMIT 1`,
+      `UPDATE public.certificates SET is_valid = true, revoked_at = NULL
+       WHERE user_id = $1 AND topic = $2
+       RETURNING *`,
       [userId.data, topic_name]
     );
-    const result = existing.rows[0]
-      ? await pool.query(
-          `UPDATE public.certificates
-           SET is_valid = true, revoked_at = NULL, verification_code = $2
-           WHERE id = $1
-           RETURNING *`,
-          [existing.rows[0].id, code]
-        )
-      : await pool.query(
-          `INSERT INTO public.certificates (user_id, topic, verification_code, is_valid, revoked_at)
-           VALUES ($1, $2, $3, true, NULL)
-           RETURNING *`,
-          [userId.data, topic_name, code]
-        );
+    const result = existing.rows[0] ? existing : await pool.query(
+      `INSERT INTO public.certificates (user_id, topic, verification_code, is_valid, revoked_at)
+       VALUES ($1, $2, $3, true, NULL)
+       RETURNING *`,
+      [userId.data, topic_name, code]
+    );
 
     res.json({ success: true, certificate: result.rows[0] });
   } catch (err: any) {

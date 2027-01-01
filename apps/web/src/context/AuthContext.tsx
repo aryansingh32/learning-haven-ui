@@ -9,6 +9,7 @@ import {
   stopSessionRefreshScheduler,
   subscribeToAuthSessionChanges,
 } from '@/lib/authSession';
+import { setStorageOwner } from '@/lib/userStorage';
 
 export interface User {
   id: string;
@@ -43,6 +44,8 @@ async function loadUserProfile(): Promise<User | null> {
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  // Set during render so children already read this account's drafts.
+  setStorageOwner(user?.id);
 
   const hydrateUser = useCallback(async (): Promise<boolean> => {
     const token = await ensureValidAccessToken();

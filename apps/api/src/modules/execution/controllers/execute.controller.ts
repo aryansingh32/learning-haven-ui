@@ -5,7 +5,7 @@
  */
 
 import { Request, Response } from 'express';
-import { executeJava, isJavaAvailable } from '../services/javaExecutor';
+import { executeJava, isJavaAvailable, isLocalCodeExecAllowed } from '../services/javaExecutor';
 import { executeJavaJudge0, isJudge0Configured, isJudge0Healthy } from '../services/judge0.service';
 import { env } from '../../../config/env';
 import logger from '../../../config/logger';
@@ -14,11 +14,11 @@ type Backend = 'judge0' | 'local' | 'none';
 
 /**
  * Judge0 when configured. The local JDK runner has no real isolation, so it
- * is a development convenience only and is never used in production.
+ * needs FORGE_ALLOW_LOCAL_CODE_EXEC=true and is never used in production.
  */
 function selectBackend(): Backend {
     if (isJudge0Configured()) return 'judge0';
-    return env.NODE_ENV === 'production' ? 'none' : 'local';
+    return env.NODE_ENV !== 'production' && isLocalCodeExecAllowed() ? 'local' : 'none';
 }
 
 export class ExecuteController {

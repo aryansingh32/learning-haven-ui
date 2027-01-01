@@ -4,7 +4,8 @@ import { normalizePolicy, PROCTORING_EVENTS } from '@repo/assessment-core';
 import { userOf } from '../auth';
 import { asSystem, asUser } from '../db';
 import { clientOf } from '../controls';
-import { finishCurrentSection, getAttemptView, heartbeat, recordEvent, resultsReleased, runSamples, saveAnswer, saveSnapshot, startAttempt, submitAttempt } from '../services/attempts';
+import { finishCurrentSection, getAttemptView, heartbeat, recordEvent, runSamples, saveAnswer, saveSnapshot, startAttempt, submitAttempt } from '../services/attempts';
+import { releasedToStudent } from '../services/publication';
 import { JUDGED_LANGUAGES } from '../services/judge';
 import { myCourseAssignments } from './courses';
 import { myDrives, setMyRegistration } from './drives';
@@ -92,8 +93,9 @@ studentRouter.get('/assignments', async (req, res) => {
     }));
 
   const now = new Date();
+  const releasedIds = await asSystem((db) => releasedToStudent(db, userId, rows));
   res.json(rows.map((r) => {
-    const released = resultsReleased(r, now);
+    const released = releasedIds.has(r.id);
     return {
       id: r.id,
       title: r.title,
