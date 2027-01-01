@@ -1,0 +1,52 @@
+roadmap_slug,chapter_number,title,topic_tag,difficulty,est_minutes,story_hook,whatsapp_msg
+typescript-type-systems-to-backend,1,Sticky Labels That Catch Typos (Types),Why Types Help,BEGINNER,900,"Welcome to the Smart Snack Shop!
+
+Yesterday someone accidentally wrote `coins = ""five""` instead of `5` in JavaScript, and the cash register only noticed AFTER customers opened the app!
+
+**TypeScript** puts helpful sticky labels (`: number`, `: string`) on boxes so mistakes get spotted BEFORE the code even runs!",
+typescript-type-systems-to-backend,2,Safe Function Stickers (Typed Functions),Typed Functions,BEGINNER,960,"What happens when you give a snack-cost function `""three""` instead of `3`?
+
+Adding types right onto **function inputs AND return output** turns every helper into a self-checking guardrail!",
+typescript-type-systems-to-backend,3,Exact Choice Lists (Unions & Narrowing),Unions & If,BEGINNER,1080,"In the Snack Shop, cup sizes can ONLY be `""small""`, `""medium""`, or `""large""` — never `""smol""` or `""huge""`!
+
+TypeScript uses the `|` pipe symbol to build **Union Types** (`""small"" | ""medium"" | ""large""`), catching typos immediately — plus let us build Stage 1!",
+typescript-type-systems-to-backend,4,Typed Arrays & Loops (number[]),Typed Arrays,BEGINNER,960,"Now every snack tray holds ONLY numbers (`number[]`) or ONLY names (`string[]`).
+
+TypeScript blocks putting `""cookie""` inside a `number[]` tray immediately!",
+typescript-type-systems-to-backend,5,Shape Blueprints (Interfaces & Type Cards),Interfaces,BEGINNER,960,"Every Snack Item in our shop needs `{ name: string; price: number; healthy: boolean }`.
+
+Instead of retyping those 3 fields everywhere, give the card shape ONE name using **`interface Snack`**!",
+typescript-type-systems-to-backend,6,Optional Fields (?:) & Safe Fallback (??),Optional & ??,BEGINNER,1080,"What if a Sticker Card has `discount: 0`?!
+
+Watch out: `0 || 10` accidentally turns `0` into `10` because zero looks falsy!
+
+TypeScript uses **nullish coalescing `??`** which ONLY falls back on `null` or `undefined`, keeping `0` safe — AND Build Stage 2!",
+typescript-type-systems-to-backend,7,Mystery Bags (unknown vs any),unknown vs any,INTERMEDIATE,960,"`any` is like turning off your smoke alarm so you can cook in peace — dangerous!
+
+TypeScript offers **`unknown`** instead: a locked mystery box that lets you peek inside safely ONLY AFTER checking `typeof` or `Array.isArray()`!",
+typescript-type-systems-to-backend,8,Action Cards With Exact Shapes (Discriminated Unions),Discriminated Unions,INTERMEDIATE,960,"Think of game events like cards that EACH start with a `kind` stamp:
+- `{ kind: ""earn"", amount: 10 }`
+- `{ kind: ""spend"", cost: 4 }`
+
+Checking `if (ev.kind === ""earn"")` tells TypeScript the EXACT shape of the rest of the card!",
+typescript-type-systems-to-backend,9,One Machine for Any Shape (Generics <T>),Generics <T>,INTERMEDIATE,1080,"Think of `<T>` like a blank sticker frame on a reusable trophy box!
+
+Drop numbers in -> TypeScript knows `number` pops out! Drop Snack cards in -> TypeScript knows `Snack` pops out — without rewriting the box twice! Plus Build Stage 3!",
+typescript-type-systems-to-backend,10,"Handy Type Shortcuts (Pick, Partial, Omit)",Utility Types,INTERMEDIATE,960,"Imagine you already have `interface Pet { id: string; name: string; age: number }`.
+
+When creating a partial update (`{ name: ""Milo"" }`) or summary (`{ id, name }`), you do NOT have to copy-paste new interfaces!
+
+TypeScript has `Partial<Pet>`, `Pick<Pet, ...>`, and `Omit<Pet, ...>`.",
+typescript-type-systems-to-backend,11,Locked Locks & Safe Classes (private),Typed Classes,INTERMEDIATE,960,"In JavaScript, anyone could cheat and write `wallet.coins = 999999` directly!
+
+TypeScript adds **`private`** right inside classes so balance updates can ONLY pass through your checked methods.",
+typescript-type-systems-to-backend,12,Typed Async Helpers (Promise<T>),Promise<T>,INTERMEDIATE,1080,"Whenever an `async` function runs, TypeScript wraps its return inside `Promise<T>` so you ALWAYS know what value awaits you when it finishes — plus Build Stage 4!",
+typescript-type-systems-to-backend,13,Custom Rule Checkers (Type Predicates & Branded IDs),Type Guards,INTERMEDIATE,960,"Think of a user ID `""u_42""` vs a snack ID `""s_42""` — both are plain `string`s, yet mixing them up sends a user’s reward to the wrong place!
+
+Let us learn crisp **Type Guard functions (`x is Card`)** and safe ID checks.",
+typescript-type-systems-to-backend,14,What Disappears at Runtime (Type Erasure),Type Erasure,INTERMEDIATE,960,"Big secret: once TypeScript finishes checking your code, ALL `: number` and `interface` labels vanish cleanly so browsers/Node run plain JavaScript!
+
+That is why external JSON still needs runtime checks!",
+typescript-type-systems-to-backend,15,Grand Finale: Smart Snack Shop Engine,TS Capstone,INTERMEDIATE,1200,"You made it to the Smart Snack Shop Finale!
+
+Combine **Interfaces, Unions, Safe JSON Boundary Checks, Generic Helpers, and `SafeWallet` logic** into a rock-solid TypeScript shop engine + Build Stage 5!",

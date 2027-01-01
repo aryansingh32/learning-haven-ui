@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
+import { toast } from 'sonner';
 import { cn } from '@/lib/utils';
 import {
     LayoutDashboard,
@@ -172,13 +173,14 @@ const categories = [
         id: 'platform',
         label: 'Platform',
         icon: Settings,
-        basePaths: ['/control-centre', '/operations', '/system-health', '/cms', '/experiments', '/network', '/gamification', '/ai-config', '/leaderboard', '/settings', '/logs'],
+        basePaths: ['/control-centre', '/operations', '/system-health', '/cms', '/page-cms', '/experiments', '/network', '/gamification', '/ai-config', '/leaderboard', '/settings', '/logs'],
         exactPaths: [],
         items: [
             { name: 'Control Centre', href: '/control-centre', icon: Power },
             { name: 'Operations', href: '/operations', icon: Server },
             { name: 'System Health', href: '/system-health', icon: Activity },
             { name: 'CMS & Appearance', href: '/cms', icon: LayoutTemplate },
+            { name: 'Page CMS Studio', href: '/page-cms', icon: FileText },
             { name: 'Experiments', href: '/experiments', icon: FlaskConical },
             { name: 'Network Monitor', href: '/network', icon: Activity },
             { name: 'Gamification', href: '/gamification', icon: Target },
@@ -211,7 +213,15 @@ type SidebarProps = {
 const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
     const location = useLocation();
     const { user, logout } = useAuth();
-    const [collapsed, setCollapsed] = useState(false);
+    const [collapsed, setCollapsed] = useState(true);
+    const [hoverAutoMode, setHoverAutoMode] = useState(() => {
+        try { return localStorage.getItem('forge_admin_nav_hover_auto') !== '0'; } catch { return true; }
+    });
+    const [hoverOpen, setHoverOpen] = useState(false);
+    const [hoverCategoryId, setHoverCategoryId] = useState<string | null>(null);
+    const hoverCloseTimerRef = useRef<number | null>(null);
+    const longPressRef = useRef<number | null>(null);
+    const longPressFiredRef = useRef(false);
 
     useEffect(() => {
         if (!mobileOpen || !onMobileClose) return;
@@ -222,11 +232,87 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
         return () => window.removeEventListener('keydown', onKeyDown);
     }, [mobileOpen, onMobileClose]);
 
+    // Auto-close hover drawer cleanly on route change
+    useEffect(() => {
+        setHoverOpen(false);
+        setHoverCategoryId(null);
+        if (onMobileClose) onMobileClose();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [location.pathname]);
+
+    useEffect(() => {
+        return () => {
+            if (hoverCloseTimerRef.current) window.clearTimeout(hoverCloseTimerRef.current);
+            if (longPressRef.current) window.clearTimeout(longPressRef.current);
+        };
+    }, []);
+
+    const toggleHoverAutoMode = useCallback(() => {
+        setHoverAutoMode((prev) => {
+            const next = !prev;
+            try { localStorage.setItem('forge_admin_nav_hover_auto', next ? '1' : '0'); } catch { /* ignore */ }
+            if (!next) {
+                setHoverOpen(false);
+                toast.info('Hover-open & auto-close turned off for Admin sidebar.');
+            } else {
+                toast.info('Hover-open & auto-close turned on. Hold button to turn off.');
+            }
+            return next;
+        });
+    }, []);
+
+    const startHoldToggle = () => {
+        longPressFiredRef.current = false;
+        if (longPressRef.current) window.clearTimeout(longPressRef.current);
+        longPressRef.current = window.setTimeout(() => {
+            longPressFiredRef.current = true;
+            longPressRef.current = null;
+            toggleHoverAutoMode();
+        }, 500);
+    };
+
+    const cancelHoldToggle = () => {
+        if (longPressRef.current) {
+            window.clearTimeout(longPressRef.current);
+            longPressRef.current = null;
+        }
+    };
+
+    const handleToggleButtonClick = (nextCollapsed: boolean) => {
+        if (longPressFiredRef.current) {
+            longPressFiredRef.current = false;
+            return;
+        }
+        setHoverOpen(false);
+        setCollapsed(nextCollapsed);
+    };
+
     // Determine active category based on URL
     const activeCategory = categories.find(cat =>
         cat.exactPaths.includes(location.pathname) ||
         cat.basePaths.some(path => location.pathname.startsWith(path))
     ) || categories[0];
+
+    const displayedCategory = (hoverOpen && hoverCategoryId && categories.find((c) => c.id === hoverCategoryId)) || activeCategory;
+    const isSecondaryOpen = !collapsed || hoverOpen || mobileOpen;
+
+    const handleAsideEnter = () => {
+        if (!hoverAutoMode) return;
+        if (hoverCloseTimerRef.current) {
+            window.clearTimeout(hoverCloseTimerRef.current);
+            hoverCloseTimerRef.current = null;
+        }
+        setHoverOpen(true);
+    };
+
+    const handleAsideLeave = () => {
+        if (!hoverAutoMode) return;
+        if (hoverCloseTimerRef.current) window.clearTimeout(hoverCloseTimerRef.current);
+        hoverCloseTimerRef.current = window.setTimeout(() => {
+            setHoverOpen(false);
+            setHoverCategoryId(null);
+        }, 180);
+    };
 
     return (
         <TooltipProvider delayDuration={0}>
@@ -239,11 +325,13 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
                 />
             )}
             <aside
+                onPointerEnter={handleAsideEnter}
+                onPointerLeave={handleAsideLeave}
                 className={cn(
                     "flex h-full transition-all duration-300 ease-in-out z-40",
-                    "fixed inset-y-0 left-0 md:relative md:z-20",
+                    "fixed inset-y-0 left-0 md:relative md:z-30",
                     mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0",
-                    collapsed ? "md:w-[84px]" : "md:w-[324px]", // 84px + 240px
+                    collapsed ? "md:w-[84px]" : "md:w-[324px]",
                     "w-[324px]"
                 )}
             >
@@ -254,7 +342,7 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
                         to="/"
                         onClick={onMobileClose}
                         aria-label="Forge Admin home"
-                        className="relative w-10 h-10 rounded-xl bg-test text-white border border-white/15 flex items-center justify-center mb-5 shadow-sm hover:opacity-95 overflow-hidden"
+                        className="relative w-11 h-11 rounded-xl bg-test text-white border border-white/15 flex items-center justify-center mb-5 shadow-sm hover:opacity-95 overflow-hidden"
                     >
                         <span className="font-display font-extrabold text-lg leading-none">F</span>
                         <span aria-hidden className="forge-spectrum-hairline absolute bottom-0 inset-x-0" />
@@ -272,6 +360,11 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
                                     <TooltipTrigger asChild>
                                         <Link
                                             to={cat.items[0].href}
+                                            onPointerEnter={() => setHoverCategoryId(cat.id)}
+                                            onClick={() => {
+                                                setHoverOpen(false);
+                                                if (onMobileClose) onMobileClose();
+                                            }}
                                             className={cn(
                                                 "relative w-full aspect-square flex flex-col items-center justify-center gap-1 rounded-xl transition-colors duration-150",
                                                 isActive
@@ -287,7 +380,7 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
                                                 />
                                             )}
                                             <Icon className={cn("w-4.5 h-4.5", isActive ? "text-primary-foreground" : "")} />
-                                            <span className={cn("text-[11px] font-medium leading-none truncate max-w-full px-1", isActive ? "text-primary-foreground font-semibold" : "text-muted-foreground")}>
+                                            <span className={cn("text-[12px] font-medium leading-none truncate max-w-full px-1", isActive ? "text-primary-foreground font-semibold" : "text-muted-foreground")}>
                                                 {cat.label}
                                             </span>
                                         </Link>
@@ -307,7 +400,7 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
                                 <button
                                     type="button"
                                     aria-label={`${user?.full_name || 'Admin'} (${user?.role || 'admin'})`}
-                                    className="w-10 h-10 rounded-xl bg-secondary border border-border flex items-center justify-center text-foreground text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                    className="w-11 h-11 rounded-xl bg-secondary border border-border flex items-center justify-center text-foreground text-sm font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                                 >
                                     {user?.full_name?.charAt(0)?.toUpperCase() || 'A'}
                                 </button>
@@ -324,7 +417,7 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
                                     variant="ghost"
                                     size="icon"
                                     aria-label="Log out"
-                                    className="w-10 h-10 rounded-xl text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                    className="w-11 h-11 rounded-xl text-destructive hover:bg-destructive/10 hover:text-destructive"
                                     onClick={logout}
                                 >
                                     <LogOut className="w-4 h-4" />
@@ -337,32 +430,32 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
                     </div>
                 </div>
 
-                {/* Secondary Sidebar (Links for active category) */}
+                {/* Secondary Sidebar (Links for active or hovered category) */}
                 <div
                     className={cn(
-                        "h-full border-r border-border bg-card/50 backdrop-blur-sm flex flex-col transition-all duration-200 absolute left-[84px] top-0 bottom-0 overflow-hidden",
-                        collapsed ? "md:w-0 md:opacity-0 md:pointer-events-none w-[240px] opacity-100" : "w-[240px] opacity-100"
+                        "h-full border-r border-border bg-card/95 backdrop-blur-md flex flex-col transition-all duration-200 absolute left-[84px] top-0 bottom-0 overflow-hidden shadow-xl",
+                        isSecondaryOpen ? "w-[240px] opacity-100 pointer-events-auto" : "w-0 opacity-0 pointer-events-none"
                     )}
                 >
                     <div className="h-16 border-b border-border flex items-center justify-between px-4 shrink-0">
                         <div className="flex items-center gap-2">
-                            {STAGE_DOT_BY_CATEGORY[activeCategory.id] ? (
+                            {STAGE_DOT_BY_CATEGORY[displayedCategory.id] ? (
                                 <span
                                     aria-hidden="true"
                                     className="h-2.5 w-2.5 rounded-full shrink-0"
-                                    style={{ backgroundColor: STAGE_DOT_BY_CATEGORY[activeCategory.id]! }}
+                                    style={{ backgroundColor: STAGE_DOT_BY_CATEGORY[displayedCategory.id]! }}
                                 />
                             ) : (
-                                <activeCategory.icon className="w-4 h-4 text-primary" />
+                                <displayedCategory.icon className="w-4 h-4 text-primary" />
                             )}
-                            <span className="font-display font-semibold tracking-tight text-sm text-foreground">{activeCategory.label}</span>
+                            <span className="font-display font-semibold tracking-tight text-sm text-foreground">{displayedCategory.label}</span>
                         </div>
                         <div className="flex items-center gap-1">
                             <Button
                                 variant="ghost"
                                 size="icon"
                                 aria-label="Close navigation menu"
-                                className="h-7 w-7 text-muted-foreground hover:text-foreground md:hidden"
+                                className="h-11 w-11 text-muted-foreground hover:text-foreground md:hidden"
                                 onClick={onMobileClose}
                             >
                                 <X className="w-4 h-4" />
@@ -370,17 +463,23 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
                             <Button
                                 variant="ghost"
                                 size="icon"
-                                aria-label="Collapse sidebar"
-                                className="hidden md:inline-flex h-7 w-7 text-muted-foreground hover:text-foreground"
-                                onClick={() => setCollapsed(true)}
+                                aria-label="Collapse sidebar (hold to toggle hover-open)"
+                                title={`Click to collapse · Hold to turn hover-open & auto-close ${hoverAutoMode ? 'off' : 'on'}`}
+                                className="hidden md:inline-flex relative h-7 w-7 text-muted-foreground hover:text-foreground"
+                                onClick={() => handleToggleButtonClick(true)}
+                                onPointerDown={startHoldToggle}
+                                onPointerUp={cancelHoldToggle}
+                                onPointerLeave={cancelHoldToggle}
+                                onPointerCancel={cancelHoldToggle}
                             >
                                 <ChevronLeft className="w-4 h-4" />
+                                {hoverAutoMode && <span aria-hidden className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary" />}
                             </Button>
                         </div>
                     </div>
 
                     <nav className="flex-1 overflow-y-auto py-3 px-3 space-y-1">
-                        {activeCategory.items.map((item) => {
+                        {displayedCategory.items.map((item) => {
                             const Icon = item.icon;
                             const isActive = item.href === '/' 
                                 ? location.pathname === '/' 
@@ -390,9 +489,12 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
                                 <Link
                                     key={item.href}
                                     to={item.href}
-                                    onClick={onMobileClose}
+                                    onClick={() => {
+                                        setHoverOpen(false);
+                                        if (onMobileClose) onMobileClose();
+                                    }}
                                     className={cn(
-                                        "flex items-center gap-3 px-3 py-2.5 rounded-lg text-[13px] font-medium transition-all duration-200 group relative",
+                                        "flex min-h-11 items-center gap-3 px-3 py-2 rounded-lg text-[13px] font-medium transition-all duration-200 group relative",
                                         isActive
                                             ? "text-primary bg-primary/10"
                                             : "text-muted-foreground hover:bg-accent/80 hover:text-foreground"
@@ -409,14 +511,19 @@ const Sidebar = ({ mobileOpen = false, onMobileClose }: SidebarProps) => {
                     </nav>
                 </div>
                 
-                {/* Overlay Toggle Button (when collapsed) */}
-                {collapsed && (
+                {/* Overlay Toggle Button (when collapsed and not hovered) */}
+                {collapsed && !hoverOpen && (
                     <Button
                         variant="outline"
                         size="icon"
-                        aria-label="Expand sidebar"
-                        className="absolute left-[72px] top-4 w-6 h-6 rounded-full bg-background shadow-md border-border/50 z-30"
-                        onClick={() => setCollapsed(false)}
+                        aria-label="Expand sidebar (hold to toggle hover-open)"
+                        title={`Click to expand · Hold to turn hover-open & auto-close ${hoverAutoMode ? 'off' : 'on'}`}
+                        className="hidden md:inline-flex absolute left-[72px] top-4 w-6 h-6 rounded-full bg-background shadow-md border-border/50 z-30"
+                        onClick={() => handleToggleButtonClick(false)}
+                        onPointerDown={startHoldToggle}
+                        onPointerUp={cancelHoldToggle}
+                        onPointerLeave={cancelHoldToggle}
+                        onPointerCancel={cancelHoldToggle}
                     >
                         <ChevronRight className="w-3 h-3" />
                     </Button>

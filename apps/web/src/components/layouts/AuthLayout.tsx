@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useTheme } from "@/hooks/useTheme";
+import { usePageCms } from "@/hooks/usePageCms";
 import { MOTION_DURATION, MOTION_EASE, SCALE_IN_PROPS } from "@/lib/motion";
 import { usePointerGlow } from "@/components/forge-motion/KineticControls";
 
@@ -38,13 +39,23 @@ const INSIDE_FORGE_ROW_2 = [
     { icon: Briefcase, label: "Jobs" },
 ] as const;
 
-function ForgeLogoMark() {
+const SHELL_CMS_DEFAULTS = { brandName: "Forge" };
+const AUTH_CMS_DEFAULTS = {
+    showcaseHeadline: "Built for CS students who want to get hired.",
+    showcaseQuote:
+        "Learn concepts step by step, pass automated tests right in your browser, ship real portfolio projects, and turn your progress into a shareable resume and placement profile.",
+    previewBadge: "Chapter 1 free preview",
+    highlightRow1: [] as string[],
+    highlightRow2: [] as string[],
+};
+
+function ForgeLogoMark({ brand = "Forge" }: { brand?: string }) {
     return (
         <span
             aria-hidden="true"
             className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-ink text-ink-foreground font-display text-[15px] font-extrabold leading-none"
         >
-            F
+            {(brand || "F").charAt(0).toUpperCase()}
         </span>
     );
 }
@@ -53,6 +64,21 @@ export const AuthLayout = () => {
     const { pathname } = useLocation();
     const outlet = useOutlet();
     const { theme, toggleTheme } = useTheme();
+    const { content: shellCms } = usePageCms("site_shell", SHELL_CMS_DEFAULTS);
+    const { content: authCms } = usePageCms("auth", AUTH_CMS_DEFAULTS);
+    const brandInitial = (shellCms.brandName || "F").charAt(0).toUpperCase();
+    const row1Items = authCms.highlightRow1?.length
+        ? authCms.highlightRow1.map((label, i) => ({
+            icon: INSIDE_FORGE_ROW_1[i % INSIDE_FORGE_ROW_1.length].icon,
+            label,
+        }))
+        : INSIDE_FORGE_ROW_1;
+    const row2Items = authCms.highlightRow2?.length
+        ? authCms.highlightRow2.map((label, i) => ({
+            icon: INSIDE_FORGE_ROW_2[i % INSIDE_FORGE_ROW_2.length].icon,
+            label,
+        }))
+        : INSIDE_FORGE_ROW_2;
     const shouldReduceMotion = Boolean(useReducedMotion());
     const isOnboarding = pathname === "/onboarding";
     const isSplitAuth = pathname === "/signin" || pathname === "/signup";
@@ -267,41 +293,41 @@ export const AuthLayout = () => {
                         {/* Headline + Subcopy */}
                         <div className="space-y-4">
                             <h2 className="font-display text-[36px] xl:text-[42px] leading-[1.08] font-bold tracking-[-0.03em] text-foreground">
-                                Built for CS students who want to get hired.
+                                {authCms.showcaseHeadline}
                             </h2>
                             <p className="text-[15px] leading-[1.6] text-muted-foreground max-w-[42ch]">
-                                Forge brings structured courses, an in-app coding judge, multi-stage build challenges, mock tests, and an AI Mentor into one calm workspace.
+                                {shellCms.brandName} brings structured courses, an in-app coding judge, multi-stage build challenges, mock tests, and an AI Mentor into one calm workspace.
                             </p>
                         </div>
 
                         {/* Vertical-accent editorial highlight (honest product statement — no fabricated testimonials) */}
                         <div className="border-l-[2.5px] border-build/75 pl-5 space-y-4">
                             <p className="text-[15px] leading-[1.62] text-foreground/90">
-                                Learn concepts step by step, pass automated tests right in your browser, ship real portfolio projects, and turn your progress into a shareable resume and placement profile.
+                                {authCms.showcaseQuote}
                             </p>
                             <div className="flex items-center gap-3">
                                 <span
                                     aria-hidden="true"
                                     className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border bg-card font-display text-sm font-extrabold text-foreground shadow-sm"
                                 >
-                                    F
+                                    {brandInitial}
                                 </span>
                                 <div className="min-w-0 leading-tight">
-                                    <p className="text-[13px] font-semibold text-foreground">Chapter 1 free preview</p>
+                                    <p className="text-[13px] font-semibold text-foreground">{authCms.previewBadge}</p>
                                     <p className="text-[12px] text-muted-foreground mt-0.5">Start free · No card required</p>
                                 </div>
                             </div>
                         </div>
 
-                        {/* Monochrome 2-row ecosystem strip (confirmed live Forge modules only) */}
+                        {/* Monochrome 2-row ecosystem strip (confirmed live modules only) */}
                         <div className="space-y-5 pt-2">
                             <p className="flex items-center justify-center gap-1.5 text-[12px] font-semibold text-muted-foreground">
                                 <CheckCircle2 className="h-3.5 w-3.5 text-success-text" aria-hidden="true" />
-                                Everything inside Forge
+                                Everything inside {shellCms.brandName}
                             </p>
                             <div className="space-y-3.5 text-[13px] font-semibold text-foreground/65">
                                 <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2.5">
-                                    {INSIDE_FORGE_ROW_1.map(({ icon: Icon, label }) => (
+                                    {row1Items.map(({ icon: Icon, label }) => (
                                         <span key={label} className="inline-flex items-center gap-1.5">
                                             <Icon className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />
                                             <span>{label}</span>
@@ -309,7 +335,7 @@ export const AuthLayout = () => {
                                     ))}
                                 </div>
                                 <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2.5">
-                                    {INSIDE_FORGE_ROW_2.map(({ icon: Icon, label }) => (
+                                    {row2Items.map(({ icon: Icon, label }) => (
                                         <span key={label} className="inline-flex items-center gap-1.5">
                                             <Icon className="h-3.5 w-3.5 opacity-75" aria-hidden="true" />
                                             <span>{label}</span>
@@ -345,8 +371,8 @@ export const AuthLayout = () => {
                     to="/"
                     className="inline-flex items-center gap-2 font-display text-[24px] font-extrabold tracking-tight text-foreground transition-colors duration-150 [transition-timing-function:ease] hover:text-spectrum-purple focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md motion-reduce:transition-none"
                 >
-                    <ForgeLogoMark />
-                    <span>Forge</span>
+                    <ForgeLogoMark brand={shellCms.brandName} />
+                    <span>{shellCms.brandName}</span>
                 </Link>
                 <div className="flex items-center gap-2">
                     <button

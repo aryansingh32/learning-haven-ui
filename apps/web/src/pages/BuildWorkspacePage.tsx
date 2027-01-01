@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { buildHavenService } from '@/features/build-haven/api/build-haven.service';
 import { useAuth } from '@/context/AuthContext';
+import { usePageCms } from '@/hooks/usePageCms';
 import { MarkdownContent } from '@/features/build-haven/components/MarkdownContent';
 import { BuildStageSidebar } from '@/features/build-haven/components/BuildStageSidebar';
 import { BuildTestRunner } from '@/features/build-haven/components/BuildTestRunner';
@@ -13,6 +14,7 @@ import { BuildWorkspaceTopBar } from '@/features/build-haven/components/BuildWor
 import { BuildDifficultyBadge } from '@/features/build-haven/components/BuildDifficultyBadge';
 import { BuildExampleGate } from '@/features/build-haven/components/BuildExampleGate';
 import { StagePassModal } from '@/features/build-haven/components/StagePassModal';
+import { ChallengeSplitWorkspace, type WorkspaceRunOutput } from '@/features/learning/components/ChallengeSplitWorkspace';
 import { buildGitHubReturnPath, handleGitHubOAuthReturn, stripGitHubOAuthParams } from '@/lib/githubOAuth';
 import { apprenticeshipService } from '@/features/apprenticeship/api/apprenticeship.service';
 import { stageStatus } from '@/features/build-haven/components/utils';
@@ -25,7 +27,7 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from '@/components/ui/collapsible';
-import { ChevronDown, ChevronRight, Loader2, Copy, CheckCircle2, X, AlertCircle, ExternalLink, FileText } from 'lucide-react';
+import { ChevronDown, ChevronRight, Loader2, Copy, CheckCircle2, X, AlertCircle, ExternalLink, FileText, Flame, GitBranch, Lock, ShieldAlert, Unlock } from 'lucide-react';
 import { toast } from 'sonner';
 import confetti from 'canvas-confetti';
 import { cn } from '@/lib/utils';
@@ -48,6 +50,12 @@ export default function BuildWorkspacePage() {
   const languageFromUrl = searchParams.get('language') || undefined;
   const { user } = useAuth();
   const qc = useQueryClient();
+  const { content: buildCms } = usePageCms('build_challenges', {
+    version1Banner: 'This is Version 1. Next we will try to break it.',
+    defaultSafetyDisclaimer: 'No real money · No real UPI · No bank integrations',
+    breakUpsellNote:
+      'Break Round 1 is free for everyone. Upgrade to Pro to unlock advanced Crash & Retry and Scale Latency break rounds.',
+  });
 
   const [viewModeState, setViewModeState] = useState<ViewMode | null>(() => {
     const stageFromUrl = searchParams.get('stage');
@@ -82,6 +90,20 @@ export default function BuildWorkspacePage() {
   const [previousRank, setPreviousRank] = useState<number | null>(null);
   const [nextStageAlreadyImplemented, setNextStageAlreadyImplemented] = useState(false);
   const [mobileStagesOpen, setMobileStagesOpen] = useState(false);
+  const [editorRunning, setEditorRunning] = useState(false);
+  const [editorRunState, setEditorRunState] = useState<WorkspaceRunOutput>({ status: 'idle' });
+  const [activeLessonByStage, setActiveLessonByStage] = useState<Record<string, string>>({});
+  const [lessonRunStates, setLessonRunStates] = useState<Record<string, WorkspaceRunOutput>>({});
+  const [passedLessonsByStage, setPassedLessonsByStage] = useState<Record<string, string[]>>({});
+  const [compareMode, setCompareMode] = useState(false);
+  const [unlockedSolutionByStage, setUnlockedSolutionByStage] = useState<Record<string, Record<string, string>>>({});
+  const [explainAnswers, setExplainAnswers] = useState<Record<number, number>>({});
+  const [explainSubmitting, setExplainSubmitting] = useState(false);
+  const [explainFeedback, setExplainFeedback] = useState<{
+    passed: boolean;
+    results: Array<{ id: string; correct: boolean; selectedIndex: number; correctIndex: number; explanation: string }>;
+  } | null>(null);
+  const [exportingGithub, setExportingGithub] = useState(false);
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -134,14 +156,18 @@ export default function BuildWorkspacePage() {
   );
 
   const isVibeMode = enrollment?.build_mode === 'vibe';
+  const isEditorMode =
+    enrollment?.build_mode === 'editor' ||
+    (!enrollment?.repo_url &&
+      !isVibeMode &&
+      Array.isArray(challenge?.available_modes) &&
+      challenge.available_modes.includes('editor') &&
+      challenge.default_mode === 'editor');
 
-  // BUG-003 fix: Force setup view if no GitHub repo connected by default.
-  // Vibe-mode enrollments never have a repo (there's nothing to set up —
-  // learners build with whatever AI tool they like and submit a URL/repo
-  // when ready), so this never applies to them.
-  const activeView: ViewMode = (!isVibeMode && !enrollment?.repo_url && !enrollment?.repo_full_name && viewMode === null)
+  // Force setup view ONLY in traditional GitHub mode when no repo is connected yet.
+  const activeView: ViewMode = (!isVibeMode && !isEditorMode && !enrollment?.repo_url && !enrollment?.repo_full_name && viewMode === null)
     ? 'setup'
-    : (viewMode ?? enrollment?.current_stage ?? stagesSorted[0]?.stage_number ?? 'setup');
+    : (viewMode ?? enrollment?.current_stage ?? stagesSorted[0]?.stage_number ?? (isEditorMode ? 1 : 'setup'));
 
   const viewedStage = useMemo(() => {
     if (activeView === 'setup') return null;
@@ -181,6 +207,10 @@ export default function BuildWorkspacePage() {
     setShowSolution(false);
     setExamplesUnlocked(false);
     setMainTab('instructions');
+    setCompareMode(false);
+    setExplainAnswers({});
+    setExplainFeedback(null);
+    setEditorRunState({ status: 'idle' });
   }, [activeView]);
 
   useEffect(() => {
@@ -329,6 +359,175 @@ export default function BuildWorkspacePage() {
   };
 
   const safeDemoUrl = safeHttpUrl(challenge.reference_demo_url);
+  const stageLessons = Array.isArray(viewedStage?.lessons) ? viewedStage.lessons : [];
+  const isStageMultiLesson = stageLessons.length > 0;
+  const activeStageLessonId = isStageMultiLesson && viewedStage
+    ? (stageLessons.some((l: any) => l.id === activeLessonByStage[viewedStage.id])
+        ? activeLessonByStage[viewedStage.id]
+        : stageLessons[0].id)
+    : undefined;
+  const passedStageLessonIds = viewedStage
+    ? passedLessonsByStage[viewedStage.id] || viewedStage.passed_lessons || []
+    : [];
+
+  const handleEditorAction = async (files: Record<string, string>, mode: 'run' | 'submit', lessonIdArg?: string) => {
+    if (!enrollment || !viewedStage) return;
+    const targetLessonId = lessonIdArg || activeStageLessonId;
+    setEditorRunning(true);
+    setLiveLogLines([]);
+    if (isStageMultiLesson && targetLessonId) {
+      setLessonRunStates((prev) => ({ ...prev, [targetLessonId]: { status: 'running' } }));
+    } else {
+      setEditorRunState({ status: 'running' });
+    }
+    try {
+      const res = await buildHavenService.submitEditorStage(
+        enrollment.id,
+        viewedStage.id,
+        files,
+        mode,
+        isStageMultiLesson ? targetLessonId : undefined
+      );
+      const nextOutput: WorkspaceRunOutput = {
+        status: res.status,
+        category: res.status === 'passed' ? 'passed' : res.failure_category || 'test_failed',
+        summary: res.feedback?.summary || (res.status === 'passed' ? 'Checks passed.' : 'Checks failed.'),
+        checks: res.feedback?.checks,
+        metrics: res.metrics,
+        logs: res.output,
+      };
+      if (isStageMultiLesson && targetLessonId) {
+        setLessonRunStates((prev) => ({ ...prev, [targetLessonId]: nextOutput }));
+        if (Array.isArray(res.passed_lessons)) {
+          setPassedLessonsByStage((prev) => ({ ...prev, [viewedStage.id]: res.passed_lessons! }));
+        } else if (res.status === 'passed' && mode === 'submit') {
+          setPassedLessonsByStage((prev) => {
+            const cur = prev[viewedStage.id] || [];
+            return { ...prev, [viewedStage.id]: cur.includes(targetLessonId) ? cur : [...cur, targetLessonId] };
+          });
+        }
+      } else {
+        setEditorRunState(nextOutput);
+      }
+      if (res.status === 'passed' && mode === 'submit') {
+        const allDone = !isStageMultiLesson || res.all_lessons_passed !== false;
+        toast.success(allDone ? `Stage ${viewedStage.stage_number} passed!` : 'Lesson verified!');
+        if (!allDone && targetLessonId) {
+          const curIdx = stageLessons.findIndex((l: any) => l.id === targetLessonId);
+          const nextLes = stageLessons[curIdx + 1];
+          if (nextLes) {
+            setTimeout(
+              () => setActiveLessonByStage((prev) => ({ ...prev, [viewedStage.id]: nextLes.id })),
+              750
+            );
+          }
+        }
+      } else if (res.status === 'failed') {
+        toast.error('Checks failed — inspect Sent / Expected / Actual output below.');
+      }
+      invalidateWorkspace();
+    } catch (err: any) {
+      const errOut: WorkspaceRunOutput = {
+        status: 'failed',
+        category: 'platform_error',
+        summary: err?.message || 'Verification failed',
+      };
+      if (isStageMultiLesson && targetLessonId) {
+        setLessonRunStates((prev) => ({ ...prev, [targetLessonId]: errOut }));
+      } else {
+        setEditorRunState(errOut);
+      }
+      toast.error(err?.message || 'Verification failed');
+    } finally {
+      setEditorRunning(false);
+    }
+  };
+
+  const handleUnlockSolution = async (lessonIdArg?: string) => {
+    if (!enrollment || !viewedStage) return null;
+    try {
+      const res = await buildHavenService.unlockStageSolution(enrollment.id, viewedStage.id, lessonIdArg);
+      if (lessonIdArg) {
+        setUnlockedSolutionByStage((prev) => ({
+          ...prev,
+          [`${viewedStage.id}:${lessonIdArg}`]: res.solution_files,
+        }));
+      } else {
+        setUnlockedSolutionByStage((prev) => ({ ...prev, [viewedStage.id]: res.solution_files }));
+      }
+      toast.success('Reference solution unlocked (marked as viewed). Use Compare reference to inspect diffs.');
+      invalidateWorkspace();
+      return res.solution_files;
+    } catch (err: any) {
+      toast.error(err?.message || 'Complete 3 failed attempts before unlocking solution');
+      return null;
+    }
+  };
+
+  const handleSubmitBreakExplain = async () => {
+    if (!enrollment || !viewedStage) return;
+    const questions = viewedStage.break_config?.explainQuestions || [];
+    const answers = questions.map((_, idx) => explainAnswers[idx] ?? -1);
+    if (answers.some((a) => a < 0)) {
+      toast.error('Answer both questions before submitting');
+      return;
+    }
+    setExplainSubmitting(true);
+    try {
+      const res = await buildHavenService.submitBreakExplain(enrollment.id, viewedStage.id, answers);
+      setExplainFeedback({ passed: res.passed, results: res.results });
+      if (res.solution_files) {
+        setUnlockedSolutionByStage((prev) => ({ ...prev, [viewedStage.id]: res.solution_files! }));
+      }
+      if (res.passed) {
+        toast.success('Explanation verified! Reference comparison is now unlocked.');
+        invalidateWorkspace();
+      } else {
+        toast.error('Review the feedback on your answers and try again.');
+      }
+    } catch (err: any) {
+      toast.error(err?.message || 'Failed to submit explanation');
+    } finally {
+      setExplainSubmitting(false);
+    }
+  };
+
+  const handleExportToGithub = async () => {
+    if (!enrollment) return;
+    setExportingGithub(true);
+    try {
+      const res = await buildHavenService.exportToGithub(enrollment.id);
+      if (!res.github_connected) {
+        toast.info('Connect GitHub first to push your Version 1 repository.');
+        void connectGitHubFromWorkspace();
+        return;
+      }
+      toast.success(`Exported ${res.files_pushed || 0} files to ${res.repo_full_name}`);
+      invalidateWorkspace();
+    } catch (err: any) {
+      toast.error(err?.message || 'Could not export files to GitHub');
+    } finally {
+      setExportingGithub(false);
+    }
+  };
+
+  const isBreakRound = viewedStage?.stage_kind === 'break_round';
+  const latestBreakMetrics =
+    editorRunState.metrics && Object.keys(editorRunState.metrics).length > 0
+      ? editorRunState.metrics
+      : ((lastResult as any)?.run_metrics || (structured.metrics as Record<string, unknown>) || {});
+  const effectiveSolutionFiles = useMemo(() => {
+    if (!viewedStage) return null;
+    if (isStageMultiLesson && activeStageLessonId) {
+      const unlockedLes = unlockedSolutionByStage[`${viewedStage.id}:${activeStageLessonId}`];
+      if (unlockedLes) return unlockedLes;
+      const found = stageLessons.find((l: any) => l.id === activeStageLessonId);
+      if (found?.solution_files) return found.solution_files as Record<string, string>;
+    }
+    return unlockedSolutionByStage[viewedStage.id] || viewedStage.solution_files || null;
+  }, [viewedStage, isStageMultiLesson, activeStageLessonId, unlockedSolutionByStage, stageLessons]);
+  const breakQuestions = viewedStage?.break_config?.explainQuestions || [];
+  const firstBreakStage = stagesSorted.find((s: any) => s.stage_kind === 'break_round');
 
   return (
     <div className="flex h-[100dvh] flex-col bg-depth text-foreground">
@@ -358,7 +557,7 @@ export default function BuildWorkspacePage() {
           activeView={activeView}
           onSelectSetup={() => setViewMode('setup')}
           onSelectStage={(n) => setViewMode(n)}
-          isVibeMode={isVibeMode}
+          isVibeMode={isVibeMode || isEditorMode}
           mobileOpen={mobileStagesOpen}
           onMobileOpenChange={setMobileStagesOpen}
         />
@@ -416,9 +615,339 @@ export default function BuildWorkspacePage() {
                 </div>
               )}
 
-              {/* Main content tabs */}
+              {/* Main content tabs or Browser IDE */}
+              {isEditorMode && !enrollment ? (
+                <div className="p-6 max-w-xl mx-auto my-auto text-center space-y-4">
+                  <h2 className="font-display text-xl font-bold text-foreground">
+                    Ready to launch {challenge.title} in the Forge IDE
+                  </h2>
+                  <p className="text-sm text-muted-foreground">
+                    Your browser editor saves drafts automatically and verifies code against an isolated PostgreSQL + Node sandbox.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const lang = challenge.languages?.[0]?.language || 'typescript';
+                      buildHavenService
+                        .startChallenge(slug, lang, 'editor')
+                        .then(() => {
+                          toast.success('Browser IDE workspace initialized');
+                          invalidateWorkspace();
+                        })
+                        .catch((err: any) => toast.error(err?.message || 'Could not start workspace'));
+                    }}
+                    className="inline-flex min-h-11 items-center rounded-full bg-ink px-6 text-sm font-semibold text-ink-foreground"
+                  >
+                    Launch Browser IDE
+                  </button>
+                </div>
+              ) : isEditorMode && enrollment ? (
+                <div className="min-h-0 flex-1 overflow-y-auto p-4 sm:p-5 space-y-4">
+                  {/* Version 1 milestone banner + GitHub Export */}
+                  {enrollment.project_state === 'version_1' && (
+                    <section className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-success/40 bg-success/10 px-4 py-3.5">
+                      <div className="space-y-0.5 min-w-0">
+                        <h2 className="font-display text-base font-bold text-foreground">
+                          {buildCms.version1Banner}
+                        </h2>
+                        <p className="text-[13px] text-muted-foreground">
+                          `/health`, `POST /payments`, Postgres restart persistence, and sequential retries all pass. Export a copy to GitHub or attack Version 1 under load.
+                        </p>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        <button
+                          type="button"
+                          disabled={exportingGithub}
+                          onClick={() => void handleExportToGithub()}
+                          className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-card px-4 text-sm font-semibold text-foreground hover:bg-secondary"
+                        >
+                          <GitBranch className="h-4 w-4" aria-hidden="true" />
+                          {exportingGithub ? 'Exporting…' : 'Export to GitHub'}
+                        </button>
+                        {firstBreakStage && activeView !== firstBreakStage.stage_number && (
+                          <button
+                            type="button"
+                            onClick={() => setViewMode(firstBreakStage.stage_number)}
+                            className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-ink px-4 text-sm font-semibold text-ink-foreground"
+                          >
+                            <Flame className="h-4 w-4" aria-hidden="true" />
+                            Enter Break Round 1
+                          </button>
+                        )}
+                      </div>
+                    </section>
+                  )}
+
+                  {/* Break Round Incident Simulation Banner + Paid Lock */}
+                  {isBreakRound && (
+                    <section className="rounded-2xl border border-error/30 bg-error/5 p-4 space-y-2">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 rounded-full bg-error/15 px-3 py-1 text-[13px] font-semibold text-error">
+                          <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+                          {viewedStage.break_config?.simulationNotice || 'Simulation — isolated attack test'}
+                        </span>
+                        <span className="rounded-full border border-border bg-card px-3 py-1 text-[13px] font-semibold text-foreground">
+                          {buildCms.defaultSafetyDisclaimer}
+                        </span>
+                      </div>
+                      {viewedStage.break_config?.incidentHeadline && (
+                        <h2 className="font-display text-lg font-bold text-foreground">
+                          {viewedStage.break_config.incidentHeadline}
+                        </h2>
+                      )}
+                      {viewedStage.break_config?.incidentBody && (
+                        <p className="text-sm text-muted-foreground">{viewedStage.break_config.incidentBody}</p>
+                      )}
+                    </section>
+                  )}
+
+                  {viewedStage.locked_by_plan ? (
+                    <section className="rounded-2xl border border-border bg-card p-6 text-center space-y-4">
+                      <Lock className="mx-auto h-9 w-9 text-reward-text" aria-hidden="true" />
+                      <h2 className="font-display text-xl font-bold text-foreground">{viewedStage.title}</h2>
+                      <p className="mx-auto max-w-xl text-sm text-muted-foreground">
+                        {buildCms.breakUpsellNote}
+                      </p>
+                      <div className="flex flex-wrap justify-center gap-3">
+                        <Link
+                          to="/pricing"
+                          className="inline-flex min-h-11 items-center rounded-full bg-ink px-5 text-sm font-semibold text-ink-foreground"
+                        >
+                          View Forge Pro plans
+                        </Link>
+                        {typeof firstBreakStage?.stage_number === 'number' && (
+                          <button
+                            type="button"
+                            onClick={() => setViewMode(firstBreakStage.stage_number)}
+                            className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-semibold text-foreground"
+                          >
+                            Back to Break Round 1 (Free)
+                          </button>
+                        )}
+                      </div>
+                    </section>
+                  ) : (
+                    <ChallengeSplitWorkspace
+                      headingLevel={1}
+                      draftStorageKey={`forge_project_draft_${slug}_${viewedStage.stage_number}`}
+                      stageScopeId={viewedStage.id}
+                      title={viewedStage.title}
+                      language={enrollment.language}
+                      lessons={stageLessons}
+                      activeLessonId={activeStageLessonId}
+                      onSelectLesson={(nextId) =>
+                        setActiveLessonByStage((prev) => ({ ...prev, [viewedStage.id]: nextId }))
+                      }
+                      passedLessonIds={passedStageLessonIds}
+                      workspaceConfig={
+                        viewedStage.workspace_config ||
+                        (isStageMultiLesson ? { unit_label: 'Chapter' } : undefined)
+                      }
+                      docBlocks={viewedStage.doc_blocks}
+                      shortDocsMd={viewedStage.short_docs_md}
+                      tutorialMd={viewedStage.tutorial_md}
+                      visualizer={viewedStage.visualizer}
+                      orbNodes={stagesSorted.map((st: any) => ({
+                        id: st.id,
+                        label: st.title,
+                        shortLabel: String(st.stage_number),
+                        status:
+                          stageStatus(st.stage_number, enrollment) === 'completed'
+                            ? 'completed'
+                            : st.stage_number === activeView
+                            ? 'active'
+                            : st.locked_by_plan
+                            ? 'locked'
+                            : 'pending',
+                        disabled: Boolean(st.locked_by_plan),
+                      }))}
+                      onSelectOrb={(_node, idx) => {
+                        const target = stagesSorted[idx];
+                        if (target && !target.locked_by_plan) setViewMode(target.stage_number);
+                      }}
+                      stepNav={(() => {
+                        const idx = stagesSorted.findIndex((s: any) => s.stage_number === viewedStage.stage_number);
+                        const prev = idx > 0 ? stagesSorted[idx - 1] : null;
+                        const next = idx >= 0 && idx + 1 < stagesSorted.length ? stagesSorted[idx + 1] : null;
+                        return {
+                          prevLabel: prev?.title,
+                          onPrev: prev && !prev.locked_by_plan ? () => setViewMode(prev.stage_number) : undefined,
+                          nextLabel: next?.title,
+                          onNext: next && !next.locked_by_plan ? () => setViewMode(next.stage_number) : undefined,
+                        };
+                      })()}
+                      starterFiles={viewedStage.starter_files || {}}
+                      initialDraftFiles={enrollment.editor_draft || undefined}
+                      solutionFiles={effectiveSolutionFiles}
+                      hasSolution={Boolean(viewedStage.solution_available || viewedStage.has_solution)}
+                      onRevealSolution={
+                        viewedStage.solution_available || viewedStage.workspace_config?.allow_solution_reveal
+                          ? (lessonIdArg) => handleUnlockSolution(lessonIdArg)
+                          : undefined
+                      }
+                      compareMode={compareMode}
+                      onToggleCompare={setCompareMode}
+                      instructionsMd={viewedStage.instructions || viewedStage.description || ''}
+                      contractMd={viewedStage.contract_markdown || challenge.product_contract}
+                      hints={hints}
+                      isRunning={editorRunning}
+                      liveLogLines={liveLogLines}
+                      runState={
+                        isStageMultiLesson && activeStageLessonId
+                          ? lessonRunStates[activeStageLessonId] ||
+                            (passedStageLessonIds.includes(activeStageLessonId)
+                              ? { status: 'passed', category: 'passed', summary: 'Lesson verified on the server.' }
+                              : { status: 'idle' })
+                          : editorRunState.status !== 'idle'
+                          ? editorRunState
+                          : stageStatusForView === 'completed'
+                          ? {
+                              status: 'passed',
+                              category: 'passed',
+                              summary: 'Stage verified on the server.',
+                              metrics: latestBreakMetrics,
+                              logs: lastResult?.test_output || undefined,
+                            }
+                          : lastResult
+                          ? {
+                              status: lastResult.status === 'passed' ? 'passed' : 'failed',
+                              category: lastResult.failure_category || (lastResult.status === 'passed' ? 'passed' : 'test_failed'),
+                              summary: String(structured.summary || ''),
+                              checks: Array.isArray(structured.checks) ? (structured.checks as any) : undefined,
+                              metrics: latestBreakMetrics,
+                              logs: lastResult.test_output || undefined,
+                            }
+                          : { status: 'idle' }
+                      }
+                      onSaveDraft={(files, lessonIdArg) =>
+                        buildHavenService.saveEditorDraft(enrollment.id, files, lessonIdArg, viewedStage.id)
+                      }
+                      onRun={(files, lessonIdArg) => handleEditorAction(files, 'run', lessonIdArg)}
+                      onSubmit={(files, lessonIdArg) => handleEditorAction(files, 'submit', lessonIdArg)}
+                      headerActions={
+                        <button
+                          type="button"
+                          disabled={exportingGithub}
+                          onClick={() => void handleExportToGithub()}
+                          className="hidden sm:inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border px-3.5 text-sm font-semibold text-foreground hover:bg-secondary transition-colors"
+                        >
+                          <GitBranch className="h-4 w-4" aria-hidden="true" />
+                          {exportingGithub ? 'Exporting…' : 'Export GitHub'}
+                        </button>
+                      }
+                      extraLeftPanel={
+                        <div className="space-y-4 pt-2">
+                          {/* 3-attempt unlock solution gate */}
+                          {!effectiveSolutionFiles && (viewedStage.failed_attempts || 0) > 0 && (
+                            <div className="rounded-xl border border-border bg-secondary/40 p-3.5 space-y-2">
+                              <p className="text-[13px] font-semibold text-foreground">
+                                Reference solution unlock ({Math.min(viewedStage.failed_attempts || 0, 3)}/3 failed submits)
+                              </p>
+                              {(viewedStage.failed_attempts || 0) >= 3 || viewedStage.solution_available ? (
+                                <button
+                                  type="button"
+                                  onClick={() => void handleUnlockSolution()}
+                                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-primary px-4 text-sm font-semibold text-primary hover:bg-primary/10 transition-colors"
+                                >
+                                  <Unlock className="h-4 w-4" aria-hidden="true" />
+                                  Open reference solution (marks attempt solution viewed)
+                                </button>
+                              ) : (
+                                <p className="text-[13px] text-muted-foreground">
+                                  After 3 failed Submit attempts you can unlock the reference solution to compare approaches.
+                                </p>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Break Round 2-Question Explain & Approach Comparison */}
+                          {isBreakRound && stageStatusForView === 'completed' && breakQuestions.length > 0 && (
+                            <div className="rounded-xl border border-primary/30 bg-primary/5 p-4 space-y-4">
+                              <div className="flex items-center justify-between gap-2">
+                                <h3 className="font-display text-base font-bold text-foreground">
+                                  Explain your fix ({breakQuestions.length} questions)
+                                </h3>
+                                {viewedStage.explain_completed && (
+                                  <span className="rounded-full bg-success/15 px-2.5 py-0.5 text-[13px] font-semibold text-success-text">
+                                    Explained
+                                  </span>
+                                )}
+                              </div>
+
+                              {breakQuestions.map((q, qIdx) => {
+                                const feedbackItem = explainFeedback?.results?.[qIdx];
+                                return (
+                                  <fieldset key={q.id} className="space-y-2">
+                                    <legend className="text-sm font-semibold text-foreground">
+                                      {qIdx + 1}. {q.prompt}
+                                    </legend>
+                                    <div className="space-y-1.5">
+                                      {q.options.map((opt, optIdx) => (
+                                        <label
+                                          key={optIdx}
+                                          className={cn(
+                                            'flex min-h-11 cursor-pointer items-start gap-2.5 rounded-lg border p-2.5 text-sm transition-colors',
+                                            explainAnswers[qIdx] === optIdx
+                                              ? 'border-primary bg-primary/10 text-foreground'
+                                              : 'border-border bg-card text-muted-foreground hover:text-foreground'
+                                          )}
+                                        >
+                                          <input
+                                            type="radio"
+                                            name={`break-q-${viewedStage.id}-${qIdx}`}
+                                            checked={explainAnswers[qIdx] === optIdx}
+                                            onChange={() =>
+                                              setExplainAnswers((prev) => ({ ...prev, [qIdx]: optIdx }))
+                                            }
+                                            className="mt-1"
+                                          />
+                                          <span>{opt}</span>
+                                        </label>
+                                      ))}
+                                    </div>
+                                    {(feedbackItem || viewedStage.explain_completed) && q.explanation && (
+                                      <p className="text-[13px] text-success-text">{feedbackItem?.explanation || q.explanation}</p>
+                                    )}
+                                  </fieldset>
+                                );
+                              })}
+
+                              {!viewedStage.explain_completed && (
+                                <button
+                                  type="button"
+                                  disabled={explainSubmitting}
+                                  onClick={() => void handleSubmitBreakExplain()}
+                                  className="inline-flex min-h-11 items-center rounded-full bg-ink px-5 text-sm font-semibold text-ink-foreground hover:opacity-90 disabled:opacity-60"
+                                >
+                                  {explainSubmitting ? 'Checking answers…' : 'Submit explanation & compare'}
+                                </button>
+                              )}
+
+                              {effectiveSolutionFiles && (
+                                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                                  <span className="text-sm font-semibold text-foreground">
+                                    Reference solution unlocked — inspect side-by-side diffs
+                                  </span>
+                                  <button
+                                    type="button"
+                                    onClick={() => setCompareMode((m) => !m)}
+                                    className="min-h-11 rounded-full border border-primary px-4 text-sm font-semibold text-primary hover:bg-primary/10"
+                                  >
+                                    {compareMode ? 'Return to my code' : 'Compare approaches'}
+                                  </button>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      }
+                    />
+                  )}
+                </div>
+              ) : (
+              <>
               <header className="shrink-0 border-b border-border/60 px-4 sm:px-5 py-3 space-y-3">
-                {(!isVibeMode && !enrollment?.repo_url && !enrollment?.repo_full_name) && (
+                {(!isVibeMode && !isEditorMode && !enrollment?.repo_url && !enrollment?.repo_full_name) && (
                   <div className="flex items-center gap-3 rounded-lg border border-warning/30 bg-warning/5 px-4 py-3">
                     <AlertCircle className="h-5 w-5 text-warning shrink-0" />
                     <p className="text-sm text-foreground">
@@ -448,7 +977,7 @@ export default function BuildWorkspacePage() {
                   )}
                 </div>
                 {!isViewingTestTarget && enrollment && (
-                  <p className="mt-1 text-xs text-muted-foreground">
+                  <p className="mt-1 text-[13px] text-muted-foreground">
                     {isVibeMode ? 'Submissions' : 'Git pushes'} are verified only for stage {enrollment.current_stage}. Browse other stages for reference.
                   </p>
                 )}
@@ -460,13 +989,13 @@ export default function BuildWorkspacePage() {
                   <TabsList className="h-auto w-fit max-w-full overflow-x-auto gap-1 bg-transparent p-0">
                     <TabsTrigger
                       value="instructions"
-                      className="whitespace-nowrap rounded-none border-b-2 border-transparent px-3 py-2 text-xs font-medium data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:shadow-none"
+                      className="whitespace-nowrap rounded-none border-b-2 border-transparent px-3 py-2 text-[13px] font-medium data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:shadow-none"
                     >
                       Instructions
                     </TabsTrigger>
                     <TabsTrigger
                       value="examples"
-                      className="whitespace-nowrap rounded-none border-b-2 border-transparent px-3 py-2 text-xs font-medium data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:shadow-none"
+                      className="whitespace-nowrap rounded-none border-b-2 border-transparent px-3 py-2 text-[13px] font-medium data-[state=active]:border-primary data-[state=active]:text-primary data-[state=active]:shadow-none"
                     >
                       Code Examples
                     </TabsTrigger>
@@ -736,8 +1265,8 @@ export default function BuildWorkspacePage() {
               </Tabs>
 
               {/* Fixed bottom test results bar — traditional (Docker) mode only;
-                  vibe/contract stages show results inline in VibeSubmitPanel above. */}
-              {!(isVibeMode && viewedStage?.verification_type === 'contract') && (
+                  vibe/contract and in-browser editor modes display inline consoles. */}
+              {!isEditorMode && !(isVibeMode && viewedStage?.verification_type === 'contract') && (
               <BuildTestRunner
                 verdict={verdict}
                 isVerifying={isVerifying}
@@ -758,6 +1287,8 @@ export default function BuildWorkspacePage() {
                 liveLogLines={liveLogLines}
                 nextStageAlreadyImplemented={nextStageAlreadyImplemented}
               />
+              )}
+              </>
               )}
             </>
           )}

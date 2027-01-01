@@ -98,7 +98,7 @@ export class InsightsService {
                     from public.test_attempts ta join public.tests t on t.id = ta.test_id
                    where ta.user_id = $1 and ta.status = 'completed' and ta.score is not null and ta.submitted_at is not null
                    order by ta.submitted_at desc limit 8`, [user_id]),
-            rows(`select 'mock_test' as kind, co.title, ma.score_percent as percent, ma.submitted_at as at, '/course/' || co.id || '/mock-test' as link
+            rows(`select 'mock_test' as kind, co.title, ma.score_percent as percent, ma.submitted_at as at, '/course/' || COALESCE(co.slug, co.id::text) || '/mock-test' as link
                     from public.mock_test_attempts ma join public.courses co on co.id = ma.course_id
                    where ma.user_id = $1 and ma.status = 'completed' and ma.score_percent is not null and ma.submitted_at is not null
                    order by ma.submitted_at desc limit 8`, [user_id]),

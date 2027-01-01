@@ -172,7 +172,7 @@ const Settings = () => {
 
   return (
     <div className="space-y-6 max-w-4xl">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-3xl font-bold tracking-tight">System Settings</h2>
           <p className="text-muted-foreground mt-1">Configure platform-wide settings</p>
@@ -254,7 +254,7 @@ const Settings = () => {
               <p className="text-xs font-medium text-muted-foreground mb-3 flex items-center gap-1.5">
                 <Plus className="w-3 h-3" /> Add New Setting
               </p>
-              <div className="flex gap-2">
+              <div className="flex flex-col sm:flex-row gap-2">
                 <Input
                   value={newKey}
                   onChange={(e) => setNewKey(e.target.value)}

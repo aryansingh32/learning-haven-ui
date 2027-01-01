@@ -7,6 +7,7 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ApprenticeshipOpportunities } from '@/features/apprenticeship/components/ApprenticeshipOpportunities';
 import { PageHeader, EmptyState } from '@/components/shared';
+import { usePageCms } from '@/hooks/usePageCms';
 import { MOTION_DURATION, MOTION_EASE, SCALE_IN_PROPS } from '@/lib/motion';
 
 type JobType = 'JOB' | 'INTERNSHIP' | 'HACKATHON' | 'SCHOLARSHIP';
@@ -40,6 +41,10 @@ export const JobsPage = () => {
     const [activeTab, setActiveTab] = useState<JobType | 'ALL'>('ALL');
     const [page, setPage] = useState(1);
     const reduce = useReducedMotion();
+    const { content: careerCms } = usePageCms('careers_and_community', {
+        jobsTitle: 'Opportunities',
+        jobsDescription: 'Jobs, internships, hackathons, and apprenticeships curated for learners.',
+    });
     // Bookmarks are synced server-side (public.job_bookmarks) so they survive
     // refresh and follow the user across devices.
     const { data: bookmarksResponse } = useApiQuery<any>(
@@ -118,8 +123,8 @@ export const JobsPage = () => {
             <PageHeader
                 tone="career"
                 icon={<Briefcase className="h-5 w-5 text-primary" aria-hidden="true" />}
-                title="Opportunities"
-                description="Jobs, internships, hackathons, and apprenticeships curated for learners."
+                title={careerCms.jobsTitle}
+                description={careerCms.jobsDescription}
             />
 
             <div className="flex flex-wrap gap-1 border-b border-border" role="tablist" aria-label="Opportunity sections">

@@ -6,6 +6,7 @@ import { useApiQuery } from "@/hooks/useApi";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader, EmptyState } from "@/components/shared";
 import { useAuth } from "@/context/AuthContext";
+import { usePageCms } from "@/hooks/usePageCms";
 import { MOTION_DURATION, MOTION_EASE, SCALE_IN_PROPS } from "@/lib/motion";
 import { toast } from "sonner";
 import { api } from "@/services/api.svc";
@@ -14,6 +15,9 @@ import { cn } from "@/lib/utils";
 const CertificatesPage = () => {
   const { user } = useAuth();
   const reduce = useReducedMotion();
+  const { content: careerCms } = usePageCms("careers_and_community", {
+    certificatesTitle: "Certificates",
+  });
   const [copiedVerify, setCopiedVerify] = useState(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
 
@@ -91,7 +95,7 @@ const CertificatesPage = () => {
       <PageHeader
         tone="career"
         icon={<Award className="h-5 w-5 text-primary" aria-hidden="true" />}
-        title="Certificates"
+        title={careerCms.certificatesTitle}
         description="Your verified achievements and downloadable PDF credentials."
         actions={
           <Link

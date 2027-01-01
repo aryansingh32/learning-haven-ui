@@ -10,6 +10,7 @@ import { Check, ChevronRight, Eye, EyeOff, Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { getAccessToken } from "@/lib/authSession";
 import { useSystemStatus } from "@/features/system/SystemStatus";
+import { usePageCms } from "@/hooks/usePageCms";
 import { readPendingRedirect, safeRedirectFrom, storePendingRedirect } from "@/lib/authRedirect";
 import { FADE_UP_PROPS, MOTION_DURATION, MOTION_EASE, SCALE_IN_PROPS } from "@/lib/motion";
 import { PasswordStrengthMeter, recoilShake } from "@/components/forge-motion/KineticControls";
@@ -33,6 +34,10 @@ const GithubIcon = () => (
 
 export default function SignUp() {
   const { signupsOpen } = useSystemStatus();
+  const { content: authCms } = usePageCms("auth", {
+    signUpTitle: "Create your account",
+    signUpSubtitle: "Start free with Chapter 1 preview",
+  });
   const { register } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
@@ -160,10 +165,10 @@ export default function SignUp() {
     <div ref={formWrapRef} className="w-full space-y-5">
       <div className="text-center space-y-1.5">
         <h1 className="font-display text-[28px] sm:text-[30px] leading-[1.12] font-bold tracking-[-0.025em] text-foreground">
-          Create your account
+          {authCms.signUpTitle}
         </h1>
         <p className="text-[14px] text-muted-foreground">
-          Start free with Chapter 1 preview
+          {authCms.signUpSubtitle}
         </p>
       </div>
 

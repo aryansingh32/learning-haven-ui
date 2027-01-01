@@ -3,6 +3,7 @@ import { useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { BadgeCheck, XCircle, Loader2 } from "lucide-react";
 import { api } from "@/services/api.svc";
+import { usePageCms } from "@/hooks/usePageCms";
 
 interface VerifyResult {
   valid: boolean;
@@ -17,6 +18,9 @@ interface VerifyResult {
 
 export default function CertificateVerifyPage() {
   const { code = "" } = useParams<{ code: string }>();
+  const { content: careerCms } = usePageCms("careers_and_community", {
+    certificateAuthenticCopy: "This certificate was issued by Forge and is authentic.",
+  });
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery<VerifyResult>({
     queryKey: ["certificate-verify", code],
@@ -58,7 +62,7 @@ export default function CertificateVerifyPage() {
               Verification code: {data.certificate.verification_code}
             </p>
             <p className="mt-6 text-xs text-sidebar-muted">
-              This certificate was issued by Forge and is authentic.
+              {careerCms.certificateAuthenticCopy}
             </p>
             </div>
           </div>

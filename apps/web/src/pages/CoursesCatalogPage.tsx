@@ -6,10 +6,16 @@ import { useCalmEntrance } from '@/lib/gsap';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { fetchPhases, fetchMyCourseEnrollments } from '@/data/chapters';
+import { routesService } from '@/features/learning/api/routes.service';
+import { useAuth } from '@/context/AuthContext';
 import { useCatalogSettings } from '@/hooks/useCatalogSettings';
+import { usePageCms } from '@/hooks/usePageCms';
+import { HeroCarousel } from '@/components/catalog/HeroCarousel';
+import { PartnerMarquee } from '@/components/catalog/PartnerMarquee';
+import { type HeroSlide } from '@/components/catalog/catalog-utils';
 import { PageHeader, EmptyState } from '@/components/shared';
 import { Skeleton } from '@/components/ui/skeleton';
-import { AlertTriangle, ArrowRight, BookOpen, Compass, Hammer, Star } from 'lucide-react';
+import { AlertTriangle, ArrowRight, BookOpen, Compass, GitBranch, Hammer, Lock, Star } from 'lucide-react';
 import { buildHavenService } from '@/features/build-haven/api/build-haven.service';
 import { BuildChallengeCard } from '@/features/build-haven/components/BuildChallengeCard';
 import { YourPathSection } from '@/components/catalog/YourPathSection';
@@ -39,11 +45,44 @@ export default function CoursesCatalogPage() {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
   const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
   const reduce = useReducedMotion();
   const catalogRef = useRef<HTMLDivElement>(null);
   useCalmEntrance(catalogRef, { y: 6, duration: 0.22, stagger: 0.025 });
 
   const { data: layout } = useCatalogSettings();
+  const { content: catalogCms } = usePageCms('learn_catalog', {
+    pageTitle: 'Learn',
+    pageDescription: 'Guided, chapter-by-chapter paths built for real engineering interviews.',
+    routesSectionTitle: 'Engineering routes',
+    routesSectionSubtitle: 'Pick a route, learn by writing code, ship Version 1, then defend it under real failure attacks.',
+    activeRouteBadge: 'Active route · V1',
+    comingSoonBadge: 'Coming soon',
+    comingSoonNote: 'Opens in a later release',
+    freePreviewPill: 'Ch 1 & Round 1 free',
+    challengesSectionTitle: 'Build challenges',
+    challengesSectionBadge: 'Most loved · Hands-on marketplace',
+    mentorBannerTitle: 'Not sure where to start?',
+    mentorBannerBody: 'Your AI Mentor reviews your progress and recommends the next path, chapter, and practice set.',
+    mentorBannerCta: 'Get recommendations',
+  });
+  const heroSlides: HeroSlide[] = useMemo(() => {
+    if (layout?.sliderActive === false || !Array.isArray(layout?.sliderBanners)) return [];
+    return layout.sliderBanners
+      .filter((s: any) => s && s.title)
+      .map((s: any, idx: number): HeroSlide => ({
+        id: s.id || `slide-${idx}`,
+        title: s.title,
+        subtitle: s.subtitle || '',
+        buttonText: s.buttonText || 'Explore',
+        buttonLink: s.buttonLink || '/courses',
+        stat: s.stat || undefined,
+        tags: Array.isArray(s.tags) ? s.tags : [],
+        image: s.image || undefined,
+        backgroundImage: s.backgroundImage || s.image || undefined,
+        variant: idx % 2 === 0 ? 'primary' : 'dark',
+      }));
+  }, [layout]);
   const {
     data: phases, isLoading: isCoursesLoading, isError, refetch,
   } = useQuery({
@@ -57,12 +96,21 @@ export default function CoursesCatalogPage() {
     retry: 1,
   });
 
+  const routesQuery = useQuery({
+    queryKey: ['forge-routes-list'],
+    queryFn: () => routesService.listRoutes(),
+    staleTime: 60_000,
+    retry: 1,
+  });
+  const learningRoutes = Array.isArray(routesQuery.data?.routes) ? routesQuery.data!.routes : [];
+
   const { data: enrollmentsData, isError: enrollmentsError, refetch: refetchEnrollments } = useQuery({
     queryKey: ['my-course-enrollments'],
     queryFn: async () => {
       const res: any = await fetchMyCourseEnrollments();
       return res?.enrollments || [];
     },
+    enabled: isAuthenticated,
   });
 
   const { data: buildMarketplace } = useQuery({
@@ -134,6 +182,7 @@ export default function CoursesCatalogPage() {
           skills: c.skills,
           image: c.image,
           description: c.description,
+          link: c.link,
         })
       ),
     [layout]
@@ -184,14 +233,55 @@ export default function CoursesCatalogPage() {
         <PageHeader
           tone="learn"
           icon={<BookOpen className="h-5 w-5 text-reward-text" aria-hidden="true" />}
-          title="Learn"
+          title={catalogCms.pageTitle}
           description={
             allCourses.length > 0
               ? `${allCourses.length} path${allCourses.length === 1 ? '' : 's'} · ${totalChapters} guided chapters · ${freeCount} free to start`
-              : 'Guided, chapter-by-chapter paths built for real engineering interviews.'
+              : catalogCms.pageDescription
           }
         />
       </div>
+
+      {!isFiltering && heroSlides.length > 0 && <HeroCarousel slides={heroSlides} />}
+
+      {!isFiltering && layout?.sections?.universities?.active !== false && (() => {
+        const u = layout?.sections?.universities;
+        if (!u) return null;
+        const partners = Array.isArray(u.partners) && u.partners.length > 0
+          ? u.partners.filter((p: any) => p?.logo || p?.name)
+          : Array.isArray(u.logos)
+          ? u.logos
+              .map((logo: string, idx: number) => ({
+                name: u.names?.[idx] || '',
+                logo,
+                courses: 0,
+              }))
+              .filter((p: any) => p.logo || p.name)
+          : [];
+        if (partners.length === 0) return null;
+        return (
+          <PartnerMarquee
+            title={u.title || u.text}
+            partners={partners}
+            onPartnerClick={(partner) => {
+              const name = (partner.name || '').trim().toLowerCase();
+              const hasMatch = name && allCourses.some((c: any) =>
+                c.title?.toLowerCase().includes(name) ||
+                c.description?.toLowerCase().includes(name) ||
+                c.category?.toLowerCase().includes(name)
+              );
+              if (hasMatch) {
+                setQuery(partner.name);
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              } else {
+                const el = document.getElementById('browse-courses');
+                if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                else navigate('/courses/all');
+              }
+            }}
+          />
+        );
+      })()}
 
       <div className="forge-sticky-bar forge-sticky-surface z-20 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 py-2.5 border-b border-border flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
         <div className="w-full lg:max-w-md xl:max-w-lg">
@@ -243,6 +333,84 @@ export default function CoursesCatalogPage() {
         )}
       </AnimatePresence>
 
+      {/* Engineering Routes Shelf: V1 Backend Route active, others clearly Coming soon */}
+      {!isFiltering && learningRoutes.length > 0 && (
+        <section aria-label="Engineering routes" className="space-y-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-3 border-b border-border pb-3">
+            <div>
+              <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground flex items-center gap-2">
+                <GitBranch className="h-5 w-5 text-primary" aria-hidden="true" />
+                {catalogCms.routesSectionTitle}
+              </h2>
+              <p className="text-sm text-muted-foreground mt-0.5">
+                {catalogCms.routesSectionSubtitle}
+              </p>
+            </div>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+            {learningRoutes.map((route) => {
+              const isActive = route.status === 'active';
+              if (!isActive) {
+                return (
+                  <div
+                    key={route.id}
+                    aria-disabled="true"
+                    className="flex flex-col justify-between rounded-2xl border border-border bg-card/50 p-5 text-muted-foreground cursor-not-allowed select-none"
+                  >
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-border bg-secondary px-2.5 py-0.5 text-[13px] font-semibold text-muted-foreground">
+                          <Lock className="h-3.5 w-3.5" aria-hidden="true" /> {catalogCms.comingSoonBadge}
+                        </span>
+                      </div>
+                      <h3 className="text-base font-semibold text-foreground">{route.title}</h3>
+                      {route.tagline && <p className="text-sm text-muted-foreground">{route.tagline}</p>}
+                    </div>
+                    <p className="mt-4 text-[13px] text-muted-foreground">{catalogCms.comingSoonNote}</p>
+                  </div>
+                );
+              }
+
+              return (
+                <button
+                  key={route.id}
+                  type="button"
+                  onClick={() => navigate(`/routes/${route.slug}`)}
+                  className="group flex flex-col justify-between rounded-2xl border border-primary/40 bg-card p-5 text-left hover:border-primary transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center rounded-full bg-primary/15 px-2.5 py-0.5 text-[13px] font-semibold text-primary">
+                        {catalogCms.activeRouteBadge}
+                      </span>
+                      <span className="text-[13px] font-semibold text-success-text">
+                        {catalogCms.freePreviewPill}
+                      </span>
+                    </div>
+                    <h3 className="text-base font-semibold text-foreground group-hover:text-primary transition-colors">
+                      {route.title}
+                    </h3>
+                    <p className="text-sm text-muted-foreground">
+                      {route.tagline || route.description}
+                    </p>
+                  </div>
+
+                  <div className="mt-5 flex items-center justify-between gap-2 border-t border-border pt-3 text-[13px] font-semibold text-foreground">
+                    <span className="tabular-nums text-muted-foreground">
+                      {route.chapter_count ?? 0} chapters · {route.project_stage_count ?? 0} project/break stages
+                    </span>
+                    <span className="inline-flex items-center gap-1 text-primary">
+                      Open <ArrowRight className="h-4 w-4" aria-hidden="true" />
+                    </span>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
       {/* Primary anchor: Ink Journey Spotlight (contextual recommendation) */}
       {!isFiltering && (
         <div data-app-enter>
@@ -274,7 +442,7 @@ export default function CoursesCatalogPage() {
                 course={course}
                 index={i}
                 variant="feature"
-                onClick={() => goToCourse(course.id)}
+                onClick={() => goToCourse(course.slug || course.id)}
                 isEnrolled={false}
               />
             ))}
@@ -374,7 +542,7 @@ export default function CoursesCatalogPage() {
                       key={course.id}
                       course={course}
                       index={i}
-                      onClick={() => goToCourse(course.id)}
+                      onClick={() => goToCourse(course.slug || course.id)}
                       className="min-w-0 max-w-none"
                       isEnrolled={enrolledCourseIds.has(course.id)}
                     />
@@ -411,11 +579,11 @@ export default function CoursesCatalogPage() {
             <div className="space-y-0.5">
               <p className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-build dark:text-career">
                 <Star className="h-3.5 w-3.5 fill-learn text-learn" aria-hidden="true" />
-                Most loved · Hands-on marketplace
+                {catalogCms.challengesSectionBadge}
               </p>
               <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground flex items-center gap-2">
                 <Hammer className="h-5 w-5 text-build dark:text-career" aria-hidden="true" />
-                Build challenges
+                {catalogCms.challengesSectionTitle}
               </h2>
               <p className="text-sm text-muted-foreground">
                 Real multi-stage projects checked by automated tests. Ship them straight to your portfolio.
@@ -442,8 +610,32 @@ export default function CoursesCatalogPage() {
           title={layout?.sections?.careers?.title || 'Explore careers'}
           careers={careers}
           onCareerClick={(c) => {
-            setQuery(c.title.split(' ')[0]);
-            window.scrollTo({ top: 0, behavior: 'smooth' });
+            if (c.link) {
+              if (/^https?:\/\//i.test(c.link)) {
+                window.open(c.link, '_blank', 'noopener,noreferrer');
+              } else {
+                navigate(c.link);
+              }
+              return;
+            }
+            const candidateTerms = [c.title.split(' ')[0], ...(c.skills || [])]
+              .map((t) => t.trim())
+              .filter(Boolean);
+            const matchedTerm = candidateTerms.find((term) => {
+              const lower = term.toLowerCase();
+              return allCourses.some(
+                (course: any) =>
+                  course.title?.toLowerCase().includes(lower) ||
+                  course.description?.toLowerCase().includes(lower) ||
+                  course.category?.toLowerCase().includes(lower)
+              );
+            });
+            if (matchedTerm) {
+              setQuery(matchedTerm);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            } else {
+              navigate('/courses/all');
+            }
           }}
           onExploreAllClick={() => {
             navigate('/courses/all');
@@ -461,9 +653,9 @@ export default function CoursesCatalogPage() {
         className="border-t border-border pt-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
       >
         <div className="space-y-1">
-          <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground">Not sure where to start?</h2>
+          <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground">{catalogCms.mentorBannerTitle}</h2>
           <p className="text-base leading-[26px] text-muted-foreground max-w-[65ch]">
-            Your AI Mentor reviews your progress and recommends the next path, chapter, and practice set.
+            {catalogCms.mentorBannerBody}
           </p>
         </div>
         <button
@@ -471,7 +663,7 @@ export default function CoursesCatalogPage() {
           className="forge-press inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary hover:underline underline-offset-4 shrink-0"
           onClick={() => navigate('/ai-coach')}
         >
-          Get recommendations <ArrowRight className="w-4 h-4" aria-hidden="true" />
+          {catalogCms.mentorBannerCta} <ArrowRight className="w-4 h-4" aria-hidden="true" />
         </button>
       </motion.section>
     </div>

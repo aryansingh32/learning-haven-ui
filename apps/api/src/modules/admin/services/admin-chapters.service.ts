@@ -48,10 +48,17 @@ export class AdminChaptersService {
         est_minutes?: number;
         story_hook?: string;
         whatsapp_msg?: string;
+        project_stage_id?: string | null;
+        content_version?: number;
     }) {
+        const payload = {
+            ...data,
+            project_stage_id: data.project_stage_id || null,
+            content_version: Number(data.content_version || 1),
+        };
         const { data: inserted, error } = await supabase
             .from('chapters')
-            .insert(data)
+            .insert(payload)
             .select('*')
             .single();
 
@@ -65,14 +72,25 @@ export class AdminChaptersService {
         const allowed = [
             'chapter_number', 'title', 'topic_tag', 'difficulty',
             'est_minutes', 'story_hook', 'whatsapp_msg', 'is_active',
+            'project_stage_id', 'content_version',
         ];
         const payload: Record<string, unknown> = {};
         for (const key of allowed) {
-            if (key in data) payload[key] = data[key];
+            if (key in data) {
+                payload[key] = key === 'project_stage_id' && !data[key] ? null : data[key];
+            }
         }
 
         if (payload.difficulty && typeof payload.difficulty === 'string') {
             payload.difficulty = payload.difficulty.toUpperCase();
+        }
+        if (payload.content_version === undefined) {
+            const { data: cur } = await supabase
+                .from('chapters')
+                .select('content_version')
+                .eq('id', chapterId)
+                .maybeSingle();
+            payload.content_version = Number(cur?.content_version || 1) + 1;
         }
 
         const { data: updated, error } = await supabase
@@ -115,15 +133,29 @@ export class AdminChaptersService {
         type: string;
         title: string;
         content: Record<string, unknown>;
+        step_version?: number;
     }>) {
+        const { rows: curVerRows } = await pool.query(
+            `SELECT COALESCE(MAX(step_version), 0)::int AS max_ver FROM public.steps WHERE chapter_id = $1`,
+            [chapterId]
+        );
+        const nextVersion = Number(curVerRows[0]?.max_ver || 0) + 1;
         await pool.query('DELETE FROM public.steps WHERE chapter_id = $1', [chapterId]);
         if (steps.length === 0) return [];
 
         const { data, error } = await supabase.from('steps').insert(
-            steps.map((s) => ({ ...s, chapter_id: chapterId }))
+            steps.map((s) => ({
+                ...s,
+                chapter_id: chapterId,
+                step_version: Number(s.step_version || nextVersion),
+            }))
         ).select('*');
 
         if (error) throw error;
+        await pool.query(
+            `UPDATE public.chapters SET content_version = COALESCE(content_version, 1) + 1 WHERE id = $1`,
+            [chapterId]
+        );
         return data;
     }
 

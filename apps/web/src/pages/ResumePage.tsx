@@ -4,6 +4,7 @@ import { useAuth } from '@/context/AuthContext';
 import { useApiMutation, useApiQuery } from '@/hooks/useApi';
 import { api } from '@/services/api.svc';
 import { PageHeader } from '@/components/shared';
+import { usePageCms } from '@/hooks/usePageCms';
 import { MOTION_DURATION, MOTION_EASE, SCALE_IN_PROPS } from '@/lib/motion';
 import { FileText, Download, CheckCircle2, ChevronDown, Plus, Trash2, Wand2, LayoutTemplate, Loader2, AlertCircle } from 'lucide-react';
 import { toast } from 'sonner';
@@ -27,6 +28,9 @@ export default function ResumePage() {
     const { user } = useAuth() as any;
     const isPro = user?.role === 'pro' || user?.role === 'standard';
     const reduce = useReducedMotion();
+    const { content: careerCms } = usePageCms('careers_and_community', {
+        resumeTitle: 'Resume builder',
+    });
 
     const [data, setData] = useState<ResumeData>(defaultResumeData);
     const [activeSection, setActiveSection] = useState('personal');
@@ -182,10 +186,15 @@ export default function ResumePage() {
         try {
             const [statsRes, enrollmentsRes] = await Promise.all([
                 api.get('/users/me/stats'),
-                api.get('/build/enrollments').catch(() => ({ data: [] }))
+                api.get('/v1/build/enrollments').catch(() => ({ data: { enrollments: [] } }))
             ]);
             
-            const enrollments = enrollmentsRes.data || [];
+            const rawEnrollments =
+                (enrollmentsRes as any)?.data?.enrollments ??
+                (enrollmentsRes as any)?.enrollments ??
+                (enrollmentsRes as any)?.data?.data?.enrollments ??
+                enrollmentsRes;
+            const enrollments = Array.isArray(rawEnrollments) ? rawEnrollments : [];
             
             const newProjects = enrollments.map((env: any) => ({
                 id: Date.now().toString() + Math.random(),
@@ -259,7 +268,7 @@ export default function ResumePage() {
                 <PageHeader
                     tone="career"
                     icon={<FileText className="h-5 w-5 text-primary" aria-hidden="true" />}
-                    title="Resume builder"
+                    title={careerCms.resumeTitle}
                     description="Fill your sections, preview live, and export an ATS-ready PDF."
                 />
                 <div className="flex flex-wrap gap-3 items-center shrink-0">

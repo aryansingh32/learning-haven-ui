@@ -11,6 +11,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { MentorContext } from "@/lib/gamification";
 import { useRoadmap } from "@/context/RoadmapContext";
+import { usePageCms } from "@/hooks/usePageCms";
 import { useCheckout } from '@/features/checkout/CheckoutProvider';
 
 interface Message {
@@ -25,6 +26,11 @@ const AICoachPage = () => {
   const navigate = useNavigate();
   const checkout = useCheckout();
   const reduce = useReducedMotion();
+  const { content: coachCms } = usePageCms("ai_coach_and_onboarding", {
+    mentorTitle: "AI Mentor",
+    mentorSubtitle: "Contextual guidance from your progress",
+    mentorUpgradeCopy: "Upgrade to Pro for unlimited AI mentoring and faster responses.",
+  });
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   // Voice input (the browser's speech recognition; the button is hidden where unsupported).
@@ -236,11 +242,11 @@ const AICoachPage = () => {
             <Sparkles className="h-5 w-5 text-primary-foreground" aria-hidden="true" />
           </div>
           <div className="min-w-0">
-            <h1 className="font-display text-section-title font-bold text-foreground">AI Mentor</h1>
+            <h1 className="font-display text-section-title font-bold text-foreground">{coachCms.mentorTitle}</h1>
             <p className="text-meta text-muted-foreground truncate">
               {mentorContext?.context.activeChapter
                 ? `Focused on: ${mentorContext.context.activeChapter}`
-                : usage ? `${usage.remaining || 0} queries remaining today` : "Contextual guidance from your progress"}
+                : usage ? `${usage.remaining || 0} queries remaining today` : coachCms.mentorSubtitle}
             </p>
           </div>
         </div>
@@ -405,7 +411,7 @@ const AICoachPage = () => {
             </div>
             <div>
               <h3 className="text-sm font-bold text-foreground">You've reached your daily AI limit</h3>
-              <p className="text-xs text-muted-foreground mt-1">Upgrade to Pro for unlimited AI mentoring and faster responses.</p>
+              <p className="text-xs text-muted-foreground mt-1">{coachCms.mentorUpgradeCopy}</p>
             </div>
             <button
               onClick={() => checkout.open({ reason: "You've reached today's AI mentor limit. Upgrade for unlimited help." })}

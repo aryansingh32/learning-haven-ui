@@ -5,7 +5,8 @@ import {
   Brain, Timer, Grid, Type, LayoutGrid, GitMerge, Maximize2, RefreshCw, Search, ArrowDownUp,
   NotebookText, Trophy, CalendarClock, ListChecks
 } from "lucide-react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { buildRouteOriginState, readNavOrigin, resolveCourseBackTarget } from "@/lib/routeNav";
 import { cn } from "@/lib/utils";
 import { FADE_UP_PROPS, MOTION_DURATION, MOTION_EASE, SCALE_IN_PROPS } from "@/lib/motion";
 import { useLearnCourse } from "@/hooks/useLearnCourse";
@@ -15,6 +16,7 @@ import { ProgressBar } from "@/components/shared";
 import { AssignedCourseBanner } from "@/features/campus/CollegeCourses";
 import { formatUnlockDate } from "@/data/learning";
 import { useCheckout } from '@/features/checkout/CheckoutProvider';
+import { usePageCms } from '@/hooks/usePageCms';
 
 const difficultyStyles: Record<string, string> = {
   easy: "bg-success/15 text-success-text",
@@ -37,10 +39,32 @@ function normalizeDifficulty(d?: string) {
 
 export default function ChaptersOverviewPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const checkout = useCheckout();
   const reduce = useReducedMotion();
+  const { content: chapterCms } = usePageCms('chapter_experience', {
+    folioLabel: 'Forge Folio',
+    mockTestLabel: 'Mock test',
+    unlockCourseTitle: 'Unlock the Full Course',
+  });
+  const { content: routeCms } = usePageCms('route_overview', {
+    backToLearnLabel: 'Back to Learn',
+  });
   const { courseId } = useParams();
   const { course, chapters, isLoading, completedCount, progressPercent, gate } = useLearnCourse(courseId);
+  const navOrigin = readNavOrigin(location.state, location.search);
+  const backTarget = resolveCourseBackTarget({
+    origin: navOrigin,
+    routeSlug: (course as any)?.route_slug ?? gate?.route?.slug ?? null,
+    routeTitle: (course as any)?.route_title ?? gate?.route?.title ?? null,
+  });
+  const courseSlugOrId = (course as any)?.slug || course?.id || courseId || '';
+  const forwardChapterState = {
+    fromPath: courseSlugOrId ? `/course/${encodeURIComponent(courseSlugOrId)}/chapters` : location.pathname,
+    fromLabel: course?.title || 'Course syllabus',
+    routeSlug: backTarget.routeSlug,
+    routeTitle: backTarget.routeTitle,
+  };
   const prereqBlocked = Boolean(gate?.prerequisites_blocked);
   const prerequisites = gate?.prerequisites ?? [];
 
@@ -142,7 +166,7 @@ export default function ChaptersOverviewPage() {
     const handleOpen = () => {
       if (!isInteractive) return;
       if (mission.paywalled) openCheckout();
-      else navigate(`/chapter/${mission.id}`);
+      else navigate(`/chapter/${mission.id}`, { state: forwardChapterState });
     };
 
     return (
@@ -375,10 +399,14 @@ export default function ChaptersOverviewPage() {
         <div className="space-y-4 xl:sticky forge-sticky-rail">
           <button
             type="button"
-            onClick={() => navigate('/courses')}
-            className="forge-press inline-flex min-h-10 items-center gap-2 text-sm font-semibold text-primary hover:underline underline-offset-4"
+            onClick={() =>
+              navigate(backTarget.path, {
+                state: backTarget.routeSlug ? buildRouteOriginState(backTarget.routeSlug, backTarget.routeTitle) : undefined,
+              })
+            }
+            className="forge-press inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-primary hover:underline underline-offset-4"
           >
-            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to courses
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" /> {backTarget.label}
           </button>
 
           <AssignedCourseBanner courseId={course?.id ?? courseId} />
@@ -422,7 +450,7 @@ export default function ChaptersOverviewPage() {
               {nextMission && !prereqBlocked && (
                 <button
                   type="button"
-                  onClick={() => navigate(`/chapter/${nextMission.id}`)}
+                  onClick={() => navigate(`/chapter/${nextMission.id}`, { state: forwardChapterState })}
                   className="forge-press inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink hover:opacity-90 text-ink-foreground px-5 py-2 text-sm font-semibold transition-opacity"
                 >
                   {completedCount > 0 ? "Continue chapter" : "Start chapter 1"} <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -432,19 +460,19 @@ export default function ChaptersOverviewPage() {
                 {courseId && (
                   <button
                     type="button"
-                    onClick={() => navigate(`/course/${courseId}/notebook`)}
+                    onClick={() => navigate(`/course/${courseId}/folio`, { state: forwardChapterState })}
                     className="forge-press inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-border bg-background hover:bg-secondary text-foreground px-3 py-2 text-sm font-semibold transition-colors"
                   >
-                    <NotebookText className="h-4 w-4 text-muted-foreground" aria-hidden="true" /> Notebook
+                    <NotebookText className="h-4 w-4 text-muted-foreground" aria-hidden="true" /> {chapterCms.folioLabel}
                   </button>
                 )}
                 {courseId && (
                   <button
                     type="button"
-                    onClick={() => navigate(`/course/${courseId}/mock-test`)}
+                    onClick={() => navigate(`/course/${courseId}/mock-test`, { state: forwardChapterState })}
                     className="forge-press inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full border border-border bg-background hover:bg-secondary text-foreground px-3 py-2 text-sm font-semibold transition-colors"
                   >
-                    <Trophy className="h-4 w-4 text-muted-foreground" aria-hidden="true" /> Mock test
+                    <Trophy className="h-4 w-4 text-muted-foreground" aria-hidden="true" /> {chapterCms.mockTestLabel}
                   </button>
                 )}
               </div>

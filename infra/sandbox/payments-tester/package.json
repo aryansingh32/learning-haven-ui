@@ -1,0 +1,10 @@
+{
+  "name": "forge-sandbox-payments-tester",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "External black-box adversarial tester for Forge Simulated Payments Backend",
+  "dependencies": {
+    "pg": "^8.13.1"
+  }
+}

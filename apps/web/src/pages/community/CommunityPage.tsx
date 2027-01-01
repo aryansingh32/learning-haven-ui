@@ -12,6 +12,7 @@ import { Switch } from '@/components/ui/switch';
 import { Textarea } from '@/components/ui/textarea';
 import { Skeleton } from '@/components/ui/skeleton';
 import { MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
+import { usePageCms } from '@/hooks/usePageCms';
 import { CollegeTag } from '@/components/college/FromYourCollege';
 import { Avatar, Chip, NewTeamDialog, NewThreadDialog, TEAM_STATUS, ago, splitList, useCommunityCollege } from '@/features/community/common';
 import {
@@ -29,6 +30,10 @@ const TABS: { id: Tab; label: string; icon: typeof Users }[] = [
 /** Students of one college helping each other: doubts, the people directory, and project teams. */
 export default function CommunityPage() {
   const { college, colleges, isLoading, choose } = useCommunityCollege();
+  const { content: careerCms } = usePageCms('careers_and_community', {
+    communityTitle: 'Community',
+    communityPrivateNote: "Only your college sees what's here.",
+  });
   const [params, setParams] = useSearchParams();
   const reduce = useReducedMotion();
   const tab = (TABS.some((t) => t.id === params.get('tab')) ? params.get('tab') : 'doubts') as Tab;
@@ -64,10 +69,10 @@ export default function CommunityPage() {
     <div className="mx-auto max-w-5xl space-y-6 px-4 py-8">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="font-display text-2xl font-bold text-foreground">Community</h1>
+          <h1 className="font-display text-2xl font-bold text-foreground">{careerCms.communityTitle}</h1>
           <div className="mt-1 flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
             <CollegeTag college={{ id: college.orgId, name: college.orgName, logoUrl: college.logoUrl, brandColor: college.brandColor }} />
-            <span>Only your college sees what's here.</span>
+            <span>{careerCms.communityPrivateNote}</span>
           </div>
         </div>
         {colleges.length > 1 && (

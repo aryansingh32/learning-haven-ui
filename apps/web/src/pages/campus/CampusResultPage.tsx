@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
 import { ProgressRing } from '@/components/ProgressRing';
 import { EmptyState, PageHeader, SectionCard } from '@/components/shared';
+import { usePageCms } from '@/hooks/usePageCms';
 import { fetchAttemptView, type AttemptView, type SubmissionReceipt } from '@/services/campus.service';
 import { formatReceiptSummary } from '@/features/campus/campusHelpers';
 
@@ -90,6 +91,18 @@ export default function CampusResultPage() {
   const { attemptId } = useParams<{ attemptId: string }>();
   const navigate = useNavigate();
   const reduce = useReducedMotion();
+  const { content: campusCms } = usePageCms('campus_and_settings', {
+    scoreEncouragements: [
+      { minPct: 85, label: 'Strong work. You clearly know this material.' },
+      { minPct: 60, label: 'Solid result. Review the questions you missed to lock it in.' },
+      { minPct: 35, label: "You're getting there. Focused practice will move this up fast." },
+      { minPct: 0, label: 'Tough one. Review the topics again, and your next attempt will show the difference.' },
+    ],
+  });
+  const resolveEncouragement = (pct: number) => {
+    const bands = [...(campusCms.scoreEncouragements || [])].sort((a, b) => (b.minPct ?? 0) - (a.minPct ?? 0));
+    return bands.find((b) => pct >= (b.minPct ?? 0))?.label || encouragement(pct);
+  };
   const location = useLocation() as {
     state?: { justSubmitted?: boolean; unsyncedCount?: number; receipt?: SubmissionReceipt | null };
   };
@@ -229,9 +242,9 @@ export default function CampusResultPage() {
                     {released.score}{' '}
                     <span className="text-base font-normal text-muted-foreground">/ {released.totalMarks} marks</span>
                   </p>
-                  <p className="mt-1 text-sm text-muted-foreground max-w-[55ch]">{encouragement(percent)}</p>
+                  <p className="mt-1 text-sm text-muted-foreground max-w-[55ch]">{resolveEncouragement(percent)}</p>
                 </div>
-                <dl className="grid grid-cols-3 border-t border-border pt-4 gap-4">
+                <dl className="grid grid-cols-1 sm:grid-cols-3 border-t border-border pt-4 gap-4">
                   <div>
                     <dt className="text-[13px] font-semibold text-muted-foreground">Correct</dt>
                     <dd className="mt-0.5 font-sans text-xl font-bold text-success-text tabular-nums">{correct}</dd>

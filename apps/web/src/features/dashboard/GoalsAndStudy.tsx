@@ -49,7 +49,7 @@ export function GoalsAndStudy() {
         </button>
       </div>
 
-      <div className="grid grid-cols-3 divide-x divide-border">
+      <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-border">
         <GoalTile
           label="This week"
           value={goals.weekly_problems ? `${goals.solved_this_week}/${goals.weekly_problems}` : `${goals.solved_this_week}`}

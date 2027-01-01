@@ -1,19 +1,21 @@
-# Surface Briefs (Phase 0 — `/impeccable shape`)
+# Surface Briefs — Forge V1 Evolution (`/impeccable shape`)
+
+## Design System Anchor
+- Visual world: **Calm Open Workshop** (`apps/web/DESIGN.md`) — `Bricolage Grotesque` display/headings (`h1`, `h2`) + `Instrument Sans` body/controls/tabular telemetry (`400`, `600`, `700`; hard floor `13px`; sentence case only; zero uppercase pills).
+- 90% Neutral canvas (`#EEF0F6`/`#FFFFFF` light, `#0B0D10`/`#13161B` dark) with purposeful stage accents (`#F2C14E` Learn, `#E8954A` Practise, `#6B3FA0` Build, `#2A63BC` Test, `#A9D3EF` Career).
 
 ## Home (`/dashboard`) — Mode: Operate
-- **Job & audience:** Returning or first-time Indian CS learner opening Forge to know *immediately* what to do next in under 3 seconds.
-- **One main action:** A single merged **Next Step** hero card powered by `useNextStep()` — combining the learner's active course/chapter (or mission fallback), progress bar, and one primary CTA (`Continue chapter` / `Start chapter 1`). Zero duplication between MissionHero, "Your first 3 steps", and Continue Learning.
-- **Supporting density:** Compact 4-stat strip (`Streak`, `XP`, `Level`, `Solved` in stage colours) or concise 2-step quick jumps (`Practice`, `Build`) for brand-new learners without repeating chapter 1; below: Goals/Study, Assessment performance, Weekly missions, Today's quests, Readiness, Activity.
-- **Boundaries:** No heat rail; crisp `<250ms` motion; keep all existing API calls and routes intact.
+- **Job & audience:** Returning or new Indian developer opening Forge to immediately see their active Route (`Backend Engineering`), project phase (`Not started -> Learning -> Version 1 -> Breaking -> Fixed`), and single highest-leverage next step.
+- **Primary composition:** Merged **Command Center Hero** (`MissionHero` + Active Project Phase spine + clickable Progress Orbs) above a clean hairline stat strip (`Streak`, `XP`, `Level`, `Solved`, `Skip tokens`), followed by a 2-column open ledger (`Daily Quests`, `Active Break/Project Status`, `Goals`, `Assessments`, `Activity`).
+- **Boundaries:** Real numbers only; zero nested cards or invented metrics.
 
-## Learn (`/courses`) — Mode: Operate
-- **Job & audience:** Learner browsing guided courses, filtering by level/price, or resuming their active path.
-- **One main action:** Continue the same canonical `useNextStep()` path shown on Home, then browse real courses cleanly.
-- **Visual fix:** Remove meaningless `"Popular:"` title-word pills; replace lone-letter cover fallbacks (`H`, `PF`, `DF`, `DP`) with authored geometric/typographic SVG course covers using stage colours so cards feel bold and distinct; use Learn yellow (`#F2C14E`) as the section cue.
-- **Boundaries:** Do not delete bad DB courses (`html-css-fundamentals`, `Learn English A to Z`); list them for owner review.
+## Learn (`/courses`) & Route Overview (`/routes/:slug`) — Mode: Operate
+- **Job & audience:** Learner picking a structured career track (`Backend Engineering` active in V1; `Fullstack Web`, `DevOps & Cloud`, `Data & AI Systems` non-clickable `Coming soon`) or continuing individual skill courses & build challenges.
+- **One main action:** Continue `useNextStep()` OR launch `Backend Engineering -> Chapter 1 Free` without signing up.
+- **Route transparency:** Clearly state what project is built (`Simulated Payments Backend`), explicit simulation disclaimer (no real money/UPI/banks), ordered chapters (`1..3`), Version 1 milestone, and `Free` (`Ch 1–3`, `Break Round 1`) vs `Pro` (`Break Rounds 2–3`) gates.
 
-## Mentor (`/ai-coach`) — Mode: Operate
-- **Job & audience:** Learner stuck on a concept or coding problem wanting quick, Socratic coaching grounded in their actual progress.
-- **Layout:** **Chat first.** Full-height conversation column leads on the left/main area; `Topics to Review` + `Career Context` move into a collapsible/right-side panel (`lg:grid-cols-[1fr_320px]`), hidden cleanly behind a toggle button on mobile.
-- **Trust & chrome:** Remove unverified `"₹3–6 LPA"` salary band display; align "Focused on" with `useNextStep()`; hide the floating AI button on `/ai-coach` (already guarded, verify visually!).
-- **Boundaries:** Keep SSE chat, speech dictation, clear history, usage counter, and daily-limit upgrade CTA working identically.
+## Split Learning & Build Workspace (`/chapter/:chapterId`, `/projects/:slug/workspace`) — Mode: Operate / Read
+- **Top HUD bar:** Progress Orbs, Chapter/Stage switcher dropdown, XP & streak pills, `Run` (quick feedback), `Submit` (server verification), `Stuck?` (opens `Tutorial` + progressive Hints without losing code), `Spellbook`, and `My Notes`.
+- **Desktop (`>=1024px`) resizable split:** Left pane has accessible `tablist` (`Instructions`, `Contract`, `Hints`, `Tutorial`) integrating Docs formatting/highlights/notes cleanly inside `Instructions`; right top = multi-file Monaco editor with file tree & debounced auto-save; right bottom = `Output / Test Results / Logs` with classified failure pills (`Test failed`, `Compile error`, `Timed out`, `Out of memory`, `Platform error`) and `Sent / Expected / Actual` clarity.
+- **Mobile (`<1024px`):** Stories, tutorials, and quizzes work full-bleed natively; coding steps present a single-row tab switcher (`Brief | Code | Output`) plus an honest note that coding exercises work best on a laptop or desktop.
+- **Post-Version-1 Flow:** Plain `Version 1` banner (`"This is version 1. Next we will try to break it."`) + GitHub Export -> Break Round incident with real runner stats -> Fix -> 2-question Explain -> Side-by-side Compare diff.

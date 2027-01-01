@@ -6,6 +6,7 @@ import { Clock, Lock, ArrowRight, AlertCircle, ClipboardList } from 'lucide-reac
 import { fetchCatalog } from '@/data/testSeries';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader, EmptyState } from '@/components/shared';
+import { usePageCms } from '@/hooks/usePageCms';
 import { FADE_UP_PROPS, MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
 import { useCheckout } from '@/features/checkout/CheckoutProvider';
 
@@ -18,6 +19,11 @@ export default function TestSeriesCatalogPage() {
   const navigate = useNavigate();
   const checkout = useCheckout();
   const reduce = useReducedMotion();
+  const { content: testCms } = usePageCms('practice_and_tests', {
+    testSeriesTitle: 'Test series',
+    testSeriesDescription:
+      'Exam-style mock tests with sectional timing and analytics. Attempt free tests right away, or unlock a series.',
+  });
   const { data: categories, isLoading, isError, refetch, isFetching } = useQuery({
     queryKey: ['test-series-catalog'],
     queryFn: fetchCatalog,
@@ -28,8 +34,8 @@ export default function TestSeriesCatalogPage() {
       <PageHeader
         tone="test"
         icon={<ClipboardList className="h-5 w-5 text-primary" aria-hidden="true" />}
-        title="Test series"
-        description="Exam-style mock tests with sectional timing and analytics. Attempt free tests right away, or unlock a series."
+        title={testCms.testSeriesTitle}
+        description={testCms.testSeriesDescription}
       />
 
       <FromYourCollegeSeries />

@@ -197,11 +197,23 @@ export class GamificationService {
     static async getCareerSnapshot(userId: string) {
         const inputs = await ReadinessService.inputs(userId);
         const { score } = scoreReadiness(inputs);
+        const config = (await this.getConfig()) as GamificationConfig & {
+            salary_bands?: Array<{ min_score: number; label: string }>;
+        };
+        const bands = Array.isArray(config.salary_bands) && config.salary_bands.length > 0
+            ? [...config.salary_bands].sort((a, b) => (b.min_score ?? 0) - (a.min_score ?? 0))
+            : [
+                { min_score: 50, label: '₹6–12 LPA' },
+                { min_score: 25, label: '₹4–8 LPA' },
+                { min_score: 0, label: '₹3–6 LPA' },
+            ];
+        const matchedBand = bands.find((band) => score >= (band.min_score ?? 0)) ?? bands[bands.length - 1];
+
         return {
             skillsLearned: inputs.solved.easy + inputs.solved.medium + inputs.solved.hard,
             projectsBuilt: inputs.projects.completed,
             interviewReadiness: score,
-            salaryBand: score >= 50 ? '₹6–12 LPA' : score >= 25 ? '₹4–8 LPA' : '₹3–6 LPA',
+            salaryBand: matchedBand?.label || '₹3–6 LPA',
         };
     }
 

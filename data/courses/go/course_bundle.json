@@ -1,0 +1,1525 @@
+{
+  "schema_version": "2.0-class5-split-challenge",
+  "course": {
+    "slug": "go-systems-and-concurrency",
+    "title": "Go: Clean Syntax, Slices, Errors & Concurrency",
+    "subtitle": "Learn Go from package main and fmt.Println up through slices, structs, explicit errors, JSON, generics, and goroutines.",
+    "description": "Build real Go fluency with short Class-5 explanations, Gopher analogies, Oops checks, 45 tested challenge lessons, 5 Mini Pokedex build stages, and 20 coding drills.",
+    "difficulty_level": "beginner",
+    "estimated_hours": 20,
+    "is_premium": false,
+    "is_published": true,
+    "program_slug": "go-concurrent-pokedex-aggregator",
+    "theme": "Gopher Mini Pokedex & Toy Tracker"
+  },
+  "apprenticeship_program": {
+    "slug": "go-concurrent-pokedex-aggregator",
+    "title": "Go Workshop: Mini Pokedex & Toy Tracker",
+    "short_tagline": "Build a welcome greeter, streak tracker, toy counter, JSON decoder, and concurrent Pokedex summing pipeline.",
+    "description": "Five beginner-to-builder Go stages compiled and tested directly with Go 1.24.",
+    "difficulty_level": "beginner",
+    "duration_days": 28,
+    "tech_stack": [
+      "Go 1.24",
+      "Slices & Maps",
+      "Structs & Interfaces",
+      "Explicit Errors & JSON",
+      "Goroutines & Channels"
+    ],
+    "what_you_build": "A concurrent Go Mini Pokedex & Toy Tracker pipeline.",
+    "what_you_learn": "package main, short variables, single for loops, slices, maps, structs, methods, implicit interfaces, explicit error returns, JSON unmarshaling, generics, goroutines, and WaitGroups.",
+    "product_contract": "All Go packages compile cleanly with zero unused imports and race-safe channel collection."
+  },
+  "build_stages": [
+    {
+      "stage_number": 1,
+      "title": "Gopher Gatekeeper & Guard Helper",
+      "difficulty": "easy",
+      "instructions": "Write `CanEnterPark(age int, parentOk bool) bool` returning `true` ONLY when `age >= 10 || parentOk`, plus `GopherBanner(name string) string` returning `\"Hi <name>!\"`.",
+      "code_example": "GopherBanner(\"Pip\") // -> \"Hi Pip!\"",
+      "hints": [
+        "Check `age >= 10 || parentOk`.",
+        "Use `fmt.Sprintf(\"Hi %s!\", name)`."
+      ],
+      "test_command": "stage_1",
+      "docker_test_image": "golang:1.24-alpine",
+      "timeout_seconds": 30,
+      "expected_exit_code": 0,
+      "estimated_minutes": 10,
+      "starter_files": {
+        "main.go": "package main\n\nfunc CanEnterPark(age int, parentOk bool) bool {\n\treturn false\n}\n"
+      },
+      "solution_files": {
+        "main.go": "package main\n\nfunc CanEnterPark(age int, parentOk bool) bool {\n\treturn age >= 10 || parentOk\n}\n"
+      },
+      "evaluation": {
+        "mode": "function_tests",
+        "language": "go",
+        "entry_file": "main.go",
+        "fn_name": "CanEnterPark",
+        "run_cases": [
+          {
+            "name": "age_ok",
+            "sent": "CanEnterPark(11, false)",
+            "expected": "true",
+            "args": [
+              11,
+              false
+            ]
+          },
+          {
+            "name": "parent_ok",
+            "sent": "CanEnterPark(7, true)",
+            "expected": "true",
+            "args": [
+              7,
+              true
+            ]
+          }
+        ],
+        "submit_cases": [
+          {
+            "name": "deny",
+            "sent": "CanEnterPark(7, false)",
+            "expected": "false",
+            "args": [
+              7,
+              false
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "stage_number": 2,
+      "title": "Gopher Slice Scoreboard Tally",
+      "difficulty": "easy",
+      "instructions": "Finish `TopScoreDelta(scores []int) int`: return `max(scores) - min(scores)` (`0` if `len(scores) < 2`). Never mutate `scores`!",
+      "code_example": "TopScoreDelta([]int{10, 40, 25}) // -> 30",
+      "hints": [
+        "Guard `len(scores) < 2` first.",
+        "Track `min` and `max` in one loop."
+      ],
+      "test_command": "stage_2",
+      "docker_test_image": "golang:1.24-alpine",
+      "timeout_seconds": 30,
+      "expected_exit_code": 0,
+      "estimated_minutes": 12,
+      "starter_files": {
+        "main.go": "package main\n\nfunc TopScoreDelta(scores []int) int {\n\treturn 0\n}\n"
+      },
+      "solution_files": {
+        "main.go": "package main\n\nfunc TopScoreDelta(scores []int) int {\n\tif len(scores) < 2 {\n\t\treturn 0\n\t}\n\tmn, mx := scores[0], scores[0]\n\tfor _, x := range scores {\n\t\tif x < mn {\n\t\t\tmn = x\n\t\t}\n\t\tif x > mx {\n\t\t\tmx = x\n\t\t}\n\t}\n\treturn mx - mn\n}\n"
+      },
+      "evaluation": {
+        "mode": "function_tests",
+        "language": "go",
+        "entry_file": "main.go",
+        "fn_name": "TopScoreDelta",
+        "run_cases": [
+          {
+            "name": "range",
+            "sent": "TopScoreDelta([]int{10, 40, 25})",
+            "expected": "30",
+            "args": [
+              [
+                10,
+                40,
+                25
+              ]
+            ]
+          }
+        ],
+        "submit_cases": [
+          {
+            "name": "one",
+            "sent": "TopScoreDelta([]int{7})",
+            "expected": "0",
+            "args": [
+              [
+                7
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "stage_number": 3,
+      "title": "Gopher Safe Toy Log Aggregator",
+      "difficulty": "medium",
+      "instructions": "Finish `TotalToyCount(entries []string) int`: parse `\"toy:3\"` lines cleanly, skip bad lines or `<= 0` numbers via `strconv.Atoi`, and return total valid toy count!",
+      "code_example": "TotalToyCount([]string{\"ball:2\", \"oops\", \"star:4\"}) // -> 6",
+      "hints": [
+        "Split with `strings.Split(e, \":\")`, check `len == 2`, parse with `strconv.Atoi`."
+      ],
+      "test_command": "stage_3",
+      "docker_test_image": "golang:1.24-alpine",
+      "timeout_seconds": 30,
+      "expected_exit_code": 0,
+      "estimated_minutes": 15,
+      "starter_files": {
+        "main.go": "package main\n\nfunc TotalToyCount(entries []string) int {\n\treturn 0\n}\n"
+      },
+      "solution_files": {
+        "main.go": "package main\n\nimport (\"strconv\"; \"strings\")\n\nfunc TotalToyCount(entries []string) int {\n\ttotal := 0\n\tfor _, e := range entries {\n\t\tp := strings.Split(e, \":\")\n\t\tif len(p) != 2 {\n\t\t\tcontinue\n\t\t}\n\t\tn, err := strconv.Atoi(strings.TrimSpace(p[1]))\n\t\tif err == nil && n > 0 {\n\t\t\ttotal += n\n\t\t}\n\t}\n\treturn total\n}\n"
+      },
+      "evaluation": {
+        "mode": "function_tests",
+        "language": "go",
+        "entry_file": "main.go",
+        "fn_name": "TotalToyCount",
+        "run_cases": [
+          {
+            "name": "mix",
+            "sent": "TotalToyCount([]string{\"ball:2\", \"oops\", \"star:-3\", \"kite:4\"})",
+            "expected": "6",
+            "args": [
+              [
+                "ball:2",
+                "oops",
+                "star:-3",
+                "kite:4"
+              ]
+            ]
+          }
+        ],
+        "submit_cases": [
+          {
+            "name": "empty",
+            "sent": "TotalToyCount([]string{})",
+            "expected": "0",
+            "args": [
+              []
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "stage_number": 4,
+      "title": "Safe JSON Roster Decoder",
+      "difficulty": "medium",
+      "instructions": "Finish `TotalPowerFromJson(raw string) int`: unmarshal `[]struct{ Name string; Power int }` from JSON cleanly using `encoding/json`, sum ONLY entries with non-empty `Name` and `Power > 0` (`0` if invalid JSON!).",
+      "code_example": "TotalPowerFromJson(`[{\"name\":\"Pip\",\"power\":20}]`) // -> 20",
+      "hints": [
+        "Check `if err := json.Unmarshal([]byte(raw), &items); err != nil { return 0 }`."
+      ],
+      "test_command": "stage_4",
+      "docker_test_image": "golang:1.24-alpine",
+      "timeout_seconds": 30,
+      "expected_exit_code": 0,
+      "estimated_minutes": 15,
+      "starter_files": {
+        "main.go": "package main\n\nfunc TotalPowerFromJson(raw string) int {\n\treturn 0\n}\n"
+      },
+      "solution_files": {
+        "main.go": "package main\n\nimport (\"encoding/json\"; \"strings\")\n\nfunc TotalPowerFromJson(raw string) int {\n\tvar items []struct {\n\t\tName  string `json:\"name\"`\n\t\tPower int    `json:\"power\"`\n\t}\n\tif err := json.Unmarshal([]byte(raw), &items); err != nil {\n\t\treturn 0\n\t}\n\ttotal := 0\n\tfor _, x := range items {\n\t\tif strings.TrimSpace(x.Name) != \"\" && x.Power > 0 {\n\t\t\ttotal += x.Power\n\t\t}\n\t}\n\treturn total\n}\n"
+      },
+      "evaluation": {
+        "mode": "function_tests",
+        "language": "go",
+        "entry_file": "main.go",
+        "fn_name": "TotalPowerFromJson",
+        "run_cases": [
+          {
+            "name": "ok",
+            "sent": "TotalPowerFromJson(\"[{\\\"name\\\":\\\"Pip\\\",\\\"power\\\":20},{\\\"name\\\":\\\"\\\",\\\"power\\\":50}]\")",
+            "expected": "20",
+            "args": [
+              "[{\"name\":\"Pip\",\"power\":20},{\"name\":\"\",\"power\":50}]"
+            ]
+          }
+        ],
+        "submit_cases": [
+          {
+            "name": "bad_json",
+            "sent": "TotalPowerFromJson(\"{oops\")",
+            "expected": "0",
+            "args": [
+              "{oops"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "stage_number": 5,
+      "title": "Go Mini Pokedex Concurrent Summing Pipeline",
+      "difficulty": "hard",
+      "instructions": "Finish `AggregatePokedexBatch(powers []int) int`: fan out positive powers onto worker goroutines returning squares (`x * x`) cleanly over a buffered channel `chan int`, collect all results safely without data races, and return their integer sum!",
+      "code_example": "AggregatePokedexBatch([]int{2, -1, 3}) // -> 4 + 9 = 13",
+      "hints": [
+        "Keep channel buffered `make(chan int, len(powers))` or use `sync.WaitGroup` cleanly.",
+        "Collect exact count `len(powers)`!"
+      ],
+      "test_command": "stage_5",
+      "docker_test_image": "golang:1.24-alpine",
+      "timeout_seconds": 30,
+      "expected_exit_code": 0,
+      "estimated_minutes": 15,
+      "starter_files": {
+        "main.go": "package main\n\nfunc AggregatePokedexBatch(powers []int) int {\n\treturn 0\n}\n"
+      },
+      "solution_files": {
+        "main.go": "package main\n\nimport \"sync\"\n\nfunc AggregatePokedexBatch(powers []int) int {\n\tif len(powers) == 0 {\n\t\treturn 0\n\t}\n\tch := make(chan int, len(powers))\n\tvar wg sync.WaitGroup\n\tfor _, p := range powers {\n\t\twg.Add(1)\n\t\tgo func(v int) {\n\t\t\tdefer wg.Done()\n\t\t\tif v > 0 {\n\t\t\t\tch <- v * v\n\t\t\t}\n\t\t}(p)\n\t}\n\twg.Wait()\n\tclose(ch)\n\ttotal := 0\n\tfor val := range ch {\n\t\ttotal += val\n\t}\n\treturn total\n}\n"
+      },
+      "evaluation": {
+        "mode": "function_tests",
+        "language": "go",
+        "entry_file": "main.go",
+        "fn_name": "AggregatePokedexBatch",
+        "run_cases": [
+          {
+            "name": "sum_sq",
+            "sent": "AggregatePokedexBatch([]int{2, -4, 3})",
+            "expected": "13",
+            "args": [
+              [
+                2,
+                -4,
+                3
+              ]
+            ]
+          }
+        ],
+        "submit_cases": [
+          {
+            "name": "empty",
+            "sent": "AggregatePokedexBatch([]int{})",
+            "expected": "0",
+            "args": [
+              []
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "spellbook_cards": [
+    {
+      "slug": "go-c1-intro",
+      "title": "Go Main, Functions & Math",
+      "category": "Basics",
+      "summary_md": "Put `package main` first, write `name type`, keep `{` on same line, and remove unused imports.",
+      "code_snippet": "func Add(a, b int) int { return a + b }",
+      "chapter_number": 1,
+      "language": "go",
+      "order_index": 10
+    },
+    {
+      "slug": "go-c2-vars",
+      "title": "Go :=, Zero Values & Sprintf",
+      "category": "Basics",
+      "summary_md": "Create locals via `x := val`, format with `fmt.Sprintf`, clean via `strings.TrimSpace`.",
+      "code_snippet": "msg := fmt.Sprintf(\"%s: %d\", name, n)",
+      "chapter_number": 2,
+      "language": "go",
+      "order_index": 20
+    },
+    {
+      "slug": "go-c3-if-switch",
+      "title": "Go If, Multi-Return & Switch",
+      "category": "Control Flow",
+      "summary_md": "Write paren-free `if`, return `(val, ok)` pairs, discard with `_`, and use break-free `switch`.",
+      "code_snippet": "switch k { case \"a\", \"b\": return 10 }",
+      "chapter_number": 3,
+      "language": "go",
+      "order_index": 30
+    },
+    {
+      "slug": "go-c4-loops",
+      "title": "Go Universal for Loops",
+      "category": "Loops",
+      "summary_md": "Use `for i := 0; i < n; i++`, while-style `for cond {}`, and standalone `i++`.",
+      "code_snippet": "for n > 0 { n-- }",
+      "chapter_number": 4,
+      "language": "go",
+      "order_index": 40
+    },
+    {
+      "slug": "go-c5-slices",
+      "title": "Go Slices, append & copy",
+      "category": "Collections",
+      "summary_md": "Grow with `xs = append(xs, v)`, loop `for _, x := range xs`, and clone via `make`+`copy`.",
+      "code_snippet": "dst := make([]int, len(src)); copy(dst, src)",
+      "chapter_number": 5,
+      "language": "go",
+      "order_index": 50
+    },
+    {
+      "slug": "go-c6-maps",
+      "title": "Go Maps, make & Comma-OK",
+      "category": "Collections",
+      "summary_md": "Initialize maps with `make(...)`, inspect existence with `v, ok := m[k]`, and sort keys when ordering.",
+      "code_snippet": "m := make(map[string]int)\nif v, ok := m[k]; ok { return v }",
+      "chapter_number": 6,
+      "language": "go",
+      "order_index": 60
+    },
+    {
+      "slug": "go-c7-structs",
+      "title": "Go Structs & *T Pointer Receivers",
+      "category": "Types",
+      "summary_md": "Group fields in `type Pet struct`, export via Capitals, and mutate state with `(p *Pet)` receivers.",
+      "code_snippet": "func (w *Wallet) Add(n int) { w.Coins += n }",
+      "chapter_number": 7,
+      "language": "go",
+      "order_index": 70
+    },
+    {
+      "slug": "go-c8-pointers",
+      "title": "Go Pointers (&x, *p, != nil)",
+      "category": "Memory",
+      "summary_md": "Take address `&x`, guard `p != nil`, dereference `*p`, and pass slices/maps directly without `*`.",
+      "code_snippet": "if p != nil { *p += delta }",
+      "chapter_number": 8,
+      "language": "go",
+      "order_index": 80
+    },
+    {
+      "slug": "go-c9-errors",
+      "title": "Go Errors (val, err) & defer",
+      "category": "Reliability",
+      "summary_md": "Return `(val, err)`, check `if err != nil`, wrap with `%w`, and schedule cleanup with `defer`.",
+      "code_snippet": "if err != nil { return 0, fmt.Errorf(\"parse: %w\", err) }",
+      "chapter_number": 9,
+      "language": "go",
+      "order_index": 90
+    },
+    {
+      "slug": "go-c10-interfaces",
+      "title": "Go Implicit Interfaces & Stringer",
+      "category": "Design",
+      "summary_md": "Keep interfaces tiny (`1–2` methods); structs satisfy them automatically whenever signatures match.",
+      "code_snippet": "type Speaker interface { Speak() string }",
+      "chapter_number": 10,
+      "language": "go",
+      "order_index": 100
+    },
+    {
+      "slug": "go-c11-json",
+      "title": "Go encoding/json & Struct Tags",
+      "category": "Data",
+      "summary_md": "Export fields (`Capitalized`), map keys with `` `json:\"key\"` ``, hide secrets via `` `json:\"-\"` ``, pass `&out` cleanly.",
+      "code_snippet": "Name string `json:\"name\"`\nPin string `json:\"-\"`",
+      "chapter_number": 11,
+      "language": "go",
+      "order_index": 110
+    },
+    {
+      "slug": "go-c12-testing",
+      "title": "Go Boundary Guards & Table Tests",
+      "category": "Testing",
+      "summary_md": "Keep functions pure, clamp slice ends cleanly against `len(xs)`, and test bounds in tables.",
+      "code_snippet": "if k > len(xs) { k = len(xs) }",
+      "chapter_number": 12,
+      "language": "go",
+      "order_index": 120
+    },
+    {
+      "slug": "go-c13-generics",
+      "title": "Go Generics [T comparable]",
+      "category": "Generics",
+      "summary_md": "Use `[T comparable]` for `==`/maps, `[T any]` for containers, and prefer clarity over cleverness.",
+      "code_snippet": "func Has[T comparable](xs []T, v T) bool",
+      "chapter_number": 13,
+      "language": "go",
+      "order_index": 130
+    },
+    {
+      "slug": "go-c14-goroutines",
+      "title": "Goroutines, Channels & WaitGroups",
+      "category": "Concurrency",
+      "summary_md": "Call `wg.Add(1)` before `go`, `defer wg.Done()`, `wg.Wait(); close(ch)`, and protect shared writes with `Mutex`.",
+      "code_snippet": "wg.Add(1); go func(){ defer wg.Done(); ch <- v }()",
+      "chapter_number": 14,
+      "language": "go",
+      "order_index": 140
+    },
+    {
+      "slug": "go-c15-capstone",
+      "title": "Idiomatic Go Services Capstone",
+      "category": "Capstone",
+      "summary_md": "Compose comma-ok lookups, deterministic sorts, explicit errors, and race-free WaitGroup+Channel pipelines.",
+      "code_snippet": "wg.Wait(); close(ch)",
+      "chapter_number": 15,
+      "language": "go",
+      "order_index": 150
+    }
+  ],
+  "problems": [
+    {
+      "slug": "gopher-candy-jar-sum",
+      "title": "Gopher Candy Jar Sum",
+      "description": "Add `red` and `blue` candies and double the total if BOTH are strictly `> 0`.",
+      "difficulty": "easy",
+      "topic": "Go Intro",
+      "chapter_number": 1,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Check `red > 0 && blue > 0`."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(1)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function candySum(red, blue) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def candySum(self, red, blue):\n        return 0\n",
+        "java": "class Solution {\n    public int candySum(int red, int blue) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function candySum(red, blue) {\n  const s = red + blue;\n  return red > 0 && blue > 0 ? s * 2 : s;\n}\n",
+        "python": "class Solution:\n    def candySum(self, red, blue):\n        s = red + blue\n        return s * 2 if red > 0 and blue > 0 else s\n",
+        "java": "class Solution {\n    public int candySum(int red, int blue) {\n        int s = red + blue;\n        return (red > 0 && blue > 0) ? s * 2 : s;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "red = 3, blue = 4",
+          "expected_output": "14",
+          "is_sample": true
+        },
+        {
+          "input": "red = 0, blue = 5",
+          "expected_output": "5",
+          "is_sample": true
+        },
+        {
+          "input": "red = 1, blue = 1",
+          "expected_output": "4",
+          "is_sample": false
+        },
+        {
+          "input": "red = 0, blue = 0",
+          "expected_output": "0",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "exact-change-coins-count",
+      "title": "Exact Change Coins Count",
+      "description": "Return total coins (`quarters * 25 + dimes * 10 + nickels * 5`).",
+      "difficulty": "easy",
+      "topic": "Go Intro",
+      "chapter_number": 1,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Sum `q*25 + d*10 + n*5`."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(1)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function centsTotal(q, d, n) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def centsTotal(self, q, d, n):\n        return 0\n",
+        "java": "class Solution {\n    public int centsTotal(int q, int d, int n) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function centsTotal(q, d, n) {\n  return q * 25 + d * 10 + n * 5;\n}\n",
+        "python": "class Solution:\n    def centsTotal(self, q, d, n):\n        return q * 25 + d * 10 + n * 5\n",
+        "java": "class Solution {\n    public int centsTotal(int q, int d, int n) {\n        return q * 25 + d * 10 + n * 5;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "q = 2, d = 1, n = 1",
+          "expected_output": "65",
+          "is_sample": true
+        },
+        {
+          "input": "q = 0, d = 3, n = 0",
+          "expected_output": "30",
+          "is_sample": true
+        },
+        {
+          "input": "q = 4, d = 0, n = 0",
+          "expected_output": "100",
+          "is_sample": false
+        },
+        {
+          "input": "q = 0, d = 0, n = 0",
+          "expected_output": "0",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "count-word-occurrences-clean",
+      "title": "Count Word Occurrences Clean",
+      "description": "Return how many non-empty space-separated words appear inside `sentence`.",
+      "difficulty": "easy",
+      "topic": ":= & Types",
+      "chapter_number": 2,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Trim first, then split on whitespace runs `\\s+`!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function wordCount(sentence) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def wordCount(self, sentence):\n        return 0\n",
+        "java": "class Solution {\n    public int wordCount(String sentence) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function wordCount(sentence) {\n  const t = sentence.trim();\n  return t ? t.split(/\\s+/).length : 0;\n}\n",
+        "python": "class Solution:\n    def wordCount(self, sentence):\n        return len(sentence.split())\n",
+        "java": "class Solution {\n    public int wordCount(String sentence) {\n        String t = sentence.trim();\n        return t.isEmpty() ? 0 : t.split(\"\\\\s+\").length;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "sentence = \"  hello go   world \"",
+          "expected_output": "3",
+          "is_sample": true
+        },
+        {
+          "input": "sentence = \"   \"",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "sentence = \"one\"",
+          "expected_output": "1",
+          "is_sample": false
+        },
+        {
+          "input": "sentence = \"a b c d\"",
+          "expected_output": "4",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "check-starts-with-prefix",
+      "title": "Check Starts With Prefix",
+      "description": "Return `true` if `word` starts with `prefix` cleanly (case-sensitive).",
+      "difficulty": "easy",
+      "topic": ":= & Types",
+      "chapter_number": 2,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Use built-in `.startsWith` / `.startswith` / `strings.HasPrefix`."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function hasPrefix(word, prefix) {\n  return false;\n}\n",
+        "python": "class Solution:\n    def hasPrefix(self, word, prefix):\n        return False\n",
+        "java": "class Solution {\n    public boolean hasPrefix(String word, String prefix) {\n        return false;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function hasPrefix(word, prefix) {\n  return word.startsWith(prefix);\n}\n",
+        "python": "class Solution:\n    def hasPrefix(self, word, prefix):\n        return word.startswith(prefix)\n",
+        "java": "class Solution {\n    public boolean hasPrefix(String word, String prefix) {\n        return word.startsWith(prefix);\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "word = \"gopher\", prefix = \"go\"",
+          "expected_output": "true",
+          "is_sample": true
+        },
+        {
+          "input": "word = \"python\", prefix = \"go\"",
+          "expected_output": "false",
+          "is_sample": true
+        },
+        {
+          "input": "word = \"hi\", prefix = \"hello\"",
+          "expected_output": "false",
+          "is_sample": false
+        },
+        {
+          "input": "word = \"abc\", prefix = \"\"",
+          "expected_output": "true",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "factorial-product-loop",
+      "title": "Factorial Product Loop",
+      "description": "Return factorial `1 * 2 * ... * n` for `0 <= n <= 12` (`1` for `n = 0`).",
+      "difficulty": "easy",
+      "topic": "For Loops",
+      "chapter_number": 4,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Start accumulator at `1`!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function factorial(n) {\n  return 1;\n}\n",
+        "python": "class Solution:\n    def factorial(self, n):\n        return 1\n",
+        "java": "class Solution {\n    public int factorial(int n) {\n        return 1;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function factorial(n) {\n  let r = 1; for (let i = 2; i <= n; i++) r *= i; return r;\n}\n",
+        "python": "class Solution:\n    def factorial(self, n):\n        r = 1\n        for i in range(2, n + 1): r *= i\n        return r\n",
+        "java": "class Solution {\n    public int factorial(int n) {\n        int r = 1; for (int i = 2; i <= n; i++) r *= i; return r;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "n = 5",
+          "expected_output": "120",
+          "is_sample": true
+        },
+        {
+          "input": "n = 0",
+          "expected_output": "1",
+          "is_sample": true
+        },
+        {
+          "input": "n = 1",
+          "expected_output": "1",
+          "is_sample": false
+        },
+        {
+          "input": "n = 4",
+          "expected_output": "24",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "fibonacci-sequence-nth",
+      "title": "Fibonacci Sequence Nth",
+      "description": "Return `F(n)` where `F(0)=0, F(1)=1, F(n)=F(n-1)+F(n-2)`.",
+      "difficulty": "easy",
+      "topic": "For Loops",
+      "chapter_number": 4,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Keep two moving numbers `a` and `b` in one loop!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function fib(n) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def fib(self, n):\n        return 0\n",
+        "java": "class Solution {\n    public int fib(int n) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function fib(n) {\n  if (n <= 1) return Math.max(0, n); let a = 0, b = 1;\n  for (let i = 2; i <= n; i++) { const c = a + b; a = b; b = c; }\n  return b;\n}\n",
+        "python": "class Solution:\n    def fib(self, n):\n        if n <= 1: return max(0, n)\n        a, b = 0, 1\n        for _ in range(2, n + 1): a, b = b, a + b\n        return b\n",
+        "java": "class Solution {\n    public int fib(int n) {\n        if (n <= 1) return Math.max(0, n); int a = 0, b = 1;\n        for (int i = 2; i <= n; i++) { int c = a + b; a = b; b = c; }\n        return b;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "n = 6",
+          "expected_output": "8",
+          "is_sample": true
+        },
+        {
+          "input": "n = 0",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "n = 1",
+          "expected_output": "1",
+          "is_sample": false
+        },
+        {
+          "input": "n = 7",
+          "expected_output": "13",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "sum-slice-excluding-max",
+      "title": "Sum Slice Excluding Max",
+      "description": "Return sum of all elements in `nums`, MINUS the maximum element once (`0` if `len < 2`).",
+      "difficulty": "easy",
+      "topic": "Slices",
+      "chapter_number": 5,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Subtract `max` only ONCE!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function sumWithoutMax(nums) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def sumWithoutMax(self, nums):\n        return 0\n",
+        "java": "class Solution {\n    public int sumWithoutMax(int[] nums) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function sumWithoutMax(nums) {\n  if (nums.length < 2) return 0;\n  return nums.reduce((a, b) => a + b, 0) - Math.max(...nums);\n}\n",
+        "python": "class Solution:\n    def sumWithoutMax(self, nums):\n        return 0 if len(nums) < 2 else sum(nums) - max(nums)\n",
+        "java": "class Solution {\n    public int sumWithoutMax(int[] nums) {\n        if (nums.length < 2) return 0;\n        int s = 0, mx = nums[0]; for (int x : nums) { s += x; if (x > mx) mx = x; }\n        return s - mx;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [1, 5, 3, 5]",
+          "expected_output": "9",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [7]",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "nums = []",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [10, 2]",
+          "expected_output": "2",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "array-contains-target",
+      "title": "Array Contains Target",
+      "description": "Return `true` if `target` appears anywhere inside `nums`.",
+      "difficulty": "easy",
+      "topic": "Slices",
+      "chapter_number": 5,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Scan once and return `true` immediately when found!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function containsNum(nums, target) {\n  return false;\n}\n",
+        "python": "class Solution:\n    def containsNum(self, nums, target):\n        return False\n",
+        "java": "class Solution {\n    public boolean containsNum(int[] nums, int target) {\n        return false;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function containsNum(nums, target) {\n  return nums.includes(target);\n}\n",
+        "python": "class Solution:\n    def containsNum(self, nums, target):\n        return target in nums\n",
+        "java": "class Solution {\n    public boolean containsNum(int[] nums, int target) {\n        for (int x : nums) if (x == target) return true; return false;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [4, 8, 12], target = 8",
+          "expected_output": "true",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [1, 2], target = 9",
+          "expected_output": "false",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [], target = 0",
+          "expected_output": "false",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [7], target = 7",
+          "expected_output": "true",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "count-strictly-increasing-steps",
+      "title": "Count Strictly Increasing Steps",
+      "description": "Return length of longest strictly increasing contiguous streak (`0` if empty).",
+      "difficulty": "easy",
+      "topic": "Structs",
+      "chapter_number": 7,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Reset `cur = 1` whenever `nums[i] <= nums[i-1]`."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function longestRise(nums) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def longestRise(self, nums):\n        return 0\n",
+        "java": "class Solution {\n    public int longestRise(int[] nums) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function longestRise(nums) {\n  if (!nums.length) return 0; let cur = 1, best = 1;\n  for (let i = 1; i < nums.length; i++) { cur = nums[i] > nums[i - 1] ? cur + 1 : 1; best = Math.max(best, cur); }\n  return best;\n}\n",
+        "python": "class Solution:\n    def longestRise(self, nums):\n        if not nums: return 0\n        cur = best = 1\n        for i in range(1, len(nums)):\n            cur = cur + 1 if nums[i] > nums[i - 1] else 1\n            best = max(best, cur)\n        return best\n",
+        "java": "class Solution {\n    public int longestRise(int[] nums) {\n        if (nums.length == 0) return 0; int cur = 1, best = 1;\n        for (int i = 1; i < nums.length; i++) { cur = (nums[i] > nums[i - 1]) ? cur + 1 : 1; best = Math.max(best, cur); }\n        return best;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [1, 3, 5, 4, 7]",
+          "expected_output": "3",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [2, 2, 2]",
+          "expected_output": "1",
+          "is_sample": true
+        },
+        {
+          "input": "nums = []",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [10]",
+          "expected_output": "1",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "difference-first-and-last",
+      "title": "Difference First And Last",
+      "description": "Return absolute difference `Math.abs(nums[0] - nums[len-1])` (`0` if empty).",
+      "difficulty": "easy",
+      "topic": "Structs",
+      "chapter_number": 7,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Guard empty list first, then subtract first and last!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function endGap(nums) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def endGap(self, nums):\n        return 0\n",
+        "java": "class Solution {\n    public int endGap(int[] nums) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function endGap(nums) {\n  return !nums.length ? 0 : Math.abs(nums[0] - nums[nums.length - 1]);\n}\n",
+        "python": "class Solution:\n    def endGap(self, nums):\n        return 0 if not nums else abs(nums[0] - nums[-1])\n",
+        "java": "class Solution {\n    public int endGap(int[] nums) {\n        return nums.length == 0 ? 0 : Math.abs(nums[0] - nums[nums.length - 1]);\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [12, 3, 5]",
+          "expected_output": "7",
+          "is_sample": true
+        },
+        {
+          "input": "nums = []",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [9]",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [2, 10]",
+          "expected_output": "8",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "two-sorted-lists-unique-union",
+      "title": "Two Sorted Lists Unique Union",
+      "description": "Return sorted unique integers appearing in EITHER `a` or `b`.",
+      "difficulty": "easy",
+      "topic": "Pointers",
+      "chapter_number": 8,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Put all elements into a Set/TreeSet and sort!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n log n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function unionSorted(a, b) {\n  return [];\n}\n",
+        "python": "class Solution:\n    def unionSorted(self, a, b):\n        return []\n",
+        "java": "class Solution {\n    public int[] unionSorted(int[] a, int[] b) {\n        return new int[0];\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function unionSorted(a, b) {\n  return [...new Set([...a, ...b])].sort((x, y) => x - y);\n}\n",
+        "python": "class Solution:\n    def unionSorted(self, a, b):\n        return sorted(set(a) | set(b))\n",
+        "java": "class Solution {\n    public int[] unionSorted(int[] a, int[] b) {\n        Set<Integer> s = new TreeSet<>();\n        for (int x : a) s.add(x); for (int y : b) s.add(y);\n        return s.stream().mapToInt(i -> i).toArray();\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "a = [1, 3], b = [2, 3, 4]",
+          "expected_output": "[1, 2, 3, 4]",
+          "is_sample": true
+        },
+        {
+          "input": "a = [], b = [5, 5]",
+          "expected_output": "[5]",
+          "is_sample": true
+        },
+        {
+          "input": "a = [], b = []",
+          "expected_output": "[]",
+          "is_sample": false
+        },
+        {
+          "input": "a = [2], b = [1]",
+          "expected_output": "[1, 2]",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "count-odd-values-in-array",
+      "title": "Count Odd Values In Array",
+      "description": "Count integers in `nums` that are odd (`x % 2 != 0`).",
+      "difficulty": "easy",
+      "topic": "Pointers",
+      "chapter_number": 8,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Use `x % 2 != 0` so negative odds work too!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function countOdds(nums) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def countOdds(self, nums):\n        return 0\n",
+        "java": "class Solution {\n    public int countOdds(int[] nums) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function countOdds(nums) {\n  return nums.filter((x) => x % 2 !== 0).length;\n}\n",
+        "python": "class Solution:\n    def countOdds(self, nums):\n        return sum(1 for x in nums if x % 2 != 0)\n",
+        "java": "class Solution {\n    public int countOdds(int[] nums) {\n        int c = 0; for (int x : nums) if (x % 2 != 0) c++; return c;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [1, 2, 3, 4, 5]",
+          "expected_output": "3",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [2, 4]",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "nums = []",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [-3, 7]",
+          "expected_output": "2",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "replace-all-negatives-with-zero-count",
+      "title": "Replace All Negatives With Zero Count",
+      "description": "Count how many items in `nums` are `< 0` OR `> 100`.",
+      "difficulty": "easy",
+      "topic": "Go Interfaces",
+      "chapter_number": 10,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "`0` and `100` are inside `[0, 100]`."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function countOutOfRange(nums) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def countOutOfRange(self, nums):\n        return 0\n",
+        "java": "class Solution {\n    public int countOutOfRange(int[] nums) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function countOutOfRange(nums) {\n  return nums.filter((x) => x < 0 || x > 100).length;\n}\n",
+        "python": "class Solution:\n    def countOutOfRange(self, nums):\n        return sum(1 for x in nums if x < 0 or x > 100)\n",
+        "java": "class Solution {\n    public int countOutOfRange(int[] nums) {\n        int c = 0; for (int x : nums) if (x < 0 || x > 100) c++; return c;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [-1, 50, 105, 0, 100]",
+          "expected_output": "2",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [10, 20]",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "nums = []",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [101]",
+          "expected_output": "1",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "alternating-sign-sum",
+      "title": "Alternating Sign Sum",
+      "description": "Compute `nums[0] - nums[1] + nums[2] - nums[3] ...` (`0` if empty).",
+      "difficulty": "easy",
+      "topic": "Go Interfaces",
+      "chapter_number": 10,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Add on even index, subtract on odd index!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function altSum(nums) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def altSum(self, nums):\n        return 0\n",
+        "java": "class Solution {\n    public int altSum(int[] nums) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function altSum(nums) {\n  let s = 0; for (let i = 0; i < nums.length; i++) s += i % 2 === 0 ? nums[i] : -nums[i]; return s;\n}\n",
+        "python": "class Solution:\n    def altSum(self, nums):\n        return sum(x if i % 2 == 0 else -x for i, x in enumerate(nums))\n",
+        "java": "class Solution {\n    public int altSum(int[] nums) {\n        int s = 0; for (int i = 0; i < nums.length; i++) s += (i % 2 == 0) ? nums[i] : -nums[i]; return s;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [10, 3, 5, 2]",
+          "expected_output": "10",
+          "is_sample": true
+        },
+        {
+          "input": "nums = []",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [7]",
+          "expected_output": "7",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [4, 9]",
+          "expected_output": "-5",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "merge-two-intervals-overlap-check",
+      "title": "Merge Two Intervals Overlap Check",
+      "description": "Return `true` if closed interval `[a1, a2]` overlaps `[b1, b2]` (`a1 <= a2`, `b1 <= b2`).",
+      "difficulty": "easy",
+      "topic": "encoding/json",
+      "chapter_number": 11,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Two ranges `[a1, a2]` and `[b1, b2]` overlap when `a1 <= b2 && b1 <= a2`!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(1)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function intervalsOverlap(a1, a2, b1, b2) {\n  return false;\n}\n",
+        "python": "class Solution:\n    def intervalsOverlap(self, a1, a2, b1, b2):\n        return False\n",
+        "java": "class Solution {\n    public boolean intervalsOverlap(int a1, int a2, int b1, int b2) {\n        return false;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function intervalsOverlap(a1, a2, b1, b2) {\n  return a1 <= b2 && b1 <= a2;\n}\n",
+        "python": "class Solution:\n    def intervalsOverlap(self, a1, a2, b1, b2):\n        return a1 <= b2 and b1 <= a2\n",
+        "java": "class Solution {\n    public boolean intervalsOverlap(int a1, int a2, int b1, int b2) {\n        return a1 <= b2 && b1 <= a2;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "a1 = 1, a2 = 5, b1 = 3, b2 = 8",
+          "expected_output": "true",
+          "is_sample": true
+        },
+        {
+          "input": "a1 = 1, a2 = 3, b1 = 4, b2 = 6",
+          "expected_output": "false",
+          "is_sample": true
+        },
+        {
+          "input": "a1 = 1, a2 = 3, b1 = 3, b2 = 5",
+          "expected_output": "true",
+          "is_sample": false
+        },
+        {
+          "input": "a1 = 5, a2 = 7, b1 = 1, b2 = 4",
+          "expected_output": "false",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "check-power-of-two",
+      "title": "Check Power Of Two",
+      "description": "Return `true` if `n > 0` is an exact power of 2 (`1, 2, 4, 8, ...`).",
+      "difficulty": "easy",
+      "topic": "encoding/json",
+      "chapter_number": 11,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Guard `n > 0`, then divide by 2 repeatedly OR check `n & (n - 1) == 0`!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(1)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function isPow2(n) {\n  return false;\n}\n",
+        "python": "class Solution:\n    def isPow2(self, n):\n        return False\n",
+        "java": "class Solution {\n    public boolean isPow2(int n) {\n        return false;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function isPow2(n) {\n  return n > 0 && (n & (n - 1)) === 0;\n}\n",
+        "python": "class Solution:\n    def isPow2(self, n):\n        return n > 0 and (n & (n - 1)) == 0\n",
+        "java": "class Solution {\n    public boolean isPow2(int n) {\n        return n > 0 && (n & (n - 1)) == 0;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "n = 16",
+          "expected_output": "true",
+          "is_sample": true
+        },
+        {
+          "input": "n = 12",
+          "expected_output": "false",
+          "is_sample": true
+        },
+        {
+          "input": "n = 1",
+          "expected_output": "true",
+          "is_sample": false
+        },
+        {
+          "input": "n = 0",
+          "expected_output": "false",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "kth-largest-distinct-score",
+      "title": "Kth Largest Distinct Score",
+      "description": "Return the `k`-th largest distinct value in `nums` (`k >= 1`), or `-1` if fewer than `k` distinct values.",
+      "difficulty": "medium",
+      "topic": "Go Generics",
+      "chapter_number": 13,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Deduplicate, sort descending, return `u[k - 1]`."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n log n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function kthDistinctMax(nums, k) {\n  return -1;\n}\n",
+        "python": "class Solution:\n    def kthDistinctMax(self, nums, k):\n        return -1\n",
+        "java": "class Solution {\n    public int kthDistinctMax(int[] nums, int k) {\n        return -1;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function kthDistinctMax(nums, k) {\n  const u = [...new Set(nums)].sort((a, b) => b - a);\n  return k >= 1 && k <= u.length ? u[k - 1] : -1;\n}\n",
+        "python": "class Solution:\n    def kthDistinctMax(self, nums, k):\n        u = sorted(set(nums), reverse=True)\n        return u[k - 1] if 1 <= k <= len(u) else -1\n",
+        "java": "class Solution {\n    public int kthDistinctMax(int[] nums, int k) {\n        TreeSet<Integer> s = new TreeSet<>(Collections.reverseOrder());\n        for (int n : nums) s.add(n);\n        if (k < 1 || k > s.size()) return -1;\n        Iterator<Integer> it = s.iterator(); int r = -1;\n        for (int i = 0; i < k; i++) r = it.next(); return r;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [3, 2, 1, 5, 6, 4], k = 2",
+          "expected_output": "5",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [2, 2], k = 2",
+          "expected_output": "-1",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [9, 7, 9], k = 1",
+          "expected_output": "9",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [], k = 1",
+          "expected_output": "-1",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "smallest-missing-positive-int",
+      "title": "Smallest Missing Positive Int",
+      "description": "Find the smallest positive integer (`>= 1`) missing from array `nums`.",
+      "difficulty": "medium",
+      "topic": "Go Generics",
+      "chapter_number": 13,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Check `1, 2, 3...` upward inside a Set!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function firstMissingPos(nums) {\n  return 1;\n}\n",
+        "python": "class Solution:\n    def firstMissingPos(self, nums):\n        return 1\n",
+        "java": "class Solution {\n    public int firstMissingPos(int[] nums) {\n        return 1;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function firstMissingPos(nums) {\n  const s = new Set(nums);\n  let k = 1; while (s.has(k)) k++; return k;\n}\n",
+        "python": "class Solution:\n    def firstMissingPos(self, nums):\n        s = set(nums)\n        k = 1\n        while k in s: k += 1\n        return k\n",
+        "java": "class Solution {\n    public int firstMissingPos(int[] nums) {\n        Set<Integer> s = new HashSet<>(); for (int n : nums) s.add(n);\n        int k = 1; while (s.contains(k)) k++; return k;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [1, 2, 0]",
+          "expected_output": "3",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [3, 4, -1, 1]",
+          "expected_output": "2",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [7, 8, 9]",
+          "expected_output": "1",
+          "is_sample": false
+        },
+        {
+          "input": "nums = []",
+          "expected_output": "1",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "pivot-equilibrium-index",
+      "title": "Pivot Equilibrium Index",
+      "description": "Return leftmost index `i` where sum of elements left of `i` equals sum right of `i`, or `-1`.",
+      "difficulty": "medium",
+      "topic": "Goroutines & Channels",
+      "chapter_number": 14,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Compute total sum first, then walk left keeping `leftSum`!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function pivotIndex(nums) {\n  return -1;\n}\n",
+        "python": "class Solution:\n    def pivotIndex(self, nums):\n        return -1\n",
+        "java": "class Solution {\n    public int pivotIndex(int[] nums) {\n        return -1;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function pivotIndex(nums) {\n  const tot = nums.reduce((a, b) => a + b, 0); let left = 0;\n  for (let i = 0; i < nums.length; i++) { if (left === tot - left - nums[i]) return i; left += nums[i]; }\n  return -1;\n}\n",
+        "python": "class Solution:\n    def pivotIndex(self, nums):\n        tot, left = sum(nums), 0\n        for i, x in enumerate(nums):\n            if left == tot - left - x: return i\n            left += x\n        return -1\n",
+        "java": "class Solution {\n    public int pivotIndex(int[] nums) {\n        int tot = 0; for (int x : nums) tot += x; int left = 0;\n        for (int i = 0; i < nums.length; i++) { if (left == tot - left - nums[i]) return i; left += nums[i]; }\n        return -1;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [1, 7, 3, 6, 5, 6]",
+          "expected_output": "3",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [1, 2, 3]",
+          "expected_output": "-1",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [2, 1, -1]",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "nums = []",
+          "expected_output": "-1",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "squares-of-sorted-numbers",
+      "title": "Squares Of Sorted Numbers",
+      "description": "Given sorted `nums` (possibly containing negatives), return squares sorted ascending.",
+      "difficulty": "easy",
+      "topic": "Goroutines & Channels",
+      "chapter_number": 14,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Square each integer then sort!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n log n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function sortedSquares(nums) {\n  return [];\n}\n",
+        "python": "class Solution:\n    def sortedSquares(self, nums):\n        return []\n",
+        "java": "class Solution {\n    public int[] sortedSquares(int[] nums) {\n        return new int[0];\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function sortedSquares(nums) {\n  return nums.map((x) => x * x).sort((a, b) => a - b);\n}\n",
+        "python": "class Solution:\n    def sortedSquares(self, nums):\n        return sorted(x * x for x in nums)\n",
+        "java": "class Solution {\n    public int[] sortedSquares(int[] nums) {\n        return Arrays.stream(nums).map(x -> x * x).sorted().toArray();\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [-4, -1, 0, 3, 10]",
+          "expected_output": "[0, 1, 9, 16, 100]",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [-7, -3, 2]",
+          "expected_output": "[4, 9, 49]",
+          "is_sample": true
+        },
+        {
+          "input": "nums = []",
+          "expected_output": "[]",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [5]",
+          "expected_output": "[25]",
+          "is_sample": false
+        }
+      ]
+    }
+  ],
+  "chapters_summary": [
+    {
+      "chapter_number": 1,
+      "title": "Say Hi With Go (package main & Println)",
+      "topic_tag": "Go Intro",
+      "est_minutes": 15
+    },
+    {
+      "chapter_number": 2,
+      "title": "Magic := Boxes & Zero Values",
+      "topic_tag": ":= & Types",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 3,
+      "title": "Decisions, Guard Clauses & Stage 1",
+      "topic_tag": "If & Multiple Returns",
+      "est_minutes": 18
+    },
+    {
+      "chapter_number": 4,
+      "title": "Go Has Only ONE Loop Keyword (for)",
+      "topic_tag": "For Loops",
+      "est_minutes": 15
+    },
+    {
+      "chapter_number": 5,
+      "title": "Growing Shelves (Slices & range)",
+      "topic_tag": "Slices",
+      "est_minutes": 17
+    },
+    {
+      "chapter_number": 6,
+      "title": "Name-Tag Maps (map & comma-ok)",
+      "topic_tag": "Go Maps",
+      "est_minutes": 18
+    },
+    {
+      "chapter_number": 7,
+      "title": "Cards & Actions (Structs & Methods)",
+      "topic_tag": "Structs",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 8,
+      "title": "Pointers Are Spare Keys (& and *)",
+      "topic_tag": "Pointers",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 9,
+      "title": "Friendly Errors & Cleanup (error & defer)",
+      "topic_tag": "Errors & defer",
+      "est_minutes": 18
+    },
+    {
+      "chapter_number": 10,
+      "title": "Small Rules (Implicit Interfaces)",
+      "topic_tag": "Go Interfaces",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 11,
+      "title": "JSON Data Bags & Struct Tags",
+      "topic_tag": "encoding/json",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 12,
+      "title": "Testing Like a Gopher (Table Checks)",
+      "topic_tag": "Table Tests",
+      "est_minutes": 18
+    },
+    {
+      "chapter_number": 13,
+      "title": "One Helper For Any Type (Go Generics [T])",
+      "topic_tag": "Go Generics",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 14,
+      "title": "Team Helpers & Mail Chutes (Goroutines & Channels)",
+      "topic_tag": "Goroutines & Channels",
+      "est_minutes": 17
+    },
+    {
+      "chapter_number": 15,
+      "title": "Grand Finale: Go Mini Pokedex Service",
+      "topic_tag": "Go Capstone",
+      "est_minutes": 20
+    }
+  ]
+}

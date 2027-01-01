@@ -10,6 +10,7 @@ export type CareerItem = {
   skills?: string[];
   image?: string;
   description?: string;
+  link?: string;
 };
 
 type Props = {
@@ -24,7 +25,7 @@ export function CareerExplorer({ title, careers, onCareerClick, onExploreAllClic
     <section className="space-y-4">
       <div className="flex items-center justify-between gap-4">
         <h2 className="font-display text-section-title font-bold">{title}</h2>
-        <Button variant="link" onClick={onExploreAllClick} className="text-primary font-semibold p-0 text-meta shrink-0">
+        <Button variant="link" onClick={onExploreAllClick} className="min-h-11 text-primary font-semibold px-1 text-meta shrink-0">
           Explore all <ArrowRight className="w-3.5 h-3.5 ml-1" />
         </Button>
       </div>

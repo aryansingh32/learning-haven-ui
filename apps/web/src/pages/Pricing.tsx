@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/services/api.svc";
 import { useApiQuery } from "@/hooks/useApi";
 import { useAuth } from "@/context/AuthContext";
+import { usePageCms } from "@/hooks/usePageCms";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
@@ -59,6 +60,18 @@ export default function Pricing() {
   const [couponApplied, setCouponApplied] = useState<any>(null);
   const [couponLoading, setCouponLoading] = useState(false);
   const { isPaid, entitlements } = useEntitlements();
+  const { content: pricingCms } = usePageCms("pricing_and_billing", {
+    heroTitle: "Simple pricing. Serious results.",
+    heroSubtitle:
+      "Master DSA, build real systems, and get interview-ready. Subscribe for the whole catalogue, or buy a single course outright.",
+    singleCourseHeading: "Only need one course?",
+    guarantees: [
+      "7-day money-back guarantee",
+      "Cancel anytime",
+      "Secure payments via Razorpay",
+    ],
+    faqs,
+  });
   const reduce = useReducedMotion();
   const pageRef = useRef<HTMLDivElement>(null);
 
@@ -270,16 +283,13 @@ export default function Pricing() {
           data-pricing-hero
           className="mb-5 font-display text-4xl font-extrabold tracking-tight sm:text-5xl md:text-6xl"
         >
-          Simple pricing.
-          <br />
-          <span className="text-spectrum-purple">Serious results.</span>
+          {pricingCms.heroTitle}
         </h1>
         <p
           data-pricing-hero
           className="mx-auto max-w-2xl text-base text-muted-foreground sm:text-xl"
         >
-          Master DSA, build real systems, and get interview-ready. Subscribe for the whole
-          catalogue, or buy a single course outright.
+          {pricingCms.heroSubtitle}
         </p>
       </div>
 
@@ -566,7 +576,7 @@ export default function Pricing() {
           <div className="flex items-start gap-3">
             <BookOpen className="mt-0.5 h-5 w-5 shrink-0 text-primary" />
             <div>
-              <h2 className="font-display text-lg font-bold">Only need one course?</h2>
+              <h2 className="font-display text-lg font-bold">{pricingCms.singleCourseHeading}</h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 Buy any priced course on its own and keep lifetime access to it. No subscription needed.
               </p>
@@ -583,22 +593,21 @@ export default function Pricing() {
 
       {/* Guarantee */}
       <div className="relative z-10 mx-auto mt-10 flex max-w-3xl flex-wrap items-center justify-center gap-x-6 gap-y-3 text-sm text-muted-foreground">
-        <span className="inline-flex items-center gap-2">
-          <Shield className="h-4 w-4 text-success-text" /> 7-day money-back guarantee
-        </span>
-        <span className="inline-flex items-center gap-2">
-          <Sparkles className="h-4 w-4 text-primary" /> Cancel anytime
-        </span>
-        <span className="inline-flex items-center gap-2">
-          <Check className="h-4 w-4 text-primary" /> Secure payments via Razorpay
-        </span>
+        {(pricingCms.guarantees || []).map((line, i) => {
+          const Icon = i === 0 ? Shield : i === 1 ? Sparkles : Check;
+          return (
+            <span key={line} className="inline-flex items-center gap-2">
+              <Icon className={cn("h-4 w-4", i === 0 ? "text-success-text" : "text-primary")} /> {line}
+            </span>
+          );
+        })}
       </div>
 
       {/* FAQ */}
       <div className="relative z-10 mx-auto mb-16 mt-24 max-w-3xl">
         <h2 className="mb-10 text-center font-display text-3xl font-bold">Frequently asked questions</h2>
         <div className="space-y-3">
-          {faqs.map((faq, idx) => (
+          {(pricingCms.faqs || []).map((faq, idx) => (
             <div key={idx} className="overflow-hidden rounded-2xl border border-border bg-card">
               <button
                 onClick={() => setOpenFaq(openFaq === idx ? null : idx)}

@@ -1,0 +1,1551 @@
+{
+  "schema_version": "2.0-class5-split-challenge",
+  "course": {
+    "slug": "python-zero-to-production",
+    "title": "Python: From First Line to Mini Apps",
+    "subtitle": "Learn Python with clear Class-5 stories, coin-jar pictures, and instant mini coding challenges.",
+    "description": "Build a friendly RoboPet & Snack Shop step by step across 15 bite-sized chapters, 45 interactive coding lessons, and 20 fun coding puzzles.",
+    "difficulty_level": "beginner",
+    "estimated_hours": 18,
+    "is_premium": false,
+    "is_published": true,
+    "program_slug": "python-cli-service-builder",
+    "theme": "RoboPet & Snack Shop Arcade"
+  },
+  "apprenticeship_program": {
+    "slug": "python-cli-service-builder",
+    "title": "RoboPet & Snack Shop Python Builder",
+    "short_tagline": "Build a friendly RoboPet greeter, coin counter, snack counter, quiz board, and mini shop in Python.",
+    "description": "Five playful Python stages growing from printing greetings and counting coins up to lists, name-tag bags, and a complete RoboPet Mini Shop.",
+    "difficulty_level": "beginner",
+    "duration_days": 30,
+    "tech_stack": [
+      "Python 3.12",
+      "Boxes & Math",
+      "If-Else & Loops",
+      "Lists & Dicts",
+      "Mini Shop"
+    ],
+    "what_you_build": "A friendly RoboPet & Snack Shop helper in Python.",
+    "what_you_learn": "Printing, variables, math, if-else gates, loops, functions, lists, dicts, error guards, and classes.",
+    "product_contract": "Clean beginner Python functions tested with real inputs and helpful error clues."
+  },
+  "build_stages": [
+    {
+      "stage_number": 1,
+      "title": "RoboPet Gatekeeper & Greeting Banner",
+      "difficulty": "easy",
+      "instructions": "Write `greet_pet(pet_name, age)` returning `\"Hello Pip! Ready at age 5!\"` style text, plus `can_play(energy, asleep)` returning `True` ONLY when `not asleep and energy >= 10`.",
+      "code_example": "def greet_pet(pet_name, age):\n    return f\"Hello {pet_name}! Ready at age {age}!\"",
+      "hints": [
+        "Use an f-string in greet_pet.",
+        "Return `False` whenever `asleep` is True or `energy < 10`."
+      ],
+      "test_command": "stage_1",
+      "docker_test_image": "python:3.13-slim",
+      "timeout_seconds": 30,
+      "expected_exit_code": 0,
+      "estimated_minutes": 10,
+      "starter_files": {
+        "main.py": "def greet_pet(pet_name, age):\n    return \"\"\n\ndef can_play(energy, asleep):\n    return False\n"
+      },
+      "solution_files": {
+        "main.py": "def greet_pet(pet_name, age):\n    return f\"Hello {pet_name}! Ready at age {age}!\"\n\ndef can_play(energy, asleep):\n    return (not asleep) and energy >= 10\n"
+      },
+      "evaluation": {
+        "mode": "function_tests",
+        "language": "python",
+        "entry_file": "main.py",
+        "run_cases": [
+          {
+            "name": "greet_pip",
+            "sent": "greet_pet(\"Pip\", 5)",
+            "expected": "Hello Pip! Ready at age 5!",
+            "call_expr": "greet_pet(\"Pip\", 5)"
+          },
+          {
+            "name": "play_awake",
+            "sent": "can_play(15, False)",
+            "expected": "true",
+            "call_expr": "can_play(15, False)"
+          }
+        ],
+        "submit_cases": [
+          {
+            "name": "play_asleep",
+            "sent": "can_play(50, True)",
+            "expected": "false",
+            "call_expr": "can_play(50, True)"
+          },
+          {
+            "name": "play_tired",
+            "sent": "can_play(5, False)",
+            "expected": "false",
+            "call_expr": "can_play(5, False)"
+          }
+        ]
+      }
+    },
+    {
+      "stage_number": 2,
+      "title": "Snack Shop Coin Calculator",
+      "difficulty": "easy",
+      "instructions": "Build `bulk_cost(price, count, discount=0)`: calculate `price * count - discount` cleanly (never below `0`).",
+      "code_example": "bulk_cost(10, 3, 5)  # -> 25",
+      "hints": [
+        "Calculate raw total `price * count`.",
+        "Clamp to `0` if discount is bigger than total."
+      ],
+      "test_command": "stage_2",
+      "docker_test_image": "python:3.13-slim",
+      "timeout_seconds": 30,
+      "expected_exit_code": 0,
+      "estimated_minutes": 12,
+      "starter_files": {
+        "main.py": "def bulk_cost(price, count, discount=0):\n    return 0\n"
+      },
+      "solution_files": {
+        "main.py": "def bulk_cost(price, count, discount=0):\n    return max(0, price * count - discount)\n"
+      },
+      "evaluation": {
+        "mode": "function_tests",
+        "language": "python",
+        "entry_file": "main.py",
+        "fn_name": "bulk_cost",
+        "run_cases": [
+          {
+            "name": "no_disc",
+            "sent": "bulk_cost(8, 3)",
+            "expected": "24",
+            "args": [
+              8,
+              3
+            ]
+          },
+          {
+            "name": "with_disc",
+            "sent": "bulk_cost(8, 3, 4)",
+            "expected": "20",
+            "args": [
+              8,
+              3,
+              4
+            ]
+          }
+        ],
+        "submit_cases": [
+          {
+            "name": "clamp_zero",
+            "sent": "bulk_cost(5, 1, 20)",
+            "expected": "0",
+            "args": [
+              5,
+              1,
+              20
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "stage_number": 3,
+      "title": "Inventory Bag Price Tally",
+      "difficulty": "easy",
+      "instructions": "Finish `bag_value(catalog, items)`: given a price dictionary `catalog` and a list of picked item names `items` (ignoring unknown items), return total coin value.",
+      "code_example": "bag_value({\"apple\": 5}, [\"apple\", \"apple\"])  # -> 10",
+      "hints": [
+        "Loop `for name in items:`.",
+        "Add `catalog.get(name, 0)` to `total`."
+      ],
+      "test_command": "stage_3",
+      "docker_test_image": "python:3.13-slim",
+      "timeout_seconds": 30,
+      "expected_exit_code": 0,
+      "estimated_minutes": 15,
+      "starter_files": {
+        "main.py": "def bag_value(catalog, items):\n    return 0\n"
+      },
+      "solution_files": {
+        "main.py": "def bag_value(catalog, items):\n    total = 0\n    for name in items:\n        total += catalog.get(name, 0)\n    return total\n"
+      },
+      "evaluation": {
+        "mode": "function_tests",
+        "language": "python",
+        "entry_file": "main.py",
+        "fn_name": "bag_value",
+        "run_cases": [
+          {
+            "name": "bag_sum",
+            "sent": "bag_value({\"apple\": 5, \"bone\": 12}, [\"apple\", \"bone\", \"apple\"])",
+            "expected": "22",
+            "args": [
+              {
+                "apple": 5,
+                "bone": 12
+              },
+              [
+                "apple",
+                "bone",
+                "apple"
+              ]
+            ]
+          }
+        ],
+        "submit_cases": [
+          {
+            "name": "unknown_skipped",
+            "sent": "bag_value({\"apple\": 5}, [\"rock\", \"apple\"])",
+            "expected": "5",
+            "args": [
+              {
+                "apple": 5
+              },
+              [
+                "rock",
+                "apple"
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "stage_number": 4,
+      "title": "RoboPet Class With Energy Guard",
+      "difficulty": "medium",
+      "instructions": "Build `class RoboPet` with `name` and `energy` (default `10`). Give it `feed(boost)` returning updated `self.energy` (clamped at max `100`), and `safe_parse_boost(text)` converting text like `\"15\"` cleanly or returning `0` on bad text.",
+      "code_example": "pet = RoboPet(\"Pip\", 10)\npet.feed(5)  # -> 15",
+      "hints": [
+        "Remember `def __init__(self, name, energy=10):`.",
+        "Use `try: ... except ValueError: return 0`."
+      ],
+      "test_command": "stage_4",
+      "docker_test_image": "python:3.13-slim",
+      "timeout_seconds": 30,
+      "expected_exit_code": 0,
+      "estimated_minutes": 15,
+      "starter_files": {
+        "main.py": "class RoboPet:\n    def __init__(self, name, energy=10):\n        self.name = name\n        self.energy = energy\n\n    def feed(self, boost):\n        return self.energy\n\ndef safe_parse_boost(text):\n    return 0\n"
+      },
+      "solution_files": {
+        "main.py": "class RoboPet:\n    def __init__(self, name, energy=10):\n        self.name = name\n        self.energy = energy\n\n    def feed(self, boost):\n        self.energy = min(100, self.energy + max(0, boost))\n        return self.energy\n\ndef safe_parse_boost(text):\n    try:\n        val = int(str(text).strip())\n        return val if val > 0 else 0\n    except ValueError:\n        return 0\n"
+      },
+      "evaluation": {
+        "mode": "function_tests",
+        "language": "python",
+        "entry_file": "main.py",
+        "run_cases": [
+          {
+            "name": "feed_clamp",
+            "sent": "RoboPet(\"Pip\", 95).feed(20)",
+            "expected": "100",
+            "call_expr": "RoboPet(\"Pip\", 95).feed(20)"
+          },
+          {
+            "name": "parse_good",
+            "sent": "safe_parse_boost(\" 15 \")",
+            "expected": "15",
+            "call_expr": "safe_parse_boost(\" 15 \")"
+          }
+        ],
+        "submit_cases": [
+          {
+            "name": "parse_bad",
+            "sent": "safe_parse_boost(\"oops\")",
+            "expected": "0",
+            "call_expr": "safe_parse_boost(\"oops\")"
+          }
+        ]
+      }
+    },
+    {
+      "stage_number": 5,
+      "title": "RoboPet Mini Shop Checkout Engine",
+      "difficulty": "medium",
+      "instructions": "Combine everything into `process_shop_order(catalog, raw_items)`: parse `raw_items` strings like `\"bone:2\"` and `\"badline\"`, skip malformed entries safely, add up prices for known catalog items, and return the total integer bill!",
+      "code_example": "process_shop_order({\"bone\": 10}, [\"bone:2\", \"broken\"])  # -> 20",
+      "hints": [
+        "Split each entry on `:`; skip if not 2 parts.",
+        "Parse quantity safely with `try/except ValueError` and ignore `qty <= 0`."
+      ],
+      "test_command": "stage_5",
+      "docker_test_image": "python:3.13-slim",
+      "timeout_seconds": 30,
+      "expected_exit_code": 0,
+      "estimated_minutes": 15,
+      "starter_files": {
+        "main.py": "def process_shop_order(catalog, raw_items):\n    return 0\n"
+      },
+      "solution_files": {
+        "main.py": "def process_shop_order(catalog, raw_items):\n    total = 0\n    for entry in raw_items:\n        parts = str(entry).strip().split(\":\")\n        if len(parts) != 2:\n            continue\n        name = parts[0].strip()\n        try:\n            qty = int(parts[1].strip())\n        except ValueError:\n            continue\n        if qty > 0:\n            total += catalog.get(name, 0) * qty\n    return total\n"
+      },
+      "evaluation": {
+        "mode": "function_tests",
+        "language": "python",
+        "entry_file": "main.py",
+        "fn_name": "process_shop_order",
+        "run_cases": [
+          {
+            "name": "valid_and_bad",
+            "sent": "process_shop_order({\"bone\": 10, \"ball\": 5}, [\"bone:2\", \"oops\", \"ball:abc\", \"ball:3\"])",
+            "expected": "35",
+            "args": [
+              {
+                "bone": 10,
+                "ball": 5
+              },
+              [
+                "bone:2",
+                "oops",
+                "ball:abc",
+                "ball:3"
+              ]
+            ]
+          }
+        ],
+        "submit_cases": [
+          {
+            "name": "neg_qty_ignored",
+            "sent": "process_shop_order({\"bone\": 10}, [\"bone:-2\", \"bone:1\"])",
+            "expected": "10",
+            "args": [
+              {
+                "bone": 10
+              },
+              [
+                "bone:-2",
+                "bone:1"
+              ]
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "spellbook_cards": [
+    {
+      "slug": "py-c1-print-math",
+      "title": "print() & Quick Math",
+      "category": "Basics",
+      "summary_md": "Use `print()` to show words inside quotes `\"...\"`, numbers without quotes, and commas `,` to join them cleanly.",
+      "code_snippet": "print(\"Score:\", 10 + 5)",
+      "chapter_number": 1,
+      "language": "python",
+      "order_index": 10
+    },
+    {
+      "slug": "py-c2-variables-fstrings",
+      "title": "Variables & f-Strings",
+      "category": "Basics",
+      "summary_md": "Store values with `name = value`, update with `+=`, and format nicely using `f\"Hi {name}!\"`.",
+      "code_snippet": "coins = 10\ncoins += 5\nprint(f\"Total: {coins}\")",
+      "chapter_number": 2,
+      "language": "python",
+      "order_index": 20
+    },
+    {
+      "slug": "py-c3-if-elif-else",
+      "title": "Decision Gates (if / elif / else)",
+      "category": "Control Flow",
+      "summary_md": "Compare values with `==`, `>=`, `<`, indent actions 4 spaces, and combine checks with `and` / `or`.",
+      "code_snippet": "if coins >= 50:\n    print(\"Gold!\")\nelif coins >= 20:\n    print(\"Silver!\")\nelse:\n    print(\"Keep going!\")",
+      "chapter_number": 3,
+      "language": "python",
+      "order_index": 30
+    },
+    {
+      "slug": "py-c4-for-loops",
+      "title": "For Loops & Accumulators",
+      "category": "Loops",
+      "summary_md": "Repeat clean steps with `for x in range(1, n + 1):` and keep totals in a variable created before the loop.",
+      "code_snippet": "total = 0\nfor i in range(1, 6):\n    total += i",
+      "chapter_number": 4,
+      "language": "python",
+      "order_index": 40
+    },
+    {
+      "slug": "py-c5-while-loops",
+      "title": "While Loops & Stopping Rules",
+      "category": "Loops",
+      "summary_md": "Repeat unknown turns with `while rule:` and ALWAYS update your variable inside so it stops cleanly.",
+      "code_snippet": "while coins >= 5:\n    coins -= 5\n    treats += 1",
+      "chapter_number": 5,
+      "language": "python",
+      "order_index": 50
+    },
+    {
+      "slug": "py-c6-functions",
+      "title": "Functions, return & Defaults",
+      "category": "Functions",
+      "summary_md": "Build reusable helpers with `def fn(arg, opt=10):`, hand answers back via `return`, and guard edge cases.",
+      "code_snippet": "def checkout(p, q, off=0):\n    return max(0, p * q - off)",
+      "chapter_number": 6,
+      "language": "python",
+      "order_index": 60
+    },
+    {
+      "slug": "py-c7-lists",
+      "title": "Lists, Indexing & Safe Copy",
+      "category": "Collections",
+      "summary_md": "Index from `0` (or `-1` for end), loop via `for x in xs:`, and clone safely with `list(xs)`.",
+      "code_snippet": "copy = list(bag)\ncopy.append(\"star\")",
+      "chapter_number": 7,
+      "language": "python",
+      "order_index": 70
+    },
+    {
+      "slug": "py-c8-strings",
+      "title": "String Cleaning & Slicing",
+      "category": "Strings",
+      "summary_md": "Clean user input with `.strip().lower()`, cut slices with `s[0:3]`, and split text with `.split()`.",
+      "code_snippet": "name, score = \"Pip:45\".split(\":\")\nprint(int(score))",
+      "chapter_number": 8,
+      "language": "python",
+      "order_index": 80
+    },
+    {
+      "slug": "py-c9-dicts",
+      "title": "Dictionaries & .get()",
+      "category": "Collections",
+      "summary_md": "Look up named keys safely via `d.get(k, 0)`, tally with `+ 1`, and loop `(k, v)` pairs using `d.items()`.",
+      "code_snippet": "counts[k] = counts.get(k, 0) + 1",
+      "chapter_number": 9,
+      "language": "python",
+      "order_index": 90
+    },
+    {
+      "slug": "py-c10-sets-tuples",
+      "title": "Sets & Locked Tuples",
+      "category": "Collections",
+      "summary_md": "Count uniques with `set(xs)`, subtract sets cleanly (`a - b`), and lock fixed pairs with `(x, y)`.",
+      "code_snippet": "unique_count = len(set(items))",
+      "chapter_number": 10,
+      "language": "python",
+      "order_index": 100
+    },
+    {
+      "slug": "py-c11-try-except",
+      "title": "Safe Error Handling (try / except)",
+      "category": "Reliability",
+      "summary_md": "Catch expected problems cleanly with `except ValueError:` and isolate bad items inside loops.",
+      "code_snippet": "try:\n    val = int(text)\nexcept ValueError:\n    val = 0",
+      "chapter_number": 11,
+      "language": "python",
+      "order_index": 110
+    },
+    {
+      "slug": "py-c12-classes",
+      "title": "Classes, Objects & Methods",
+      "category": "OOP",
+      "summary_md": "Create templates with `class Name:`, initialize via `__init__(self, ...)`, and protect state in methods.",
+      "code_snippet": "class Pet:\n    def __init__(self, name):\n        self.name = name",
+      "chapter_number": 12,
+      "language": "python",
+      "order_index": 120
+    },
+    {
+      "slug": "py-c13-comprehensions",
+      "title": "List Shortcuts & sorted()",
+      "category": "Pythonic Code",
+      "summary_md": "Transform `[f(x) for x in xs]`, filter `[x for x in xs if ok]`, and rank with `sorted(xs, reverse=True)`.",
+      "code_snippet": "top = sorted([x * 2 for x in nums if x > 0], reverse=True)",
+      "chapter_number": 13,
+      "language": "python",
+      "order_index": 130
+    },
+    {
+      "slug": "py-c14-testing-edges",
+      "title": "Edge Cases & assert Checks",
+      "category": "Quality",
+      "summary_md": "Guard `[]`, `0`, and bounds first, and guard assumptions using `assert`.",
+      "code_snippet": "assert clamp(-5) == 0\nassert clamp(150) == 100",
+      "chapter_number": 14,
+      "language": "python",
+      "order_index": 140
+    },
+    {
+      "slug": "py-c15-capstone",
+      "title": "Mini App Engineering Pipeline",
+      "category": "Capstone",
+      "summary_md": "Parse messy inputs safely, look up prices via dicts, isolate bad lines, and compose clean helpers.",
+      "code_snippet": "total += menu.get(item, 0) * qty",
+      "chapter_number": 15,
+      "language": "python",
+      "order_index": 150
+    }
+  ],
+  "problems": [
+    {
+      "slug": "robopet-double-coins",
+      "title": "RoboPet Double Coins",
+      "description": "Return twice the number of collected coins (`coins * 2`).\n\n**Example:** See sample test cases in the editor.",
+      "difficulty": "easy",
+      "topic": "Printing & Math",
+      "chapter_number": 1,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Multiply `coins` by `2`."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(1)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function doubleCoins(coins) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def doubleCoins(self, coins):\n        return 0\n",
+        "java": "class Solution {\n    public int doubleCoins(int coins) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function doubleCoins(coins) {\n  return coins * 2;\n}\n",
+        "python": "class Solution:\n    def doubleCoins(self, coins):\n        return coins * 2\n",
+        "java": "class Solution {\n    public int doubleCoins(int coins) {\n        return coins * 2;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "coins = 5",
+          "expected_output": "10",
+          "is_sample": true
+        },
+        {
+          "input": "coins = 12",
+          "expected_output": "24",
+          "is_sample": true
+        },
+        {
+          "input": "coins = 0",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "coins = 100",
+          "expected_output": "200",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "snack-pack-share",
+      "title": "Snack Pack Share",
+      "description": "Given `slices` and `friends`, return how many slices are LEFT OVER after sharing equally.\n\n**Example:** See sample test cases in the editor.",
+      "difficulty": "easy",
+      "topic": "Printing & Math",
+      "chapter_number": 1,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Use the remainder `%` operator."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(1)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function leftoverSlices(slices, friends) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def leftoverSlices(self, slices, friends):\n        return 0\n",
+        "java": "class Solution {\n    public int leftoverSlices(int slices, int friends) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function leftoverSlices(slices, friends) {\n  return slices % friends;\n}\n",
+        "python": "class Solution:\n    def leftoverSlices(self, slices, friends):\n        return slices % friends\n",
+        "java": "class Solution {\n    public int leftoverSlices(int slices, int friends) {\n        return slices % friends;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "slices = 10, friends = 3",
+          "expected_output": "1",
+          "is_sample": true
+        },
+        {
+          "input": "slices = 12, friends = 4",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "slices = 7, friends = 5",
+          "expected_output": "2",
+          "is_sample": false
+        },
+        {
+          "input": "slices = 25, friends = 6",
+          "expected_output": "1",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "piggy-bank-update",
+      "title": "Piggy Bank Update",
+      "description": "Start with `saved` coins, add `gift`, subtract `spent`, and return the final balance.\n\n**Example:** See sample test cases in the editor.",
+      "difficulty": "easy",
+      "topic": "Variables",
+      "chapter_number": 2,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Compute `saved + gift - spent`."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(1)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function piggyTotal(saved, gift, spent) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def piggyTotal(self, saved, gift, spent):\n        return 0\n",
+        "java": "class Solution {\n    public int piggyTotal(int saved, int gift, int spent) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function piggyTotal(saved, gift, spent) {\n  return saved + gift - spent;\n}\n",
+        "python": "class Solution:\n    def piggyTotal(self, saved, gift, spent):\n        return saved + gift - spent\n",
+        "java": "class Solution {\n    public int piggyTotal(int saved, int gift, int spent) {\n        return saved + gift - spent;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "saved = 20, gift = 15, spent = 5",
+          "expected_output": "30",
+          "is_sample": true
+        },
+        {
+          "input": "saved = 10, gift = 0, spent = 4",
+          "expected_output": "6",
+          "is_sample": true
+        },
+        {
+          "input": "saved = 50, gift = 25, spent = 75",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "saved = 100, gift = 1, spent = 10",
+          "expected_output": "91",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "star-sticker-converter",
+      "title": "Star Sticker Converter",
+      "description": "Each gold sticker equals `5` points and each silver equals `2`. Return total points.\n\n**Example:** See sample test cases in the editor.",
+      "difficulty": "easy",
+      "topic": "Variables",
+      "chapter_number": 2,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Multiply `gold * 5` plus `silver * 2`."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(1)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function stickerPoints(gold, silver) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def stickerPoints(self, gold, silver):\n        return 0\n",
+        "java": "class Solution {\n    public int stickerPoints(int gold, int silver) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function stickerPoints(gold, silver) {\n  return gold * 5 + silver * 2;\n}\n",
+        "python": "class Solution:\n    def stickerPoints(self, gold, silver):\n        return gold * 5 + silver * 2\n",
+        "java": "class Solution {\n    public int stickerPoints(int gold, int silver) {\n        return gold * 5 + silver * 2;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "gold = 2, silver = 3",
+          "expected_output": "16",
+          "is_sample": true
+        },
+        {
+          "input": "gold = 0, silver = 4",
+          "expected_output": "8",
+          "is_sample": true
+        },
+        {
+          "input": "gold = 10, silver = 0",
+          "expected_output": "50",
+          "is_sample": false
+        },
+        {
+          "input": "gold = 1, silver = 1",
+          "expected_output": "7",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "sum-of-first-n-steps",
+      "title": "Sum of First N Steps",
+      "description": "Return the sum `1 + 2 + ... + n`. If `n <= 0`, return `0`.\n\n**Example:** See sample test cases in the editor.",
+      "difficulty": "easy",
+      "topic": "For Loops",
+      "chapter_number": 4,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Loop from `1` up to `n` inclusive."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function sumSteps(n) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def sumSteps(self, n):\n        return 0\n",
+        "java": "class Solution {\n    public int sumSteps(int n) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function sumSteps(n) {\n  let t = 0;\n  for (let i = 1; i <= n; i++) t += i;\n  return t;\n}\n",
+        "python": "class Solution:\n    def sumSteps(self, n):\n        t = 0\n        for i in range(1, n + 1):\n            t += i\n        return t\n",
+        "java": "class Solution {\n    public int sumSteps(int n) {\n        int t = 0;\n        for (int i = 1; i <= n; i++) t += i;\n        return t;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "n = 4",
+          "expected_output": "10",
+          "is_sample": true
+        },
+        {
+          "input": "n = 1",
+          "expected_output": "1",
+          "is_sample": true
+        },
+        {
+          "input": "n = 0",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "n = 10",
+          "expected_output": "55",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "count-even-tickets",
+      "title": "Count Even Tickets",
+      "description": "Count how many numbers between `1` and `n` (inclusive) are even.\n\n**Example:** See sample test cases in the editor.",
+      "difficulty": "easy",
+      "topic": "For Loops",
+      "chapter_number": 4,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Check `i % 2 == 0`."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function countEvens(n) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def countEvens(self, n):\n        return 0\n",
+        "java": "class Solution {\n    public int countEvens(int n) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function countEvens(n) {\n  let c = 0;\n  for (let i = 1; i <= n; i++) if (i % 2 === 0) c++;\n  return c;\n}\n",
+        "python": "class Solution:\n    def countEvens(self, n):\n        return sum(1 for i in range(1, n + 1) if i % 2 == 0)\n",
+        "java": "class Solution {\n    public int countEvens(int n) {\n        int c = 0;\n        for (int i = 1; i <= n; i++) if (i % 2 == 0) c++;\n        return c;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "n = 6",
+          "expected_output": "3",
+          "is_sample": true
+        },
+        {
+          "input": "n = 5",
+          "expected_output": "2",
+          "is_sample": true
+        },
+        {
+          "input": "n = 1",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "n = 10",
+          "expected_output": "5",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "rocket-battery-halves",
+      "title": "Rocket Battery Halves",
+      "description": "Count how many times you can halve `power` (integer division by `2`) while `power > 1`.\n\n**Example:** See sample test cases in the editor.",
+      "difficulty": "easy",
+      "topic": "While Loops",
+      "chapter_number": 5,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Use `while power > 1:` and divide by 2 each turn."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function halveSteps(power) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def halveSteps(self, power):\n        return 0\n",
+        "java": "class Solution {\n    public int halveSteps(int power) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function halveSteps(power) {\n  let s = 0;\n  while (power > 1) { power = Math.floor(power / 2); s++; }\n  return s;\n}\n",
+        "python": "class Solution:\n    def halveSteps(self, power):\n        s = 0\n        while power > 1:\n            power //= 2\n            s += 1\n        return s\n",
+        "java": "class Solution {\n    public int halveSteps(int power) {\n        int s = 0;\n        while (power > 1) { power /= 2; s++; }\n        return s;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "power = 8",
+          "expected_output": "3",
+          "is_sample": true
+        },
+        {
+          "input": "power = 1",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "power = 16",
+          "expected_output": "4",
+          "is_sample": false
+        },
+        {
+          "input": "power = 5",
+          "expected_output": "2",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "coins-to-reach-goal",
+      "title": "Coins To Reach Goal",
+      "description": "Start at `0` coins, earn `daily` per day. Return minimum days to have `>= goal` coins.\n\n**Example:** See sample test cases in the editor.",
+      "difficulty": "easy",
+      "topic": "While Loops",
+      "chapter_number": 5,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Keep adding `daily` while `sum < goal`."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function daysToGoal(goal, daily) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def daysToGoal(self, goal, daily):\n        return 0\n",
+        "java": "class Solution {\n    public int daysToGoal(int goal, int daily) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function daysToGoal(goal, daily) {\n  let sum = 0, d = 0;\n  while (sum < goal) { sum += daily; d++; }\n  return d;\n}\n",
+        "python": "class Solution:\n    def daysToGoal(self, goal, daily):\n        s, d = 0, 0\n        while s < goal:\n            s += daily\n            d += 1\n        return d\n",
+        "java": "class Solution {\n    public int daysToGoal(int goal, int daily) {\n        int s = 0, d = 0;\n        while (s < goal) { s += daily; d++; }\n        return d;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "goal = 15, daily = 5",
+          "expected_output": "3",
+          "is_sample": true
+        },
+        {
+          "input": "goal = 16, daily = 5",
+          "expected_output": "4",
+          "is_sample": true
+        },
+        {
+          "input": "goal = 0, daily = 5",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "goal = 25, daily = 10",
+          "expected_output": "3",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "find-biggest-snack-score",
+      "title": "Find Biggest Snack Score",
+      "description": "Return the largest integer in non-empty list `nums`.\n\n**Example:** See sample test cases in the editor.",
+      "difficulty": "easy",
+      "topic": "Lists",
+      "chapter_number": 7,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Start `best` at `nums[0]`, not `0` (in case all values are negative)!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function maxScore(nums) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def maxScore(self, nums):\n        return 0\n",
+        "java": "class Solution {\n    public int maxScore(int[] nums) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function maxScore(nums) {\n  let best = nums[0];\n  for (const x of nums) if (x > best) best = x;\n  return best;\n}\n",
+        "python": "class Solution:\n    def maxScore(self, nums):\n        return max(nums)\n",
+        "java": "class Solution {\n    public int maxScore(int[] nums) {\n        int best = nums[0];\n        for (int x : nums) if (x > best) best = x;\n        return best;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [4, 12, 9]",
+          "expected_output": "12",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [-5, -1, -8]",
+          "expected_output": "-1",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [42]",
+          "expected_output": "42",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [1, 2, 3, 2]",
+          "expected_output": "3",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "count-target-toy",
+      "title": "Count Target Toy",
+      "description": "Return how many times `target` appears inside list `nums`.\n\n**Example:** See sample test cases in the editor.",
+      "difficulty": "easy",
+      "topic": "Lists",
+      "chapter_number": 7,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Walk every element and increase `count` when equal to `target`."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function countTarget(nums, target) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def countTarget(self, nums, target):\n        return 0\n",
+        "java": "class Solution {\n    public int countTarget(int[] nums, int target) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function countTarget(nums, target) {\n  let c = 0;\n  for (const x of nums) if (x === target) c++;\n  return c;\n}\n",
+        "python": "class Solution:\n    def countTarget(self, nums, target):\n        return sum(1 for x in nums if x == target)\n",
+        "java": "class Solution {\n    public int countTarget(int[] nums, int target) {\n        int c = 0;\n        for (int x : nums) if (x == target) c++;\n        return c;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [2, 5, 2, 7, 2], target = 2",
+          "expected_output": "3",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [1, 3, 4], target = 9",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [], target = 1",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [7, 7], target = 7",
+          "expected_output": "2",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "count-vowels-in-pet-name",
+      "title": "Count Vowels In Pet Name",
+      "description": "Return how many vowels (`a, e, i, o, u`, case-insensitive) sit inside `word`.\n\n**Example:** See sample test cases in the editor.",
+      "difficulty": "easy",
+      "topic": "Strings",
+      "chapter_number": 8,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Convert `word` to lowercase first!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function countVowels(word) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def countVowels(self, word):\n        return 0\n",
+        "java": "class Solution {\n    public int countVowels(String word) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function countVowels(word) {\n  let c = 0;\n  for (const ch of word.toLowerCase()) if (\"aeiou\".includes(ch)) c++;\n  return c;\n}\n",
+        "python": "class Solution:\n    def countVowels(self, word):\n        return sum(1 for ch in word.lower() if ch in \"aeiou\")\n",
+        "java": "class Solution {\n    public int countVowels(String word) {\n        int c = 0;\n        for (char ch : word.toLowerCase().toCharArray()) if (\"aeiou\".indexOf(ch) >= 0) c++;\n        return c;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "word = \"RoboPet\"",
+          "expected_output": "3",
+          "is_sample": true
+        },
+        {
+          "input": "word = \"Pip\"",
+          "expected_output": "1",
+          "is_sample": true
+        },
+        {
+          "input": "word = \"sky\"",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "word = \"AEIOU\"",
+          "expected_output": "5",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "palindrome-pet-word",
+      "title": "Palindrome Pet Word",
+      "description": "Return `true` if `word` reads the same backwards after lowercasing, else `false`.\n\n**Example:** See sample test cases in the editor.",
+      "difficulty": "easy",
+      "topic": "Strings",
+      "chapter_number": 8,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Lowercase `word` before comparing with its reversed copy."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function isMirrorWord(word) {\n  return false;\n}\n",
+        "python": "class Solution:\n    def isMirrorWord(self, word):\n        return False\n",
+        "java": "class Solution {\n    public boolean isMirrorWord(String word) {\n        return false;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function isMirrorWord(word) {\n  const s = word.toLowerCase();\n  return s === s.split(\"\").reverse().join(\"\");\n}\n",
+        "python": "class Solution:\n    def isMirrorWord(self, word):\n        s = word.lower()\n        return s == s[::-1]\n",
+        "java": "class Solution {\n    public boolean isMirrorWord(String word) {\n        String s = word.toLowerCase();\n        return s.equals(new StringBuilder(s).reverse().toString());\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "word = \"Pip\"",
+          "expected_output": "true",
+          "is_sample": true
+        },
+        {
+          "input": "word = \"Robo\"",
+          "expected_output": "false",
+          "is_sample": true
+        },
+        {
+          "input": "word = \"level\"",
+          "expected_output": "true",
+          "is_sample": false
+        },
+        {
+          "input": "word = \"a\"",
+          "expected_output": "true",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "count-unique-numbers",
+      "title": "Count Unique Numbers",
+      "description": "Return how many distinct numbers appear in `nums`.\n\n**Example:** See sample test cases in the editor.",
+      "difficulty": "easy",
+      "topic": "Sets & Tuples",
+      "chapter_number": 10,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "A Set removes duplicate items automatically."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function countUnique(nums) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def countUnique(self, nums):\n        return 0\n",
+        "java": "class Solution {\n    public int countUnique(int[] nums) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function countUnique(nums) {\n  return new Set(nums).size;\n}\n",
+        "python": "class Solution:\n    def countUnique(self, nums):\n        return len(set(nums))\n",
+        "java": "class Solution {\n    public int countUnique(int[] nums) {\n        Set<Integer> s = new HashSet<>();\n        for (int n : nums) s.add(n);\n        return s.size();\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [1, 2, 2, 3, 1]",
+          "expected_output": "3",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [5, 5, 5]",
+          "expected_output": "1",
+          "is_sample": true
+        },
+        {
+          "input": "nums = []",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [9, 8, 7]",
+          "expected_output": "3",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "has-duplicate-drops",
+      "title": "Has Duplicate Drops",
+      "description": "Return `true` if ANY number repeats inside `nums`, otherwise `false`.\n\n**Example:** See sample test cases in the editor.",
+      "difficulty": "easy",
+      "topic": "Sets & Tuples",
+      "chapter_number": 10,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Compare `set` size with original list length!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function hasRepeat(nums) {\n  return false;\n}\n",
+        "python": "class Solution:\n    def hasRepeat(self, nums):\n        return False\n",
+        "java": "class Solution {\n    public boolean hasRepeat(int[] nums) {\n        return false;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function hasRepeat(nums) {\n  return new Set(nums).size < nums.length;\n}\n",
+        "python": "class Solution:\n    def hasRepeat(self, nums):\n        return len(set(nums)) < len(nums)\n",
+        "java": "class Solution {\n    public boolean hasRepeat(int[] nums) {\n        Set<Integer> s = new HashSet<>();\n        for (int n : nums) if (!s.add(n)) return true;\n        return false;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [1, 3, 1]",
+          "expected_output": "true",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [1, 2, 3]",
+          "expected_output": "false",
+          "is_sample": true
+        },
+        {
+          "input": "nums = []",
+          "expected_output": "false",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [8, 8]",
+          "expected_output": "true",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "safe-average-per-kid",
+      "title": "Safe Average Per Kid",
+      "description": "Divide `total` coins by `kids` using whole-number division. If `kids <= 0`, return `0` safely.\n\n**Example:** See sample test cases in the editor.",
+      "difficulty": "easy",
+      "topic": "Error Handling",
+      "chapter_number": 11,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Check `kids <= 0` BEFORE dividing!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(1)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function safeShare(total, kids) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def safeShare(self, total, kids):\n        return 0\n",
+        "java": "class Solution {\n    public int safeShare(int total, int kids) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function safeShare(total, kids) {\n  return kids <= 0 ? 0 : Math.floor(total / kids);\n}\n",
+        "python": "class Solution:\n    def safeShare(self, total, kids):\n        return 0 if kids <= 0 else total // kids\n",
+        "java": "class Solution {\n    public int safeShare(int total, int kids) {\n        return kids <= 0 ? 0 : total / kids;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "total = 25, kids = 4",
+          "expected_output": "6",
+          "is_sample": true
+        },
+        {
+          "input": "total = 25, kids = 0",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "total = 25, kids = -2",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "total = 0, kids = 3",
+          "expected_output": "0",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "count-strictly-positive-scores",
+      "title": "Count Strictly Positive Scores",
+      "description": "Return the sum of ONLY positive integers (`> 0`) in `scores`.\n\n**Example:** See sample test cases in the editor.",
+      "difficulty": "easy",
+      "topic": "Error Handling",
+      "chapter_number": 11,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Ignore numbers `<= 0`."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function sumPositive(scores) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def sumPositive(self, scores):\n        return 0\n",
+        "java": "class Solution {\n    public int sumPositive(int[] scores) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function sumPositive(scores) {\n  let s = 0;\n  for (const x of scores) if (x > 0) s += x;\n  return s;\n}\n",
+        "python": "class Solution:\n    def sumPositive(self, scores):\n        return sum(x for x in scores if x > 0)\n",
+        "java": "class Solution {\n    public int sumPositive(int[] scores) {\n        int s = 0;\n        for (int x : scores) if (x > 0) s += x;\n        return s;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "scores = [5, -3, 10, 0]",
+          "expected_output": "15",
+          "is_sample": true
+        },
+        {
+          "input": "scores = [-1, -2]",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "scores = []",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "scores = [7]",
+          "expected_output": "7",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "filter-numbers-above-limit",
+      "title": "Filter Numbers Above Limit",
+      "description": "Return a new list containing only elements from `nums` strictly greater than `limit` in order.\n\n**Example:** See sample test cases in the editor.",
+      "difficulty": "medium",
+      "topic": "List Shortcuts",
+      "chapter_number": 13,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Keep strictly `x > limit`."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function aboveLimit(nums, limit) {\n  return [];\n}\n",
+        "python": "class Solution:\n    def aboveLimit(self, nums, limit):\n        return []\n",
+        "java": "class Solution {\n    public int[] aboveLimit(int[] nums, int limit) {\n        return new int[0];\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function aboveLimit(nums, limit) {\n  return nums.filter((x) => x > limit);\n}\n",
+        "python": "class Solution:\n    def aboveLimit(self, nums, limit):\n        return [x for x in nums if x > limit]\n",
+        "java": "class Solution {\n    public int[] aboveLimit(int[] nums, int limit) {\n        List<Integer> out = new ArrayList<>();\n        for (int x : nums) if (x > limit) out.add(x);\n        return out.stream().mapToInt(i -> i).toArray();\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [2, 11, 5, 18], limit = 10",
+          "expected_output": "[11, 18]",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [1, 2], limit = 5",
+          "expected_output": "[]",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [10, 20], limit = 10",
+          "expected_output": "[20]",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [], limit = 0",
+          "expected_output": "[]",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "second-largest-score",
+      "title": "Second Largest Score",
+      "description": "Given `nums` with at least 2 distinct scores, return the SECOND largest value.\n\n**Example:** See sample test cases in the editor.",
+      "difficulty": "medium",
+      "topic": "List Shortcuts",
+      "chapter_number": 13,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Deduplicate scores first, then pick the 2nd biggest!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n log n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function secondBest(nums) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def secondBest(self, nums):\n        return 0\n",
+        "java": "class Solution {\n    public int secondBest(int[] nums) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function secondBest(nums) {\n  const u = Array.from(new Set(nums)).sort((a, b) => b - a);\n  return u[1] ?? u[0] ?? 0;\n}\n",
+        "python": "class Solution:\n    def secondBest(self, nums):\n        u = sorted(set(nums), reverse=True)\n        return u[1]\n",
+        "java": "class Solution {\n    public int secondBest(int[] nums) {\n        TreeSet<Integer> s = new TreeSet<>(Collections.reverseOrder());\n        for (int n : nums) s.add(n);\n        Iterator<Integer> it = s.iterator();\n        it.next();\n        return it.next();\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [10, 50, 20, 50]",
+          "expected_output": "20",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [4, 9]",
+          "expected_output": "4",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [1, 2, 3, 4]",
+          "expected_output": "3",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [100, 99, 100]",
+          "expected_output": "99",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "clamp-range-bounds",
+      "title": "Clamp Range Bounds",
+      "description": "Keep `val` inside `[low, high]`: return `low` if too small, `high` if too big, else `val`.\n\n**Example:** See sample test cases in the editor.",
+      "difficulty": "easy",
+      "topic": "Testing & Debugging",
+      "chapter_number": 14,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Check `< low` and `> high`!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(1)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function clampVal(val, low, high) {\n  return val;\n}\n",
+        "python": "class Solution:\n    def clampVal(self, val, low, high):\n        return val\n",
+        "java": "class Solution {\n    public int clampVal(int val, int low, int high) {\n        return val;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function clampVal(val, low, high) {\n  return Math.max(low, Math.min(high, val));\n}\n",
+        "python": "class Solution:\n    def clampVal(self, val, low, high):\n        return max(low, min(high, val))\n",
+        "java": "class Solution {\n    public int clampVal(int val, int low, int high) {\n        return Math.max(low, Math.min(high, val));\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "val = -3, low = 0, high = 10",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "val = 15, low = 0, high = 10",
+          "expected_output": "10",
+          "is_sample": true
+        },
+        {
+          "input": "val = 7, low = 0, high = 10",
+          "expected_output": "7",
+          "is_sample": false
+        },
+        {
+          "input": "val = 0, low = 0, high = 10",
+          "expected_output": "0",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "check-sorted-order",
+      "title": "Check Sorted Order",
+      "description": "Return `true` if every item in `nums` is greater than or equal to the previous one.\n\n**Example:** See sample test cases in the editor.",
+      "difficulty": "easy",
+      "topic": "Testing & Debugging",
+      "chapter_number": 14,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Compare `nums[i] < nums[i - 1]` starting at index 1."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function isSortedAsc(nums) {\n  return true;\n}\n",
+        "python": "class Solution:\n    def isSortedAsc(self, nums):\n        return True\n",
+        "java": "class Solution {\n    public boolean isSortedAsc(int[] nums) {\n        return true;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function isSortedAsc(nums) {\n  for (let i = 1; i < nums.length; i++) if (nums[i] < nums[i - 1]) return false;\n  return true;\n}\n",
+        "python": "class Solution:\n    def isSortedAsc(self, nums):\n        return all(nums[i] >= nums[i - 1] for i in range(1, len(nums)))\n",
+        "java": "class Solution {\n    public boolean isSortedAsc(int[] nums) {\n        for (int i = 1; i < nums.length; i++) if (nums[i] < nums[i - 1]) return false;\n        return true;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [1, 3, 3, 9]",
+          "expected_output": "true",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [5, 2, 8]",
+          "expected_output": "false",
+          "is_sample": true
+        },
+        {
+          "input": "nums = []",
+          "expected_output": "true",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [4]",
+          "expected_output": "true",
+          "is_sample": false
+        }
+      ]
+    }
+  ],
+  "chapters_summary": [
+    {
+      "chapter_number": 1,
+      "title": "Say Hi & Do Quick Math",
+      "topic_tag": "Printing & Math",
+      "est_minutes": 15
+    },
+    {
+      "chapter_number": 2,
+      "title": "Labelled Jars (Variables)",
+      "topic_tag": "Variables",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 3,
+      "title": "Choice Gates (If & Else)",
+      "topic_tag": "If-Else Gates",
+      "est_minutes": 18
+    },
+    {
+      "chapter_number": 4,
+      "title": "Repeat Without Typing Twice (For Loops)",
+      "topic_tag": "For Loops",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 5,
+      "title": "Keep Going Until Done (While Loops)",
+      "topic_tag": "While Loops",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 6,
+      "title": "Mini Recipe Machines (Functions)",
+      "topic_tag": "Functions",
+      "est_minutes": 18
+    },
+    {
+      "chapter_number": 7,
+      "title": "Numbered Shelves (Lists)",
+      "topic_tag": "Lists",
+      "est_minutes": 17
+    },
+    {
+      "chapter_number": 8,
+      "title": "Fun Word Tricks (Strings & Slicing)",
+      "topic_tag": "Strings",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 9,
+      "title": "Name-Tag Cubbies (Dictionaries)",
+      "topic_tag": "Dictionaries",
+      "est_minutes": 18
+    },
+    {
+      "chapter_number": 10,
+      "title": "Unique Sticker Bags (Sets & Tuples)",
+      "topic_tag": "Sets & Tuples",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 11,
+      "title": "Oops Cushions (try / except)",
+      "topic_tag": "Error Handling",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 12,
+      "title": "Pet Blueprints (Classes & Objects)",
+      "topic_tag": "Classes",
+      "est_minutes": 18
+    },
+    {
+      "chapter_number": 13,
+      "title": "Smart List Shortcuts (Comprehensions & Sorting)",
+      "topic_tag": "List Shortcuts",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 14,
+      "title": "Bug Detective (Self-Checks & Edge Cases)",
+      "topic_tag": "Testing & Debugging",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 15,
+      "title": "Grand Finale: RoboPet Mini Shop",
+      "topic_tag": "Mini App Capstone",
+      "est_minutes": 20
+    }
+  ]
+}

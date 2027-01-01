@@ -36,6 +36,7 @@ import {
 } from '@/components/catalog/catalog-utils';
 import { EmptyState, PageHeader, ProgressBar } from '@/components/shared';
 import { Skeleton } from '@/components/ui/skeleton';
+import { usePageCms } from '@/hooks/usePageCms';
 import { cn } from '@/lib/utils';
 
 type LayoutMode = 'grid' | 'list' | 'roadmap';
@@ -329,6 +330,11 @@ export default function AllPathsPage() {
     () => allCourses.reduce((sum, c) => sum + chapterCount(c), 0),
     [allCourses]
   );
+  const { content: allPathsCms } = usePageCms('all_paths', {
+    pageTitle: 'All learning paths & roadmaps',
+    pageDescription: 'Browse every guided path and chapter roadmap across the curriculum.',
+    bundlesHeading: 'Curated bundles',
+  });
 
   const openCourse = (id: string) => navigate(`/course/${id}/chapters`);
 
@@ -345,11 +351,11 @@ export default function AllPathsPage() {
         <PageHeader
           tone="learn"
           icon={<GitBranch className="h-5 w-5 text-reward-text" aria-hidden="true" />}
-          title="All learning paths & roadmaps"
+          title={allPathsCms.pageTitle}
           description={
             allCourses.length > 0
               ? `${allCourses.length} path${allCourses.length === 1 ? '' : 's'} · ${totalChapters} total chapters · Search, filter, switch layouts, and preview any chapter roadmap.`
-              : 'Browse every guided path and chapter roadmap available on Forge.'
+              : allPathsCms.pageDescription
           }
         />
       </div>
@@ -536,7 +542,7 @@ export default function AllPathsPage() {
                   key={course.id}
                   course={course}
                   index={i}
-                  onClick={() => openCourse(course.id)}
+                  onClick={() => openCourse(course.slug || course.id)}
                   className="min-w-0 max-w-none"
                   isEnrolled={enrollmentByCourseId.has(course.id)}
                 />
@@ -569,7 +575,7 @@ export default function AllPathsPage() {
                         <div className="min-w-0 flex-1 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <Link
-                              to={`/course/${course.id}/chapters`}
+                              to={`/course/${course.slug || course.id}/chapters`}
                               className="font-sans text-base font-semibold text-foreground hover:text-primary transition-colors"
                             >
                               {course.title}
@@ -628,7 +634,7 @@ export default function AllPathsPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => openCourse(course.id)}
+                          onClick={() => openCourse(course.slug || course.id)}
                           className="forge-press inline-flex min-h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-semibold text-ink-foreground hover:opacity-90 transition-opacity"
                         >
                           {enrollment ? 'Continue' : 'Open path'}
@@ -728,7 +734,7 @@ export default function AllPathsPage() {
                         </button>
                         <button
                           type="button"
-                          onClick={() => openCourse(course.id)}
+                          onClick={() => openCourse(course.slug || course.id)}
                           className="forge-press inline-flex min-h-10 items-center gap-1.5 rounded-full bg-ink px-4 text-[13px] font-semibold text-ink-foreground hover:opacity-90"
                         >
                           Open path <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { cn } from '@/lib/utils';
 
 export type Partner = { name: string; logo: string; courses: number };
@@ -9,9 +10,34 @@ type Props = {
   className?: string;
 };
 
+function PartnerLogo({ partner }: { partner: Partner }) {
+  const [imgBroken, setImgBroken] = useState(false);
+
+  if (partner.logo && !imgBroken) {
+    return (
+      <img
+        src={partner.logo}
+        alt={partner.name || 'Partner logo'}
+        loading="lazy"
+        decoding="async"
+        width={120}
+        height={28}
+        onError={() => setImgBroken(true)}
+        className="h-6 md:h-7 w-auto max-w-[120px] object-contain"
+      />
+    );
+  }
+
+  return (
+    <span className="inline-flex h-7 items-center rounded-md border border-border/60 bg-secondary/50 px-3 text-xs font-semibold text-foreground">
+      {partner.name}
+    </span>
+  );
+}
+
 export function PartnerMarquee({ title, partners, onPartnerClick, className }: Props) {
-  // Filter out partners that have an empty name and 0 courses
-  const validPartners = partners.filter(p => p.name || p.courses > 0);
+  // Keep any partner that has either a logo URL or a display name
+  const validPartners = partners.filter((p) => p.logo || p.name || p.courses > 0);
   
   if (validPartners.length === 0) return null;
 
@@ -43,18 +69,10 @@ export function PartnerMarquee({ title, partners, onPartnerClick, className }: P
               key={`${p.name || 'partner'}-${i}`}
               type="button"
               onClick={() => onPartnerClick?.(p)}
-              className="flex flex-col items-center gap-2 shrink-0 opacity-60 hover:opacity-100 grayscale hover:grayscale-0 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg px-2 py-1"
-              title={`${p.courses || 0} courses`}
+              className="flex flex-col items-center gap-2 shrink-0 opacity-70 hover:opacity-100 grayscale hover:grayscale-0 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded-lg px-2 py-1"
+              title={p.courses > 0 ? `${p.name || 'Partner'} · ${p.courses} courses` : p.name || 'Partner'}
             >
-              <img
-                src={p.logo}
-                alt={p.name}
-                loading="lazy"
-                decoding="async"
-                width={120}
-                height={28}
-                className="h-6 md:h-7 w-auto max-w-[120px] object-contain"
-              />
+              <PartnerLogo partner={p} />
               {(p.name || p.courses > 0) && (
                 <span className="text-caption font-semibold text-muted-foreground whitespace-nowrap">
                   {p.name}

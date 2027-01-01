@@ -26,6 +26,8 @@ import {
   Zap,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { useSiteConfig } from '@/context/SiteConfigContext';
+import { usePageCms } from '@/hooks/usePageCms';
 import { useApiQuery } from '@/hooks/useApi';
 import { api } from '@/services/api.svc';
 import { toast } from 'sonner';
@@ -95,8 +97,6 @@ const CAREER_TRACKS = [
   },
 ];
 
-const EXPECTED_IDS = ['level', 'career_track', 'goal', 'time'];
-
 const fallbackSteps = [
   {
     id: 'level',
@@ -147,20 +147,45 @@ const fallbackSteps = [
   },
 ];
 
-const getRecommendation = (answers: Record<string, string>) => {
-  const time = answers.time;
-  const level = answers.level;
-  const careerTrack = CAREER_TRACKS.find((t) => t.value === answers.career_track);
+const getRecommendation = (
+  answers: Record<string, string>,
+  cmsTracks?: Array<{ id?: string; value?: string; label: string; description?: string; desc?: string; skills?: string[] }>
+) => {
+  const time = answers.time || answers.hours || '';
+  const level = answers.level || answers.year || '';
+  const mergedTracks =
+    Array.isArray(cmsTracks) && cmsTracks.length > 0
+      ? cmsTracks.map((t, i) => ({
+          value: t.value || t.id || CAREER_TRACKS[i % CAREER_TRACKS.length].value,
+          label: t.label,
+          desc: t.desc || t.description || '',
+          skills: Array.isArray(t.skills) && t.skills.length > 0
+            ? t.skills
+            : CAREER_TRACKS[i % CAREER_TRACKS.length].skills,
+          tone: CAREER_TRACKS[i % CAREER_TRACKS.length].tone,
+        }))
+      : CAREER_TRACKS;
+  const trackHint = (answers.career_track || answers.language || answers.goal || '').toLowerCase();
+  const careerTrack =
+    mergedTracks.find((t) => t.value === answers.career_track) ||
+    mergedTracks.find((t) => trackHint && t.label.toLowerCase().includes(trackHint)) ||
+    (trackHint.includes('javascript')
+      ? mergedTracks.find((t) => t.value === 'frontend' || t.value === 'fullstack')
+      : trackHint.includes('python') || trackHint.includes('java') || trackHint.includes('c++')
+      ? mergedTracks.find((t) => t.value === 'backend')
+      : undefined) ||
+    mergedTracks[0] ||
+    CAREER_TRACKS[3];
   let weeks = 12;
   let startPhase = 'Phase 1';
 
-  if (time === '1hr') weeks = 8;
-  if (time === '2hr+') weeks = 5;
-  if (level === 'intermediate') {
+  if (time === '1hr' || /1-2\s*hours?/i.test(time)) weeks = 8;
+  if (time === '2hr+' || /3-4|5\+/i.test(time)) weeks = 5;
+  if (level === 'intermediate' || /2nd|3rd/i.test(level)) {
     startPhase = 'Phase 1, Chapter 3';
     weeks = Math.max(weeks - 3, 3);
   }
-  if (level === 'advanced') {
+  if (level === 'advanced' || /4th|alumni/i.test(level)) {
     startPhase = 'Phase 2';
     weeks = Math.max(weeks - 5, 3);
   }
@@ -168,7 +193,7 @@ const getRecommendation = (answers: Record<string, string>) => {
   return {
     startPhase,
     weeks,
-    careerTrack: careerTrack || CAREER_TRACKS[3],
+    careerTrack,
   };
 };
 
@@ -176,6 +201,11 @@ const Onboarding: React.FC = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const { isAuthenticated, refreshUser } = useAuth();
+  const siteConfig = useSiteConfig();
+  const { content: onboardingCms } = usePageCms('ai_coach_and_onboarding', {
+    onboardingTitle: 'Customize your path',
+    careerTracks: [] as Array<{ id: string; label: string; description: string; skills?: string[] }>,
+  });
   const [currentStep, setCurrentStep] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>(() => {
     try {
@@ -203,12 +233,36 @@ const Onboarding: React.FC = () => {
     { retry: 1 }
   );
 
-  // Only accept server-configured steps if they supply the IDs getRecommendation() relies on.
+  // Accept any valid server-configured onboarding_steps without locking to hardcoded IDs.
   const steps = useMemo(() => {
-    const apiSteps = !isError && Array.isArray(settings?.onboarding_steps) ? settings.onboarding_steps : [];
-    const hasExpected = apiSteps.length >= 3 && EXPECTED_IDS.every((id) => apiSteps.some((s: any) => s?.id === id));
-    return hasExpected ? apiSteps : fallbackSteps;
-  }, [isError, settings]);
+    const rawSteps =
+      !isError && Array.isArray(settings?.onboarding_steps)
+        ? settings.onboarding_steps
+        : Array.isArray(siteConfig.onboarding_steps)
+          ? siteConfig.onboarding_steps
+          : [];
+    const valid = rawSteps.filter(
+      (s: any) => s && typeof s.id === 'string' && typeof s.question === 'string' && Array.isArray(s.options) && s.options.length > 0
+    );
+    if (valid.length > 0) return valid;
+    if (Array.isArray(onboardingCms.careerTracks) && onboardingCms.careerTracks.length > 0) {
+      return fallbackSteps.map((st) =>
+        st.id === 'career_track'
+          ? {
+              ...st,
+              options: onboardingCms.careerTracks.map((t, i) => ({
+                value: t.id,
+                label: t.label,
+                desc: t.description,
+                skills: t.skills || CAREER_TRACKS[i % CAREER_TRACKS.length].skills,
+                tone: CAREER_TRACKS[i % CAREER_TRACKS.length].tone,
+              })),
+            }
+          : st
+      );
+    }
+    return fallbackSteps;
+  }, [isError, settings, siteConfig.onboarding_steps, onboardingCms.careerTracks]);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -251,16 +305,29 @@ const Onboarding: React.FC = () => {
 
     setSaving(true);
     setSaveError(null);
+    const rawTime = answers.time || answers.hours || '';
+    const dailyTimeMinutes =
+      rawTime === '30min' || /less than 1/i.test(rawTime)
+        ? 30
+        : rawTime === '1hr' || /1-2\s*hours?/i.test(rawTime)
+        ? 60
+        : /3-4/i.test(rawTime)
+        ? 180
+        : 120;
+    const rawLevel = answers.level || answers.year || '';
+    const resolvedTrack = answers.career_track || recommendation.careerTrack.value || answers.language || '';
+
     const onboardingData = {
-      career_track: answers.career_track || '',
+      career_track: resolvedTrack,
       learning_goal: answers.goal || '',
-      daily_time_minutes: answers.time === '30min' ? 30 : answers.time === '1hr' ? 60 : 120,
+      daily_time_minutes: dailyTimeMinutes,
       onboarding_completed: true,
       onboarding_answers: {
-        level: answers.level || '',
+        ...answers,
+        level: rawLevel,
         goal: answers.goal || '',
-        hours_per_day: answers.time || '',
-        career_track: answers.career_track || '',
+        hours_per_day: rawTime,
+        career_track: resolvedTrack,
         reminders: answers.reminders || '',
       },
     };
@@ -310,7 +377,7 @@ const Onboarding: React.FC = () => {
   };
 
   const progressPercentage = showResult ? 100 : ((currentStep + 1) / steps.length) * 100;
-  const recommendation = getRecommendation(answers);
+  const recommendation = getRecommendation(answers, onboardingCms.careerTracks);
   const cardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {

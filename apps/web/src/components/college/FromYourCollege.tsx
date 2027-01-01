@@ -2,6 +2,7 @@ import { useQueries, useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { BookOpen, CheckCircle2, ChevronRight, ClipboardList, Code2, GraduationCap } from 'lucide-react';
 import { api } from '@/services/api.svc';
+import { useAuth } from '@/context/AuthContext';
 import { useCampusMe } from '@/hooks/useCampus';
 import { cn } from '@/lib/utils';
 
@@ -40,9 +41,11 @@ interface CollegeCourse { id: string; title: string; description: string | null;
 
 export function FromYourCollegeCourses() {
   const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
   const { data } = useQuery({
     queryKey: ['college-courses'],
     queryFn: async () => (await api.get('/courses/college')) as unknown as { college: CollegeTagInfo; courses: CollegeCourse[] }[],
+    enabled: isAuthenticated,
     staleTime: 60_000,
   });
   if (!data?.length) return null;
@@ -122,9 +125,11 @@ interface CollegeSeries { id: string; title: string; description: string | null;
 
 export function FromYourCollegeSeries() {
   const navigate = useNavigate();
+  const { isAuthenticated } = useAuth();
   const { data } = useQuery({
     queryKey: ['college-test-series'],
     queryFn: async () => (await api.get('/test-series/college')) as unknown as { college: CollegeTagInfo; series: CollegeSeries[] }[],
+    enabled: isAuthenticated,
     staleTime: 60_000,
   });
   if (!data?.length) return null;

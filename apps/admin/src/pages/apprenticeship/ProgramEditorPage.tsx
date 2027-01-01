@@ -156,7 +156,7 @@ const ProgramEditorPage = () => {
       <div className="border rounded-lg p-6 space-y-4">
         <h3 className="font-semibold text-lg">Program Details</h3>
 
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div className="space-y-2">
             <Label htmlFor="title">Title *</Label>
             <Input id="title" value={form.title} onChange={e => updateField('title', e.target.value)} placeholder="Full-Stack Web Development" />
@@ -178,7 +178,7 @@ const ProgramEditorPage = () => {
           />
         </div>
 
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="space-y-2">
             <Label htmlFor="difficulty">Difficulty Level *</Label>
             <Select value={form.difficulty_level} onValueChange={v => updateField('difficulty_level', v)}>
@@ -207,7 +207,7 @@ const ProgramEditorPage = () => {
           </div>
         </div>
 
-        <div className="grid grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="space-y-2">
             <Label htmlFor="price">Price (paise) *</Label>
             <Input id="price" type="number" value={form.price_inr} onChange={e => updateField('price_inr', Number(e.target.value))} />

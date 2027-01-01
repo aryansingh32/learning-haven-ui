@@ -139,12 +139,12 @@ const AIConfig = () => {
 
   return (
     <div className="space-y-6 max-w-4xl">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-3xl font-bold tracking-tight">AI Configuration</h2>
           <p className="text-muted-foreground mt-1">Configure AI behavior, prompts, and intervention rules</p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {/* Mode Toggle */}
           <div className="flex items-center gap-0.5 bg-accent rounded-lg p-0.5">
             {(['visual', 'rules', 'json'] as EditorMode[]).map(m => (

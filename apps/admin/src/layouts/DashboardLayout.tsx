@@ -58,6 +58,7 @@ const pageNames: Record<string, string> = {
     '/settings': 'System Settings',
     '/logs': 'Audit Logs',
     '/cms': 'CMS & Appearance',
+    '/page-cms': 'Per-Page CMS Studio',
     '/network': 'Network Monitoring',
     '/test-series/categories': 'Exam Categories',
     '/test-series': 'Test Series',

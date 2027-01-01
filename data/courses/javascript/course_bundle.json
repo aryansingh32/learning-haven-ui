@@ -1,0 +1,1534 @@
+{
+  "schema_version": "2.0-class5-split-challenge",
+  "course": {
+    "slug": "javascript-browser-and-async",
+    "title": "JavaScript: First Lines to Interactive Mini Games",
+    "subtitle": "Learn JavaScript with Class-5 stories, live runnable code cards, and instant PixelDesk coding challenges.",
+    "description": "Build PixelDesk Arcade games and mini helpers across 15 friendly chapters, 45 interactive lessons, 5 progressive build stages, and 20 coding puzzles.",
+    "difficulty_level": "beginner",
+    "estimated_hours": 18,
+    "is_premium": false,
+    "is_published": true,
+    "program_slug": "javascript-interactive-app",
+    "theme": "PixelDesk Mini Game & Scoreboard"
+  },
+  "apprenticeship_program": {
+    "slug": "javascript-interactive-app",
+    "title": "PixelDesk Mini Game & Scoreboard Builder",
+    "short_tagline": "Build a PixelDesk greeting banner, coin scoreboard, loot pipeline, safe quiz checker, and complete mini quiz app.",
+    "description": "Five step-by-step JavaScript stages starting from strict === gates and scoreboard counters up to a complete quiz engine.",
+    "difficulty_level": "beginner",
+    "duration_days": 21,
+    "tech_stack": [
+      "JavaScript",
+      "const & let",
+      "Arrays & .map/.filter",
+      "Objects & Classes",
+      "Quiz Engine"
+    ],
+    "what_you_build": "A playful PixelDesk Scoreboard & Mini Quiz Game.",
+    "what_you_learn": "console.log, strict ===, loops, functions, arrows, arrays, objects, pipelines, classes, try/catch, and async logic.",
+    "product_contract": "Every helper works strictly without crashing on null or empty inputs."
+  },
+  "build_stages": [
+    {
+      "stage_number": 1,
+      "title": "PixelDesk Banner & Gatekeeper",
+      "difficulty": "easy",
+      "instructions": "Implement `greetPlayer(name)` returning `\"Welcome <name> to PixelDesk!\"`, and `canStartGame(coins, paused)` returning `true` ONLY when `coins >= 1 && !paused`.",
+      "code_example": "greetPlayer(\"Sam\") // -> \"Welcome Sam to PixelDesk!\"",
+      "hints": [
+        "Use backticks `` `Welcome ${name} to PixelDesk!` ``.",
+        "Use strict check `coins >= 1 && !paused`."
+      ],
+      "test_command": "stage_1",
+      "docker_test_image": "forge-sandbox-node-ts:v1",
+      "timeout_seconds": 30,
+      "expected_exit_code": 0,
+      "estimated_minutes": 10,
+      "starter_files": {
+        "index.js": "function greetPlayer(name) {\n  return \"\";\n}\nfunction canStartGame(coins, paused) {\n  return false;\n}\n"
+      },
+      "solution_files": {
+        "index.js": "function greetPlayer(name) {\n  return `Welcome ${name} to PixelDesk!`;\n}\nfunction canStartGame(coins, paused) {\n  return coins >= 1 && !paused;\n}\n"
+      },
+      "evaluation": {
+        "mode": "function_tests",
+        "language": "javascript",
+        "entry_file": "index.js",
+        "run_cases": [
+          {
+            "name": "greet",
+            "sent": "greetPlayer(\"Sam\")",
+            "expected": "Welcome Sam to PixelDesk!",
+            "call_expr": "greetPlayer(\"Sam\")"
+          },
+          {
+            "name": "ok",
+            "sent": "canStartGame(3, false)",
+            "expected": "true",
+            "call_expr": "canStartGame(3, false)"
+          }
+        ],
+        "submit_cases": [
+          {
+            "name": "paused",
+            "sent": "canStartGame(10, true)",
+            "expected": "false",
+            "call_expr": "canStartGame(10, true)"
+          }
+        ]
+      }
+    },
+    {
+      "stage_number": 2,
+      "title": "PixelDesk Scoreboard Counter",
+      "difficulty": "easy",
+      "instructions": "Finish `scoreboardSum(scores, bonus = 0)`: add up all non-negative scores in `scores`, plus `bonus`.",
+      "code_example": "scoreboardSum([10, -5, 20], 5) // -> 35",
+      "hints": [
+        "Filter `>= 0` first or check inside loop.",
+        "Remember default `bonus = 0`."
+      ],
+      "test_command": "stage_2",
+      "docker_test_image": "forge-sandbox-node-ts:v1",
+      "timeout_seconds": 30,
+      "expected_exit_code": 0,
+      "estimated_minutes": 12,
+      "starter_files": {
+        "index.js": "function scoreboardSum(scores, bonus = 0) {\n  return 0;\n}\n"
+      },
+      "solution_files": {
+        "index.js": "function scoreboardSum(scores, bonus = 0) {\n  let t = bonus;\n  for (const s of scores) if (s > 0) t += s;\n  return t;\n}\n"
+      },
+      "evaluation": {
+        "mode": "function_tests",
+        "language": "javascript",
+        "entry_file": "index.js",
+        "fn_name": "scoreboardSum",
+        "run_cases": [
+          {
+            "name": "with_bonus",
+            "sent": "scoreboardSum([10, -2, 20], 5)",
+            "expected": "35",
+            "args": [
+              [
+                10,
+                -2,
+                20
+              ],
+              5
+            ]
+          }
+        ],
+        "submit_cases": [
+          {
+            "name": "empty",
+            "sent": "scoreboardSum([])",
+            "expected": "0",
+            "args": [
+              []
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "stage_number": 3,
+      "title": "Loot Pipeline & Reward Summary",
+      "difficulty": "easy",
+      "instructions": "Implement `activeLootTotal(items)`: given objects `[{ name, value, rare }]`, keep only `rare === true` items and sum their `value` cleanly.",
+      "code_example": "activeLootTotal([{ value: 10, rare: true }, { value: 5, rare: false }]) // -> 10",
+      "hints": [
+        "Chain `.filter((x) => x.rare === true)` and `.reduce((s, x) => s + x.value, 0)`."
+      ],
+      "test_command": "stage_3",
+      "docker_test_image": "forge-sandbox-node-ts:v1",
+      "timeout_seconds": 30,
+      "expected_exit_code": 0,
+      "estimated_minutes": 15,
+      "starter_files": {
+        "index.js": "function activeLootTotal(items) {\n  return 0;\n}\n"
+      },
+      "solution_files": {
+        "index.js": "function activeLootTotal(items) {\n  return items.filter((x) => x.rare === true).reduce((s, x) => s + (x.value || 0), 0);\n}\n"
+      },
+      "evaluation": {
+        "mode": "function_tests",
+        "language": "javascript",
+        "entry_file": "index.js",
+        "fn_name": "activeLootTotal",
+        "run_cases": [
+          {
+            "name": "rare_only",
+            "sent": "activeLootTotal([{ value: 10, rare: true }, { value: 5, rare: false }])",
+            "expected": "10",
+            "args": [
+              [
+                {
+                  "value": 10,
+                  "rare": true
+                },
+                {
+                  "value": 5,
+                  "rare": false
+                }
+              ]
+            ]
+          }
+        ],
+        "submit_cases": [
+          {
+            "name": "empty",
+            "sent": "activeLootTotal([])",
+            "expected": "0",
+            "args": [
+              []
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "stage_number": 4,
+      "title": "Safe Quiz Validator With Hero Class",
+      "difficulty": "medium",
+      "instructions": "Build `gradeAnswer(correct, given)` returning `true` when both trimmed/lowercased strings match (`false` otherwise, never throwing on `null`). Also finish `HeroCard(name, coins)` `.addCoins(n)` returning updated balance.",
+      "code_example": "gradeAnswer(\"Blue\", \"  blue \") // -> true",
+      "hints": [
+        "Convert null/undefined to empty string safely before `.trim()`."
+      ],
+      "test_command": "stage_4",
+      "docker_test_image": "forge-sandbox-node-ts:v1",
+      "timeout_seconds": 30,
+      "expected_exit_code": 0,
+      "estimated_minutes": 15,
+      "starter_files": {
+        "index.js": "function gradeAnswer(correct, given) {\n  return false;\n}\nclass HeroCard {\n  constructor(name, coins = 0) { this.name = name; this.coins = coins; }\n  addCoins(n) { return this.coins; }\n}\n"
+      },
+      "solution_files": {
+        "index.js": "function gradeAnswer(correct, given) {\n  if (correct == null || given == null) return false;\n  return String(correct).trim().toLowerCase() === String(given).trim().toLowerCase();\n}\nclass HeroCard {\n  constructor(name, coins = 0) { this.name = name; this.coins = coins; }\n  addCoins(n) { if (n > 0) this.coins += n; return this.coins; }\n}\n"
+      },
+      "evaluation": {
+        "mode": "function_tests",
+        "language": "javascript",
+        "entry_file": "index.js",
+        "run_cases": [
+          {
+            "name": "match",
+            "sent": "gradeAnswer(\"Blue\", \"  blue \")",
+            "expected": "true",
+            "call_expr": "gradeAnswer(\"Blue\", \"  blue \")"
+          },
+          {
+            "name": "hero",
+            "sent": "new HeroCard(\"Pip\", 10).addCoins(5)",
+            "expected": "15",
+            "call_expr": "new HeroCard(\"Pip\", 10).addCoins(5)"
+          }
+        ],
+        "submit_cases": [
+          {
+            "name": "null_safe",
+            "sent": "gradeAnswer(\"Blue\", null)",
+            "expected": "false",
+            "call_expr": "gradeAnswer(\"Blue\", null)"
+          }
+        ]
+      }
+    },
+    {
+      "stage_number": 5,
+      "title": "PixelDesk Mini Quiz Engine Finale",
+      "difficulty": "medium",
+      "instructions": "Build `scoreQuiz(questions, userAnswers)`: `questions` is `[{ answer, points }]` and `userAnswers` is an array of user strings. Count total earned points where trimmed/lowercased strings match!",
+      "code_example": "scoreQuiz([{ answer: \"4\", points: 10 }], [\" 4 \"]) // -> 10",
+      "hints": [
+        "Loop `i` from `0` to `questions.length - 1`.",
+        "Handle missing `userAnswers[i]` safely."
+      ],
+      "test_command": "stage_5",
+      "docker_test_image": "forge-sandbox-node-ts:v1",
+      "timeout_seconds": 30,
+      "expected_exit_code": 0,
+      "estimated_minutes": 15,
+      "starter_files": {
+        "index.js": "function scoreQuiz(questions, userAnswers) {\n  return 0;\n}\n"
+      },
+      "solution_files": {
+        "index.js": "function scoreQuiz(questions, userAnswers) {\n  let total = 0;\n  for (let i = 0; i < questions.length; i++) {\n    const q = questions[i];\n    const ans = userAnswers[i];\n    if (q && ans != null && String(q.answer).trim().toLowerCase() === String(ans).trim().toLowerCase()) {\n      total += q.points || 0;\n    }\n  }\n  return total;\n}\n"
+      },
+      "evaluation": {
+        "mode": "function_tests",
+        "language": "javascript",
+        "entry_file": "index.js",
+        "fn_name": "scoreQuiz",
+        "run_cases": [
+          {
+            "name": "two_qs",
+            "sent": "scoreQuiz([{answer:\"hi\",points:10},{answer:\"5\",points:20}], [\" HI \", \"3\"])",
+            "expected": "10",
+            "args": [
+              [
+                {
+                  "answer": "hi",
+                  "points": 10
+                },
+                {
+                  "answer": "5",
+                  "points": 20
+                }
+              ],
+              [
+                " HI ",
+                "3"
+              ]
+            ]
+          }
+        ],
+        "submit_cases": [
+          {
+            "name": "missing_ans",
+            "sent": "scoreQuiz([{answer:\"a\",points:15}], [])",
+            "expected": "0",
+            "args": [
+              [
+                {
+                  "answer": "a",
+                  "points": 15
+                }
+              ],
+              []
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "spellbook_cards": [
+    {
+      "slug": "js-c1-console",
+      "title": "console.log & Clean Math",
+      "category": "Basics",
+      "summary_md": "Print lines via `console.log()`, avoid quotes around numbers, and watch out for `\"5\" + 2` gluing.",
+      "code_snippet": "console.log(\"Coins:\", 15 + 5);",
+      "chapter_number": 1,
+      "language": "javascript",
+      "order_index": 10
+    },
+    {
+      "slug": "js-c2-const-let",
+      "title": "const, let & Backtick Strings",
+      "category": "Basics",
+      "summary_md": "Default to `const`, switch to `let` only when reassigning, and format with `` `${name}` ``.",
+      "code_snippet": "let coins = 10;\nconsole.log(`Coins: ${coins}`);",
+      "chapter_number": 2,
+      "language": "javascript",
+      "order_index": 20
+    },
+    {
+      "slug": "js-c3-strict-if",
+      "title": "Strict === & Logical Gates",
+      "category": "Control Flow",
+      "summary_md": "Always use `===`, `!==`, `&&`, `||`, `!`, and early returns for clean readable checks.",
+      "code_snippet": "if (coins >= 20 && !banned) return true;",
+      "chapter_number": 3,
+      "language": "javascript",
+      "order_index": 30
+    },
+    {
+      "slug": "js-c4-loops",
+      "title": "JS For & While Loops",
+      "category": "Loops",
+      "summary_md": "Count steps with `for (let i = 0; i < n; i++)` and loop until conditions finish with `while`.",
+      "code_snippet": "let total = 0;\nfor (let i = 1; i <= n; i++) total += i;",
+      "chapter_number": 4,
+      "language": "javascript",
+      "order_index": 40
+    },
+    {
+      "slug": "js-c5-functions",
+      "title": "Functions & => Arrows",
+      "category": "Functions",
+      "summary_md": "Use `function f(a, b = 1)` or concise `const f = (x) => x * 2` without braces.",
+      "code_snippet": "const clamp = (n) => Math.max(0, n);",
+      "chapter_number": 5,
+      "language": "javascript",
+      "order_index": 50
+    },
+    {
+      "slug": "js-c6-arrays",
+      "title": "JS Arrays, .at(-1) & [...Spread]",
+      "category": "Collections",
+      "summary_md": "Read end with `arr.at(-1)`, loop items via `for (const x of arr)`, and copy cleanly using `[...arr]`.",
+      "code_snippet": "const next = [...items, \"star\"];",
+      "chapter_number": 6,
+      "language": "javascript",
+      "order_index": 60
+    },
+    {
+      "slug": "js-c7-strings",
+      "title": "JS String Cleanup & Slice",
+      "category": "Strings",
+      "summary_md": "Clean strings using `.trim().toLowerCase()`, search with `.includes()`, cut with `.slice(0, 3)`, and `.split()`.",
+      "code_snippet": "\"  Hi  \".trim().toLowerCase().slice(0, 2);",
+      "chapter_number": 7,
+      "language": "javascript",
+      "order_index": 70
+    },
+    {
+      "slug": "js-c8-objects",
+      "title": "JS Objects & Destructuring",
+      "category": "Collections",
+      "summary_md": "Group keys via `{ k: v }`, read dynamically with `obj[key] ?? 0`, and destructure `{ name } = obj`.",
+      "code_snippet": "counts[k] = (counts[k] ?? 0) + 1;",
+      "chapter_number": 8,
+      "language": "javascript",
+      "order_index": 80
+    },
+    {
+      "slug": "js-c9-pipelines",
+      "title": "filter, map & reduce Pipelines",
+      "category": "Arrays",
+      "summary_md": "Keep matches with `.filter`, transform via `.map`, and fold totals with `.reduce(..., 0)`.",
+      "code_snippet": "nums.filter((x) => x > 0).reduce((s, x) => s + x, 0);",
+      "chapter_number": 9,
+      "language": "javascript",
+      "order_index": 90
+    },
+    {
+      "slug": "js-c10-closures",
+      "title": "Scope, Closures & Set",
+      "category": "Core JS",
+      "summary_md": "Keep scope tight with `const`/`let`, build private state via closures, and dedupe with `[...new Set(arr)]`.",
+      "code_snippet": "const unique = [...new Set(nums)];",
+      "chapter_number": 10,
+      "language": "javascript",
+      "order_index": 100
+    },
+    {
+      "slug": "js-c11-classes",
+      "title": "JS Classes & Numeric Sort",
+      "category": "OOP",
+      "summary_md": "Use `constructor` + `this`, guard updates, and sort numbers via `[...a].sort((x, y) => x - y)`.",
+      "code_snippet": "[...nums].sort((a, b) => b - a);",
+      "chapter_number": 11,
+      "language": "javascript",
+      "order_index": 110
+    },
+    {
+      "slug": "js-c12-safety",
+      "title": "try/catch, JSON & ?. Chaining",
+      "category": "Reliability",
+      "summary_md": "Protect `JSON.parse` with `try/catch`, guard missing layers with `?.` + `??`, and guard `/ 0`.",
+      "code_snippet": "const n = user?.pet?.name ?? \"None\";",
+      "chapter_number": 12,
+      "language": "javascript",
+      "order_index": 120
+    },
+    {
+      "slug": "js-c13-event-loop",
+      "title": "Callbacks & Event Loop",
+      "category": "Async JS",
+      "summary_md": "Synchronous stack always completes before queued callbacks; pass functions cleanly and short-circuit with `.find()`.",
+      "code_snippet": "const hit = arr.find((x) => x > 10) ?? -1;",
+      "chapter_number": 13,
+      "language": "javascript",
+      "order_index": 130
+    },
+    {
+      "slug": "js-c14-promises",
+      "title": "Promises, async/await & Status",
+      "category": "Async JS",
+      "summary_md": "Await Promises cleanly inside `try/catch`, batch with `Promise.all`, and verify HTTP `200..299` statuses.",
+      "code_snippet": "if (code >= 200 && code < 300) return \"ok\";",
+      "chapter_number": 14,
+      "language": "javascript",
+      "order_index": 140
+    },
+    {
+      "slug": "js-c15-capstone",
+      "title": "JS App Builder Capstone",
+      "category": "Capstone",
+      "summary_md": "Normalize text safely, copy before sorting with tie-breakers, and compute guarded totals.",
+      "code_snippet": "[...xs].sort((a, b) => b.s - a.s || a.n.localeCompare(b.n));",
+      "chapter_number": 15,
+      "language": "javascript",
+      "order_index": 150
+    }
+  ],
+  "problems": [
+    {
+      "slug": "pixel-triple-score",
+      "title": "Pixel Triple Score",
+      "description": "Multiply `score` by `3` and return it.",
+      "difficulty": "easy",
+      "topic": "Console & Math",
+      "chapter_number": 1,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Multiply `score * 3`."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(1)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function tripleScore(score) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def tripleScore(self, score):\n        return 0\n",
+        "java": "class Solution {\n    public int tripleScore(int score) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function tripleScore(score) {\n  return score * 3;\n}\n",
+        "python": "class Solution:\n    def tripleScore(self, score):\n        return score * 3\n",
+        "java": "class Solution {\n    public int tripleScore(int score) {\n        return score * 3;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "score = 5",
+          "expected_output": "15",
+          "is_sample": true
+        },
+        {
+          "input": "score = 0",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "score = 12",
+          "expected_output": "36",
+          "is_sample": false
+        },
+        {
+          "input": "score = 25",
+          "expected_output": "75",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "pixel-minutes-converter",
+      "title": "Pixel Minutes Converter",
+      "description": "Convert `hours` and extra `mins` into total minutes (`hours * 60 + mins`).",
+      "difficulty": "easy",
+      "topic": "Console & Math",
+      "chapter_number": 1,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "One hour has 60 minutes."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(1)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function toMinutes(hours, mins) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def toMinutes(self, hours, mins):\n        return 0\n",
+        "java": "class Solution {\n    public int toMinutes(int hours, int mins) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function toMinutes(hours, mins) {\n  return hours * 60 + mins;\n}\n",
+        "python": "class Solution:\n    def toMinutes(self, hours, mins):\n        return hours * 60 + mins\n",
+        "java": "class Solution {\n    public int toMinutes(int hours, int mins) {\n        return hours * 60 + mins;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "hours = 2, mins = 15",
+          "expected_output": "135",
+          "is_sample": true
+        },
+        {
+          "input": "hours = 0, mins = 45",
+          "expected_output": "45",
+          "is_sample": true
+        },
+        {
+          "input": "hours = 1, mins = 0",
+          "expected_output": "60",
+          "is_sample": false
+        },
+        {
+          "input": "hours = 3, mins = 5",
+          "expected_output": "185",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "swap-coins-between-purses",
+      "title": "Swap Coins Between Purses",
+      "description": "Return total combined value of `a * 2 + b * 5`.",
+      "difficulty": "easy",
+      "topic": "const & let",
+      "chapter_number": 2,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Compute `a * 2 + b * 5`."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(1)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function coinValue(a, b) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def coinValue(self, a, b):\n        return 0\n",
+        "java": "class Solution {\n    public int coinValue(int a, int b) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function coinValue(a, b) {\n  return a * 2 + b * 5;\n}\n",
+        "python": "class Solution:\n    def coinValue(self, a, b):\n        return a * 2 + b * 5\n",
+        "java": "class Solution {\n    public int coinValue(int a, int b) {\n        return a * 2 + b * 5;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "a = 3, b = 2",
+          "expected_output": "16",
+          "is_sample": true
+        },
+        {
+          "input": "a = 0, b = 4",
+          "expected_output": "20",
+          "is_sample": true
+        },
+        {
+          "input": "a = 5, b = 0",
+          "expected_output": "10",
+          "is_sample": false
+        },
+        {
+          "input": "a = 1, b = 1",
+          "expected_output": "7",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "greet-player-friendly",
+      "title": "Greet Player Friendly",
+      "description": "Return `\"Hi, <name>!\"` using `name`.",
+      "difficulty": "easy",
+      "topic": "const & let",
+      "chapter_number": 2,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Include comma, space, and exclamation mark cleanly."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(1)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function greetPlayer(name) {\n  return \"\";\n}\n",
+        "python": "class Solution:\n    def greetPlayer(self, name):\n        return \"\"\n",
+        "java": "class Solution {\n    public String greetPlayer(String name) {\n        return \"\";\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function greetPlayer(name) {\n  return `Hi, ${name}!`;\n}\n",
+        "python": "class Solution:\n    def greetPlayer(self, name):\n        return f\"Hi, {name}!\"\n",
+        "java": "class Solution {\n    public String greetPlayer(String name) {\n        return \"Hi, \" + name + \"!\";\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "name = \"Zoe\"",
+          "expected_output": "Hi, Zoe!",
+          "is_sample": true
+        },
+        {
+          "input": "name = \"Sam\"",
+          "expected_output": "Hi, Sam!",
+          "is_sample": true
+        },
+        {
+          "input": "name = \"Pixel\"",
+          "expected_output": "Hi, Pixel!",
+          "is_sample": false
+        },
+        {
+          "input": "name = \"Ada\"",
+          "expected_output": "Hi, Ada!",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "count-multiples-of-5",
+      "title": "Count Multiples of 5",
+      "description": "Count integers from `1` through `n` divisible by `5`.",
+      "difficulty": "easy",
+      "topic": "Loops",
+      "chapter_number": 4,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Return 0 when `n < 5`."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function countFives(n) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def countFives(self, n):\n        return 0\n",
+        "java": "class Solution {\n    public int countFives(int n) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function countFives(n) {\n  let c = 0;\n  for (let i = 5; i <= n; i += 5) c++;\n  return c;\n}\n",
+        "python": "class Solution:\n    def countFives(self, n):\n        return n // 5 if n > 0 else 0\n",
+        "java": "class Solution {\n    public int countFives(int n) {\n        return n > 0 ? n / 5 : 0;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "n = 15",
+          "expected_output": "3",
+          "is_sample": true
+        },
+        {
+          "input": "n = 4",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "n = 25",
+          "expected_output": "5",
+          "is_sample": false
+        },
+        {
+          "input": "n = 0",
+          "expected_output": "0",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "power-up-multiply",
+      "title": "Power Up Multiply",
+      "description": "Return `base` multiplied by itself `exp` times (`exp >= 0`).",
+      "difficulty": "easy",
+      "topic": "Loops",
+      "chapter_number": 4,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Start accumulator at `1` and multiply `exp` times."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function powerOf(base, exp) {\n  return 1;\n}\n",
+        "python": "class Solution:\n    def powerOf(self, base, exp):\n        return 1\n",
+        "java": "class Solution {\n    public int powerOf(int base, int exp) {\n        return 1;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function powerOf(base, exp) {\n  let r = 1;\n  for (let i = 0; i < exp; i++) r *= base;\n  return r;\n}\n",
+        "python": "class Solution:\n    def powerOf(self, base, exp):\n        r = 1\n        for _ in range(exp): r *= base\n        return r\n",
+        "java": "class Solution {\n    public int powerOf(int base, int exp) {\n        int r = 1;\n        for (int i = 0; i < exp; i++) r *= base;\n        return r;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "base = 2, exp = 4",
+          "expected_output": "16",
+          "is_sample": true
+        },
+        {
+          "input": "base = 5, exp = 0",
+          "expected_output": "1",
+          "is_sample": true
+        },
+        {
+          "input": "base = 3, exp = 3",
+          "expected_output": "27",
+          "is_sample": false
+        },
+        {
+          "input": "base = 10, exp = 2",
+          "expected_output": "100",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "apply-ticket-discount",
+      "title": "Apply Ticket Discount",
+      "description": "Subtract `discount` from `price`, returning at least `0`.",
+      "difficulty": "easy",
+      "topic": "Functions & =>",
+      "chapter_number": 5,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Never return a negative price!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(1)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function discountPrice(price, discount) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def discountPrice(self, price, discount):\n        return 0\n",
+        "java": "class Solution {\n    public int discountPrice(int price, int discount) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function discountPrice(price, discount) {\n  return Math.max(0, price - discount);\n}\n",
+        "python": "class Solution:\n    def discountPrice(self, price, discount):\n        return max(0, price - discount)\n",
+        "java": "class Solution {\n    public int discountPrice(int price, int discount) {\n        return Math.max(0, price - discount);\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "price = 50, discount = 12",
+          "expected_output": "38",
+          "is_sample": true
+        },
+        {
+          "input": "price = 10, discount = 25",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "price = 20, discount = 0",
+          "expected_output": "20",
+          "is_sample": false
+        },
+        {
+          "input": "price = 15, discount = 15",
+          "expected_output": "0",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "absolute-diff-distance",
+      "title": "Absolute Diff Distance",
+      "description": "Return positive distance between numbers `a` and `b`.",
+      "difficulty": "easy",
+      "topic": "Functions & =>",
+      "chapter_number": 5,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Use `Math.abs(a - b)`."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(1)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function gap(a, b) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def gap(self, a, b):\n        return 0\n",
+        "java": "class Solution {\n    public int gap(int a, int b) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function gap(a, b) {\n  return Math.abs(a - b);\n}\n",
+        "python": "class Solution:\n    def gap(self, a, b):\n        return abs(a - b)\n",
+        "java": "class Solution {\n    public int gap(int a, int b) {\n        return Math.abs(a - b);\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "a = 3, b = 10",
+          "expected_output": "7",
+          "is_sample": true
+        },
+        {
+          "input": "a = 15, b = 4",
+          "expected_output": "11",
+          "is_sample": true
+        },
+        {
+          "input": "a = 5, b = 5",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "a = -2, b = 3",
+          "expected_output": "5",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "trim-string-edge-spaces",
+      "title": "Trim String Edge Spaces",
+      "description": "Return `text` with leading/trailing spaces stripped and all uppercase.",
+      "difficulty": "easy",
+      "topic": "Strings",
+      "chapter_number": 7,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Chain trim and uppercase."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function loudClean(text) {\n  return \"\";\n}\n",
+        "python": "class Solution:\n    def loudClean(self, text):\n        return \"\"\n",
+        "java": "class Solution {\n    public String loudClean(String text) {\n        return \"\";\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function loudClean(text) {\n  return text.trim().toUpperCase();\n}\n",
+        "python": "class Solution:\n    def loudClean(self, text):\n        return text.strip().upper()\n",
+        "java": "class Solution {\n    public String loudClean(String text) {\n        return text.trim().toUpperCase();\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "text = \"  hi pip  \"",
+          "expected_output": "HI PIP",
+          "is_sample": true
+        },
+        {
+          "input": "text = \"Go\"",
+          "expected_output": "GO",
+          "is_sample": true
+        },
+        {
+          "input": "text = \"  a \"",
+          "expected_output": "A",
+          "is_sample": false
+        },
+        {
+          "input": "text = \"test\"",
+          "expected_output": "TEST",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "count-letter-occurrences",
+      "title": "Count Letter Occurrences",
+      "description": "Return how many times letter `ch` (single char) appears in `word`.",
+      "difficulty": "easy",
+      "topic": "Strings",
+      "chapter_number": 7,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Walk characters in `word` and count matches."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function countChar(word, ch) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def countChar(self, word, ch):\n        return 0\n",
+        "java": "class Solution {\n    public int countChar(String word, String ch) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function countChar(word, ch) {\n  let c = 0;\n  for (const x of word) if (x === ch) c++;\n  return c;\n}\n",
+        "python": "class Solution:\n    def countChar(self, word, ch):\n        return word.count(ch)\n",
+        "java": "class Solution {\n    public int countChar(String word, String ch) {\n        if (ch.isEmpty()) return 0;\n        char t = ch.charAt(0);\n        int c = 0;\n        for (char x : word.toCharArray()) if (x == t) c++;\n        return c;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "word = \"banana\", ch = \"a\"",
+          "expected_output": "3",
+          "is_sample": true
+        },
+        {
+          "input": "word = \"pixel\", ch = \"z\"",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "word = \"pip\", ch = \"p\"",
+          "expected_output": "2",
+          "is_sample": false
+        },
+        {
+          "input": "word = \"\", ch = \"a\"",
+          "expected_output": "0",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "double-array-elements",
+      "title": "Double Array Elements",
+      "description": "Return a new array with every number in `nums` doubled.",
+      "difficulty": "easy",
+      "topic": "Objects",
+      "chapter_number": 8,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Return a new array without modifying input."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function mapDouble(nums) {\n  return [];\n}\n",
+        "python": "class Solution:\n    def mapDouble(self, nums):\n        return []\n",
+        "java": "class Solution {\n    public int[] mapDouble(int[] nums) {\n        return new int[0];\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function mapDouble(nums) {\n  return nums.map((x) => x * 2);\n}\n",
+        "python": "class Solution:\n    def mapDouble(self, nums):\n        return [x * 2 for x in nums]\n",
+        "java": "class Solution {\n    public int[] mapDouble(int[] nums) {\n        int[] out = new int[nums.length];\n        for (int i = 0; i < nums.length; i++) out[i] = nums[i] * 2;\n        return out;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [1, 3, 5]",
+          "expected_output": "[2, 6, 10]",
+          "is_sample": true
+        },
+        {
+          "input": "nums = []",
+          "expected_output": "[]",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [0, -2]",
+          "expected_output": "[0, -4]",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [10]",
+          "expected_output": "[20]",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "find-first-index-of-target",
+      "title": "Find First Index Of Target",
+      "description": "Return first index where `target` sits in `nums`, or `-1` if missing.",
+      "difficulty": "easy",
+      "topic": "Objects",
+      "chapter_number": 8,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Return `-1` when missing."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function findIndex(nums, target) {\n  return -1;\n}\n",
+        "python": "class Solution:\n    def findIndex(self, nums, target):\n        return -1\n",
+        "java": "class Solution {\n    public int findIndex(int[] nums, int target) {\n        return -1;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function findIndex(nums, target) {\n  return nums.indexOf(target);\n}\n",
+        "python": "class Solution:\n    def findIndex(self, nums, target):\n        return nums.index(target) if target in nums else -1\n",
+        "java": "class Solution {\n    public int findIndex(int[] nums, int target) {\n        for (int i = 0; i < nums.length; i++) if (nums[i] == target) return i;\n        return -1;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [4, 7, 2, 7], target = 7",
+          "expected_output": "1",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [1, 2, 3], target = 9",
+          "expected_output": "-1",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [], target = 5",
+          "expected_output": "-1",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [5], target = 5",
+          "expected_output": "0",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "count-elements-matching-rule",
+      "title": "Count Elements Matching Rule",
+      "description": "Count numbers inside `nums` strictly between `low` and `high` (exclusive: `low < x < high`).",
+      "difficulty": "easy",
+      "topic": "Scope & Closures",
+      "chapter_number": 10,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Check strictly `>` low AND `<` high."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function countBetween(nums, low, high) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def countBetween(self, nums, low, high):\n        return 0\n",
+        "java": "class Solution {\n    public int countBetween(int[] nums, int low, int high) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function countBetween(nums, low, high) {\n  return nums.filter((x) => x > low && x < high).length;\n}\n",
+        "python": "class Solution:\n    def countBetween(self, nums, low, high):\n        return sum(1 for x in nums if low < x < high)\n",
+        "java": "class Solution {\n    public int countBetween(int[] nums, int low, int high) {\n        int c = 0;\n        for (int x : nums) if (x > low && x < high) c++;\n        return c;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [1, 5, 8, 10], low = 1, high = 10",
+          "expected_output": "2",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [3, 4], low = 5, high = 9",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [6], low = 5, high = 7",
+          "expected_output": "1",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [], low = 0, high = 10",
+          "expected_output": "0",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "remove-negative-drops",
+      "title": "Remove Negative Drops",
+      "description": "Return a new array keeping only numbers `>= 0`.",
+      "difficulty": "easy",
+      "topic": "Scope & Closures",
+      "chapter_number": 10,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "`0` is non-negative (`>= 0`)."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function keepNonNeg(nums) {\n  return [];\n}\n",
+        "python": "class Solution:\n    def keepNonNeg(self, nums):\n        return []\n",
+        "java": "class Solution {\n    public int[] keepNonNeg(int[] nums) {\n        return new int[0];\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function keepNonNeg(nums) {\n  return nums.filter((x) => x >= 0);\n}\n",
+        "python": "class Solution:\n    def keepNonNeg(self, nums):\n        return [x for x in nums if x >= 0]\n",
+        "java": "class Solution {\n    public int[] keepNonNeg(int[] nums) {\n        List<Integer> o = new ArrayList<>();\n        for (int x : nums) if (x >= 0) o.add(x);\n        return o.stream().mapToInt(i -> i).toArray();\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [-2, 0, 5, -1, 8]",
+          "expected_output": "[0, 5, 8]",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [-4, -9]",
+          "expected_output": "[]",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [3]",
+          "expected_output": "[3]",
+          "is_sample": false
+        },
+        {
+          "input": "nums = []",
+          "expected_output": "[]",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "smallest-score-in-bag",
+      "title": "Smallest Score In Bag",
+      "description": "Return the smallest integer inside non-empty array `nums`.",
+      "difficulty": "easy",
+      "topic": "Classes",
+      "chapter_number": 11,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Start `min` at `nums[0]`."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function minScore(nums) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def minScore(self, nums):\n        return 0\n",
+        "java": "class Solution {\n    public int minScore(int[] nums) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function minScore(nums) {\n  return Math.min(...nums);\n}\n",
+        "python": "class Solution:\n    def minScore(self, nums):\n        return min(nums)\n",
+        "java": "class Solution {\n    public int minScore(int[] nums) {\n        int m = nums[0];\n        for (int x : nums) if (x < m) m = x;\n        return m;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [9, 2, 7]",
+          "expected_output": "2",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [-4, 1, 0]",
+          "expected_output": "-4",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [12]",
+          "expected_output": "12",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [5, 5]",
+          "expected_output": "5",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "reverse-score-array",
+      "title": "Reverse Score Array",
+      "description": "Return a new array with items of `nums` in reverse order.",
+      "difficulty": "easy",
+      "topic": "Classes",
+      "chapter_number": 11,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Spread or allocate a fresh reversed array."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function reverseList(nums) {\n  return [];\n}\n",
+        "python": "class Solution:\n    def reverseList(self, nums):\n        return []\n",
+        "java": "class Solution {\n    public int[] reverseList(int[] nums) {\n        return new int[0];\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function reverseList(nums) {\n  return [...nums].reverse();\n}\n",
+        "python": "class Solution:\n    def reverseList(self, nums):\n        return list(reversed(nums))\n",
+        "java": "class Solution {\n    public int[] reverseList(int[] nums) {\n        int[] o = new int[nums.length];\n        for (int i = 0; i < nums.length; i++) o[i] = nums[nums.length - 1 - i];\n        return o;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [1, 2, 3]",
+          "expected_output": "[3, 2, 1]",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [7]",
+          "expected_output": "[7]",
+          "is_sample": true
+        },
+        {
+          "input": "nums = []",
+          "expected_output": "[]",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [4, 9]",
+          "expected_output": "[9, 4]",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "sum-pair-equals-target-two-sum",
+      "title": "Sum Pair Equals Target (Two Sum)",
+      "description": "Return `true` if ANY two distinct indexes `i !== j` in `nums` add up to `target`.",
+      "difficulty": "medium",
+      "topic": "Event Loop",
+      "chapter_number": 13,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Track previously seen numbers in a Set!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function hasPairSum(nums, target) {\n  return false;\n}\n",
+        "python": "class Solution:\n    def hasPairSum(self, nums, target):\n        return False\n",
+        "java": "class Solution {\n    public boolean hasPairSum(int[] nums, int target) {\n        return false;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function hasPairSum(nums, target) {\n  const seen = new Set();\n  for (const x of nums) { if (seen.has(target - x)) return true; seen.add(x); }\n  return false;\n}\n",
+        "python": "class Solution:\n    def hasPairSum(self, nums, target):\n        seen = set()\n        for x in nums:\n            if target - x in seen: return True\n            seen.add(x)\n        return False\n",
+        "java": "class Solution {\n    public boolean hasPairSum(int[] nums, int target) {\n        Set<Integer> seen = new HashSet<>();\n        for (int x : nums) { if (seen.contains(target - x)) return true; seen.add(x); }\n        return false;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [2, 7, 11], target = 9",
+          "expected_output": "true",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [1, 2, 3], target = 10",
+          "expected_output": "false",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [3, 3], target = 6",
+          "expected_output": "true",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [5], target = 10",
+          "expected_output": "false",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "find-most-frequent-coin",
+      "title": "Find Most Frequent Coin",
+      "description": "Return the integer appearing MOST often inside non-empty `nums` (break ties with smaller number).",
+      "difficulty": "medium",
+      "topic": "Event Loop",
+      "chapter_number": 13,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Count frequencies in a Map/Dict, then compare counts + tie-breaker."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function mostCommon(nums) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def mostCommon(self, nums):\n        return 0\n",
+        "java": "class Solution {\n    public int mostCommon(int[] nums) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function mostCommon(nums) {\n  const m = new Map();\n  for (const x of nums) m.set(x, (m.get(x) || 0) + 1);\n  let best = nums[0], maxC = 0;\n  for (const [k, v] of m) if (v > maxC || (v === maxC && k < best)) { maxC = v; best = k; }\n  return best;\n}\n",
+        "python": "class Solution:\n    def mostCommon(self, nums):\n        counts = {}\n        for x in nums: counts[x] = counts.get(x, 0) + 1\n        return min(counts, key=lambda k: (-counts[k], k))\n",
+        "java": "class Solution {\n    public int mostCommon(int[] nums) {\n        Map<Integer, Integer> m = new HashMap<>();\n        for (int x : nums) m.put(x, m.getOrDefault(x, 0) + 1);\n        int best = nums[0], maxC = 0;\n        for (var e : m.entrySet()) if (e.getValue() > maxC || (e.getValue() == maxC && e.getKey() < best)) { maxC = e.getValue(); best = e.getKey(); }\n        return best;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [1, 3, 3, 2, 1, 3]",
+          "expected_output": "3",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [5, 2, 5, 2]",
+          "expected_output": "2",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [9]",
+          "expected_output": "9",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [4, 4, 1]",
+          "expected_output": "4",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "exponential-backoff-sum",
+      "title": "Exponential Backoff Sum",
+      "description": "Sum retry waits `100 * 2^0 + 100 * 2^1 + ...` across `retries` attempts (`0` if `retries <= 0`).",
+      "difficulty": "medium",
+      "topic": "Promises & Async",
+      "chapter_number": 14,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Double the wait `w *= 2` each iteration."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function totalBackoff(retries) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def totalBackoff(self, retries):\n        return 0\n",
+        "java": "class Solution {\n    public int totalBackoff(int retries) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function totalBackoff(retries) {\n  let s = 0, w = 100;\n  for (let i = 0; i < retries; i++) { s += w; w *= 2; }\n  return s;\n}\n",
+        "python": "class Solution:\n    def totalBackoff(self, retries):\n        s, w = 0, 100\n        for _ in range(retries): s += w; w *= 2\n        return s\n",
+        "java": "class Solution {\n    public int totalBackoff(int retries) {\n        int s = 0, w = 100;\n        for (int i = 0; i < retries; i++) { s += w; w *= 2; }\n        return s;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "retries = 3",
+          "expected_output": "700",
+          "is_sample": true
+        },
+        {
+          "input": "retries = 1",
+          "expected_output": "100",
+          "is_sample": true
+        },
+        {
+          "input": "retries = 0",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "retries = 4",
+          "expected_output": "1500",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "merge-running-totals",
+      "title": "Merge Running Totals",
+      "description": "Given `nums`, return prefix sum array where `out[i]` is sum of `nums[0..i]`.",
+      "difficulty": "easy",
+      "topic": "Promises & Async",
+      "chapter_number": 14,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Keep running sum `s` as you walk once left to right."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function prefixSums(nums) {\n  return [];\n}\n",
+        "python": "class Solution:\n    def prefixSums(self, nums):\n        return []\n",
+        "java": "class Solution {\n    public int[] prefixSums(int[] nums) {\n        return new int[0];\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function prefixSums(nums) {\n  let s = 0;\n  return nums.map((x) => (s += x));\n}\n",
+        "python": "class Solution:\n    def prefixSums(self, nums):\n        out, s = [], 0\n        for x in nums:\n            s += x\n            out.append(s)\n        return out\n",
+        "java": "class Solution {\n    public int[] prefixSums(int[] nums) {\n        int[] o = new int[nums.length];\n        int s = 0;\n        for (int i = 0; i < nums.length; i++) { s += nums[i]; o[i] = s; }\n        return o;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [1, 2, 3, 4]",
+          "expected_output": "[1, 3, 6, 10]",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [5]",
+          "expected_output": "[5]",
+          "is_sample": true
+        },
+        {
+          "input": "nums = []",
+          "expected_output": "[]",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [2, -1, 3]",
+          "expected_output": "[2, 1, 4]",
+          "is_sample": false
+        }
+      ]
+    }
+  ],
+  "chapters_summary": [
+    {
+      "chapter_number": 1,
+      "title": "Screen Notes & Math (console.log)",
+      "topic_tag": "Console & Math",
+      "est_minutes": 15
+    },
+    {
+      "chapter_number": 2,
+      "title": "Locked vs Open Boxes (const & let)",
+      "topic_tag": "const & let",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 3,
+      "title": "Choice Gates & Strict ===",
+      "topic_tag": "If-Else & ===",
+      "est_minutes": 18
+    },
+    {
+      "chapter_number": 4,
+      "title": "Looping Steps (for & while)",
+      "topic_tag": "Loops",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 5,
+      "title": "Helper Machines & Arrow Shortcuts",
+      "topic_tag": "Functions & =>",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 6,
+      "title": "Array Backpacks ([ ])",
+      "topic_tag": "Arrays",
+      "est_minutes": 18
+    },
+    {
+      "chapter_number": 7,
+      "title": "Word Polish (Strings)",
+      "topic_tag": "Strings",
+      "est_minutes": 15
+    },
+    {
+      "chapter_number": 8,
+      "title": "Player Cards With Objects ({ })",
+      "topic_tag": "Objects",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 9,
+      "title": "Array Superpowers (.map, .filter, .reduce)",
+      "topic_tag": "Array Methods",
+      "est_minutes": 18
+    },
+    {
+      "chapter_number": 10,
+      "title": "Private Rooms & Closures (Scope)",
+      "topic_tag": "Scope & Closures",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 11,
+      "title": "Game Blueprints (Classes)",
+      "topic_tag": "Classes",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 12,
+      "title": "Oops Shields & JSON Safety (try/catch)",
+      "topic_tag": "try/catch & JSON",
+      "est_minutes": 18
+    },
+    {
+      "chapter_number": 13,
+      "title": "How JS Waits Without Freezing (Event Loop)",
+      "topic_tag": "Event Loop",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 14,
+      "title": "Calm Waiting With Promises & async/await",
+      "topic_tag": "Promises & Async",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 15,
+      "title": "Grand Finale: PixelDesk Mini Quiz App",
+      "topic_tag": "JS Capstone",
+      "est_minutes": 20
+    }
+  ]
+}

@@ -101,7 +101,7 @@ const docBlockSchema = z.discriminatedUnion('type', [
         id:              z.string(),
         type:            z.literal('code_runner'),
         title:           z.string().optional(),
-        language:        z.enum(['javascript', 'html', 'css', 'svg', 'python', 'java', 'sql', 'text']),
+        language:        z.enum(['javascript', 'typescript', 'python', 'java', 'go', 'html', 'css', 'svg', 'sql', 'text']),
         code:            z.string(),
         expected_output: z.string().optional(),
         hint:            z.string().optional(),
@@ -178,10 +178,79 @@ const quizContentSchema = z.object({
     pass_rule:      z.string().optional(),
 });
 
+const challengeWorkspaceConfigSchema = z.object({
+    unit_label:            z.string().min(1).max(32).optional(),
+    show_notes_tab:        z.boolean().optional(),
+    show_short_docs_tab:   z.boolean().optional(),
+    show_contract_tab:     z.boolean().optional(),
+    show_hints_tab:        z.boolean().optional(),
+    show_tutorial_tab:     z.boolean().optional(),
+    allow_solution_reveal: z.boolean().optional(),
+    show_mac_controls:     z.boolean().optional(),
+    submit_label:          z.string().min(1).max(40).optional(),
+});
+
+const challengeTestCaseSchema = z.object({
+    name:      z.string(),
+    sent:      z.string(),
+    args:      z.array(z.unknown()).optional(),
+    call_expr: z.string().optional(),
+    expected:  z.string(),
+    stdin:     z.string().optional(),
+});
+
+const challengeEvaluationSchema = z.object({
+    mode:            z.enum(['stdout', 'function_tests']),
+    language:        z.enum(['python', 'javascript', 'typescript', 'java', 'go']),
+    entry_file:      z.string().optional(),
+    fn_name:         z.string().optional(),
+    stdin:           z.string().optional(),
+    expected_stdout: z.string().optional(),
+    must_contain:    z.array(z.string()).optional(),
+    run_cases:       z.array(challengeTestCaseSchema).optional(),
+    submit_cases:    z.array(challengeTestCaseSchema).optional(),
+});
+
+const challengeLessonSchema = z.object({
+    id:                 z.string(),
+    lesson_number:      z.number().int().positive(),
+    title:              z.string(),
+    topic_tag:          z.string().optional(),
+    language:           z.string(),
+    doc_md:             z.string(),
+    assignment_md:      z.string().optional(),
+    doc_config:         docConfigSchema.optional(),
+    doc_blocks:         z.array(docBlockSchema).optional(),
+    short_docs_md:      z.string().optional(),
+    visualizer:         visualizerContentSchema.shape.visualizer,
+    hints:              z.array(z.string()).optional(),
+    tutorial_md:        z.string().optional(),
+    tutorial_video_url: z.string().optional(),
+    starter_files:      z.record(z.string(), z.string()),
+    read_only_files:    z.array(z.string()).optional(),
+    solution_files:     z.record(z.string(), z.string()).optional(),
+    evaluation:         challengeEvaluationSchema.optional(),
+});
+
 const taskContentSchema = z.object({
-    step_type: z.literal('task'),
+    step_type:       z.literal('task'),
     // c.task_prompt  (line 365)
-    task_prompt: z.string().optional(),
+    task_prompt:     z.string().optional(),
+    language:        z.string().optional(),
+    doc_md:          z.string().optional(),
+    contract_md:     z.string().optional(),
+    doc_config:      docConfigSchema.optional(),
+    doc_blocks:      z.array(docBlockSchema).optional(),
+    short_docs_md:   z.string().optional(),
+    assignment_md:   z.string().optional(),
+    hints:           z.array(z.string()).optional(),
+    tutorial_md:     z.string().optional(),
+    starter_files:   z.record(z.string(), z.string()).optional(),
+    read_only_files: z.array(z.string()).optional(),
+    solution_files:  z.record(z.string(), z.string()).optional(),
+    evaluation:      challengeEvaluationSchema.optional(),
+    lessons:         z.array(challengeLessonSchema).optional(),
+    workspace_config: challengeWorkspaceConfigSchema.optional(),
 });
 
 const microRevisionContentSchema = z.object({
@@ -201,20 +270,56 @@ const completeContentSchema = z.object({
         message:           z.string().optional(),
         linkedin_card_text: z.string().optional(),
     }).optional(),
+    reward_chest: z.object({
+        type:    z.enum(['random', 'fixed']).optional(),
+        rewards: z.array(z.string()).optional(),
+    }).optional(),
+});
+
+// Challenge schemas defined above taskContentSchema for reuse across task & challenge steps
+
+const challengeContentSchema = z.object({
+    step_type:        z.literal('challenge'),
+    challenge_id:     z.string().optional(),
+    language:         z.string().optional(),
+    doc_md:           z.string().optional(),
+    contract_md:      z.string().optional(),
+    doc_config:       docConfigSchema.optional(),
+    doc_blocks:       z.array(docBlockSchema).optional(),
+    short_docs_md:    z.string().optional(),
+    assignment_md:    z.string().optional(),
+    hints:            z.array(z.string()).optional(),
+    tutorial_md:      z.string().optional(),
+    starter_files:    z.record(z.string(), z.string()).optional(),
+    read_only_files:  z.array(z.string()).optional(),
+    solution_files:   z.record(z.string(), z.string()).optional(),
+    evaluation:       challengeEvaluationSchema.optional(),
+    lessons:          z.array(challengeLessonSchema).optional(),
+    workspace_config: challengeWorkspaceConfigSchema.optional(),
+});
+
+const projectStageContentSchema = z.object({
+    step_type:    z.literal('project_stage'),
+    program_slug: z.string(),
+    stage_id:     z.string().optional(),
+    stage_number: z.number().int().positive(),
+    language:     z.string().optional(),
 });
 
 /**
- * Discriminated union on step_type — covers all 9 real StepType values.
+ * Discriminated union on step_type — covers all real StepType values.
  * This is what step_content_json must deserialise to.
  */
 export const stepContentUnion = z.discriminatedUnion('step_type', [
     storyHookContentSchema,
+    challengeContentSchema,
     videoContentSchema,
     docContentSchema,
     visualizerContentSchema,
     practiceContentSchema,
     quizContentSchema,
     taskContentSchema,
+    projectStageContentSchema,
     microRevisionContentSchema,
     completeContentSchema,
 ]);
@@ -236,12 +341,14 @@ export const stepRowSchema = z.object({
     ),
     step_type: z.enum([
         'story_hook',
+        'challenge',
         'video',
         'doc',
         'visualizer',
         'practice',
         'quiz',
         'task',
+        'project_stage',
         'micro_revision',
         'complete',
     ]),

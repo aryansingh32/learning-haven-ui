@@ -1,15 +1,16 @@
 import { useMemo, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
 import { useApiQuery } from '@/hooks/useApi';
 import { AnimatedNumber } from '@/components/forge-motion/KineticControls';
-import { useQueries } from '@tanstack/react-query';
+import { useQueries, useQuery } from '@tanstack/react-query';
 import { useCalmEntrance } from '@/lib/gsap';
 import { apprenticeshipService } from '@/features/apprenticeship/api/apprenticeship.service';
 import { buildHavenService } from '@/features/build-haven/api/build-haven.service';
 import { useLearnCourse } from '@/hooks/useLearnCourse';
 import { useNextStep } from '@/hooks/useNextStep';
+import { usePageCms } from '@/hooks/usePageCms';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useAuth } from '@/context/AuthContext';
 import { useEntitlements } from '@/services/entitlement.service';
@@ -19,9 +20,12 @@ import { ProgressRing } from '@/components/ProgressRing';
 import { MissionHero } from '@/components/gamification/MissionHero';
 import { DailyQuestsWidget } from '@/components/gamification/DailyQuestsWidget';
 import { type Mission, type DailyQuests, type Identity } from '@/lib/gamification';
-import { ArrowRight, CheckCircle2, ChevronRight, Hammer, Star } from 'lucide-react';
+import { ArrowRight, BookMarked, CheckCircle2, ChevronRight, Flame, Hammer, ShieldAlert, Star } from 'lucide-react';
 import { StreakGraph } from '@/components/StreakGraph';
 import { BuildChallengeCard } from '@/features/build-haven/components/BuildChallengeCard';
+import { routesService } from '@/features/learning/api/routes.service';
+import { ProgressOrbsRail, type ProgressOrbNode } from '@/features/learning/components/ProgressOrbsRail';
+import { SpellbookDrawer } from '@/features/learning/components/SpellbookDrawer';
 import { useRoadmap } from '@/context/RoadmapContext';
 import { CollegeTestsWidget } from '@/features/campus/CollegeTestsWidget';
 import { GoalsAndStudy } from '@/features/dashboard/GoalsAndStudy';
@@ -38,13 +42,67 @@ type MobileTab = 'overview' | 'progress' | 'activity';
  * - Open hairline stat strip (no stat cards).
  * - Open 2-column ledger separated by spacing and thin dividers (zero card-in-card).
  */
+const DASHBOARD_CMS_DEFAULTS = {
+  defaultRouteSlug: 'backend',
+  greetingSubtitles: {
+    newLearner: 'Start with one small win today.',
+    returningLearner: 'Pick up where you left off.',
+  },
+  routeCardBadge: 'Active engineering route',
+  openRouteCta: 'Open route',
+  folioCta: 'Forge Folio',
+  spotlight: {
+    heading: 'Build real projects, not just tutorials.',
+    bullets: [
+      'Write HTTP endpoints and PostgreSQL schemas step by step',
+      'Watch your service get attacked under load in break rounds',
+      'Inspect failure logs and verify fixes in a hardened runner',
+    ],
+  },
+};
+
 const Index = () => {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const checkout = useCheckout();
   const [searchParams] = useSearchParams();
   const { isPaid } = useEntitlements();
   const reduce = useReducedMotion();
   const [mobileTab, setMobileTab] = useState<MobileTab>('overview');
+  const [spellbookOpen, setSpellbookOpen] = useState(false);
+  const { content: dashCms } = usePageCms('dashboard', DASHBOARD_CMS_DEFAULTS);
+  const defaultRouteSlug = dashCms.defaultRouteSlug || 'backend';
+
+  const backendRouteQuery = useQuery({
+    queryKey: ['forge-route', defaultRouteSlug],
+    queryFn: () => routesService.getRoute(defaultRouteSlug),
+    staleTime: 60_000,
+    retry: 1,
+  });
+  const routeData = backendRouteQuery.data;
+  const routeChapters = (routeData?.courses || []).flatMap((c) => c.chapters);
+  const routeProject = routeData?.project;
+  const routeOrbs: ProgressOrbNode[] = [
+    ...routeChapters.map((ch) => ({
+      id: ch.id,
+      label: `Ch ${ch.chapter_number}: ${ch.title}`,
+      shortLabel: `C${ch.chapter_number}`,
+      status:
+        ch.progress?.status === 'COMPLETED'
+          ? ('completed' as const)
+          : ch.progress?.status === 'IN_PROGRESS' || ch.progress?.status === 'UNLOCKED'
+          ? ('active' as const)
+          : ('pending' as const),
+    })),
+    ...(routeProject?.stages || [])
+      .filter((s) => s.stage_kind === 'break_round')
+      .map((st, idx) => ({
+        id: st.id,
+        label: st.title,
+        shortLabel: `B${idx + 1}`,
+        status: st.passed ? ('completed' as const) : st.locked_by_plan ? ('locked' as const) : ('pending' as const),
+      })),
+  ];
 
   const { data: profileStats, isLoading: profileLoading, isError: profileError } = useApiQuery<{
     total_solved: number;
@@ -156,11 +214,11 @@ const Index = () => {
       {/* Page Header — single clean baseline even on 360px */}
       <header data-app-enter className="flex items-baseline justify-between gap-3">
         <div className="min-w-0 space-y-0.5">
-          <h1 className="font-display text-[24px] leading-[30px] sm:text-[32px] sm:leading-[38px] font-bold tracking-[-0.02em] text-foreground">
+          <h1 className="font-display text-[26px] leading-[32px] sm:text-[32px] sm:leading-[38px] font-bold tracking-[-0.02em] text-foreground">
             {isFirstTime ? `Ready to start, ${userName}` : `Welcome back, ${userName}`}
           </h1>
           <p className="text-sm sm:text-base leading-5 sm:leading-[26px] text-muted-foreground">
-            {isFirstTime ? 'Start with one small win today.' : 'Pick up where you left off.'}
+            {isFirstTime ? dashCms.greetingSubtitles.newLearner : dashCms.greetingSubtitles.returningLearner}
           </p>
         </div>
         {identity && (
@@ -169,6 +227,67 @@ const Index = () => {
           </p>
         )}
       </header>
+
+      {/* Engineering Route Progression Rail — open hairline workshop ledger (zero stacked card box above MissionHero) */}
+      {routeData && routeOrbs.length > 0 && (
+        <section
+          data-app-enter
+          aria-label="Backend Engineering Route progress"
+          className="border-b border-border pb-5 space-y-3"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="space-y-0.5 min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-lg sm:text-[22px] sm:leading-[28px] font-semibold tracking-[-0.015em] text-foreground">
+                  {routeData.route.title}
+                </h2>
+                {routeProject?.enrollment?.project_state === 'version_1' && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-learn/20 px-2.5 py-0.5 text-[13px] font-semibold text-reward-text">
+                    <ShieldAlert className="h-3.5 w-3.5" aria-hidden="true" /> Version 1 ready to break
+                  </span>
+                )}
+                {routeProject?.enrollment?.project_state === 'breaking' && (
+                  <span className="inline-flex items-center gap-1 rounded-full bg-error/15 px-2.5 py-0.5 text-[13px] font-semibold text-error">
+                    <Flame className="h-3.5 w-3.5" aria-hidden="true" /> Incident active
+                  </span>
+                )}
+              </div>
+              <p className="text-sm text-muted-foreground">
+                {routeProject?.title || routeData.route.title} · chapters through Break Rounds
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() => setSpellbookOpen(true)}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-border bg-card px-4 text-sm font-semibold text-foreground hover:bg-secondary transition-colors"
+              >
+                <BookMarked className="h-4 w-4 text-reward-text" aria-hidden="true" />
+                {dashCms.folioCta}
+              </button>
+              <Link
+                to={`/routes/${routeData.route.slug || defaultRouteSlug}`}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-ink px-5 text-sm font-semibold text-ink-foreground hover:opacity-90 transition-opacity"
+              >
+                {dashCms.openRouteCta} <ArrowRight className="h-4 w-4" aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
+
+          <ProgressOrbsRail
+            nodes={routeOrbs}
+            onSelect={(node) => {
+              const ch = routeChapters.find((c) => c.id === node.id);
+              if (ch) {
+                navigate(`/chapter/${ch.id}`);
+              } else if (routeProject?.slug) {
+                navigate(`/projects/${routeProject.slug}/workspace`);
+              }
+            }}
+            ariaLabel="Backend route milestones"
+          />
+        </section>
+      )}
 
       {/* Primary anchor: compact, zero-nested-card learning command center */}
       <div data-app-enter>
@@ -186,7 +305,7 @@ const Index = () => {
       {!isFirstTime && (
         <dl
           data-app-enter
-          className="grid grid-cols-4 border-y border-border py-3 sm:py-4 divide-x divide-border"
+          className="grid grid-cols-2 sm:grid-cols-4 border-y border-border py-3 sm:py-4 gap-y-3 sm:divide-x divide-border"
         >
           {[
             { label: 'Streak', node: <><AnimatedNumber value={streak} /><span className="hidden sm:inline"> {streak === 1 ? 'Day' : 'Days'}</span><span className="sm:hidden">d</span></> },
@@ -205,7 +324,7 @@ const Index = () => {
       {/* First-time explore links as clean hairline rows */}
       {isFirstTime && (
         <section aria-label="Other places to start" className="space-y-3">
-          <h2 className="font-display text-[20px] sm:text-[22px] leading-[26px] sm:leading-[28px] font-semibold tracking-[-0.015em] text-foreground border-b border-border pb-3">
+          <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground border-b border-border pb-3">
             Other places to start
           </h2>
           <ul className="divide-y divide-border">
@@ -300,7 +419,7 @@ const Index = () => {
                 {buildEnrollments.length > 0 && (
                   <section className="space-y-3">
                     <div className="flex items-baseline justify-between gap-3 border-b border-border pb-3">
-                      <h2 className="font-display text-[20px] leading-[26px] font-semibold tracking-[-0.015em] text-foreground">
+                      <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground">
                         Active build challenges
                       </h2>
                       <Link to="/projects" className="min-h-11 inline-flex items-center text-sm font-semibold text-primary hover:underline underline-offset-4">
@@ -336,7 +455,7 @@ const Index = () => {
 
                 {appEnrollments.length > 0 && (
                   <section className="space-y-3">
-                    <h2 className="font-display text-[20px] leading-[26px] font-semibold tracking-[-0.015em] text-foreground border-b border-border pb-3">
+                    <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground border-b border-border pb-3">
                       Apprenticeship programs
                     </h2>
                     <ul className="divide-y divide-border">
@@ -368,7 +487,7 @@ const Index = () => {
                 {liveChallenges.length > 0 && (
                   <section aria-label="Build challenges" className="space-y-3 border-t border-border pt-6">
                     <div className="flex items-baseline justify-between gap-2">
-                      <h2 className="font-display text-[20px] leading-[26px] font-semibold tracking-[-0.015em] text-foreground inline-flex items-center gap-2">
+                      <h2 className="font-display text-[22px] leading-[28px] font-semibold tracking-[-0.015em] text-foreground inline-flex items-center gap-2">
                         <Star className="h-4 w-4 fill-learn text-learn shrink-0" aria-hidden="true" />
                         Build challenges
                       </h2>
@@ -584,7 +703,7 @@ const Index = () => {
           <div className="space-y-1.5 max-w-[65ch]">
             <h2 className="font-display text-[26px] leading-[32px] font-bold tracking-[-0.02em] text-foreground inline-flex items-center gap-2">
               <Star className="h-5 w-5 fill-learn text-learn shrink-0" aria-hidden="true" />
-              Build real projects, not just tutorials.
+              {dashCms.spotlight.heading}
             </h2>
             <p className="text-base leading-6 text-muted-foreground">
               Forge&apos;s most loved track: ship multi-stage engineering projects checked by automated tests, with multi-language starters and optional AI-guided stages.
@@ -601,11 +720,7 @@ const Index = () => {
         </div>
 
         <ul className="grid gap-3 sm:grid-cols-3 text-sm text-foreground/90">
-          {[
-            'Step-by-step specs broken into testable stages',
-            'Instant test logs showing exactly what passes',
-            'Real portfolio projects you can link on your resume',
-          ].map((point) => (
+          {(dashCms.spotlight.bullets || []).map((point) => (
             <li key={point} className="flex items-start gap-2">
               <CheckCircle2 className="h-4 w-4 shrink-0 text-success-text mt-0.5" aria-hidden="true" />
               <span>{point}</span>
@@ -624,6 +739,7 @@ const Index = () => {
 
       {/* Bottom activity heatmap (graph only, defaults to 3M on mobile / 1Y on desktop) */}
       <StreakGraph streak={streak} />
+      <SpellbookDrawer open={spellbookOpen} onClose={() => setSpellbookOpen(false)} />
     </div>
   );
 };

@@ -8,11 +8,14 @@ export class CoursesService {
      */
     static async listCourses(includeUnpublished: boolean = false) {
         try {
-            const cacheKey = `courses:list:${includeUnpublished}`;
+            const cacheKey = `courses:list:v2:${includeUnpublished}`;
             const cached = await CacheService.get<any>(cacheKey);
             if (cached) return cached;
 
-            let queryStr = 'SELECT c.*, (SELECT COUNT(*)::integer FROM public.chapters ch WHERE ch.course_id = c.id) as chapter_count FROM public.courses c';
+            let queryStr = `SELECT c.*, lr.slug AS route_slug, lr.title AS route_title,
+                (SELECT COUNT(*)::integer FROM public.chapters ch WHERE ch.course_id = c.id) as chapter_count
+                FROM public.courses c
+                LEFT JOIN public.learning_routes lr ON lr.id = c.route_id`;
             const params: any[] = [];
             
             if (!includeUnpublished) {
@@ -48,9 +51,11 @@ export class CoursesService {
         }
         if (!colleges.length) return [];
         const { rows } = await pool.query(
-            `select c.*, (select count(*)::integer from public.chapters ch where ch.course_id = c.id) as chapter_count,
+            `select c.*, lr.slug as route_slug, lr.title as route_title,
+                    (select count(*)::integer from public.chapters ch where ch.course_id = c.id) as chapter_count,
                     exists (select 1 from public.course_enrollments e where e.course_id = c.id and e.user_id = $2) as enrolled
                from public.courses c
+               left join public.learning_routes lr on lr.id = c.route_id
               where c.owner_org_id = any($1::uuid[]) and c.visibility = 'org' and c.is_published and c.deleted_at is null
               order by c.created_at desc`, [colleges.map((c) => c.org_id), userId]);
         return colleges
@@ -93,6 +98,18 @@ export class CoursesService {
             // Sort items by order_index
             if (data?.course_items) {
                 data.course_items.sort((a: any, b: any) => a.order_index - b.order_index);
+            }
+
+            if (data?.route_id) {
+                const { rows: lrRows } = await pool.query(
+                    'SELECT slug, title FROM public.learning_routes WHERE id = $1 LIMIT 1',
+                    [data.route_id]
+                );
+                data.route_slug = lrRows[0]?.slug ?? null;
+                data.route_title = lrRows[0]?.title ?? null;
+            } else if (data) {
+                data.route_slug = null;
+                data.route_title = null;
             }
 
             return data;
@@ -185,6 +202,8 @@ export class CoursesService {
         cover_image?: string;
         is_premium?: boolean;
         is_published?: boolean;
+        route_id?: string | null;
+        track_order?: number | null;
     }) {
         try {
             const slug = data.title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
@@ -194,6 +213,12 @@ export class CoursesService {
             }
             if (data.type) {
                 data.type = data.type.toLowerCase();
+            }
+            if ('route_id' in data && !data.route_id) {
+                data.route_id = null;
+            }
+            if ('track_order' in data && data.track_order !== undefined && data.track_order !== null) {
+                data.track_order = Number(data.track_order);
             }
 
             const { data: course, error } = await supabase
@@ -235,6 +260,14 @@ export class CoursesService {
             const payload = { ...data };
             delete payload.items;
             delete payload.course_items;
+            if ('route_id' in payload && !payload.route_id) {
+                payload.route_id = null;
+            }
+            if ('track_order' in payload) {
+                payload.track_order = payload.track_order === '' || payload.track_order === null || payload.track_order === undefined
+                    ? null
+                    : Number(payload.track_order);
+            }
 
             const { data: course, error } = await supabase
                 .from('courses')

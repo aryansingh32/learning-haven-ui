@@ -99,7 +99,7 @@ export function BuildStageSidebar({
         )}
         {enrollment && (
           <div className="mt-3">
-            <div className="flex items-center justify-between text-[11px] text-muted-foreground">
+            <div className="flex items-center justify-between text-[13px] text-muted-foreground">
               <span>{completedCount}/{totalCount} stages</span>
               <span>{progressPct}%</span>
             </div>
@@ -137,7 +137,7 @@ export function BuildStageSidebar({
             const active = activeView === stage.stage_number;
             return (
               <button
-                key={stage.id}
+                key={stage.id || stage.stage_number}
                 type="button"
                 onClick={() => selectStage(stage.stage_number)}
                 aria-current={active ? 'step' : undefined}
@@ -163,11 +163,15 @@ export function BuildStageSidebar({
       </ScrollArea>
 
       <div className="border-t border-border/60 p-3">
-        <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-          <BookOpen className="h-3 w-3" aria-hidden="true" />
-          {isVibeMode ? 'Submit your URL or repo to run proof gates' : (
-            <>Push to <code className="rounded bg-secondary/80 px-1 py-0.5 text-foreground">main</code> to run tests</>
-          )}
+        <p className="flex items-center gap-1.5 text-[13px] text-muted-foreground">
+          <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
+          {enrollment?.build_mode === 'editor'
+            ? 'Edit code in the Browser IDE, pass V1, and survive break rounds'
+            : isVibeMode
+              ? 'Submit your URL or repo to run proof gates'
+              : (
+                <>Run checks directly in the editor or push to <code className="rounded bg-secondary/80 px-1 py-0.5 text-foreground">main</code></>
+              )}
         </p>
       </div>
     </>
@@ -223,7 +227,7 @@ export function BuildStageSidebar({
                 const active = activeView === stage.stage_number;
                 return (
                   <button
-                    key={stage.id}
+                    key={stage.id || stage.stage_number}
                     type="button"
                     onClick={() => selectStage(stage.stage_number)}
                     aria-label={`${stage.title}: ${STATUS_LABEL[st]}`}

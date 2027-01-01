@@ -26,12 +26,13 @@ function shuffle<T>(arr: T[]): T[] {
 }
 
 export class MockTestService {
-    static async startMockTest(userId: string, courseId: string) {
+    static async startMockTest(userId: string, courseIdOrSlug: string) {
         // A college's private course (or one the learner can't see) is "not found", like everywhere else.
-        const visible = await CourseAccessService.loadCourse(courseId);
+        const visible = await CourseAccessService.loadCourse(courseIdOrSlug);
         if (!visible || !(await CourseAccessService.canSeeCourse(userId, visible))) {
             throw new Error('Course not found');
         }
+        const courseId = visible.id;
         const courseResult = await pool.query('SELECT id, title FROM public.courses WHERE id = $1', [courseId]);
         const course = courseResult.rows[0];
         if (!course) {
@@ -190,7 +191,9 @@ export class MockTestService {
         };
     }
 
-    static async getLatestMockTest(userId: string, courseId: string) {
+    static async getLatestMockTest(userId: string, courseIdOrSlug: string) {
+        const resolved = await CourseAccessService.loadCourse(courseIdOrSlug).catch(() => null);
+        const courseId = resolved?.id || courseIdOrSlug;
         const { data, error } = await supabase
             .from('mock_test_attempts')
             .select('id, score_percent, correct_count, total_questions, answers, submitted_at')

@@ -94,6 +94,7 @@ function RedirectBuildWorkspaceSlug() {
 // chunks. Previously everything was imported statically, producing a single
 // 1.64 MB / 482 KB-gzip bundle that every learner had to download on first load.
 const AppLayout = lazy(() => import("@/components/AppLayout").then(m => ({ default: m.AppLayout })));
+const GuestAwareLayout = lazy(() => import("@/components/GuestAwareLayout").then(m => ({ default: m.GuestAwareLayout })));
 const AuthLayout = lazy(() => import("@/components/layouts/AuthLayout").then(m => ({ default: m.AuthLayout })));
 const SignIn = lazy(() => import("@/pages/auth/SignIn"));
 const SignUp = lazy(() => import("@/pages/auth/SignUp"));
@@ -110,6 +111,7 @@ const NotFound = lazy(() => import("./pages/NotFound"));
 const Pricing = lazy(() => import("./pages/Pricing"));
 const LearnChapterPage = lazy(() => import("./pages/LearnChapterPage"));
 const ChaptersOverviewPage = lazy(() => import("./pages/ChaptersOverviewPage"));
+const RouteOverviewPage = lazy(() => import("./pages/RouteOverviewPage"));
 const NotebookPage = lazy(() => import("./pages/NotebookPage"));
 const MockTestPage = lazy(() => import("./pages/MockTestPage"));
 const TestSeriesCatalogPage = lazy(() => import("./pages/testseries/TestSeriesCatalogPage"));
@@ -204,6 +206,38 @@ const App = () => (
 
               <Route path="/" element={<LandingPage />} />
               <Route path="/pricing" element={<Pricing />} />
+              <Route
+                path="/courses"
+                element={
+                  <GuestAwareLayout>
+                    <CoursesCatalogPage />
+                  </GuestAwareLayout>
+                }
+              />
+              <Route
+                path="/routes/:slug"
+                element={
+                  <GuestAwareLayout>
+                    <RouteOverviewPage />
+                  </GuestAwareLayout>
+                }
+              />
+              <Route
+                path="/folio"
+                element={
+                  <GuestAwareLayout>
+                    <NotebookPage />
+                  </GuestAwareLayout>
+                }
+              />
+              <Route
+                path="/chapter/:chapterId"
+                element={
+                  <GuestAwareLayout>
+                    <LearnChapterPage />
+                  </GuestAwareLayout>
+                }
+              />
               <Route path="/certificates/:code" element={<ApprenticeshipCertificatePage />} />
               <Route path="/certificates/verify/:code" element={<CertificateVerifyPage />} />
               <Route path="/u/:handle" element={<PublicPortfolioPage />} />
@@ -273,9 +307,9 @@ const App = () => (
                       <Routes>
                         <Route path="/dashboard" element={<Index />} />
                         <Route path="/topics" element={<TopicsPage />} />
-                        <Route path="/courses" element={<CoursesCatalogPage />} />
                         <Route path="/courses/all" element={<AllPathsPage />} />
                         <Route path="/course/:courseId/chapters" element={<ChaptersOverviewPage />} />
+                        <Route path="/course/:courseId/folio" element={<NotebookPage />} />
                         <Route path="/course/:courseId/notebook" element={<NotebookPage />} />
                         <Route path="/course/:courseId/mock-test" element={<MockTestPage />} />
                         <Route path="/test-series" element={<TestSeriesCatalogPage />} />
@@ -300,7 +334,6 @@ const App = () => (
                           <Route path="notifications" element={<NotificationSettingsPage embedded />} />
                         </Route>
                         <Route path="/chapters" element={<Navigate to="/courses" replace />} />
-                        <Route path="/chapter/:chapterId" element={<LearnChapterPage />} />
                         <Route path="/projects" element={<ProjectsPage />} />
                         <Route path="/projects/:slug" element={<BuildChallengePage />} />
                         <Route path="/jobs" element={<JobsPage />} />

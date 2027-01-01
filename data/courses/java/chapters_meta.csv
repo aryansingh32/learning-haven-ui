@@ -1,0 +1,42 @@
+roadmap_slug,chapter_number,title,topic_tag,difficulty,est_minutes,story_hook,whatsapp_msg
+java-oop-jvm-engineering,1,Your First Java Workshop (Println & Math),Main & Print,BEGINNER,960,"Welcome to the Java Sticker Bank Workshop!
+
+Every Java program starts inside a neat blueprint (`class`) and runs from top to bottom inside `main`.
+
+Let us print crisp messages with `System.out.println(...)` and squash missing-semicolon clues fast!",
+java-oop-jvm-engineering,2,"Typed Boxes & Safe Words (int, String, .equals)",Variables & .equals,BEGINNER,960,"In Java, every box announces its exact shape upfront: `int` (whole number), `double` (decimal), `boolean` (`true`/`false`), or `String` (capital `S` text)!
+
+And BIG SECRET: compare `String` text with `.equals()`, NEVER `==`!",
+java-oop-jvm-engineering,3,Choice Gates & Clean Loops,If-Else & Loops,BEGINNER,1080,"Java uses exact curly braces `{ ... }`, `if / else if / else`, `switch`, and crisp `for (int i = 1; i <= n; i++)` loops.
+
+Let us master decision gates + loops AND complete Build Milestone 1!",
+java-oop-jvm-engineering,4,Fixed Shelf Arrays (int[] & for-each),Java Arrays,BEGINNER,960,"Think of `int[] scores = new int[5];` like a wooden locker shelf with EXACTLY 5 slots (`0..4`).
+
+Let us read `nums.length` (no parentheses!), use clean `for (int x : nums)` loops, and build fresh arrays safely!",
+java-oop-jvm-engineering,5,Growable Lists & Maps (ArrayList & HashMap),ArrayList & HashMap,BEGINNER,1020,"What if you do NOT know ahead of time how many players join your Sticker Bank?
+
+An **`ArrayList<Integer>`** grows automatically as items arrive, and a **`HashMap<String, Integer>`** maps player names straight to coin balances!",
+java-oop-jvm-engineering,6,Workshop Objects & Constructors (Classes),OOP Classes,BEGINNER,1080,"Every Sticker Book or Robot Pet in Java lives inside a **Class** with `private` fields, a matching `Constructor`, and safe public methods — plus Build Stage 2!",
+java-oop-jvm-engineering,7,Compact Cards With Records & Enums,Records & Enums,BEGINNER,960,"In modern Java, you do NOT need 40 lines of getters & `toString()` just to store `{ String name, int score }`!
+
+A 1-line **`record Player(String name, int score) {}`** gives immutable data cards cleanly — plus **`enum`** locks fixed options!",
+java-oop-jvm-engineering,8,Shared Rules & Promises (Interfaces),Interfaces,INTERMEDIATE,960,"Imagine your Workshop runs THREE helpers (`FlatDiscount`, `DoublePromo`, `NoDiscount`).
+
+Using a Java **`interface`** lets all 3 follow the exact same rule method without messy `if/else` spaghetti!",
+java-oop-jvm-engineering,9,Catch Mistakes Safely (Exceptions),Try / Catch,INTERMEDIATE,1080,"`Integer.parseInt(""hello"")` throws `NumberFormatException`!
+
+Catching expected errors inside `try { ... } catch (NumberFormatException e)` keeps your Sticker Bank standing calmly — AND unlocks Build Stage 3!",
+java-oop-jvm-engineering,10,Type-Safe Boxes & Java Generics (<T>),Generics <T>,INTERMEDIATE,960,"Think of `List<String>` like putting a `""STRINGS ONLY""` glass sticker on an `ArrayList` — Java blocks dropping a random integer inside before your program even launches!",
+java-oop-jvm-engineering,11,Java Streams Pipelines (.stream().filter().map()),Streams,INTERMEDIATE,960,"Just like JS `.filter().map()`, Java has **`Arrays.stream(nums).filter(...).sum()`** so transforming and summing lists reads like calm sentences!",
+java-oop-jvm-engineering,12,"How Java Memory Works (Stack, Heap & Builder)",JVM Memory,INTERMEDIATE,1080,"Think of JVM memory like two clean rooms:
+- **Stack:** Fast small cubby for current variables (`int x = 5`)
+- **Heap:** Big warehouse for `new ArrayList`, `StringBuilder`, and objects!
+
+Knowing `StringBuilder` inside loops avoids throwing away thousands of temporary String garbage — plus Build Stage 4!",
+java-oop-jvm-engineering,13,Thread-Safe Counters & Concurrent Lists,Concurrency Safety,INTERMEDIATE,960,"When two players earn coins at the exact same millisecond on two CPU cores, a normal `count++` can lose updates (`race condition`)!
+
+Java gives `synchronized`, `AtomicInteger`, and thread-safe `ConcurrentHashMap` so zero coins EVER go missing!",
+java-oop-jvm-engineering,14,Guardrails & Safe Paths (Input & File Security),Input Safety,INTERMEDIATE,960,"What if a tricky input passes `""../secret.txt""` as a filename or `""' OR 1=1""` inside a search query?!
+
+Good engineers ALWAYS verify safe relative paths and keep inputs separate from SQL commands!",
+java-oop-jvm-engineering,15,Grand Finale: Java Sticker Bank Service,Java Capstone,INTERMEDIATE,1200,"Time to combine **Classes, HashMaps, Safe Parsing, Guardrails, and Atomic Updates** into your complete **Java Sticker Bank Engine** + clear Build Stage 5!",

@@ -6,8 +6,14 @@ import { GitHubController } from '../github/github.controller';
 import { requireIdempotencyKey } from '../../middleware/idempotency';
 import { webhookRateLimit, writeRateLimit } from '../../middleware/rateLimit';
 import {
+  breakExplainBodySchema,
   celebrateBodySchema,
   celebrateParamsSchema,
+  editorDraftBodySchema,
+  editorSubmitBodySchema,
+  enrollmentOnlyParamsSchema,
+  enrollmentStageParamsSchema,
+  unlockStageSolutionBodySchema,
   validateBuildRequest,
   vibeSubmitBodySchema,
   vibeSubmitParamsSchema,
@@ -44,6 +50,43 @@ router.post(
   validateBuildRequest(vibeSubmitParamsSchema, 'params'),
   validateBuildRequest(vibeSubmitBodySchema, 'body'),
   BuildHavenController.vibeSubmitStage
+);
+router.put(
+  '/enrollments/:enrollmentId/draft',
+  authenticateUser,
+  validateBuildRequest(enrollmentOnlyParamsSchema, 'params'),
+  validateBuildRequest(editorDraftBodySchema, 'body'),
+  BuildHavenController.saveEditorDraft
+);
+router.post(
+  '/enrollments/:enrollmentId/stages/:stageId/submit',
+  authenticateUser,
+  writeRateLimit,
+  validateBuildRequest(enrollmentStageParamsSchema, 'params'),
+  validateBuildRequest(editorSubmitBodySchema, 'body'),
+  BuildHavenController.submitEditorStage
+);
+router.post(
+  '/enrollments/:enrollmentId/stages/:stageId/unlock-solution',
+  authenticateUser,
+  validateBuildRequest(enrollmentStageParamsSchema, 'params'),
+  validateBuildRequest(unlockStageSolutionBodySchema, 'body'),
+  BuildHavenController.unlockStageSolution
+);
+router.post(
+  '/enrollments/:enrollmentId/stages/:stageId/explain',
+  authenticateUser,
+  writeRateLimit,
+  validateBuildRequest(enrollmentStageParamsSchema, 'params'),
+  validateBuildRequest(breakExplainBodySchema, 'body'),
+  BuildHavenController.submitBreakExplain
+);
+router.post(
+  '/enrollments/:enrollmentId/export-github',
+  authenticateUser,
+  writeRateLimit,
+  validateBuildRequest(enrollmentOnlyParamsSchema, 'params'),
+  BuildHavenController.exportSnapshotToGitHub
 );
 
 const adminRouter = Router();

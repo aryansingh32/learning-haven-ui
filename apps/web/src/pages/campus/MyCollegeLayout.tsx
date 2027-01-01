@@ -7,6 +7,7 @@ import {
 import { cn } from '@/lib/utils';
 import { Skeleton } from '@/components/ui/skeleton';
 import { EmptyState, PageHeader } from '@/components/shared';
+import { usePageCms } from '@/hooks/usePageCms';
 import { useAuth } from '@/context/AuthContext';
 import { useCampusMe, useMyAssignments, useMyCourseAssignments } from '@/hooks/useCampus';
 import {
@@ -189,12 +190,21 @@ export default function MyCollegeLayout() {
     );
   }
 
+  const { content: campusCms } = usePageCms('campus_and_settings', {
+    collegeUnlinkedTitle: "Your college isn't connected yet",
+    collegeUnlinkedSteps: [
+      'Share your account email with your placement cell or faculty coordinator.',
+      'Your college adds your email to the institutional batch roster.',
+      'Once approved, assigned courses, tests, and placement drives appear automatically.',
+    ],
+  });
+
   if (!me.isStudent) {
     return (
       <div className="mx-auto max-w-3xl space-y-8 pb-16">
         <PageHeader
           tone="test"
-          title="Your college isn't connected yet"
+          title={campusCms.collegeUnlinkedTitle}
           description="When your college uses Forge Campus, your training and placement team adds you with your email. Your tests and courses appear here automatically."
         />
 
@@ -207,19 +217,12 @@ export default function MyCollegeLayout() {
         )}
 
         <ol className="divide-y divide-border border-b border-border">
-          {[
-            ['1', 'Share this email', 'Give it to your TPO or faculty if they ask for your Forge account.'],
-            ['2', 'They add you', 'Your college uploads its student list for your batch.'],
-            ['3', 'Tests appear', 'Check back here, or select Check again below.'],
-          ].map(([step, heading, body]) => (
-            <li key={step} className="flex items-start gap-4 py-4">
+          {(campusCms.collegeUnlinkedSteps || []).map((stepText, idx) => (
+            <li key={idx} className="flex items-start gap-4 py-4">
               <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-secondary font-sans text-sm font-bold text-foreground tabular-nums">
-                {step}
+                {idx + 1}
               </span>
-              <div className="space-y-0.5">
-                <p className="font-sans text-base font-semibold text-foreground">{heading}</p>
-                <p className="text-sm text-muted-foreground">{body}</p>
-              </div>
+              <p className="pt-1 font-sans text-sm sm:text-base font-medium text-foreground">{stepText}</p>
             </li>
           ))}
         </ol>

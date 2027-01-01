@@ -193,7 +193,7 @@ const SubmissionsPage = () => {
                     className="min-h-[100px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
                     placeholder="Reviewer notes"
                   />
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <Input value={qualityOverride} onChange={(event) => setQualityOverride(event.target.value)} placeholder="Quality override" />
                     <Input value={xpBonus} onChange={(event) => setXpBonus(event.target.value)} placeholder="XP bonus" />
                   </div>

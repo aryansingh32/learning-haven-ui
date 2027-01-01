@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { buildRouteOriginState, readNavOrigin } from '@/lib/routeNav';
 import { useMutation } from '@tanstack/react-query';
 import { motion } from 'framer-motion';
 import {
@@ -9,6 +10,7 @@ import { cn } from '@/lib/utils';
 import { startMockTest, submitMockTest, type MockTestStartResult, type MockTestSubmitResult } from '@/data/mockTest';
 import { parseEntitlementError } from '@/lib/entitlementError';
 import { toast } from 'sonner';
+import { usePageCms } from '@/hooks/usePageCms';
 import { useCheckout } from '@/features/checkout/CheckoutProvider';
 
 type Phase = 'intro' | 'in_progress' | 'results';
@@ -22,7 +24,14 @@ function formatTime(seconds: number) {
 export default function MockTestPage() {
   const { courseId } = useParams<{ courseId: string }>();
   const navigate = useNavigate();
+  const location = useLocation();
   const checkout = useCheckout();
+  const navOrigin = readNavOrigin(location.state, location.search);
+  const { content: practiceCms } = usePageCms('practice_and_tests', {
+    mockTestTitle: 'Mock Test',
+    mockTestIntro:
+      "A timed test pulling questions from every chapter you've covered in this course. Your score and answer review are saved to your Forge Folio.",
+  });
 
   const [phase, setPhase] = useState<Phase>('intro');
   const [test, setTest] = useState<MockTestStartResult | null>(null);
@@ -100,10 +109,14 @@ export default function MockTestPage() {
     <div className="max-w-3xl mx-auto space-y-6 pb-20 md:pb-8">
       <button
         type="button"
-        onClick={() => navigate(courseId ? `/course/${courseId}/chapters` : '/courses')}
-        className="inline-flex items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors"
+        onClick={() =>
+          navigate(courseId ? `/course/${courseId}/chapters` : '/courses', {
+            state: navOrigin.routeSlug ? buildRouteOriginState(navOrigin.routeSlug, navOrigin.routeTitle) : undefined,
+          })
+        }
+        className="inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors"
       >
-        <ArrowLeft className="h-4 w-4" /> Back to course
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Back to course
       </button>
 
       {phase === 'intro' && (
@@ -113,10 +126,9 @@ export default function MockTestPage() {
           className="rounded-2xl bg-card border border-border/75 p-6 sm:p-8 text-center space-y-4"
         >
           <Trophy className="h-10 w-10 mx-auto text-reward-text" aria-hidden="true" />
-          <h1 className="font-display text-2xl font-extrabold text-foreground">Mock Test</h1>
+          <h1 className="font-display text-2xl font-extrabold text-foreground">{practiceCms.mockTestTitle}</h1>
           <p className="text-sm text-muted-foreground max-w-md mx-auto">
-            A timed test pulling questions from every chapter you&apos;ve covered in this course. Your score
-            and answer review are saved to your notebook.
+            {practiceCms.mockTestIntro}
           </p>
           <button
             type="button"
@@ -225,10 +237,10 @@ export default function MockTestPage() {
             </button>
             <button
               type="button"
-              onClick={() => navigate(courseId ? `/course/${courseId}/notebook` : '/courses')}
+              onClick={() => navigate(courseId ? `/course/${courseId}/folio` : '/courses')}
               className="inline-flex items-center gap-2 rounded-xl bg-reward hover:bg-reward/90 text-reward-foreground px-5 py-2.5 text-sm font-semibold transition-colors"
             >
-              <NotebookText className="h-4 w-4" /> View in Notebook
+              <NotebookText className="h-4 w-4" /> View in Forge Folio
             </button>
           </div>
         </motion.div>

@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/select';
 import { AlertTriangle, Hammer, LayoutGrid, List, Rows3, Search } from 'lucide-react';
 import { PageHeader, EmptyState } from '@/components/shared';
+import { usePageCms } from '@/hooks/usePageCms';
 import { useCalmEntrance } from '@/lib/gsap';
 import { cn } from '@/lib/utils';
 
@@ -47,6 +48,15 @@ export default function ProjectsPage() {
   const [difficulty, setDifficulty] = useState('');
   const [language, setLanguage] = useState('');
   const [layout, setLayout] = useState<BuildLayoutMode>(readSavedLayout);
+  const { content: buildCms } = usePageCms('build_challenges', {
+    pageTitle: 'Build challenges',
+    pageDescription: 'Build real projects step by step with multi-language starters, stage checks, and live test logs.',
+    searchPlaceholder: 'Search projects (Calculator CLI, Habit Tracker)',
+    languages: [...LANGUAGES.filter(Boolean)],
+    difficulties: [...DIFFICULTIES.filter(Boolean)],
+  });
+  const difficulties = ['', ...(Array.isArray(buildCms.difficulties) && buildCms.difficulties.length > 0 ? buildCms.difficulties : DIFFICULTIES.filter(Boolean))];
+  const languages = ['', ...(Array.isArray(buildCms.languages) && buildCms.languages.length > 0 ? buildCms.languages : LANGUAGES.filter(Boolean))];
   const pageRef = useRef<HTMLDivElement>(null);
   const reduce = useReducedMotion();
   useCalmEntrance(pageRef, { y: 4, duration: 0.18, stagger: 0.02 });
@@ -87,8 +97,8 @@ export default function ProjectsPage() {
         <PageHeader
           tone="build"
           icon={<Hammer className="h-5 w-5 text-build dark:text-career" aria-hidden="true" />}
-          title="Build challenges"
-          description="Build real projects step by step with multi-language starters, stage checks, and live test logs."
+          title={buildCms.pageTitle}
+          description={buildCms.pageDescription}
         />
       </div>
 
@@ -101,7 +111,7 @@ export default function ProjectsPage() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               aria-label="Search build challenges"
-              placeholder="Search projects (Calculator CLI, Habit Tracker)"
+              placeholder={buildCms.searchPlaceholder}
               className="min-h-11 rounded-full pl-10 text-sm"
             />
           </div>
@@ -112,7 +122,7 @@ export default function ProjectsPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All levels</SelectItem>
-                {DIFFICULTIES.filter(Boolean).map((d) => (
+                {difficulties.filter(Boolean).map((d) => (
                   <SelectItem key={d} value={d} className="capitalize">
                     {d}
                   </SelectItem>
@@ -125,7 +135,7 @@ export default function ProjectsPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All languages</SelectItem>
-                {LANGUAGES.filter(Boolean).map((lang) => (
+                {languages.filter(Boolean).map((lang) => (
                   <SelectItem key={lang} value={lang} className="capitalize">
                     {lang}
                   </SelectItem>

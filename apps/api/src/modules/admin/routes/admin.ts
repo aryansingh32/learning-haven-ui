@@ -16,6 +16,8 @@ import controlRoutes from './control';
 import operationsRoutes from './operations';
 import securityRoutes from './security';
 import { AdminUsersService, UserStatusFilter } from '../services/adminUsers.service';
+import { CmsService } from '../../cms/cms.service';
+import { AuthRequest } from '../../../middleware/auth';
 
 const router = Router();
 
@@ -135,6 +137,31 @@ router.delete('/courses/:id/items/:itemId', AdminController.removeCourseItem);
 router.put('/courses/:id/reorder', AdminController.reorderCourseItems);
 
 // ══════════════════════════════════════════════════════════
+// LEARNING ROUTES & SPELLBOOK
+// ══════════════════════════════════════════════════════════
+router.get('/routes', AdminController.listRoutes);
+router.post('/routes', AdminController.createRoute);
+router.put('/routes/:id', AdminController.updateRoute);
+router.get('/routes/:id/projects', AdminController.listRouteProjects);
+router.put('/routes/:id/projects', AdminController.setRouteProjects);
+router.get('/routes/:id/nodes', AdminController.listRouteNodes);
+router.post('/routes/:id/nodes', AdminController.upsertRouteNode);
+router.put('/routes/:id/nodes/:nodeId', AdminController.upsertRouteNode);
+router.delete('/routes/nodes/:nodeId', AdminController.deleteRouteNode);
+router.get('/routes/:id/banners', AdminController.listRouteBanners);
+router.post('/routes/:id/banners', AdminController.upsertRouteBanner);
+router.put('/routes/:id/banners/:bannerId', AdminController.upsertRouteBanner);
+router.delete('/routes/banners/:bannerId', AdminController.deleteRouteBanner);
+
+router.get('/spellbook', AdminController.listSpellbook);
+router.post('/spellbook', AdminController.upsertSpellbookCard);
+router.put('/spellbook/:slug', AdminController.upsertSpellbookCard);
+router.delete('/spellbook/:slug', AdminController.deleteSpellbookCard);
+
+router.get('/folio/access', AdminController.getFolioAccess);
+router.put('/folio/access', AdminController.updateFolioAccess);
+
+// ══════════════════════════════════════════════════════════
 // CHAPTER MANAGEMENT (Learn)
 // ══════════════════════════════════════════════════════════
 router.get('/chapters', AdminController.listChapters);
@@ -155,10 +182,62 @@ router.put('/plans/:id', requireSuperAdmin, AdminController.updatePlan);
 router.delete('/plans/:id', requireSuperAdmin, AdminController.deletePlan);
 
 // ══════════════════════════════════════════════════════════
+// FULL PER-PAGE CMS STUDIO
+// ══════════════════════════════════════════════════════════
+router.get('/cms/pages', async (_req, res) => {
+    try {
+        const pages = await CmsService.listAdminPages();
+        res.json({ pages });
+    } catch (error) {
+        logger.error('Admin list CMS pages error:', error);
+        res.status(500).json({ error: 'Failed to list CMS pages' });
+    }
+});
+
+router.get('/cms/pages/:pageKey', async (req, res) => {
+    try {
+        const page = await CmsService.getPublicPage(req.params.pageKey);
+        if (!page) {
+            return res.status(404).json({ error: 'CMS page not found' });
+        }
+        res.json({ page });
+    } catch (error) {
+        logger.error('Admin get CMS page error:', error);
+        res.status(500).json({ error: 'Failed to get CMS page' });
+    }
+});
+
+router.put('/cms/pages/:pageKey', async (req, res) => {
+    try {
+        const adminId = (req as AuthRequest).user?.id || null;
+        const page = await CmsService.upsertAdminPage(req.params.pageKey, req.body || {}, adminId);
+        res.json({ page });
+    } catch (error: any) {
+        logger.error('Admin upsert CMS page error:', error);
+        res.status(400).json({ error: error.message || 'Failed to save CMS page' });
+    }
+});
+
+router.post('/cms/pages/:pageKey/reset', async (req, res) => {
+    try {
+        const adminId = (req as AuthRequest).user?.id || null;
+        const page = await CmsService.resetAdminPage(req.params.pageKey, adminId);
+        if (!page) {
+            return res.status(404).json({ error: 'No built-in default found for this CMS page key' });
+        }
+        res.json({ page });
+    } catch (error: any) {
+        logger.error('Admin reset CMS page error:', error);
+        res.status(400).json({ error: error.message || 'Failed to reset CMS page' });
+    }
+});
+
+// ══════════════════════════════════════════════════════════
 // SYSTEM SETTINGS
 // ══════════════════════════════════════════════════════════
 router.get('/settings', AdminController.getSettings);
 router.put('/settings', requireSuperAdmin, AdminController.updateSettings);
+router.put('/referrals/config', AdminController.updateReferralConfig);
 
 import { getCustomReferrals, createCustomReferral, updateCustomReferral } from '../controllers/admin.referrals.controller';
 import * as AdminCommerceController from '../controllers/admin.commerce.controller';

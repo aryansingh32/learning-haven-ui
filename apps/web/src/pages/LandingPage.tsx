@@ -16,6 +16,7 @@ import {
   ListChecks,
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
+import { usePageCms } from '@/hooks/usePageCms';
 import { trackPageView } from '@/lib/analytics';
 import { gsap, MOTION_QUERIES, PUBLIC_EASE, PUBLIC_SOFT_EASE, ScrollTrigger, SplitText, useGSAP } from '@/lib/gsap';
 import { MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
@@ -61,9 +62,35 @@ const JOURNEY_STEPS = [
   { num: '05', color: '#A9D3EF', title: 'Get hired', body: 'Earn certificates, publish a portfolio, build an ATS resume, and browse jobs.' },
 ] as const;
 
+const LANDING_CMS_DEFAULTS = {
+  heroHeadline: 'Come in raw. Leave job-ready.',
+  heroSubtitle: 'Courses, coding practice, multi-stage build challenges, mock tests, and job tools in one calm workspace, with an AI Mentor beside you.',
+  heroTrialNote: 'Chapter 1 of every course is free to try. No card required.',
+  primaryCta: 'Start free',
+  secondaryCta: 'Sign in',
+  goals: [...GOALS] as string[],
+  ecosystemHeading: 'Everything inside Forge',
+  journeyHeading: 'One path from first line to job application.',
+  mentorHeading: 'Stuck at 2 AM? Ask the Mentor.',
+  closingHeadline: 'Your first chapter is waiting.',
+  closingCta: 'Start free',
+};
+
+const SHELL_LANDING_DEFAULTS = {
+  brandName: 'Forge',
+  guestNav: {
+    signInLabel: 'Sign in',
+    signUpLabel: 'Start free',
+  },
+};
+
 export default function LandingPage() {
   const navigate = useNavigate();
   const { isAuthenticated } = useAuth();
+  const { content: landingCms } = usePageCms('landing', LANDING_CMS_DEFAULTS);
+  const { content: shellCms } = usePageCms('site_shell', SHELL_LANDING_DEFAULTS);
+  const goalsList = Array.isArray(landingCms.goals) && landingCms.goals.length > 0 ? landingCms.goals : [...GOALS];
+  const brandInitial = (shellCms.brandName || 'F').charAt(0).toUpperCase();
   const pageRef = useRef<HTMLDivElement | null>(null);
   const glowRef = useRef<HTMLDivElement | null>(null);
   const scrollRailRef = useRef<HTMLDivElement | null>(null);
@@ -392,10 +419,10 @@ export default function LandingPage() {
     const calm = window.matchMedia('(prefers-reduced-motion: reduce)');
     const interval = window.setInterval(() => {
       if (calm.matches) return;
-      setGoalIdx((prev) => (prev + 1) % GOALS.length);
+      setGoalIdx((prev) => (prev + 1) % goalsList.length);
     }, 2400);
     return () => window.clearInterval(interval);
-  }, []);
+  }, [goalsList.length]);
 
   useEffect(() => {
     const timers = sparkTimersRef.current;
@@ -457,8 +484,8 @@ export default function LandingPage() {
         <div aria-hidden="true" className="fl-field-layer fl-hero-scrim" />
         <header className="fl-nav">
           <Link to="/" className="fl-brand">
-            <span className="fl-monogram" aria-hidden="true">F</span>
-            <span>Forge</span>
+            <span className="fl-monogram" aria-hidden="true">{brandInitial}</span>
+            <span>{shellCms.brandName}</span>
           </Link>
 
           <nav aria-label="Primary" className="fl-nav-links">
@@ -470,10 +497,10 @@ export default function LandingPage() {
 
           <div className="fl-nav-actions">
             <Link to="/signin" className="fl-nav-signin">
-              Sign in
+              {shellCms.guestNav.signInLabel}
             </Link>
             <Link to="/signup" className="fl-nav-cta">
-              <span>Start free</span>
+              <span>{shellCms.guestNav.signUpLabel}</span>
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </Link>
           </div>
@@ -499,9 +526,7 @@ export default function LandingPage() {
               fontWeight: 800,
             }}
           >
-            Come in raw.
-            <br />
-            Leave job&#8209;ready.
+            {landingCms.heroHeadline}
           </h1>
 
           <p
@@ -520,12 +545,12 @@ export default function LandingPage() {
               aria-live="off"
               className="fl-goal-slot"
               style={{
-                borderBottomColor: SPARK_COLORS[goalIdx],
+                borderBottomColor: SPARK_COLORS[goalIdx % SPARK_COLORS.length],
               }}
             >
               <AnimatePresence mode="wait" initial={false}>
                 <motion.span
-                  key={goalIdx}
+                  key={goalIdx % goalsList.length}
                   id="goal"
                   initial={shouldReduceMotion ? false : { opacity: 0, y: 7 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -533,7 +558,7 @@ export default function LandingPage() {
                   transition={{ duration: MOTION_DURATION.ui, ease: MOTION_EASE.out }}
                   style={{ display: 'inline-block' }}
                 >
-                  {GOALS[goalIdx]}
+                  {goalsList[goalIdx % goalsList.length]}
                 </motion.span>
               </AnimatePresence>
             </span>
@@ -549,8 +574,7 @@ export default function LandingPage() {
             }}
           >
             <p style={{ fontSize: 18, lineHeight: 1.55, color: '#393E59' }}>
-              Courses, coding practice, multi-stage build challenges, mock tests, and job tools in
-              one calm workspace, with an AI Mentor beside you.
+              {landingCms.heroSubtitle}
             </p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
               <button
@@ -559,15 +583,15 @@ export default function LandingPage() {
                 className="fl-cta-magnetic fl-btn-ink"
                 onClick={() => navigate('/signup')}
               >
-                <span>Start free</span>
+                <span>{landingCms.primaryCta}</span>
                 <ChevronRight className="h-4 w-4" aria-hidden="true" />
               </button>
-              <Link to="/signin" className="fl-btn-outline">
-                Sign in
+              <Link to="/routes/backend" className="fl-btn-outline">
+                {landingCms.secondaryCta}
               </Link>
             </div>
             <p style={{ fontSize: 13, color: '#5A5F7A' }}>
-              Chapter 1 of every course is free to try. No card required.
+              {landingCms.heroTrialNote}
             </p>
           </div>
         </div>
@@ -576,7 +600,7 @@ export default function LandingPage() {
         <div className="fl-ecosystem-strip" data-fl-hero-sub>
           <span className="fl-ecosystem-label">
             <CheckCircle2 className="h-3.5 w-3.5" style={{ color: '#1F7A55' }} aria-hidden="true" />
-            Everything inside Forge
+            {landingCms.ecosystemHeading}
           </span>
           <div className="fl-ecosystem-row">
             {ECOSYSTEM_MODULES.map(({ icon: Icon, label }) => (
@@ -795,7 +819,7 @@ export default function LandingPage() {
       <section ref={journeyRef} className="fl-journey-section" aria-labelledby="journey-heading">
         <div className="fl-container">
           <h2 id="journey-heading" className="fl-journey-title">
-            One path from first line to job application.
+            {landingCms.journeyHeading}
           </h2>
           <p className="fl-journey-sub">
             No scattered tabs. Progress carries across chapters, practice, projects, mocks, and your resume.
@@ -835,7 +859,7 @@ export default function LandingPage() {
         >
           <div data-fl-reveal style={{ flex: '1 1 360px' }}>
             <h2 style={{ fontSize: 'clamp(36px, 5vw, 52px)', lineHeight: 1 }}>
-              Stuck at 2 AM? Ask the Mentor.
+              {landingCms.mentorHeading}
             </h2>
             <p style={{ marginTop: 20, fontSize: 18, lineHeight: 1.6, color: '#C9CDE4' }}>
               It nudges you to the next step, so the solution is still yours.
@@ -939,10 +963,10 @@ export default function LandingPage() {
         </div>
         <div style={{ maxWidth: 680, margin: '0 auto' }}>
           <h2 ref={closeTitleRef} style={{ fontSize: 'clamp(36px, 5.5vw, 58px)', lineHeight: 1.02, fontWeight: 800 }}>
-            Your first chapter is waiting.
+            {landingCms.closingHeadline}
           </h2>
           <p data-fl-close-item style={{ marginTop: 14, fontSize: 16, lineHeight: 1.6, color: '#5A5F7A' }}>
-            Start with Chapter 1 free preview, explore the workspace, and build at your own pace.
+            {landingCms.heroTrialNote}
           </p>
           <div data-fl-close-item style={{ marginTop: 28, display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 12 }}>
             <button
@@ -951,11 +975,11 @@ export default function LandingPage() {
               className="fl-cta-magnetic fl-btn-ink"
               onClick={() => navigate('/signup')}
             >
-              <span>Start free</span>
+              <span>{landingCms.closingCta}</span>
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
             </button>
             <Link to="/signin" className="fl-btn-outline">
-              Sign in
+              {shellCms.guestNav.signInLabel}
             </Link>
           </div>
         </div>
@@ -966,9 +990,9 @@ export default function LandingPage() {
         <div className="fl-container fl-footer-inner">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <span className="fl-monogram" style={{ width: 26, height: 26, fontSize: 13 }} aria-hidden="true">
-              F
+              {brandInitial}
             </span>
-            <span>© {new Date().getFullYear()} Forge</span>
+            <span>© {new Date().getFullYear()} {shellCms.brandName}</span>
           </div>
           <div className="fl-footer-links">
             <a href="#features">Features</a>

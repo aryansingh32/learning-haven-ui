@@ -1,0 +1,55 @@
+roadmap_slug,chapter_number,title,topic_tag,difficulty,est_minutes,story_hook,whatsapp_msg
+javascript-browser-and-async,1,Screen Notes & Math (console.log),Console & Math,BEGINNER,900,"Welcome to PixelDesk Arcade!
+
+Your pixel game screen is blank right now. Before jumping heroes move, we teach JavaScript to speak in the console (`console.log`) and add points fast!",
+javascript-browser-and-async,2,Locked vs Open Boxes (const & let),const & let,BEGINNER,960,"Your player name stays `""Sam""` all game, so nobody should accidentally erase it!
+
+Meanwhile your `coins` score changes every level.
+
+JavaScript uses **`const`** for locked jars and **`let`** for jars you update later!",
+javascript-browser-and-async,3,Choice Gates & Strict ===,If-Else & ===,BEGINNER,1080,"In JavaScript, two equals `==` tries guessing `""5"" == 5` as `true` — sneaky trap!
+
+So smart JS builders ALWAYS use **three equals `===`** for exact checks.
+
+Let us build crystal-clear `if / else if / else` gates AND Stage 1 of PixelDesk!",
+javascript-browser-and-async,4,Looping Steps (for & while),Loops,BEGINNER,960,"Time to animate 10 firework bursts or count up a bonus trail without repeating code 10 times!
+
+JavaScript gives us clean `for (let i = 1; i <= n; i++)` and `while` loops.",
+javascript-browser-and-async,5,Helper Machines & Arrow Shortcuts,Functions & =>,BEGINNER,960,"In JavaScript you can build helper machines TWO clean ways:
+
+`function jump() { ... }` OR short `=>` **arrow functions** like `(x) => x * 2`!
+
+Let us master both plus default inputs so every PixelDesk mini-game stays tidy.",
+javascript-browser-and-async,6,Array Backpacks ([ ]),Arrays,BEGINNER,1080,"Every PixelDesk round drops rewards into a player backpack: `[""coin"", ""gem"", ""potion""]`!
+
+In JavaScript, ordered backpacks are **Arrays** — let us explore `.length`, `.push()`, `[...copy]`, and Stage 2!",
+javascript-browser-and-async,7,Word Polish (Strings),Strings,BEGINNER,900,"Kids typed messy nicknames like `""  pIxEl  ""` with caps all over the place!
+
+JavaScript string methods (`.trim()`, `.toLowerCase()`, `.includes()`, `.split()`) clean words in one line.",
+javascript-browser-and-async,8,Player Cards With Objects ({ }),Objects,BEGINNER,960,"A player needs a name, HP points, AND level badge together in one neat card!
+
+In JavaScript, curly braces `{ name: ""Pixel"", hp: 100 }` build an **Object** with named labels.",
+javascript-browser-and-async,9,"Array Superpowers (.map, .filter, .reduce)",Array Methods,BEGINNER,1080,"Instead of writing manual `for` loops every single time, JavaScript arrays have built-in superpowers:
+- `.filter()` keeps winners
+- `.map()` changes every item
+- `.reduce()` adds everything into one result!
+
+Let us wield all 3 + build PixelDesk Stage 3!",
+javascript-browser-and-async,10,Private Rooms & Closures (Scope),Scope & Closures,BEGINNER,960,"Think of functions like rooms with one-way windows!
+
+Code inside a room can peek out, while code outside cannot grab secret variables locked inside — and a function returned from inside remembers its secret counter (**Closure**)!",
+javascript-browser-and-async,11,Game Blueprints (Classes),Classes,INTERMEDIATE,960,Let us turn our game cards into tidy **JS Classes** using `constructor(...)` and clean methods using `this`!,
+javascript-browser-and-async,12,Oops Shields & JSON Safety (try/catch),try/catch & JSON,INTERMEDIATE,1080,"Whenever games save high scores or read user messages, broken JSON text like `""{bad""` can throw an exception.
+
+A `try { ... } catch (err) { ... }` cushion catches crashes politely — AND unlocks Build Stage 4!",
+javascript-browser-and-async,13,How JS Waits Without Freezing (Event Loop),Event Loop,INTERMEDIATE,960,"Imagine a pizza chef standing still staring at the oven for 10 minutes instead of taking new orders!
+
+JavaScript stays fast because it hands slow timers/fetches to helpers and runs quick code **right now**, then handles ready callbacks next!",
+javascript-browser-and-async,14,Calm Waiting With Promises & async/await,Promises & Async,INTERMEDIATE,960,"Think of a **Promise** like an order receipt buzzer at a burger counter!
+
+It either buzzes **Success** (`resolved`) with your food OR says **Oops, sold out** (`rejected`).
+
+Using `async` and `await` lets waiting code read like calm top-to-bottom steps!",
+javascript-browser-and-async,15,Grand Finale: PixelDesk Mini Quiz App,JS Capstone,INTERMEDIATE,1200,"You went from printing `""PixelDesk Ready!""` to arrays, objects, pipelines, classes, error shields, and async logic!
+
+Now wire up the complete **PixelDesk Mini Quiz Scorer & Leaderboard** and finish Build Stage 5!",

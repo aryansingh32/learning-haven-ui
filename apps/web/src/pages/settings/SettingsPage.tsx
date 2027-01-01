@@ -2,6 +2,7 @@ import { NavLink, useLocation, useOutlet } from 'react-router-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { Bell, Globe, GraduationCap, Settings, ShieldCheck } from 'lucide-react';
 import { PageHeader } from '@/components/shared';
+import { usePageCms } from '@/hooks/usePageCms';
 import { MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
 import { cn } from '@/lib/utils';
 
@@ -16,13 +17,16 @@ export default function SettingsPage() {
   const location = useLocation();
   const outlet = useOutlet();
   const reduce = useReducedMotion();
+  const { content: campusCms } = usePageCms('campus_and_settings', {
+    settingsTitle: 'Settings',
+  });
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 pb-20 md:pb-10">
       <PageHeader
         tone="career"
         icon={<Settings className="h-5 w-5 text-primary" aria-hidden="true" />}
-        title="Settings"
+        title={campusCms.settingsTitle}
         description="Manage your account security, public portfolio, and notification preferences in one place."
       />
 

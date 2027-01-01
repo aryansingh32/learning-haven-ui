@@ -23,9 +23,9 @@ export interface BuildChallenge {
   price_inr: number;
   original_price_inr: number | null;
   testimonials_config?: { auto_slide: boolean; items: any[] } | null;
-  // Dual-mode fields
-  available_modes: ('traditional' | 'vibe')[];
-  default_mode: 'traditional' | 'vibe';
+  // Dual-mode + editor-first fields
+  available_modes: ('traditional' | 'vibe' | 'editor')[];
+  default_mode: 'traditional' | 'vibe' | 'editor';
   reference_demo_url: string | null;
   product_contract: string | null;
   created_at: string;
@@ -50,9 +50,9 @@ export interface CreateBuildChallengeInput {
   original_price_inr?: number;
   duration_days?: number;
   testimonials_config?: { auto_slide: boolean; items: any[] };
-  // Dual-mode fields
-  available_modes?: ('traditional' | 'vibe')[];
-  default_mode?: 'traditional' | 'vibe';
+  // Dual-mode + editor-first fields
+  available_modes?: ('traditional' | 'vibe' | 'editor')[];
+  default_mode?: 'traditional' | 'vibe' | 'editor';
   reference_demo_url?: string;
   product_contract?: string;
 }
@@ -103,10 +103,52 @@ export interface VisualCheck {
   ai_judge?: boolean;
 }
 
+export interface StageWorkspaceConfig {
+  unit_label?: string;
+  show_notes_tab?: boolean;
+  show_short_docs_tab?: boolean;
+  show_contract_tab?: boolean;
+  show_hints_tab?: boolean;
+  show_tutorial_tab?: boolean;
+  allow_solution_reveal?: boolean;
+  show_mac_controls?: boolean;
+  submit_label?: string;
+}
+
+export interface StageLessonSpec {
+  id: string;
+  lesson_number: number;
+  title: string;
+  topic_tag?: string;
+  language?: string;
+  doc_md?: string;
+  assignment_md?: string;
+  doc_config?: Record<string, unknown>;
+  doc_blocks?: Array<Record<string, unknown>>;
+  short_docs_md?: string;
+  tutorial_md?: string;
+  tutorial_video_url?: string;
+  contract_md?: string;
+  visualizer?: Record<string, unknown>;
+  hints?: string[];
+  starter_files: Record<string, string>;
+  read_only_files?: string[];
+  solution_files?: Record<string, string>;
+  has_solution?: boolean;
+  evaluation?: Record<string, unknown>;
+}
+
 export interface AcceptanceContract {
   journeys?: Journey[];
   api_checks?: ApiCheck[];
   visual_checks?: VisualCheck[];
+  evaluation?: Record<string, unknown>;
+  lessons?: StageLessonSpec[];
+  workspace_config?: StageWorkspaceConfig;
+  short_docs_md?: string;
+  tutorial_md?: string;
+  doc_blocks?: Array<Record<string, unknown>>;
+  visualizer?: Record<string, unknown>;
 }
 
 // ---------- Build Stage ----------
@@ -140,6 +182,13 @@ export interface BuildStage {
   image_url: string | null;
   is_active: boolean;
   sort_order: number;
+  stage_kind?: 'project_stage' | 'break_round';
+  access_tier?: 'free' | 'paid';
+  stage_version?: number;
+  starter_files?: Record<string, string>;
+  solution_files?: Record<string, string>;
+  contract_markdown?: string | null;
+  break_config?: Record<string, unknown>;
   created_at: string;
   updated_at: string;
 }
@@ -163,6 +212,14 @@ export interface CreateBuildStageInput {
   // Vibe
   verification_type?: 'docker_test' | 'contract';
   acceptance_contract?: AcceptanceContract;
+  // Project / Break extensions
+  stage_kind?: 'project_stage' | 'break_round';
+  access_tier?: 'free' | 'paid';
+  stage_version?: number;
+  starter_files?: Record<string, string>;
+  solution_files?: Record<string, string>;
+  contract_markdown?: string | null;
+  break_config?: Record<string, unknown>;
   // Common
   estimated_minutes?: number;
   docs_url?: string;
@@ -197,7 +254,12 @@ export interface BuildEnrollment {
   user_id: string;
   program_id: string;
   language: string;
-  build_mode: 'traditional' | 'vibe';
+  build_mode: 'traditional' | 'vibe' | 'editor';
+  project_state?: 'not_started' | 'learning' | 'version_1' | 'breaking' | 'fixed';
+  version_1_at?: string | null;
+  fixed_at?: string | null;
+  editor_draft?: Record<string, string> | null;
+  editor_draft_saved_at?: string | null;
   current_stage: number;
   completed_stages: number[];
   total_stages: number;
@@ -228,6 +290,13 @@ export interface BuildStageResult {
   structured_feedback: Record<string, unknown>;
   submission_source: 'github_push' | 'live_url' | 'zip_upload' | 'sandbox_build' | null;
   submission_ref: string | null;
+  failure_category?: 'test_failed' | 'compile_error' | 'timed_out' | 'out_of_memory' | 'platform_error' | null;
+  stage_version?: number;
+  is_quick_run?: boolean;
+  solution_viewed?: boolean;
+  run_metrics?: Record<string, unknown>;
+  explain_answers?: Record<string, unknown> | null;
+  submitted_files?: Record<string, string> | null;
   is_manual_override: boolean;
   overridden_by_admin_id: string | null;
   created_at: string;

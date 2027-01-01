@@ -35,12 +35,42 @@ export function splitCsvLine(line: string): string[] {
 }
 
 /**
+ * Split full RFC-4180 CSV text into raw row strings while preserving newlines inside double-quoted fields.
+ */
+function splitCsvRecords(text: string): string[] {
+    const records: string[] = [];
+    let current = '';
+    let inQuotes = false;
+
+    for (let i = 0; i < text.length; i++) {
+        const ch = text[i];
+        if (ch === '"') {
+            current += ch;
+            if (inQuotes && text[i + 1] === '"') {
+                current += '"';
+                i++;
+            } else {
+                inQuotes = !inQuotes;
+            }
+        } else if ((ch === '\n' || ch === '\r') && !inQuotes) {
+            if (ch === '\r' && text[i + 1] === '\n') i++;
+            if (current.trim().length > 0) records.push(current);
+            current = '';
+        } else {
+            current += ch;
+        }
+    }
+    if (current.trim().length > 0) records.push(current);
+    return records;
+}
+
+/**
  * Parse CSV text into an array of plain objects.
  * First row is treated as the header. All header keys are lower-cased and trimmed.
  * Smart coercion applied for common field names (booleans, comma-separated arrays, JSON blobs).
  */
 export function parseCsv(text: string): any[] {
-    const lines = text.split(/\r?\n/).filter((line) => line.trim().length > 0);
+    const lines = splitCsvRecords(text);
     if (lines.length < 2) return [];
 
     const headers = splitCsvLine(lines[0]).map((h) => h.trim().toLowerCase());

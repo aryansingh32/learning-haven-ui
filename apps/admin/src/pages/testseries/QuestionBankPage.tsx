@@ -95,7 +95,7 @@ const QuestionEditor = ({ form, setForm }: { form: QuestionForm; setForm: (f: Qu
 
     return (
         <div className="space-y-4">
-            <div className="grid grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="space-y-1.5">
                     <Label className="text-xs">Question Type</Label>
                     <Select value={form.questionType} onValueChange={(v) => setForm({ ...form, questionType: v as any, correctLetters: [] })}>

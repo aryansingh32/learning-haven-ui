@@ -4,6 +4,8 @@ import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { useApiQuery, useApiMutation } from "@/hooks/useApi";
+import { useSiteConfig } from "@/context/SiteConfigContext";
+import { usePageCms } from "@/hooks/usePageCms";
 import { Skeleton } from "@/components/ui/skeleton";
 import { getPublicAppUrl } from "@/lib/publicUrl";
 import { MOTION_DURATION, MOTION_EASE, SCALE_IN_PROPS } from "@/lib/motion";
@@ -15,6 +17,17 @@ const ReferralsPage = () => {
   const [upiId, setUpiId] = useState("");
   const copyBtnRef = useMagnetic<HTMLButtonElement>(0.18, 5);
   const reduce = useReducedMotion();
+  const siteConfig = useSiteConfig();
+  const { content: referralsCms } = usePageCms("referrals", {
+    pageTitle: "Referrals and wallet",
+    pageDescription: "",
+    tiers: [
+      { name: "Bronze", min: 0, max: 4, bonus: "Base reward" },
+      { name: "Silver", min: 5, max: 14, bonus: "+15% tier bonus" },
+      { name: "Gold", min: 15, max: 29, bonus: "+30% tier bonus" },
+      { name: "Platinum", min: 30, max: 999, bonus: "+50% partner bonus" },
+    ],
+  });
 
   const { data: refInfo, isLoading: refLoading, isError: refError, isFetching: refFetching, refetch: refetchInfo } = useApiQuery<any>(
     ['referral-info'],
@@ -37,13 +50,14 @@ const ReferralsPage = () => {
   const walletBalancePaise = refInfo?.stats?.wallet_balance || 0;
   const totalEarnedRupees = Math.round((refInfo?.stats?.total_earned || 0) / 100);
   const currentBalance = Math.round(walletBalancePaise / 100);
+  const rewardAmountInr = Number(
+    refInfo?.config?.reward_amount_inr ?? siteConfig.referral_reward_amount ?? 50
+  );
+  const minWithdrawalInr = Number(
+    refInfo?.config?.min_withdrawal_inr ?? siteConfig.referral_min_withdrawal ?? 100
+  );
 
-  const apiTiers = refInfo?.tiers?.length ? refInfo.tiers : [
-    { name: "Bronze", min: 0, max: 4 },
-    { name: "Silver", min: 5, max: 14 },
-    { name: "Gold", min: 15, max: 29 },
-    { name: "Platinum", min: 30, max: 999 },
-  ];
+  const apiTiers = refInfo?.tiers?.length ? refInfo.tiers : referralsCms.tiers;
   const currentTier = refInfo?.current_tier || apiTiers[0];
 
   const handleCopy = () => {
@@ -62,8 +76,8 @@ const ReferralsPage = () => {
       toast.error("Enter a valid UPI ID");
       return;
     }
-    if (currentBalance < 100) {
-      toast.error("Minimum withdrawal is ₹100");
+    if (currentBalance < minWithdrawalInr) {
+      toast.error(`Minimum withdrawal is ₹${minWithdrawalInr}`);
       return;
     }
 
@@ -109,15 +123,18 @@ const ReferralsPage = () => {
     );
   }
 
-  const remainingToWithdraw = Math.max(0, 100 - currentBalance);
+  const remainingToWithdraw = Math.max(0, minWithdrawalInr - currentBalance);
+  const descriptionCopy =
+    referralsCms.pageDescription ||
+    `Invite friends and earn ₹${rewardAmountInr} for each friend who upgrades to Pro.`;
 
   return (
     <div className="w-full max-w-[1560px] mx-auto space-y-6 pb-12 md:pb-10">
       <PageHeader
         tone="career"
         icon={<Gift className="h-5 w-5 text-primary" aria-hidden="true" />}
-        title="Referrals and wallet"
-        description="Invite friends and earn ₹100 for each friend who upgrades to Pro."
+        title={referralsCms.pageTitle}
+        description={descriptionCopy}
       />
 
       {/* Single filled highlight block */}
@@ -167,7 +184,7 @@ const ReferralsPage = () => {
         <ol className="grid gap-3 sm:grid-cols-3 border-t border-border/70 pt-4 text-sm text-muted-foreground">
           <li><strong className="text-foreground font-semibold">1. Share link:</strong> send to friends preparing for placements.</li>
           <li><strong className="text-foreground font-semibold">2. Friend upgrades:</strong> they sign up and pick Pro.</li>
-          <li><strong className="text-foreground font-semibold">3. Earn ₹100:</strong> withdraw via UPI from ₹100.</li>
+          <li><strong className="text-foreground font-semibold">3. Earn ₹{rewardAmountInr}:</strong> withdraw via UPI from ₹{minWithdrawalInr}.</li>
         </ol>
       </motion.section>
 
@@ -257,7 +274,7 @@ const ReferralsPage = () => {
               UPI withdrawal
             </h2>
             <p className="text-sm text-muted-foreground leading-5">
-              Withdrawals are processed within 24–48 hours. Minimum withdrawal is ₹100.
+              Withdrawals are processed within 24–48 hours. Minimum withdrawal is ₹{minWithdrawalInr}.
             </p>
             <div className="space-y-3">
               <label htmlFor="referral-upi" className="sr-only">UPI ID</label>
@@ -272,12 +289,12 @@ const ReferralsPage = () => {
               <button
                 type="button"
                 onClick={handleWithdraw}
-                disabled={withdrawMutation.isPending || currentBalance < 100}
+                disabled={withdrawMutation.isPending || currentBalance < minWithdrawalInr}
                 className="forge-press w-full min-h-11 rounded-full bg-ink text-ink-foreground font-semibold text-sm hover:opacity-90 disabled:bg-secondary disabled:text-muted-foreground transition-colors"
               >
                 {withdrawMutation.isPending ? "Processing…" : `Withdraw ₹${currentBalance}`}
               </button>
-              {currentBalance < 100 && (
+              {currentBalance < minWithdrawalInr && (
                 <p className="text-sm text-muted-foreground tabular-nums">
                   Earn ₹{remainingToWithdraw} more to unlock withdrawals.
                 </p>

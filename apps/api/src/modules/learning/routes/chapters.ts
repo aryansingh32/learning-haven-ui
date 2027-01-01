@@ -244,6 +244,115 @@ router.get('/:chapterId/celebration', authenticateUser, async (req: any, res: Re
 });
 
 /**
+ * GET /api/chapters/:chapterId/guest
+ * Unauthenticated Chapter 1 read + challenge starter payload (answers stripped).
+ */
+router.get('/:chapterId/guest', async (req: Request, res: Response) => {
+    try {
+        const chapterId = String(req.params.chapterId || '');
+        const data = await ChaptersService.getGuestChapter(chapterId);
+        return res.json(data);
+    } catch (err: any) {
+        if (err?.statusCode === 401) {
+            return res.status(401).json({ error: err.message, code: 'GUEST_SIGNIN_REQUIRED' });
+        }
+        if (err?.message === 'Chapter not found') {
+            return res.status(404).json({ error: 'Chapter not found' });
+        }
+        logger.error('Guest chapter GET error', err);
+        return res.status(500).json({ error: 'Internal Server Error' });
+    }
+});
+
+/**
+ * PUT /api/chapters/:chapterId/challenge/draft
+ * Auto-save challenge editor files cleanly across page refreshes.
+ */
+router.put('/:chapterId/challenge/draft', authenticateUser, async (req: any, res: Response) => {
+    try {
+        const { chapterId } = req.params;
+        const userId = req.user?.id;
+        if (!userId) return res.status(401).json({ error: 'Unauthorized', code: 'GUEST_SIGNIN_REQUIRED' });
+        const files = req.body?.files;
+        if (!files || typeof files !== 'object' || Array.isArray(files)) {
+            return res.status(400).json({ error: 'files object is required' });
+        }
+        const lessonId = typeof req.body?.lesson_id === 'string' ? req.body.lesson_id : undefined;
+        if (!(await LearningGateService.allowChapterWrite(userId, chapterId, res))) return;
+        const saved = await ChaptersService.saveChallengeDraft(userId, chapterId, files, lessonId);
+        return res.json(saved);
+    } catch (err) {
+        logger.error('Challenge draft PUT error', err);
+        return res.status(500).json({ error: 'Internal Server Error' });
+    }
+});
+
+/**
+ * POST /api/chapters/:chapterId/challenge/run
+ * Execute student challenge code in an isolated networkless sandbox (quick check).
+ */
+router.post('/:chapterId/challenge/run', authenticateUser, async (req: any, res: Response) => {
+    try {
+        const { chapterId } = req.params;
+        const userId = req.user?.id;
+        if (!userId) return res.status(401).json({ error: 'Unauthorized', code: 'GUEST_SIGNIN_REQUIRED' });
+        const files = req.body?.files;
+        if (!files || typeof files !== 'object' || Array.isArray(files)) {
+            return res.status(400).json({ error: 'files object is required' });
+        }
+        const lessonId = typeof req.body?.lesson_id === 'string' ? req.body.lesson_id : undefined;
+        if (!(await LearningGateService.allowChapterWrite(userId, chapterId, res))) return;
+        const result = await ChaptersService.runOrSubmitChallenge(userId, chapterId, files, 'run', lessonId);
+        return res.json(result);
+    } catch (err: any) {
+        logger.error('Challenge run POST error', err);
+        return res.status(err?.statusCode || 500).json({ error: err?.message || 'Internal Server Error' });
+    }
+});
+
+/**
+ * POST /api/chapters/:chapterId/challenge/submit
+ * Grade challenge attempt on the server and unlock chapter step + Spellbook cards if passing.
+ */
+router.post('/:chapterId/challenge/submit', authenticateUser, async (req: any, res: Response) => {
+    try {
+        const { chapterId } = req.params;
+        const userId = req.user?.id;
+        if (!userId) return res.status(401).json({ error: 'Unauthorized', code: 'GUEST_SIGNIN_REQUIRED' });
+        const files = req.body?.files;
+        if (!files || typeof files !== 'object' || Array.isArray(files)) {
+            return res.status(400).json({ error: 'files object is required' });
+        }
+        const lessonId = typeof req.body?.lesson_id === 'string' ? req.body.lesson_id : undefined;
+        if (!(await LearningGateService.allowChapterWrite(userId, chapterId, res))) return;
+        const result = await ChaptersService.runOrSubmitChallenge(userId, chapterId, files, 'submit', lessonId);
+        return res.json(result);
+    } catch (err: any) {
+        logger.error('Challenge submit POST error', err);
+        return res.status(err?.statusCode || 500).json({ error: err?.message || 'Internal Server Error' });
+    }
+});
+
+/**
+ * POST /api/chapters/:chapterId/challenge/solution
+ * Reveal reference solution files for side-by-side Diff comparison (server-stored only).
+ */
+router.post('/:chapterId/challenge/solution', authenticateUser, async (req: any, res: Response) => {
+    try {
+        const { chapterId } = req.params;
+        const userId = req.user?.id;
+        if (!userId) return res.status(401).json({ error: 'Unauthorized', code: 'GUEST_SIGNIN_REQUIRED' });
+        const lessonId = typeof req.body?.lesson_id === 'string' ? req.body.lesson_id : undefined;
+        if (!(await LearningGateService.allowChapterWrite(userId, chapterId, res))) return;
+        const data = await ChaptersService.revealChallengeSolution(userId, chapterId, lessonId);
+        return res.json(data);
+    } catch (err: any) {
+        logger.error('Challenge solution POST error', err);
+        return res.status(err?.statusCode || 500).json({ error: err?.message || 'Internal Server Error' });
+    }
+});
+
+/**
  * GET /api/chapters/:chapterId
  * Fetch chapter + chapter_content from Supabase.
  * Also fetch user_chapter_progress for this user + chapter.

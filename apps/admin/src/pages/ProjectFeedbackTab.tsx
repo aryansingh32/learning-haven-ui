@@ -145,9 +145,9 @@ export function ProjectFeedbackTab() {
 
   return (
     <div className="space-y-6 mt-4">
-      <div className="flex gap-4 items-center">
+      <div className="flex flex-wrap gap-3 items-center">
         <Select value={selectedProjectId} onValueChange={setSelectedProjectId}>
-          <SelectTrigger className="w-[300px]">
+          <SelectTrigger className="w-full sm:w-[300px]">
             <SelectValue placeholder="Select a project..." />
           </SelectTrigger>
           <SelectContent>

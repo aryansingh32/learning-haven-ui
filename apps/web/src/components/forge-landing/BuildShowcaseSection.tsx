@@ -13,6 +13,7 @@ import {
   Terminal,
 } from 'lucide-react';
 import { buildHavenService } from '@/features/build-haven/api/build-haven.service';
+import { usePageCms } from '@/hooks/usePageCms';
 import { gsap, PUBLIC_EASE, PUBLIC_SOFT_EASE, useGSAP } from '@/lib/gsap';
 import { MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
 
@@ -119,6 +120,10 @@ function normalizeChallenge(raw: Record<string, unknown>, fallbackIdx: number): 
 
 export function BuildShowcaseSection() {
   const shouldReduceMotion = Boolean(useReducedMotion());
+  const { content: landingCms } = usePageCms('landing', {
+    buildShowcaseHeading: 'Build your own X.',
+    buildShowcaseSubheading: 'Two ways to ship. One standard of proof.',
+  });
   const rootRef = useRef<HTMLDivElement | null>(null);
   const terminalRef = useRef<HTMLDivElement | null>(null);
   const [challenges, setChallenges] = useState<ShowcaseChallenge[]>(VERIFIED_FALLBACK_CHALLENGES);
@@ -334,7 +339,7 @@ export function BuildShowcaseSection() {
               Build Challenges · Inspired by real engineering workflows
             </p>
             <h2 id="build-showcase-heading" className="fl-build-title">
-              Build your own X.
+              {landingCms.buildShowcaseHeading}
               <br />
               Stage by stage, tested like production.
             </h2>
@@ -484,9 +489,7 @@ export function BuildShowcaseSection() {
         <div className="fl-container fl-modes-grid">
           <div className="fl-modes-left">
             <h2 id="build-modes-heading" className="fl-modes-title">
-              Two ways to ship.
-              <br />
-              One standard of proof.
+              {landingCms.buildShowcaseSubheading}
             </h2>
             <p className="fl-modes-sub">
               Every project gives you clear checkpoints, repeatable tests, and a completed artifact

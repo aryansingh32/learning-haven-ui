@@ -4,6 +4,7 @@ import { authenticateUser, optionalAuth } from '../../../middleware/auth';
 import { ChaptersService } from '../services/chapters.service';
 import { accessService } from '../../entitlements/access.service';
 import { LearningGateService } from '../services/learningGate.service';
+import { CourseAccessService } from '../services/courseAccess.service';
 
 const router = Router();
 
@@ -45,15 +46,29 @@ router.get('/:courseId/chapters', authenticateUser, async (req: any, res: any) =
             return res.status(401).json({ error: 'Unauthorized' });
         }
 
-        // The syllabus should be visible to everyone. 
+        const resolvedCourse = await CourseAccessService.loadCourse(courseId);
+        if (!resolvedCourse) return res.status(404).json({ error: 'Course not found' });
+        const resolvedCourseId = resolvedCourse.id;
+
+        // The syllabus should be visible to everyone.
         // Individual chapters are paywalled within getCourseChaptersForUser.
 
-        const chapters = await ChaptersService.getCourseChaptersForUser(userId, courseId);
+        const chapters = await ChaptersService.getCourseChaptersForUser(userId, resolvedCourseId);
         // What this course needs first, and whether it's blocked for this learner.
-        const start = await LearningGateService.checkCourseStart(userId, courseId);
-        const drip = await LearningGateService.dripSettings(userId, courseId);
+        const start = await LearningGateService.checkCourseStart(userId, resolvedCourseId);
+        const drip = await LearningGateService.dripSettings(userId, resolvedCourseId);
+        let routeMeta: { slug: string; title: string } | null = null;
+        if (resolvedCourse.route_id) {
+            const { pool } = await import('../../../config/database');
+            const { rows: lrRows } = await pool.query<{ slug: string; title: string }>(
+                'SELECT slug, title FROM public.learning_routes WHERE id = $1 LIMIT 1',
+                [resolvedCourse.route_id]
+            );
+            routeMeta = lrRows[0] ?? null;
+        }
         return res.json({
             chapters,
+            route: routeMeta,
             prerequisites: start.prerequisites,
             prerequisites_blocked: start.blocked,
             prerequisites_exemption: start.exemption,

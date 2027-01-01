@@ -9,6 +9,8 @@ import { TasksService } from '../../apprenticeship/services/tasks.service';
 import { FeedbackService } from '../../learning/services/feedback.service';
 import { JobsService } from '../../apprenticeship/services/jobs.service';
 import { AdminChaptersService } from '../services/admin-chapters.service';
+import { RoutesService } from '../../learning/services/routes.service';
+import { CacheService } from '../../core/services/cache.service';
 import { supabase } from '../../../config/database';
 import { AdminHealthService } from '../services/admin-health.service';
 import logger from '../../../config/logger';
@@ -561,10 +563,59 @@ export class AdminController {
                 }
             }
 
+            await CacheService.del('settings:public').catch(() => {});
             res.json({ message: 'Settings updated', updated: Object.keys(updates).length });
         } catch (error) {
             logger.error('Update settings error:', error);
             res.status(500).json({ error: 'Failed to update settings' });
+        }
+    }
+
+    static async updateReferralConfig(req: Request, res: Response) {
+        try {
+            const adminId = (req as AuthRequest).user!.id;
+            const updates: Record<string, number> = {};
+
+            if (req.body?.referral_reward_amount !== undefined) {
+                const reward = Number(req.body.referral_reward_amount);
+                if (!Number.isFinite(reward) || reward < 0 || reward > 100000) {
+                    return res.status(400).json({ error: 'referral_reward_amount must be between 0 and 100000 INR' });
+                }
+                updates.referral_reward_amount = Math.round(reward);
+            }
+
+            if (req.body?.referral_min_withdrawal !== undefined) {
+                const minW = Number(req.body.referral_min_withdrawal);
+                if (!Number.isFinite(minW) || minW < 100 || minW > 100000) {
+                    return res.status(400).json({ error: 'referral_min_withdrawal must be between 100 and 100000 INR' });
+                }
+                updates.referral_min_withdrawal = Math.round(minW);
+            }
+
+            if (Object.keys(updates).length === 0) {
+                return res.status(400).json({ error: 'No referral config values provided' });
+            }
+
+            for (const [key, value] of Object.entries(updates)) {
+                const { error } = await supabase
+                    .from('system_settings')
+                    .upsert(
+                        {
+                            key,
+                            value: JSON.stringify(value),
+                            updated_by: adminId,
+                            updated_at: new Date().toISOString(),
+                        },
+                        { onConflict: 'key' }
+                    );
+                if (error) throw error;
+            }
+
+            await CacheService.del('settings:public').catch(() => {});
+            res.json({ message: 'Referral config updated', updates });
+        } catch (error) {
+            logger.error('Update referral config error:', error);
+            res.status(500).json({ error: 'Failed to update referral config' });
         }
     }
 
@@ -1011,6 +1062,190 @@ export class AdminController {
         } catch (error) {
             logger.error('Get system health error:', error);
             res.status(500).json({ error: 'Failed to fetch system health' });
+        }
+    }
+
+    // ══════════════════════════════════════════════════════════
+    // LEARNING ROUTES & SPELLBOOK MANAGEMENT
+    // ══════════════════════════════════════════════════════════
+
+    static async listRoutes(req: Request, res: Response) {
+        try {
+            const routes = await RoutesService.adminListRoutes();
+            res.json({ routes });
+        } catch (error) {
+            logger.error('Admin list routes error:', error);
+            res.status(500).json({ error: 'Failed to list routes' });
+        }
+    }
+
+    static async createRoute(req: Request, res: Response) {
+        try {
+            const route = await RoutesService.adminCreateRoute(req.body);
+            res.status(201).json({ route });
+        } catch (error: any) {
+            logger.error('Admin create route error:', error);
+            res.status(400).json({ error: error.message || 'Failed to create route' });
+        }
+    }
+
+    static async updateRoute(req: Request, res: Response) {
+        try {
+            const route = await RoutesService.adminUpdateRoute(req.params.id as string, req.body);
+            if (!route) return res.status(404).json({ error: 'Route not found' });
+            res.json({ route });
+        } catch (error: any) {
+            logger.error('Admin update route error:', error);
+            res.status(400).json({ error: error.message || 'Failed to update route' });
+        }
+    }
+
+    static async listRouteProjects(req: Request, res: Response) {
+        try {
+            const projects = await RoutesService.adminListRouteProjects(req.params.id as string);
+            res.json({ projects });
+        } catch (error) {
+            logger.error('Admin list route projects error:', error);
+            res.status(500).json({ error: 'Failed to list route projects' });
+        }
+    }
+
+    static async setRouteProjects(req: Request, res: Response) {
+        try {
+            const projects = Array.isArray(req.body?.projects) ? req.body.projects : [];
+            const saved = await RoutesService.adminSetRouteProjects(req.params.id as string, projects);
+            res.json({ projects: saved });
+        } catch (error: any) {
+            logger.error('Admin set route projects error:', error);
+            res.status(400).json({ error: error.message || 'Failed to update route projects' });
+        }
+    }
+
+    static async listRouteNodes(req: Request, res: Response) {
+        try {
+            const nodes = await RoutesService.adminListRouteNodes(req.params.id as string);
+            res.json({ nodes });
+        } catch (error) {
+            logger.error('Admin list route nodes error:', error);
+            res.status(500).json({ error: 'Failed to list route nodes' });
+        }
+    }
+
+    static async upsertRouteNode(req: Request, res: Response) {
+        try {
+            const payload = {
+                ...(req.body || {}),
+                ...(req.params.nodeId ? { id: String(req.params.nodeId) } : {}),
+            };
+            const node = await RoutesService.adminUpsertRouteNode(req.params.id as string, payload);
+            res.json({ node });
+        } catch (error: any) {
+            logger.error('Admin upsert route node error:', error);
+            res.status(400).json({ error: error.message || 'Failed to save route node' });
+        }
+    }
+
+    static async deleteRouteNode(req: Request, res: Response) {
+        try {
+            const result = await RoutesService.adminDeleteRouteNode(req.params.nodeId as string);
+            res.json(result);
+        } catch (error) {
+            logger.error('Admin delete route node error:', error);
+            res.status(500).json({ error: 'Failed to delete route node' });
+        }
+    }
+
+    static async listRouteBanners(req: Request, res: Response) {
+        try {
+            const banners = await RoutesService.adminListRouteBanners(req.params.id as string);
+            res.json({ banners });
+        } catch (error) {
+            logger.error('Admin list route banners error:', error);
+            res.status(500).json({ error: 'Failed to list route banners' });
+        }
+    }
+
+    static async upsertRouteBanner(req: Request, res: Response) {
+        try {
+            const payload = {
+                ...(req.body || {}),
+                ...(req.params.bannerId ? { id: String(req.params.bannerId) } : {}),
+            };
+            const banner = await RoutesService.adminUpsertRouteBanner(req.params.id as string, payload);
+            res.json({ banner });
+        } catch (error: any) {
+            logger.error('Admin upsert route banner error:', error);
+            res.status(400).json({ error: error.message || 'Failed to save route banner' });
+        }
+    }
+
+    static async deleteRouteBanner(req: Request, res: Response) {
+        try {
+            const result = await RoutesService.adminDeleteRouteBanner(req.params.bannerId as string);
+            res.json(result);
+        } catch (error) {
+            logger.error('Admin delete route banner error:', error);
+            res.status(500).json({ error: 'Failed to delete route banner' });
+        }
+    }
+
+    static async listSpellbook(req: Request, res: Response) {
+        try {
+            const cards = await RoutesService.adminListSpellbook();
+            res.json({ cards });
+        } catch (error) {
+            logger.error('Admin list spellbook error:', error);
+            res.status(500).json({ error: 'Failed to list spellbook' });
+        }
+    }
+
+    static async upsertSpellbookCard(req: Request, res: Response) {
+        try {
+            const payload = {
+                ...(req.body || {}),
+                ...(req.params.slug ? { slug: String(req.params.slug) } : {}),
+            };
+            const card = await RoutesService.adminUpsertSpellbookCard(payload);
+            res.json({ card });
+        } catch (error: any) {
+            logger.error('Admin upsert spellbook card error:', error);
+            res.status(400).json({ error: error.message || 'Failed to save spellbook card' });
+        }
+    }
+
+    static async deleteSpellbookCard(req: Request, res: Response) {
+        try {
+            const result = await RoutesService.adminDeleteSpellbookCard(req.params.slug as string);
+            res.json(result);
+        } catch (error) {
+            logger.error('Admin delete spellbook card error:', error);
+            res.status(500).json({ error: 'Failed to delete spellbook card' });
+        }
+    }
+
+    static async getFolioAccess(req: Request, res: Response) {
+        try {
+            const mode = await RoutesService.getFolioAccessMode();
+            res.json({ mode });
+        } catch (error) {
+            logger.error('Admin get folio access error:', error);
+            res.status(500).json({ error: 'Failed to get Folio access policy' });
+        }
+    }
+
+    static async updateFolioAccess(req: Request, res: Response) {
+        try {
+            const adminId = (req as AuthRequest).user!.id;
+            const rawMode = String(req.body?.mode || '').trim().toLowerCase();
+            if (rawMode !== 'free' && rawMode !== 'premium') {
+                return res.status(400).json({ error: "mode must be 'free' or 'premium'" });
+            }
+            const result = await RoutesService.setFolioAccessMode(rawMode as 'free' | 'premium', adminId);
+            await CacheService.del('settings:public').catch(() => {});
+            res.json(result);
+        } catch (error: any) {
+            logger.error('Admin update folio access error:', error);
+            res.status(400).json({ error: error.message || 'Failed to update Folio access policy' });
         }
     }
 }

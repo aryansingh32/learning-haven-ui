@@ -74,9 +74,9 @@ function ModeCard({
 }
 
 interface BuildModePickerProps {
-  availableModes: ('traditional' | 'vibe')[];
-  selectedMode: 'traditional' | 'vibe';
-  onSelect: (mode: 'traditional' | 'vibe') => void;
+  availableModes: ('traditional' | 'vibe' | 'editor')[];
+  selectedMode: 'traditional' | 'vibe' | 'editor';
+  onSelect: (mode: 'traditional' | 'vibe' | 'editor') => void;
   /** If true, shows a "Continue →" confirm button below the cards */
   showConfirm?: boolean;
   onConfirm?: () => void;
@@ -91,37 +91,63 @@ export function BuildModePicker({
   onConfirm,
   isLoading,
 }: BuildModePickerProps) {
+  const showEditor = availableModes.includes('editor');
   const showTraditional = availableModes.includes('traditional');
   const showVibe = availableModes.includes('vibe');
+  const modeCount = [showEditor, showTraditional, showVibe].filter(Boolean).length;
 
   return (
     <div className="space-y-6">
       <div>
         <h2 className="font-display text-xl font-bold text-foreground">Choose how you want to build</h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Both modes tackle the same challenge. Pick the workflow that fits you.
+          All modes tackle the same challenge. Pick the workflow that fits you.
         </p>
       </div>
 
       <div
         role="radiogroup"
         aria-label="Choose build mode"
-        className={cn('grid gap-4', showTraditional && showVibe ? 'md:grid-cols-2' : 'md:grid-cols-1')}
+        className={cn(
+          'grid gap-4',
+          modeCount >= 3 ? 'md:grid-cols-3' : modeCount === 2 ? 'md:grid-cols-2' : 'md:grid-cols-1'
+        )}
       >
+        {showEditor && (
+          <ModeCard
+            selected={selectedMode === 'editor'}
+            onClick={() => onSelect('editor')}
+            icon={<Code2 className="h-full w-full" />}
+            title="Forge Browser IDE"
+            subtitle="Write and test in the split workspace — zero local Git setup required"
+            features={[
+              'Edit multi-file TypeScript directly in your browser with auto-save',
+              'Run isolated PostgreSQL & API container tests with one click',
+              'Defend Version 1 against concurrency, crash, and latency attacks',
+              'Export a snapshot to GitHub whenever you are ready',
+            ]}
+            ctaLabel="Open Browser IDE"
+            accentClass="text-primary"
+            iconBgClass="bg-primary/10"
+            borderClass="border-primary"
+            glowClass="shadow-lg shadow-primary/10"
+          />
+        )}
+
         {showTraditional && (
           <ModeCard
             selected={selectedMode === 'traditional'}
             onClick={() => onSelect('traditional')}
-            icon={<Code2 className="h-full w-full" />}
+            icon={<GitFork className="h-full w-full" />}
             title="Traditional"
-            subtitle="Write code, push commits, pass automated tests"
+            subtitle="Write code locally, push commits, pass automated tests"
             features={[
               'Clone a private GitHub repo provisioned for you',
               'Write code in your local editor or IDE',
               'Push commits and we run Docker-isolated tests instantly',
               'Standard progression: one stage at a time',
             ]}
-            ctaLabel="Start with code"
+            ctaLabel="Start with Git"
             accentClass="text-primary"
             iconBgClass="bg-primary/10"
             borderClass="border-primary"
@@ -161,6 +187,11 @@ export function BuildModePicker({
           >
             {isLoading ? (
               'Setting up…'
+            ) : selectedMode === 'editor' ? (
+              <>
+                <Code2 className="mr-2 h-4 w-4" />
+                Open Forge Browser IDE
+              </>
             ) : selectedMode === 'vibe' ? (
               <>
                 <Bot className="mr-2 h-4 w-4" />

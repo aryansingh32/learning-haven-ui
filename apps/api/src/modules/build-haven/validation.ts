@@ -15,6 +15,44 @@ export const vibeSubmitParamsSchema = z.object({
   stageId: z.string().trim().min(1, 'stageId is required').max(128),
 });
 
+export const enrollmentOnlyParamsSchema = z.object({
+  enrollmentId: z.string().uuid('enrollmentId must be a valid UUID'),
+});
+
+export const enrollmentStageParamsSchema = z.object({
+  enrollmentId: z.string().uuid('enrollmentId must be a valid UUID'),
+  stageId: z.string().uuid('stageId must be a valid UUID'),
+});
+
+const fileMapSchema = z
+  .record(z.string().min(1).max(200), z.string().max(150_000))
+  .refine((m) => Object.keys(m).length >= 1 && Object.keys(m).length <= 64, {
+    message: 'Provide between 1 and 64 source files',
+  });
+
+export const editorDraftBodySchema = z.object({
+  files: fileMapSchema,
+  lessonId: z.string().trim().min(1).max(120).optional(),
+  stageId: z.string().uuid().optional(),
+});
+
+export const editorSubmitBodySchema = z.object({
+  files: fileMapSchema,
+  mode: z.enum(['run', 'submit']).default('submit'),
+  lessonId: z.string().trim().min(1).max(120).optional(),
+});
+
+export const unlockStageSolutionBodySchema = z
+  .object({
+    lessonId: z.string().trim().min(1).max(120).optional(),
+  })
+  .optional()
+  .default({});
+
+export const breakExplainBodySchema = z.object({
+  answers: z.array(z.number().int().min(0).max(10)).min(2).max(5),
+});
+
 export const celebrateParamsSchema = z.object({
   slug: z.string().trim().min(1, 'slug is required').max(160),
   stageNumber: z.string().regex(/^\d+$/, 'Invalid stage number').refine((v) => parseInt(v, 10) >= 1, 'Invalid stage number'),

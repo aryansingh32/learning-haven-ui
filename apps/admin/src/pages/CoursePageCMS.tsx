@@ -23,26 +23,23 @@ export default function CoursePageCMS() {
     useEffect(() => {
         if (data) {
             const settings = typeof data === 'object' ? (data.settings ?? data) : {};
-            if (settings.catalog_layout) {
-                // Initialize default text fields if they don't exist
-                const l = JSON.parse(JSON.stringify(settings.catalog_layout.value || settings.catalog_layout));
-                
-                if (!l.sections) l.sections = {};
+            const l = JSON.parse(JSON.stringify(settings.catalog_layout?.value || settings.catalog_layout || {}));
+            if (!l.sections) l.sections = {};
                 if (!l.sections.universities) l.sections.universities = {};
                 if (!l.sections.categories) l.sections.categories = {};
                 if (!l.sections.careers) l.sections.careers = {};
                 if (!l.sections.newAndPopular) l.sections.newAndPopular = {};
                 
-                if (!l.sections.universities.text) l.sections.universities.text = 'Learn from courses inspired by industry leaders';
+                if (!l.sections.universities.text) l.sections.universities.text = l.sections.universities.title || 'Learn from courses inspired by industry leaders';
                 if (!l.sections.universities.partners) {
                     l.sections.universities.partners = (l.sections.universities.logos || []).map((logo: string, i: number) => ({
-                        name: `Partner ${i+1}`,
+                        name: l.sections.universities.names?.[i] || '',
                         logo,
-                        courses: 10
+                        courses: 0
                     }));
                 }
-                setLayout(l);
-            }
+            if (!Array.isArray(l.sliderBanners)) l.sliderBanners = [];
+            setLayout(l);
         }
     }, [data]);
 
@@ -78,7 +75,7 @@ export default function CoursePageCMS() {
 
     return (
         <div className="space-y-6 max-w-6xl pb-20">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                     <h2 className="text-3xl font-bold tracking-tight">Landing Page CMS</h2>
                     <p className="text-muted-foreground mt-1">Visually edit all elements of the frontend Course Catalog page</p>
@@ -90,7 +87,7 @@ export default function CoursePageCMS() {
             </div>
 
             <Tabs defaultValue="hero" className="w-full">
-                <TabsList className="grid w-full grid-cols-5 mb-8">
+                <TabsList className="flex w-full overflow-x-auto h-auto flex-wrap gap-1 justify-start mb-8">
                     <TabsTrigger value="hero">Hero Slides</TabsTrigger>
                     <TabsTrigger value="marquee">Partner Marquee</TabsTrigger>
                     <TabsTrigger value="categories">Categories</TabsTrigger>
@@ -124,7 +121,7 @@ export default function CoursePageCMS() {
                                             updateLayout(['sliderBanners'], newSlides);
                                         }}><Trash2 className="h-4 w-4" /></Button>
                                     </div>
-                                    <div className="grid grid-cols-2 gap-4">
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                         <div className="space-y-2">
                                             <Label>Title Text</Label>
                                             <Input value={slide.title} onChange={(e) => {
@@ -150,6 +147,14 @@ export default function CoursePageCMS() {
                                             }} />
                                         </div>
                                         <div className="space-y-2">
+                                            <Label>Button Link (route or URL)</Label>
+                                            <Input value={slide.buttonLink || ''} placeholder="/routes/backend" onChange={(e) => {
+                                                const newSlides = [...layout.sliderBanners];
+                                                newSlides[index].buttonLink = e.target.value;
+                                                updateLayout(['sliderBanners'], newSlides);
+                                            }} />
+                                        </div>
+                                        <div className="space-y-2">
                                             <Label>Image URL (Foreground)</Label>
                                             <Input value={slide.image} onChange={(e) => {
                                                 const newSlides = [...layout.sliderBanners];
@@ -169,7 +174,7 @@ export default function CoursePageCMS() {
                                 </Card>
                             ))}
                             <Button variant="outline" className="w-full" onClick={() => {
-                                updateLayout(['sliderBanners'], [...(layout.sliderBanners || []), { id: Date.now().toString(), title: "New Slide", subtitle: "", buttonText: "Click Here", buttonLink: "/courses", image: "", backgroundImage: "" }])
+                                updateLayout(['sliderBanners'], [...(layout.sliderBanners || []), { id: Date.now().toString(), title: "New Slide", subtitle: "", buttonText: "Explore Path", buttonLink: "/routes/backend", image: "", backgroundImage: "" }])
                             }}><Plus className="w-4 h-4 mr-2" /> Add Hero Slide</Button>
                         </CardContent>
                     </Card>
@@ -196,7 +201,7 @@ export default function CoursePageCMS() {
                             <div className="space-y-4">
                                 <Label>Partner Cards</Label>
                                 {layout.sections.universities.partners?.map((partner: any, i: number) => (
-                                    <div key={i} className="flex items-end gap-2 p-3 bg-secondary/20 rounded-md border">
+                                    <div key={i} className="flex flex-col sm:flex-row sm:items-end gap-2 p-3 bg-secondary/20 rounded-md border">
                                         <div className="flex-1 space-y-1">
                                             <Label className="text-xs">Company Name</Label>
                                             <Input value={partner.name} onChange={(e) => {
@@ -255,14 +260,14 @@ export default function CoursePageCMS() {
                             </div>
                             <div className="space-y-3">
                                 {layout.sections.categories.items?.map((cat: any, i: number) => (
-                                    <div key={i} className="flex gap-2 items-center">
+                                    <div key={i} className="flex flex-col sm:flex-row gap-2 sm:items-center">
                                         <Input className="flex-1" placeholder="Category Name" value={cat.name || cat.title} onChange={(e) => {
                                             const c = [...layout.sections.categories.items];
                                             c[i].name = e.target.value;
                                             delete c[i].title; // clean up old title
                                             updateLayout(['sections', 'categories', 'items'], c);
                                         }} />
-                                        <Input className="w-40" placeholder="Icon Name (Lucide)" value={cat.icon} onChange={(e) => {
+                                        <Input className="w-full sm:w-40" placeholder="Icon Name (Lucide)" value={cat.icon} onChange={(e) => {
                                             const c = [...layout.sections.categories.items];
                                             c[i].icon = e.target.value;
                                             updateLayout(['sections', 'categories', 'items'], c);
@@ -304,7 +309,7 @@ export default function CoursePageCMS() {
                                             updateLayout(['sections', 'careers', 'items'], c);
                                         }}><Trash2 className="w-4 h-4" /></Button>
                                         
-                                        <div className="grid grid-cols-2 gap-4 mr-8">
+                                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mr-8">
                                             <div className="space-y-1">
                                                 <Label className="text-xs">Title</Label>
                                                 <Input value={career.title || ''} onChange={(e) => {
@@ -375,8 +380,8 @@ export default function CoursePageCMS() {
                             </div>
                             <div className="space-y-3">
                                 {layout.sections.newAndPopular.columns?.map((col: any, i: number) => (
-                                    <div key={i} className="flex gap-2 items-center">
-                                        <Input className="w-1/3" placeholder="ID (e.g. popular)" value={col.id} onChange={(e) => {
+                                    <div key={i} className="flex flex-col sm:flex-row gap-2 sm:items-center">
+                                        <Input className="w-full sm:w-1/3" placeholder="ID (e.g. popular)" value={col.id} onChange={(e) => {
                                             const c = [...layout.sections.newAndPopular.columns];
                                             c[i].id = e.target.value;
                                             updateLayout(['sections', 'newAndPopular', 'columns'], c);

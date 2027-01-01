@@ -13,7 +13,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 import { MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  Highlighter, BookPlus, Loader2, Trash2, X, BookOpen, Clock, List, Check, ChevronDown,
+  Highlighter, BookPlus, Loader2, Trash2, X, BookOpen, Clock, List, Check, ChevronDown, Copy, Hash,
 } from 'lucide-react';
 import {
   DocsCallout,
@@ -49,6 +49,10 @@ type DocSectionProps = {
   onMarkDone?: () => void;
   /** Controlled from LearnChapterPage so the desktop "On this page" card can sit above TIMELINE on the left rail. */
   hideDesktopToc?: boolean;
+  /** Compact mode when embedded inside the split Challenge IDE workspace */
+  embedded?: boolean;
+  /** Optional external header slot element so parent split workspaces can dock study tools cleanly above tabs */
+  toolbarHostEl?: HTMLElement | null;
   onTocStateChange?: (state: { headings: DocHeading[]; activeHeadingId: string; jumpToHeading: (id: string) => void } | null) => void;
 };
 
@@ -173,6 +177,8 @@ export function DocSection({
   courseId,
   onMarkDone,
   hideDesktopToc = false,
+  embedded = false,
+  toolbarHostEl = null,
   onTocStateChange,
 }: DocSectionProps) {
   const checkout = useCheckout();
@@ -185,12 +191,14 @@ export function DocSection({
   const [activeHeadingId, setActiveHeadingId] = useState<string>('');
   const [mobileTocOpen, setMobileTocOpen] = useState(false);
   const [copiedTerm, setCopiedTerm] = useState<string | null>(null);
+  const [copiedDoc, setCopiedDoc] = useState(false);
   const [docbarHeight, setDocbarHeight] = useState<number>(50);
   const [highlightPanelOpen, setHighlightPanelOpen] = useState(false);
   const [autoSave, setAutoSaveState] = useState<boolean>(readHighlightAutoSave);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'saved'>('idle');
   const containerRef = useRef<HTMLDivElement>(null);
   const docbarRef = useRef<HTMLDivElement>(null);
+  const keyTermsRef = useRef<HTMLElement>(null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const lastPopoverPosRef = useRef<{ top: number; left: number; below: boolean } | null>(null);
   if (selectionPos) {
@@ -444,15 +452,15 @@ export function DocSection({
 
   const appendMutation = useMutation({
     mutationFn: (text: string) => appendChapterNoteHighlight(chapterId!, text, chapterTitle),
-    onSuccess: () => toast.success('Added to your notebook'),
+    onSuccess: () => toast.success('Added to your Forge Folio'),
     onError: (err) => {
       const { denied } = parseEntitlementError(err);
       if (denied) {
-        toast.error('Adding highlights to your notebook is a Pro feature.', {
-          action: { label: 'Upgrade', onClick: () => checkout.open({ reason: 'Saving highlights to your notebook is part of Pro.' }) },
+        toast.error('Forge Folio is currently a Pro feature.', {
+          action: { label: 'Upgrade', onClick: () => checkout.open({ reason: 'Forge Folio is currently unlocked with Pro.' }) },
         });
       } else {
-        toast.error('Could not add to notebook. Try again.');
+        toast.error('Could not add to Forge Folio. Try again.');
       }
     },
   });
@@ -623,123 +631,174 @@ export function DocSection({
   const activeHeading = headings.find((h) => h.id === activeHeadingId);
   const fullPlainText = collectPlainText(markdown, blocks);
 
-  return (
-    <motion.div
-      className="space-y-4"
-      style={{ '--forge-docbar-h': `${docbarHeight}px` } as CSSProperties}
-      initial={prefersReducedMotion ? false : { opacity: 0.94 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+  const copySummary = async () => {
+    try {
+      await navigator.clipboard.writeText(fullPlainText);
+      setCopiedDoc(true);
+      toast.success('Copied lesson guide to clipboard');
+      window.setTimeout(() => setCopiedDoc(false), 1600);
+    } catch {
+      toast.error('Could not copy to clipboard');
+    }
+  };
+
+  const studyGuideBarNode = (
+    <div
+      ref={docbarRef}
+      data-testid="study-guide-bar"
+      className={cn(
+        'z-10 text-[13px] select-none',
+        toolbarHostEl
+          ? 'border-b border-border/80 bg-background/85 px-3 sm:px-4'
+          : embedded
+          ? 'sticky top-0 border-b border-border/80 bg-card/95 backdrop-blur-sm'
+          : 'border-y border-border/80 forge-sticky-docbar'
+      )}
     >
-      {/* Sticky Study guide bar — calm Read-mode toolbar pinned flush beneath the 56px chapter header */}
       <div
-        ref={docbarRef}
-        data-testid="study-guide-bar"
-        className="forge-sticky-docbar z-10 border-y border-border/80 text-[13px] select-none"
+        className={cn(
+          'flex items-center justify-between gap-2 py-1.5 flex-wrap',
+          !embedded && 'px-1 py-2 flex-nowrap sm:gap-4'
+        )}
       >
-        <div className="flex items-center justify-between gap-2 sm:gap-4 px-1 py-2 flex-nowrap">
-          {/* Left reading orientation group */}
-          <div className="flex flex-1 min-w-0 items-center gap-2 text-muted-foreground tabular-nums flex-nowrap whitespace-nowrap overflow-hidden">
+        {/* Left reading orientation group — omit redundant truncated title when embedded in Challenge IDE */}
+        <div className="flex min-w-0 items-center gap-2 text-muted-foreground tabular-nums flex-nowrap whitespace-nowrap">
+          {!embedded && (
             <span className="inline-flex items-center gap-1.5 font-semibold text-foreground min-w-0 sm:shrink-0 truncate whitespace-nowrap">
               <BookOpen className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
               <span className="truncate">{docLabel}</span>
             </span>
-            {showReadingTime && (
-              <span className="hidden lg:inline-flex items-center gap-1 shrink-0 whitespace-nowrap text-muted-foreground">
-                <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> ~{readMinutes}m
-              </span>
-            )}
-            {showToc && activeHeading && (
-              <span className="hidden sm:inline-flex flex-1 min-w-0 items-center gap-2 text-primary font-semibold whitespace-nowrap">
-                <span className="text-border shrink-0" aria-hidden="true">/</span>
-                <span className="truncate">{activeHeading.text}</span>
-              </span>
-            )}
-          </div>
-
-          {/* Right reading controls — quiet borderless track + hairline divider + primary Highlight toggle */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {showFontControls && (
-              <div
-                className="inline-flex h-8 items-center rounded-lg bg-secondary/70 p-0.5"
-                role="group"
-                aria-label="Reading text size"
-              >
-                {([
-                  { id: 'sm', label: 'A-', title: 'Smaller text' },
-                  { id: 'md', label: 'A', title: 'Default text size' },
-                  { id: 'lg', label: 'A+', title: 'Larger text' },
-                ] as const).map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    title={opt.title}
-                    aria-pressed={fontScale === opt.id}
-                    onClick={() => setAndSaveFont(opt.id)}
-                    className={cn(
-                      'inline-flex h-full min-w-7 items-center justify-center rounded-md px-1.5 text-[12.5px] font-semibold transition-colors',
-                      fontScale === opt.id
-                        ? 'bg-card text-foreground shadow-sm'
-                        : 'text-muted-foreground hover:text-foreground'
-                    )}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {chapterId && (
-              <span className="hidden sm:block h-4 w-px bg-border" aria-hidden="true" />
-            )}
-
-            {chapterId && (
-              <button
-                type="button"
-                aria-expanded={highlightPanelOpen}
-                aria-label={highlights.length > 0 ? `Highlight tools (${highlights.length} saved)` : 'Highlight tools'}
-                data-testid="study-guide-highlight-btn"
-                onClick={() => setHighlightPanelOpen((o) => !o)}
-                className={cn(
-                  'forge-press inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[13px] font-semibold transition-colors whitespace-nowrap',
-                  highlightPanelOpen
-                    ? 'bg-reward/20 text-foreground ring-1 ring-reward/50'
-                    : 'text-foreground hover:bg-secondary/80'
-                )}
-              >
-                <span className="relative inline-flex items-center">
-                  <Highlighter className="h-3.5 w-3.5 shrink-0 text-reward-text" aria-hidden="true" />
-                  <span
-                    className={cn('ml-1 h-2 w-2 rounded-full ring-1 ring-foreground/20', SWATCH[color])}
-                    aria-hidden="true"
-                  />
-                </span>
-                <span className="hidden md:inline">Highlight</span>
-                {highlights.length > 0 && (
-                  <span className="inline-flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-reward/25 px-1 font-mono text-[11px] font-bold text-foreground tabular-nums">
-                    {highlights.length}
-                  </span>
-                )}
-              </button>
-            )}
-
-            {chapterId && (
-              <button
-                type="button"
-                title="Save to notebook"
-                aria-label="Save to notebook"
-                onClick={() => appendMutation.mutate(fullPlainText)}
-                disabled={appendMutation.isPending}
-                className="forge-press inline-flex h-8 items-center gap-1.5 rounded-lg px-2 sm:px-2.5 text-[13px] font-semibold text-muted-foreground hover:bg-secondary/80 hover:text-foreground transition-colors disabled:opacity-50 whitespace-nowrap"
-              >
-                <BookPlus className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
-                <span className="hidden sm:inline">Save</span>
-              </button>
-            )}
-          </div>
+          )}
+          {showReadingTime && (
+            <span
+              className={cn(
+                'items-center gap-1 shrink-0 whitespace-nowrap text-muted-foreground',
+                embedded ? 'inline-flex text-[12px] font-medium' : 'hidden lg:inline-flex'
+              )}
+              title="Estimated reading time"
+            >
+              <Clock className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /> ~{readMinutes}m
+            </span>
+          )}
+          {embedded && keyTerms.length >= 3 && (
+            <button
+              type="button"
+              onClick={() => keyTermsRef.current?.scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth', block: 'start' })}
+              className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] font-semibold text-muted-foreground hover:bg-secondary/80 hover:text-foreground transition-colors"
+              title="Jump to key syntax terms"
+            >
+              <Hash className="h-3 w-3 text-primary shrink-0" aria-hidden="true" />
+              <span>Terms ({keyTerms.length})</span>
+            </button>
+          )}
+          {!embedded && showToc && activeHeading && (
+            <span className="hidden sm:inline-flex flex-1 min-w-0 items-center gap-2 text-primary font-semibold whitespace-nowrap">
+              <span className="text-border shrink-0" aria-hidden="true">/</span>
+              <span className="truncate">{activeHeading.text}</span>
+            </span>
+          )}
         </div>
 
-        {/* Attached Highlight tray — calm border-separated rows with auto-save + saved highlights */}
+        {/* Right reading controls — Typography scale + Highlight + Copy + Save */}
+        <div className="flex items-center gap-1 sm:gap-1.5 shrink-0 ml-auto">
+          {showFontControls && (
+            <div
+              className="inline-flex h-8 items-center rounded-lg bg-secondary/70 p-0.5"
+              role="group"
+              aria-label="Reading text size"
+            >
+              {([
+                { id: 'sm', label: 'A-', title: 'Smaller text' },
+                { id: 'md', label: 'A', title: 'Default text size' },
+                { id: 'lg', label: 'A+', title: 'Larger text' },
+              ] as const).map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  title={opt.title}
+                  aria-pressed={fontScale === opt.id}
+                  onClick={() => setAndSaveFont(opt.id)}
+                  className={cn(
+                    'inline-flex h-full min-w-7 items-center justify-center rounded-md px-1.5 text-[12.5px] font-semibold transition-colors',
+                    fontScale === opt.id
+                      ? 'bg-card text-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground'
+                  )}
+                >
+                  {opt.label}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {chapterId && (
+            <span className="hidden sm:block h-4 w-px bg-border mx-0.5" aria-hidden="true" />
+          )}
+
+          {chapterId && (
+            <button
+              type="button"
+              aria-expanded={highlightPanelOpen}
+              aria-label={highlights.length > 0 ? `Highlight tools (${highlights.length} saved)` : 'Highlight tools'}
+              data-testid="study-guide-highlight-btn"
+              onClick={() => setHighlightPanelOpen((o) => !o)}
+              className={cn(
+                'forge-press inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[13px] font-semibold transition-colors whitespace-nowrap',
+                highlightPanelOpen
+                  ? 'bg-reward/20 text-foreground ring-1 ring-reward/50'
+                  : 'text-foreground hover:bg-secondary/80'
+              )}
+            >
+              <span className="relative inline-flex items-center">
+                <Highlighter className="h-3.5 w-3.5 shrink-0 text-reward-text" aria-hidden="true" />
+                <span
+                  className={cn('ml-1 h-2 w-2 rounded-full ring-1 ring-foreground/20', SWATCH[color])}
+                  aria-hidden="true"
+                />
+              </span>
+              <span className="hidden sm:inline">Highlight</span>
+              {highlights.length > 0 && (
+                <span className="inline-flex h-4.5 min-w-[18px] items-center justify-center rounded-full bg-reward/25 px-1 font-mono text-[11px] font-bold text-foreground tabular-nums">
+                  {highlights.length}
+                </span>
+              )}
+            </button>
+          )}
+
+          {embedded && (
+            <button
+              type="button"
+              title="Copy lesson guide"
+              aria-label="Copy lesson guide"
+              onClick={() => void copySummary()}
+              className="forge-press inline-flex h-8 items-center gap-1 rounded-lg px-2 text-[13px] font-semibold text-muted-foreground hover:bg-secondary/80 hover:text-foreground transition-colors whitespace-nowrap"
+            >
+              {copiedDoc ? (
+                <Check className="h-3.5 w-3.5 text-success-text shrink-0" aria-hidden="true" />
+              ) : (
+                <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              )}
+              <span className="hidden lg:inline">{copiedDoc ? 'Copied' : 'Copy'}</span>
+            </button>
+          )}
+
+          {chapterId && (
+            <button
+              type="button"
+              title="Save to Forge Folio"
+              aria-label="Save to Forge Folio"
+              onClick={() => appendMutation.mutate(fullPlainText)}
+              disabled={appendMutation.isPending}
+              className="forge-press inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[13px] font-semibold text-muted-foreground hover:bg-secondary/80 hover:text-foreground transition-colors disabled:opacity-50 whitespace-nowrap"
+            >
+              <BookPlus className="h-3.5 w-3.5 text-primary shrink-0" aria-hidden="true" />
+              <span className="hidden sm:inline">Save</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {/* Attached Highlight tray — calm border-separated rows with auto-save + saved highlights */}
         <AnimatePresence initial={false}>
         {chapterId && highlightPanelOpen && (
           <motion.div
@@ -898,6 +957,19 @@ export function DocSection({
         )}
         </AnimatePresence>
       </div>
+  );
+
+  return (
+    <motion.div
+      className="space-y-4"
+      style={{ '--forge-docbar-h': `${docbarHeight}px` } as CSSProperties}
+      initial={prefersReducedMotion ? false : { opacity: 0.94 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: MOTION_DURATION.ui, ease: MOTION_EASE.out }}
+    >
+      {toolbarHostEl && typeof document !== 'undefined'
+        ? createPortal(studyGuideBarNode, toolbarHostEl)
+        : studyGuideBarNode}
 
       {docConfig?.summary?.trim() && (
         <p className="text-[15px] leading-6 text-muted-foreground max-w-[76ch] border-l-2 border-primary/50 pl-3.5">
@@ -1049,7 +1121,7 @@ export function DocSection({
           </div>
 
           {keyTerms.length >= 3 && (
-            <section aria-label="Quick syntax reference" className="border-t border-border/70 pt-4 space-y-2.5">
+            <section ref={keyTermsRef} aria-label="Quick syntax reference" className="border-t border-border/70 pt-4 space-y-2.5">
               <p className="text-[13px] font-semibold text-foreground">
                 Quick syntax reference <span className="font-normal text-muted-foreground">(tap to copy)</span>
               </p>
@@ -1154,7 +1226,7 @@ export function DocSection({
                 left: `${activePopoverPos.left}px`,
                 transformOrigin: activePopoverPos.below ? 'top center' : 'bottom center',
               }}
-              className="fixed z-50 flex items-center gap-1.5 rounded-full border border-border bg-card px-2 py-1.5 shadow-card-hover max-w-[calc(100vw-24px)]"
+              className="fixed z-[80] flex items-center gap-1.5 rounded-full border border-border bg-card px-2 py-1.5 shadow-card-hover max-w-[calc(100vw-24px)]"
             >
               {highlightsAvailable && (
                 <>

@@ -1,0 +1,64 @@
+roadmap_slug,chapter_number,title,topic_tag,difficulty,est_minutes,story_hook,whatsapp_msg
+python-zero-to-production,1,Say Hi & Do Quick Math,Printing & Math,BEGINNER,900,"Welcome to RoboPet Arcade! Your new robot puppy Pip just woke up.
+
+Right now Pip cannot speak on screen. Even simple scores show up blank.
+
+Let us teach Pip to print friendly messages and count shiny tokens in seconds!",
+python-zero-to-production,2,Labelled Jars (Variables),Variables,BEGINNER,960,"Pip won 20 coins in the morning and 15 more at lunch.
+
+If we only type `20` directly, Pip forgets the score two seconds later!
+
+We need labelled jars on a desk — in Python, those are called **variables**.",
+python-zero-to-production,3,Choice Gates (If & Else),If-Else Gates,BEGINNER,1080,"A rollercoaster ride has a height ruler at the gate.
+
+Tall enough? Gate swings open! Too short? Polite smile and grow a little more!
+
+Let us write smart **if / elif / else** gates in Python AND build Stage 1 of RoboPet!",
+python-zero-to-production,4,Repeat Without Typing Twice (For Loops),For Loops,BEGINNER,960,"Pip needs to hand out 50 snack tickets before the party starts.
+
+Writing `print(""Ticket!"")` fifty separate times would hurt your fingers!
+
+A **for loop** lets you write the line ONCE and tell Python how many times to repeat it.",
+python-zero-to-production,5,Keep Going Until Done (While Loops),While Loops,BEGINNER,960,"Pip plays a rocket countdown and battery drain game.
+
+Sometimes you do NOT know the turn count ahead of time. You just keep going **while** battery > 0!
+
+Let us master safe `while` loops that ALWAYS know when to stop.",
+python-zero-to-production,6,Mini Recipe Machines (Functions),Functions,BEGINNER,1080,"In a real arcade, you do not build a new popcorn machine for every customer!
+
+You build ONE button-press machine (`def`), pass in inputs, and let `return` hand back the snack.
+
+Let us write clean functions AND complete Stage 2 of RoboPet!",
+python-zero-to-production,7,Numbered Shelves (Lists),Lists,BEGINNER,1020,"Pip picked up a Potion, a Map, and a Flashlight.
+
+Instead of making `item1`, `item2`, `item3` jars, Python puts everything onto ONE shelf in order: a **list** `[item1, item2, item3]`!",
+python-zero-to-production,8,Fun Word Tricks (Strings & Slicing),Strings,BEGINNER,960,"Kids typed `""   pip   ""` with extra spaces or `""ALEX""` in ALL CAPS on the arcade sign-in sheet.
+
+Python has built-in scissors and polish cloths for words: `.strip()`, `.lower()`, `.split()`, and `[start:end]` slicing!",
+python-zero-to-production,9,Name-Tag Cubbies (Dictionaries),Dictionaries,BEGINNER,1080,"Imagine hunting through 500 backpacks just to check Leo’s lunchbox!
+
+Instead, every backpack hangs on a **Name-Tag Cubby**: you look straight at `""Leo""` and grab his item immediately.
+
+In Python, name-tag cubbies are **Dictionaries `{key: value}`** — and after this, we build Stage 3!",
+python-zero-to-production,10,Unique Sticker Bags (Sets & Tuples),Sets & Tuples,BEGINNER,960,"Kids traded 200 duplicate stickers at recess, and now Pip just wants to know how many *different* stickers exist!
+
+A **set** automatically deletes duplicates, while a **tuple** `(x, y)` locks coordinates so nobody moves Pip’s secret treasure by accident.",
+python-zero-to-production,11,Oops Cushions (try / except),Error Handling,BEGINNER,960,"A silly player typed `""banana""` when RoboPet asked *""How many coins?""*
+
+Without protection, `int(""banana"")` crashes the entire arcade!
+
+With `try / except ValueError:`, Python catches the oops politely and keeps playing.",
+python-zero-to-production,12,Pet Blueprints (Classes & Objects),Classes,INTERMEDIATE,1080,"Every RoboPet in our game has a name, energy points, and a `feed()` skill!
+
+A **class** is a cookie cutter blueprint, and every pet you create from it (`Pip`, `Milo`) is an **object**.
+
+Let us build Pet blueprints AND clear Build Milestone 4!",
+python-zero-to-production,13,Smart List Shortcuts (Comprehensions & Sorting),List Shortcuts,INTERMEDIATE,960,"Now that you know normal `for` loops, Python has a cool 1-line shortcut called a **List Comprehension**, plus `sorted()` to line up high scores neatly!",
+python-zero-to-production,14,Bug Detective (Self-Checks & Edge Cases),Testing & Debugging,INTERMEDIATE,960,"Good builders do NOT hope their code works — they **test tricky edges** first!
+
+What if a bag is empty `[]`, a score is `0`, or a word has extra spaces? Let us hunt off-by-one bugs and test like pros.",
+python-zero-to-production,15,Grand Finale: RoboPet Mini Shop,Mini App Capstone,INTERMEDIATE,1200,"Look how far you have come! You started with `print(""Hello RoboPet!"")`.
+
+Today you are combining **dictionaries, loops, text parsing, error shields, and clean helpers** into a real mini shop engine!
+
+Complete these 3 finale puzzles + Build Milestone 5 to graduate Python!",

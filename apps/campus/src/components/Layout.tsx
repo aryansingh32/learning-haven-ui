@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -464,6 +464,35 @@ export default function Layout() {
     });
   };
 
+  const [hoverExpanded, setHoverExpanded] = useState(false);
+  const [hoverAutoMode, setHoverAutoMode] = useState(() => {
+    try { return localStorage.getItem('forge_campus_nav_hover_auto') !== '0'; } catch { return true; }
+  });
+  const hoverCloseRef = useRef<number | null>(null);
+  const longPressRef = useRef<number | null>(null);
+  const longPressFiredRef = useRef(false);
+
+  useEffect(() => {
+    setHoverExpanded(false);
+    setMobileOpen(false);
+  }, [location.pathname]);
+
+  useEffect(() => {
+    return () => {
+      if (hoverCloseRef.current) window.clearTimeout(hoverCloseRef.current);
+      if (longPressRef.current) window.clearTimeout(longPressRef.current);
+    };
+  }, []);
+
+  const toggleCampusHoverAuto = () => {
+    setHoverAutoMode((prev) => {
+      const next = !prev;
+      try { localStorage.setItem('forge_campus_nav_hover_auto', next ? '1' : '0'); } catch { /* ignore */ }
+      if (!next) setHoverExpanded(false);
+      return next;
+    });
+  };
+
   if (!membership) return null;
 
   const isFiltering = navFilter.trim().length > 0;
@@ -471,7 +500,7 @@ export default function Layout() {
   const roleDisplay = membership.customRoleName ?? ROLE_LABEL[membership.role];
 
   const renderSidebar = (isMobileDrawer: boolean) => {
-    const collapsed = !isMobileDrawer && compact;
+    const collapsed = !isMobileDrawer && compact && !hoverExpanded;
     return (
       <div className="flex h-full min-h-0 flex-col bg-card">
         {/* College branding + switcher + rail toggle */}
@@ -496,12 +525,37 @@ export default function Layout() {
             {!isMobileDrawer && (
               <button
                 type="button"
-                onClick={toggleCompact}
+                onClick={() => {
+                  if (longPressFiredRef.current) {
+                    longPressFiredRef.current = false;
+                    return;
+                  }
+                  toggleCompact();
+                }}
+                onPointerDown={() => {
+                  longPressFiredRef.current = false;
+                  if (longPressRef.current) window.clearTimeout(longPressRef.current);
+                  longPressRef.current = window.setTimeout(() => {
+                    longPressFiredRef.current = true;
+                    longPressRef.current = null;
+                    toggleCampusHoverAuto();
+                  }, 500);
+                }}
+                onPointerUp={() => {
+                  if (longPressRef.current) { window.clearTimeout(longPressRef.current); longPressRef.current = null; }
+                }}
+                onPointerLeave={() => {
+                  if (longPressRef.current) { window.clearTimeout(longPressRef.current); longPressRef.current = null; }
+                }}
+                onPointerCancel={() => {
+                  if (longPressRef.current) { window.clearTimeout(longPressRef.current); longPressRef.current = null; }
+                }}
                 aria-label={collapsed ? 'Expand sidebar navigation' : 'Collapse sidebar navigation'}
-                title={collapsed ? 'Expand navigation' : 'Collapse to icon rail'}
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
+                title={`Click to ${collapsed ? 'expand' : 'collapse'} · Hold to turn hover-open & auto-close ${hoverAutoMode ? 'off' : 'on'}`}
+                className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-muted-foreground hover:bg-accent hover:text-foreground"
               >
                 {collapsed ? <PanelLeftOpen className="h-4 w-4" aria-hidden="true" /> : <PanelLeftClose className="h-4 w-4" aria-hidden="true" />}
+                {hoverAutoMode && <span aria-hidden="true" className="absolute right-1.5 top-1.5 h-1.5 w-1.5 rounded-full bg-primary" />}
               </button>
             )}
           </div>
@@ -588,7 +642,10 @@ export default function Layout() {
                               to={`/o/${orgId}/${to}`}
                               title={collapsed ? `${label} — ${description}` : description}
                               aria-label={label}
-                              onClick={() => setMobileOpen(false)}
+                              onClick={() => {
+                                setMobileOpen(false);
+                                setHoverExpanded(false);
+                              }}
                               className={({ isActive }) =>
                                 cn(
                                   'group flex min-h-9 items-center gap-2.5 rounded-md px-2.5 py-1.5 text-sm font-medium transition-colors',
@@ -646,9 +703,22 @@ export default function Layout() {
   return (
     <div className="flex min-h-screen bg-background">
       <aside
+        onPointerEnter={() => {
+          if (!hoverAutoMode) return;
+          if (hoverCloseRef.current) {
+            window.clearTimeout(hoverCloseRef.current);
+            hoverCloseRef.current = null;
+          }
+          if (compact) setHoverExpanded(true);
+        }}
+        onPointerLeave={() => {
+          if (!hoverAutoMode) return;
+          if (hoverCloseRef.current) window.clearTimeout(hoverCloseRef.current);
+          hoverCloseRef.current = window.setTimeout(() => setHoverExpanded(false), 180);
+        }}
         className={cn(
-          'sticky top-0 hidden h-screen shrink-0 border-r bg-card md:block transition-[width] duration-150',
-          compact ? 'w-[72px]' : 'w-64',
+          'sticky top-0 hidden h-screen shrink-0 border-r bg-card md:block transition-[width] duration-150 z-40',
+          compact && !hoverExpanded ? 'w-[72px]' : 'w-64',
         )}
       >
         {renderSidebar(false)}

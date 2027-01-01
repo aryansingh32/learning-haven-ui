@@ -326,7 +326,7 @@ export function CommandSpotlight({
               kind: "dest",
               section: "Courses",
               dest: {
-                to: `/course/${c.id}/chapters`,
+                to: `/course/${c.slug || c.id}/chapters`,
                 label: c.title,
                 icon: BookOpen,
                 section: "Journey",

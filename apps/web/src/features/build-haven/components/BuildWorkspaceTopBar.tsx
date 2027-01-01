@@ -1,7 +1,8 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { readNavOrigin } from '@/lib/routeNav';
 import { Badge } from '@/components/ui/badge';
 import { useTheme } from '@/hooks/useTheme';
-import { Moon, Sun, Hammer, Github, CheckCircle2, AlertCircle, PanelLeftOpen } from 'lucide-react';
+import { Moon, Sun, Hammer, Github, CheckCircle2, AlertCircle, PanelLeftOpen, ArrowLeft } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -36,6 +37,10 @@ export function BuildWorkspaceTopBar({
   onOpenStages,
 }: Props) {
   const { theme, toggleTheme } = useTheme();
+  const location = useLocation();
+  const origin = readNavOrigin(location.state, location.search);
+  const backPath = origin.routeSlug ? `/routes/${encodeURIComponent(origin.routeSlug)}` : origin.fromPath || '/courses';
+  const backLabel = origin.routeTitle || origin.fromLabel || 'Learn';
 
   return (
     <header className="flex min-h-12 shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-card/60 px-3 sm:px-4 py-1.5 backdrop-blur-sm">
@@ -52,6 +57,15 @@ export function BuildWorkspaceTopBar({
             <PanelLeftOpen className="h-4 w-4" />
           </Button>
         )}
+        <Link
+          to={backPath}
+          className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground hover:text-primary transition-colors"
+          aria-label={`Back to ${backLabel}`}
+        >
+          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="hidden md:inline">{backLabel}</span>
+        </Link>
+        <span className="hidden md:inline text-muted-foreground/40">/</span>
         <Link
           to="/projects"
           className="flex shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-primary transition-colors"

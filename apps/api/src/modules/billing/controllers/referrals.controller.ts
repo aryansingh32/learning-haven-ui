@@ -72,8 +72,8 @@ export class ReferralsController {
         } catch (error: any) {
             logger.error('Withdrawal error:', error);
 
-            const knownErrors = ['Insufficient wallet balance', 'Minimum withdrawal amount is ₹100', 'User not found'];
-            if (knownErrors.includes(error.message)) {
+            const knownErrors = ['Insufficient wallet balance', 'User not found'];
+            if (knownErrors.includes(error.message) || String(error.message || '').startsWith('Minimum withdrawal amount')) {
                 return res.status(400).json({ error: error.message });
             }
 

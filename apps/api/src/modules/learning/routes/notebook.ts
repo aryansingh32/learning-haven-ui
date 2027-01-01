@@ -1,6 +1,6 @@
 import { Router, Response } from 'express';
 import { authenticateUser } from '../../../middleware/auth';
-import { requireEntitlement } from '../../entitlements/entitlements.middleware';
+import { requireFolioAccess } from './spellbook';
 import { NotebookService } from '../services/notebook.service';
 import logger from '../../../config/logger';
 
@@ -10,7 +10,7 @@ const router = Router();
  * GET /api/notebook/course/:courseId
  * Aggregated notebook (notes + quiz scores + task responses) for a course.
  */
-router.get('/course/:courseId', authenticateUser, async (req: any, res: Response) => {
+router.get('/course/:courseId', authenticateUser, requireFolioAccess, async (req: any, res: Response) => {
     try {
         const userId = req.user?.id;
         if (!userId) return res.status(401).json({ error: 'Unauthorized' });
@@ -33,7 +33,7 @@ router.get('/course/:courseId', authenticateUser, async (req: any, res: Response
 router.post(
     '/course/:courseId/export',
     authenticateUser,
-    requireEntitlement('notebook_pdf_export'),
+    requireFolioAccess,
     async (req: any, res: Response) => {
         try {
             const userId = req.user?.id;
@@ -54,7 +54,7 @@ router.post(
 /**
  * GET /api/notebook/chapter/:chapterId/notes
  */
-router.get('/chapter/:chapterId/notes', authenticateUser, async (req: any, res: Response) => {
+router.get('/chapter/:chapterId/notes', authenticateUser, requireFolioAccess, async (req: any, res: Response) => {
     try {
         const userId = req.user?.id;
         if (!userId) return res.status(401).json({ error: 'Unauthorized' });
@@ -70,7 +70,7 @@ router.get('/chapter/:chapterId/notes', authenticateUser, async (req: any, res: 
 /**
  * PUT /api/notebook/chapter/:chapterId/notes
  */
-router.put('/chapter/:chapterId/notes', authenticateUser, async (req: any, res: Response) => {
+router.put('/chapter/:chapterId/notes', authenticateUser, requireFolioAccess, async (req: any, res: Response) => {
     try {
         const userId = req.user?.id;
         if (!userId) return res.status(401).json({ error: 'Unauthorized' });
@@ -102,7 +102,7 @@ router.put('/chapter/:chapterId/notes', authenticateUser, async (req: any, res: 
 router.post(
     '/chapter/:chapterId/notes/append',
     authenticateUser,
-    requireEntitlement('notebook_edit_access'),
+    requireFolioAccess,
     async (req: any, res: Response) => {
         try {
             const userId = req.user?.id;

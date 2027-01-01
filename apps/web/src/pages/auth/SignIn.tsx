@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { Check, ChevronRight, Eye, EyeOff, Loader2 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
 import { useSystemStatus } from "@/features/system/SystemStatus";
+import { usePageCms } from "@/hooks/usePageCms";
 import { consumePendingRedirect, readPendingRedirect, safeRedirectFrom, storePendingRedirect } from "@/lib/authRedirect";
 import { FADE_UP_PROPS, MOTION_DURATION, MOTION_EASE } from "@/lib/motion";
 import { recoilShake } from "@/components/forge-motion/KineticControls";
@@ -42,6 +43,11 @@ const SignIn = () => {
   const emailValid = EMAIL_RE.test(email.trim());
   const { login } = useAuth();
   const { signupsOpen } = useSystemStatus();
+  const { content: shellCms } = usePageCms("site_shell", { brandName: "Forge" });
+  const { content: authCms } = usePageCms("auth", {
+    signInTitle: "Welcome back",
+    signInSubtitle: `Sign in to continue to ${shellCms.brandName}`,
+  });
   const navigate = useNavigate();
   const location = useLocation();
   const from = safeRedirectFrom((location.state as { from?: unknown } | null)?.from) ?? readPendingRedirect() ?? "/dashboard";
@@ -106,10 +112,10 @@ const SignIn = () => {
     <div ref={formWrapRef} className="w-full space-y-6">
       <div className="text-center space-y-1.5">
         <h1 className="font-display text-[28px] sm:text-[30px] leading-[1.12] font-bold tracking-[-0.025em] text-foreground">
-          Welcome back
+          {authCms.signInTitle}
         </h1>
         <p className="text-[14px] text-muted-foreground">
-          Sign in to continue to Forge
+          {authCms.signInSubtitle}
         </p>
       </div>
 

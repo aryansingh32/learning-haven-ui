@@ -1,12 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { coursesService } from '../services/courses.service';
-import {
-  chaptersAdminService,
-  type AdminChapter,
-  type AdminChapterDetail,
-  type AdminChapterStep,
-} from '../services/chapters.service';
+import { chaptersAdminService, type AdminChapter, type AdminChapterDetail, type AdminChapterStep } from '../services/chapters.service';
+import { buildHavenAdminApi } from '../services/build-haven.service';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -17,6 +13,7 @@ import { Badge } from '@/components/ui/badge';
 import { Loader2, Plus, Save, Trash2, BookOpen, FileJson, ListOrdered } from 'lucide-react';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { DocStepBuilder } from '@/components/DocStepBuilder';
+import { ModularSplitChallengeBuilder } from '@/components/challenges/ModularSplitChallengeBuilder';
 import { toast } from 'sonner';
 
 type ChapterFormState = {
@@ -28,6 +25,8 @@ type ChapterFormState = {
   est_minutes: number;
   story_hook: string;
   whatsapp_msg: string;
+  project_stage_id: string;
+  content_version: number;
 };
 
 type StepDraft = {
@@ -47,6 +46,8 @@ const EMPTY_FORM: ChapterFormState = {
   est_minutes: 30,
   story_hook: '',
   whatsapp_msg: '',
+  project_stage_id: '',
+  content_version: 1,
 };
 
 function makeStepDraft(step?: AdminChapterStep, index = 0): StepDraft {
@@ -77,6 +78,18 @@ const Chapters = () => {
     queryKey: ['admin-courses'],
     queryFn: coursesService.list,
   });
+
+  const buildChallengesQuery = useQuery({
+    queryKey: ['admin-build-challenges'],
+    queryFn: buildHavenAdminApi.listChallenges,
+  });
+  const firstBuildProgramId = buildChallengesQuery.data?.challenges?.[0]?.id || '';
+  const buildChallengeDetailQuery = useQuery({
+    queryKey: ['admin-build-challenge', firstBuildProgramId],
+    queryFn: () => buildHavenAdminApi.getChallenge(firstBuildProgramId),
+    enabled: Boolean(firstBuildProgramId),
+  });
+  const availableProjectStages = buildChallengeDetailQuery.data?.stages || [];
 
   useEffect(() => {
     if (!selectedCourseId && courses?.[0]?.id) {
@@ -120,6 +133,8 @@ const Chapters = () => {
       est_minutes: Number(detail.chapter.est_minutes || 30),
       story_hook: String(detail.chapter.story_hook || ''),
       whatsapp_msg: String(detail.chapter.whatsapp_msg || ''),
+      project_stage_id: String(detail.chapter.project_stage_id || ''),
+      content_version: Number(detail.chapter.content_version || 1),
     });
     setContentJson(JSON.stringify(sanitizeContentPayload(detail.content || {}), null, 2));
     setStepDrafts((detail.steps || []).map((step, index) => makeStepDraft(step, index)));
@@ -404,6 +419,26 @@ const Chapters = () => {
                   onChange={(e) => setChapterForm((prev) => ({ ...prev, est_minutes: Number(e.target.value) || 0 }))}
                 />
               </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs">Linked Project Stage (Build Haven)</Label>
+                <select
+                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                  value={chapterForm.project_stage_id}
+                  onChange={(e) => setChapterForm((prev) => ({ ...prev, project_stage_id: e.target.value }))}
+                >
+                  <option value="">None (Standard Chapter)</option>
+                  {availableProjectStages.map((st: any) => (
+                    <option key={st.id} value={st.id}>
+                      Stage {st.stage_number} ({st.short_id || 'STG'}): {st.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              {selectedChapterId && (
+                <div className="space-y-1.5 md:col-span-2">
+                  <Badge variant="outline">Content Version v{chapterForm.content_version}</Badge>
+                </div>
+              )}
               <div className="space-y-1.5 md:col-span-2">
                 <Label className="text-xs">Story Hook</Label>
                 <Textarea
@@ -501,8 +536,26 @@ const Chapters = () => {
                         <Input
                           list="forge-step-types"
                           value={step.type}
-                          onChange={(e) => updateStepDraft(step.localId, { type: e.target.value })}
-                          placeholder="doc"
+                          onChange={(e) => {
+                            const nextType = e.target.value;
+                            const patch: Partial<StepDraft> = { type: nextType };
+                            if (nextType === 'challenge' && step.contentJson.trim() === '{}') {
+                              patch.contentJson = JSON.stringify({
+                                challenge_id: 'payments-ch1-validate',
+                                language: 'typescript',
+                                doc_md: '## Objective\nDescribe the coding task.',
+                                hints: ['First hint'],
+                                starter_files: { 'validate.ts': 'export function solve() {}\n' },
+                              }, null, 2);
+                            } else if (nextType === 'project_stage' && step.contentJson.trim() === '{}') {
+                              patch.contentJson = JSON.stringify({
+                                program_slug: 'simulated-payments',
+                                stage_number: chapterForm.chapter_number || 1,
+                              }, null, 2);
+                            }
+                            updateStepDraft(step.localId, patch);
+                          }}
+                          placeholder="challenge"
                         />
                       </div>
                       <div className="space-y-1.5">
@@ -524,6 +577,202 @@ const Chapters = () => {
                         contentJson={step.contentJson}
                         onChange={(nextJson) => updateStepDraft(step.localId, { contentJson: nextJson })}
                       />
+                    ) : step.type.trim().toLowerCase() === 'story_hook' ? (
+                      <div className="space-y-3">
+                        <div className="space-y-1.5">
+                          <Label className="text-xs">Story Narrative (Markdown)</Label>
+                          <Textarea
+                            value={(() => {
+                              try { return String(JSON.parse(step.contentJson || '{}').story ?? ''); } catch { return ''; }
+                            })()}
+                            onChange={(e) => {
+                              let obj: Record<string, unknown> = {};
+                              try { obj = JSON.parse(step.contentJson || '{}'); } catch { obj = {}; }
+                              updateStepDraft(step.localId, {
+                                contentJson: JSON.stringify({ ...obj, story: e.target.value }, null, 2),
+                              });
+                            }}
+                            rows={4}
+                            placeholder="Set the concrete engineering scenario..."
+                          />
+                        </div>
+                      </div>
+                    ) : step.type.trim().toLowerCase() === 'project_stage' ? (
+                      <div className="grid gap-3 md:grid-cols-2">
+                        <div className="space-y-1.5">
+                          <Label className="text-xs">Route Project (Program Slug)</Label>
+                          <select
+                            className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                            value={(() => {
+                              try { return String(JSON.parse(step.contentJson || '{}').program_slug ?? ''); } catch { return ''; }
+                            })()}
+                            onChange={(e) => {
+                              let obj: Record<string, unknown> = {};
+                              try { obj = JSON.parse(step.contentJson || '{}'); } catch { obj = {}; }
+                              updateStepDraft(step.localId, {
+                                contentJson: JSON.stringify({ ...obj, program_slug: e.target.value }, null, 2),
+                              });
+                            }}
+                          >
+                            <option value="">Select build project…</option>
+                            {(buildChallengesQuery.data?.challenges || []).map((bp: any) => (
+                              <option key={bp.id} value={bp.slug}>
+                                {bp.title} ({bp.slug})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label className="text-xs">Stage Number</Label>
+                          <Input
+                            type="number"
+                            value={(() => {
+                              try { return Number(JSON.parse(step.contentJson || '{}').stage_number ?? 1); } catch { return 1; }
+                            })()}
+                            onChange={(e) => {
+                              let obj: Record<string, unknown> = {};
+                              try { obj = JSON.parse(step.contentJson || '{}'); } catch { obj = {}; }
+                              updateStepDraft(step.localId, {
+                                contentJson: JSON.stringify({ ...obj, stage_number: Number(e.target.value) || 1 }, null, 2),
+                              });
+                            }}
+                          />
+                        </div>
+                      </div>
+                    ) : step.type.trim().toLowerCase() === 'challenge' || step.type.trim().toLowerCase() === 'task' ? (
+                      <div className="space-y-3">
+                        {(() => {
+                          let parsed: Record<string, any> = {};
+                          try { parsed = JSON.parse(step.contentJson || '{}') || {}; } catch { parsed = {}; }
+                          const isTaskStep = step.type.trim().toLowerCase() === 'task';
+                          const patchChallenge = (patch: Record<string, unknown>) =>
+                            updateStepDraft(step.localId, {
+                              contentJson: JSON.stringify({ ...parsed, step_type: isTaskStep ? 'task' : 'challenge', ...patch }, null, 2),
+                            });
+                          const starterMap = (parsed.starter_files && typeof parsed.starter_files === 'object' ? parsed.starter_files : { 'src/index.ts': '' }) as Record<string, string>;
+                          const firstFileKey = Object.keys(starterMap)[0] || 'src/index.ts';
+                          return (
+                            <>
+                              {isTaskStep && (
+                                <div className="rounded-lg border border-primary/25 bg-primary/5 p-3 space-y-2">
+                                  <p className="text-xs font-semibold text-primary">
+                                    Task steps now render inside the Boot.dev Split IDE (Challenge + Code Editor + Mac controls) instead of plain text notes.
+                                  </p>
+                                  <div className="space-y-1.5">
+                                    <Label className="text-xs">Task Assignment Prompt (Markdown)</Label>
+                                    <Textarea
+                                      value={String(parsed.task_prompt ?? '')}
+                                      onChange={(e) => patchChallenge({ task_prompt: e.target.value })}
+                                      rows={3}
+                                      placeholder="Describe what the learner builds in the Split IDE..."
+                                    />
+                                  </div>
+                                </div>
+                              )}
+                              <div className="grid gap-3 md:grid-cols-2">
+                                {!isTaskStep && (
+                                  <div className="space-y-1.5">
+                                    <Label className="text-xs">Sandbox Challenge ID</Label>
+                                    <Input
+                                      value={String(parsed.challenge_id ?? '')}
+                                      onChange={(e) => patchChallenge({ challenge_id: e.target.value })}
+                                      placeholder="payments-ch1-validate"
+                                    />
+                                  </div>
+                                )}
+                                <div className="space-y-1.5">
+                                  <Label className="text-xs">Language</Label>
+                                  <Input
+                                    value={String(parsed.language ?? 'typescript')}
+                                    onChange={(e) => patchChallenge({ language: e.target.value })}
+                                    placeholder="typescript"
+                                  />
+                                </div>
+                              </div>
+                              <div className="space-y-1.5">
+                                <Label className="text-xs">Instructions (Markdown)</Label>
+                                <Textarea
+                                  value={String(parsed.doc_md ?? '')}
+                                  onChange={(e) => patchChallenge({ doc_md: e.target.value })}
+                                  rows={3}
+                                />
+                              </div>
+                              <div className="grid gap-3 md:grid-cols-2">
+                                <div className="space-y-1.5">
+                                  <Label className="text-xs">Contract Spec (Markdown)</Label>
+                                  <Textarea
+                                    value={String(parsed.contract_md ?? '')}
+                                    onChange={(e) => patchChallenge({ contract_md: e.target.value })}
+                                    rows={3}
+                                  />
+                                </div>
+                                <div className="space-y-1.5">
+                                  <Label className="text-xs">Tutorial Notes (Markdown)</Label>
+                                  <Textarea
+                                    value={String(parsed.tutorial_md ?? '')}
+                                    onChange={(e) => patchChallenge({ tutorial_md: e.target.value })}
+                                    rows={3}
+                                  />
+                                </div>
+                              </div>
+                              <div className="grid gap-3 md:grid-cols-2">
+                                <div className="space-y-1.5">
+                                  <Label className="text-xs">Hints (one per line)</Label>
+                                  <Textarea
+                                    value={Array.isArray(parsed.hints) ? parsed.hints.join('\n') : ''}
+                                    onChange={(e) =>
+                                      patchChallenge({
+                                        hints: e.target.value.split('\n').filter((line) => line.trim().length > 0),
+                                      })
+                                    }
+                                    rows={3}
+                                  />
+                                </div>
+                                <div className="space-y-1.5">
+                                  <Label className="text-xs">Default Starter Code ({firstFileKey})</Label>
+                                  <Textarea
+                                    value={String(starterMap[firstFileKey] ?? '')}
+                                    onChange={(e) =>
+                                      patchChallenge({
+                                        starter_files: { ...starterMap, [firstFileKey]: e.target.value },
+                                      })
+                                    }
+                                    rows={3}
+                                    className="font-mono text-xs"
+                                  />
+                                </div>
+                              </div>
+
+                              <ModularSplitChallengeBuilder
+                                value={{
+                                  language: parsed.language,
+                                  workspace_config: parsed.workspace_config,
+                                  lessons: Array.isArray(parsed.lessons) ? parsed.lessons : [],
+                                }}
+                                defaultLanguage={String(parsed.language || 'typescript')}
+                                scopeLabel={isTaskStep ? 'Task Split Challenge' : 'Challenge Step'}
+                                onChange={(nextVal) =>
+                                  patchChallenge({
+                                    ...(nextVal.workspace_config ? { workspace_config: nextVal.workspace_config } : {}),
+                                    ...(Array.isArray(nextVal.lessons) ? { lessons: nextVal.lessons } : {}),
+                                  })
+                                }
+                              />
+
+                              <details className="rounded-lg border border-border/60 p-2.5">
+                                <summary className="cursor-pointer text-xs font-medium text-muted-foreground">
+                                  Advanced: raw step content JSON
+                                </summary>
+                                <Textarea
+                                  value={step.contentJson}
+                                  onChange={(e) => updateStepDraft(step.localId, { contentJson: e.target.value })}
+                                  className="mt-2 min-h-[140px] font-mono text-xs"
+                                />
+                              </details>
+                            </>
+                          );
+                        })()}
+                      </div>
                     ) : (
                       <div className="space-y-1.5">
                         <Label className="text-xs">Step Content JSON</Label>
@@ -547,12 +796,14 @@ const Chapters = () => {
       </div>
       <datalist id="forge-step-types">
         <option value="story_hook" />
+        <option value="challenge" />
         <option value="video" />
         <option value="doc" />
         <option value="visualizer" />
         <option value="practice" />
         <option value="quiz" />
         <option value="task" />
+        <option value="project_stage" />
         <option value="micro_revision" />
         <option value="complete" />
       </datalist>

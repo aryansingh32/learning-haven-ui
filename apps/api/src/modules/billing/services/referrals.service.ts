@@ -5,17 +5,40 @@ import logger from '../../../config/logger';
 const FRAUD_SCORE_THRESHOLD = 70;
 
 // Fetch the referral reward amount (in paise) from admin settings, fallback to ₹100
-async function getReferralRewardAmount(): Promise<number> {
+function parseSettingInr(raw: unknown, fallbackInr: number): number {
+    if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
+    if (typeof raw === 'string') {
+        try {
+            const parsed = JSON.parse(raw);
+            if (typeof parsed === 'number' && Number.isFinite(parsed)) return parsed;
+            if (typeof parsed === 'string' && !Number.isNaN(Number(parsed))) return Number(parsed);
+        } catch {
+            if (!Number.isNaN(Number(raw))) return Number(raw);
+        }
+    }
+    return fallbackInr;
+}
+
+async function getReferralSettingsInr(): Promise<{ rewardAmountInr: number; minWithdrawalInr: number }> {
     try {
         const { data } = await supabase
-            .from('settings')
-            .select('value')
-            .eq('key', 'referral_reward_amount_paise')
-            .maybeSingle();
-        return parseInt(data?.value ?? '10000', 10);
+            .from('system_settings')
+            .select('key, value')
+            .in('key', ['referral_reward_amount', 'referral_min_withdrawal']);
+
+        const map = new Map<string, unknown>((data || []).map((row: any) => [row.key, row.value]));
+        return {
+            rewardAmountInr: Math.max(0, parseSettingInr(map.get('referral_reward_amount'), 50)),
+            minWithdrawalInr: Math.max(100, parseSettingInr(map.get('referral_min_withdrawal'), 100)),
+        };
     } catch {
-        return 10000; // default ₹100
+        return { rewardAmountInr: 50, minWithdrawalInr: 100 };
     }
+}
+
+async function getReferralRewardAmount(): Promise<number> {
+    const { rewardAmountInr } = await getReferralSettingsInr();
+    return Math.round(rewardAmountInr * 100);
 }
 
 export class ReferralsService {
@@ -103,6 +126,8 @@ export class ReferralsService {
                 }
             }
 
+            const referralSettings = await getReferralSettingsInr();
+
             return {
                 referral_code: displayCode,
                 referral_link: `${process.env.FRONTEND_URL}/signup?ref=${displayCode}`,
@@ -110,6 +135,10 @@ export class ReferralsService {
                 referrals: referralDetails,
                 tiers,
                 current_tier: currentTier,
+                config: {
+                    reward_amount_inr: referralSettings.rewardAmountInr,
+                    min_withdrawal_inr: referralSettings.minWithdrawalInr,
+                },
             };
         } catch (error) {
             logger.error('Get referral info error:', { userId, error });
@@ -340,8 +369,10 @@ export class ReferralsService {
 
             if (!user) throw new Error('User not found');
 
-            if (amount < 10000) {
-                throw new Error('Minimum withdrawal amount is ₹100');
+            const { minWithdrawalInr } = await getReferralSettingsInr();
+            const minWithdrawalPaise = Math.round(minWithdrawalInr * 100);
+            if (amount < minWithdrawalPaise) {
+                throw new Error(`Minimum withdrawal amount is ₹${minWithdrawalInr}`);
             }
 
             if ((user.wallet_balance || 0) < amount) {

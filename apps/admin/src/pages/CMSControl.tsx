@@ -6,7 +6,8 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Loader2, Save, LayoutTemplate, Palette, Globe, Code, Eye, AlertCircle } from 'lucide-react';
+import { Loader2, Save, LayoutTemplate, Palette, Globe, Code, Eye, AlertCircle, ArrowRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { toast } from 'sonner';
 import { adminService } from '../services/admin.service';
 
@@ -77,33 +78,11 @@ export default function CMSControl() {
     };
 
     if (isLoading) {
-        if (isError || !data) {
         return (
-            <div className="space-y-6 max-w-5xl">
+            <div className="space-y-6">
                 <div>
                     <h2 className="text-3xl font-bold tracking-tight">Site CMS & Appearance</h2>
                     <p className="text-muted-foreground mt-1">Control frontend text, colors, and dynamic content.</p>
-                </div>
-                <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/10 p-6 text-center space-y-3">
-                    <AlertCircle className="h-7 w-7 text-red-300 mx-auto" />
-                    <p className="text-sm text-red-200">
-                        Could not load the live site configuration. Publishing is disabled to prevent overwriting live settings with defaults.
-                    </p>
-                    <Button variant="outline" disabled={isFetching} onClick={() => void refetch()}>
-                        {isFetching ? 'Retrying…' : 'Retry'}
-                    </Button>
-                </div>
-            </div>
-        );
-    }
-
-    return (
-            <div className="space-y-6">
-                <div className="flex items-center justify-between">
-                    <div>
-                        <h2 className="text-3xl font-bold tracking-tight">Site CMS & Appearance</h2>
-                        <p className="text-muted-foreground mt-1">Control frontend text, colors, and dynamic content.</p>
-                    </div>
                 </div>
                 <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>
             </div>
@@ -132,13 +111,18 @@ export default function CMSControl() {
 
     return (
         <div className="space-y-6 max-w-5xl">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                     <h2 className="text-3xl font-bold tracking-tight">Site CMS & Appearance</h2>
                     <p className="text-muted-foreground mt-1">Control frontend text, colors, and dynamic content.</p>
                 </div>
                 
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
+                    <Link to="/page-cms">
+                        <Button variant="outline" size="sm">
+                            Per-Page CMS Studio <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+                        </Button>
+                    </Link>
                     {/* Mode Toggle */}
                     <div className="flex items-center gap-1 bg-accent rounded-lg p-0.5">
                         <button

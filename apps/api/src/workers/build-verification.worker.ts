@@ -148,14 +148,20 @@ const worker = new Worker<BuildVerificationPayload>(
         void broadcastLogLine(enrollment.id, line);
       };
 
+      const breakCfg = (stage.break_config || {}) as Record<string, any>;
+      const calibratedP95Ms = typeof breakCfg.calibratedP95Ms === 'number' ? breakCfg.calibratedP95Ms : 120;
+
       const result = await BuildHavenService.runStageVerification({
         repoFullName: job.data.repoFullName,
         commitHash: job.data.commitHash,
         stageId: stage.id,
+        stageVersion: Number(stage.stage_version || 1),
         testCommand: stage.test_command || 'echo "No test command configured"',
         dockerImage,
         expectedExitCode,
         timeoutMs,
+        calibratedP95Ms,
+        includePreviousStageRegressions: true,
         successCriteria,
         hints,
         githubToken: userToken,
@@ -173,20 +179,25 @@ const worker = new Worker<BuildVerificationPayload>(
         exitCode: result.exitCode,
         executionTimeMs: result.executionTimeMs,
         structuredFeedback: result.structuredFeedback,
+        failureCategory: result.failureCategory,
+        stageVersion: result.stageVersion,
+        runMetrics: result.runMetrics,
       });
 
       // ─── Regression testing BEFORE advancing enrollment ──────────
       if (result.status === 'passed') {
-        const regressionResult = await runRegressionTests({
-          enrollment,
-          currentStageNumber: stage.stage_number,
-          repoFullName: job.data.repoFullName,
-          commitHash: job.data.commitHash,
-          defaultDockerImage: dockerImage,
-          languageConfig: resolved.languageConfig,
-          userToken,
-          onLogLine,
-        });
+        const regressionResult = result.includesRegressionChecks
+          ? { allPassed: true, output: '', executionTimeMs: 0 }
+          : await runRegressionTests({
+              enrollment,
+              currentStageNumber: stage.stage_number,
+              repoFullName: job.data.repoFullName,
+              commitHash: job.data.commitHash,
+              defaultDockerImage: dockerImage,
+              languageConfig: resolved.languageConfig,
+              userToken,
+              onLogLine,
+            });
 
         if (!regressionResult.allPassed) {
           // A previous stage regressed — record failure and do NOT advance enrollment

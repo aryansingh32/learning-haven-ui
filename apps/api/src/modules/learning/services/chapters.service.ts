@@ -6,6 +6,8 @@ import { checkBadges } from '../../../utils/badges';
 import { CoursesService } from './courses.service';
 import { LearningGateService, dripUnlockAt } from './learningGate.service';
 import { stepsWithoutAnswers } from './chapterQuiz';
+import { runChapterChallengeSandbox, runDeclarativeChallengeSandbox } from '../../build-haven/sandboxRunner';
+import { RoutesService } from './routes.service';
 
 /**
  * BUG-014 fix: Remove correct answer fields from quiz questions before sending to client.
@@ -115,6 +117,325 @@ export class ChaptersService {
         };
     }
 
+    static async getGuestChapter(chapterId: string) {
+        const uuidRe =
+            /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+        if (!uuidRe.test(chapterId)) {
+            throw new Error('Chapter not found');
+        }
+        const chapterResult = await pool.query(
+            `SELECT c.*, r.id AS course_id_ref, r.title AS course_title, r.slug AS course_slug,
+                    r.is_published, r.deleted_at, r.visibility,
+                    lr.slug AS route_slug, lr.title AS route_title,
+                    lr.ui_config AS route_ui_config, lr.safety_disclaimer AS route_safety_disclaimer
+             FROM public.chapters c
+             JOIN public.courses r ON r.id = c.course_id
+             LEFT JOIN public.learning_routes lr ON lr.id = r.route_id
+             WHERE c.id = $1`,
+            [chapterId]
+        );
+        const row = chapterResult.rows[0];
+        if (!row || !row.is_published || row.deleted_at || (row.visibility ?? 'public') !== 'public') {
+            throw new Error('Chapter not found');
+        }
+        if (Number(row.chapter_number) !== 1) {
+            const err = new Error('Sign in required to access chapters beyond Chapter 1') as any;
+            err.statusCode = 401;
+            throw err;
+        }
+        const [contentRes, stepsRes] = await Promise.all([
+            pool.query('SELECT * FROM public.chapter_content WHERE chapter_id = $1', [chapterId]),
+            pool.query('SELECT * FROM public.steps WHERE chapter_id = $1 ORDER BY step_number ASC', [chapterId]),
+        ]);
+        const content = contentRes.rows[0];
+        return {
+            chapter: row,
+            course: {
+                id: row.course_id,
+                title: row.course_title,
+                slug: row.course_slug,
+                route_slug: row.route_slug || null,
+                route_title: row.route_title || null,
+                route_ui_config: row.route_ui_config || {},
+                route_safety_disclaimer: row.route_safety_disclaimer || null,
+            },
+            content: {
+                ...(content || {}),
+                quiz_questions: content?.quiz_questions
+                    ? sanitizeQuizQuestions(
+                          Array.isArray(content.quiz_questions)
+                              ? content.quiz_questions
+                              : JSON.parse(content.quiz_questions)
+                      )
+                    : [],
+                steps: stepsWithoutAnswers(stepsRes.rows || []),
+            },
+            progress: {
+                chapter_id: chapterId,
+                status: 'UNLOCKED',
+                steps_completed: [],
+                quiz_score: 0,
+                tasks_completed: 0,
+                challenge_passed: false,
+            },
+            gate: null,
+            celebration: ChaptersService.buildCelebrationMeta(row, stepsRes.rows || []),
+            is_guest: true,
+        };
+    }
+
+    static async saveChallengeDraft(
+        userId: string,
+        chapterId: string,
+        files: Record<string, string>,
+        lessonId?: string
+    ) {
+        const now = new Date().toISOString();
+        if (lessonId) {
+            const { rows: curRows } = await pool.query(
+                `SELECT challenge_draft FROM public.user_chapter_progress WHERE user_id = $1 AND chapter_id = $2 LIMIT 1`,
+                [userId, chapterId]
+            );
+            const cur = (curRows[0]?.challenge_draft && typeof curRows[0].challenge_draft === 'object')
+                ? { ...(curRows[0].challenge_draft as Record<string, any>) }
+                : {};
+            const lessonsMap = (cur.__lessons && typeof cur.__lessons === 'object') ? { ...cur.__lessons } : {};
+            lessonsMap[lessonId] = files;
+            const mergedDraft = { ...cur, __lessons: lessonsMap };
+            const { rows } = await pool.query(
+                `INSERT INTO public.user_chapter_progress (user_id, chapter_id, status, challenge_draft, updated_at)
+                 VALUES ($1, $2, 'IN_PROGRESS', $3::jsonb, $4)
+                 ON CONFLICT (user_id, chapter_id) DO UPDATE SET
+                   challenge_draft = $3::jsonb,
+                   updated_at = $4
+                 RETURNING id, challenge_draft`,
+                [userId, chapterId, JSON.stringify(mergedDraft), now]
+            );
+            return { success: true, saved_at: now, draft: rows[0]?.challenge_draft || mergedDraft };
+        }
+
+        const { rows } = await pool.query(
+            `INSERT INTO public.user_chapter_progress (user_id, chapter_id, status, challenge_draft, updated_at)
+             VALUES ($1, $2, 'IN_PROGRESS', $3::jsonb, $4)
+             ON CONFLICT (user_id, chapter_id) DO UPDATE SET
+               challenge_draft = $3::jsonb,
+               updated_at = $4
+             RETURNING id, challenge_draft`,
+            [userId, chapterId, JSON.stringify(files), now]
+        );
+        return { success: true, saved_at: now, draft: rows[0]?.challenge_draft || files };
+    }
+
+    static async revealChallengeSolution(
+        userId: string,
+        chapterId: string,
+        lessonId?: string
+    ): Promise<{ solution_files: Record<string, string>; lesson_id?: string }> {
+        const { rows: steps } = await pool.query(
+            `SELECT id, type, content FROM public.steps
+             WHERE chapter_id = $1 AND type IN ('challenge', 'task')
+             ORDER BY CASE WHEN type = 'challenge' THEN 0 ELSE 1 END, step_number ASC`,
+            [chapterId]
+        );
+        const challengeStep =
+            (lessonId
+                ? steps.find(
+                      (s) =>
+                          Array.isArray(s.content?.lessons) &&
+                          s.content.lessons.some((l: any) => String(l.id) === String(lessonId))
+                  )
+                : null) || steps[0];
+        if (!challengeStep) {
+            const err = new Error('This chapter has no interactive challenge step') as any;
+            err.statusCode = 404;
+            throw err;
+        }
+        const content = (challengeStep.content || {}) as Record<string, any>;
+        const lessons: any[] = Array.isArray(content.lessons) ? content.lessons : [];
+        const targetLesson = lessonId
+            ? lessons.find((l) => String(l.id) === String(lessonId))
+            : lessons[0];
+        const solutionFiles =
+            (targetLesson?.solution_files && typeof targetLesson.solution_files === 'object'
+                ? targetLesson.solution_files
+                : content.solution_files) || {};
+
+        if (!Object.keys(solutionFiles).length) {
+            const err = new Error('No reference solution available for this lesson yet.') as any;
+            err.statusCode = 404;
+            throw err;
+        }
+
+        void userId;
+        return {
+            solution_files: solutionFiles as Record<string, string>,
+            ...(targetLesson?.id ? { lesson_id: String(targetLesson.id) } : {}),
+        };
+    }
+
+    static async runOrSubmitChallenge(
+        userId: string,
+        chapterId: string,
+        files: Record<string, string>,
+        mode: 'run' | 'submit',
+        lessonId?: string
+    ) {
+        const { rows: steps } = await pool.query(
+            `SELECT id, type, content FROM public.steps
+             WHERE chapter_id = $1 AND type IN ('challenge', 'task')
+             ORDER BY CASE WHEN type = 'challenge' THEN 0 ELSE 1 END, step_number ASC`,
+            [chapterId]
+        );
+        const challengeStep =
+            (lessonId
+                ? steps.find(
+                      (s) =>
+                          Array.isArray(s.content?.lessons) &&
+                          s.content.lessons.some((l: any) => String(l.id) === String(lessonId))
+                  )
+                : null) || steps[0];
+        if (!challengeStep) {
+            const err = new Error('This chapter has no interactive challenge step') as any;
+            err.statusCode = 404;
+            throw err;
+        }
+        const content = (challengeStep.content || {}) as Record<string, any>;
+        const lessons: any[] = Array.isArray(content.lessons) ? content.lessons : [];
+        const isMultiLesson = lessons.length > 0;
+        const targetLesson = isMultiLesson
+            ? (lessonId ? lessons.find((l) => String(l.id) === String(lessonId)) : lessons[0])
+            : null;
+
+        if (isMultiLesson && !targetLesson) {
+            const err = new Error(`Lesson "${lessonId}" not found in challenge step`) as any;
+            err.statusCode = 404;
+            throw err;
+        }
+
+        const effectiveLessonId = targetLesson ? String(targetLesson.id) : lessonId;
+        const evaluationSpec = targetLesson?.evaluation || content.evaluation || null;
+        const challengeId = String(content.challenge_id || '');
+
+        if (!evaluationSpec && !challengeId) {
+            const err = new Error('Challenge step is missing challenge_id configuration') as any;
+            err.statusCode = 400;
+            throw err;
+        }
+
+        // Persist draft immediately so refresh never loses student edits
+        const saved = await ChaptersService.saveChallengeDraft(userId, chapterId, files, effectiveLessonId);
+
+        const res = evaluationSpec
+            ? await runDeclarativeChallengeSandbox({
+                  evaluation: evaluationSpec,
+                  files,
+                  mode,
+                  timeoutMs: 20000,
+              })
+            : await runChapterChallengeSandbox({
+                  challengeId,
+                  files,
+                  timeoutMs: 25000,
+              });
+
+        const now = new Date().toISOString();
+
+        // Multi-lesson progress calculation inside challenge_draft.__passed
+        let passedLessons: string[] = [];
+        let draftToPersist: Record<string, any> = files;
+        let allPassed = mode === 'submit' && res.passed;
+
+        if (isMultiLesson) {
+            const curDraft = (saved?.draft && typeof saved.draft === 'object') ? { ...saved.draft } : {};
+            const existingPassed = Array.isArray(curDraft.__passed)
+                ? curDraft.__passed.map((x: unknown) => String(x))
+                : [];
+            const passedSet = new Set<string>(existingPassed);
+            if (mode === 'submit' && res.passed && effectiveLessonId) {
+                passedSet.add(effectiveLessonId);
+            }
+            passedLessons = Array.from(passedSet);
+            allPassed = lessons.every((l) => passedSet.has(String(l.id)));
+            draftToPersist = {
+                ...curDraft,
+                __lessons: { ...(curDraft.__lessons || {}), [String(effectiveLessonId)]: files },
+                __passed: passedLessons,
+            };
+        }
+
+        const passedSubmit = allPassed;
+
+        if (mode === 'submit') {
+            await pool.query(
+                `INSERT INTO public.user_chapter_progress (
+                   user_id, chapter_id, status, challenge_draft, challenge_passed,
+                   challenge_attempts, last_run_category, steps_completed, updated_at
+                 ) VALUES (
+                   $1, $2, 'IN_PROGRESS', $3::jsonb, $4, 1, $5,
+                   CASE WHEN $4 THEN ARRAY[$6::uuid] ELSE '{}'::uuid[] END,
+                   $7
+                 )
+                 ON CONFLICT (user_id, chapter_id) DO UPDATE SET
+                   challenge_draft = $3::jsonb,
+                   challenge_passed = public.user_chapter_progress.challenge_passed OR $4,
+                   challenge_attempts = COALESCE(public.user_chapter_progress.challenge_attempts, 0) + 1,
+                   last_run_category = $5,
+                   steps_completed = CASE
+                     WHEN $4 THEN ARRAY(SELECT DISTINCT x FROM unnest(COALESCE(public.user_chapter_progress.steps_completed, '{}'::uuid[]) || ARRAY[$6::uuid]) AS x)
+                     ELSE public.user_chapter_progress.steps_completed
+                   END,
+                   updated_at = $7`,
+                [userId, chapterId, JSON.stringify(draftToPersist), passedSubmit, res.category, challengeStep.id, now]
+            );
+        } else {
+            await pool.query(
+                `UPDATE public.user_chapter_progress SET last_run_category = $3, updated_at = $4 WHERE user_id = $1 AND chapter_id = $2`,
+                [userId, chapterId, res.category, now]
+            );
+        }
+
+        let xpAwarded = 0;
+        if (mode === 'submit' && res.passed) {
+            if (!isMultiLesson) {
+                xpAwarded = 25;
+                await RoutesService.unlockSpellbookCardsForChapter(userId, chapterId);
+                await pool.query(
+                    `SELECT public.increment_xp($1, $2, 'chapter_challenge', $3)`,
+                    [userId, 25, `chapter_challenge:${userId}:${chapterId}`]
+                ).catch(() => {});
+            } else {
+                xpAwarded = 10;
+                await pool.query(
+                    `SELECT public.increment_xp($1, $2, 'chapter_challenge', $3)`,
+                    [userId, 10, `chapter_challenge_lesson:${userId}:${chapterId}:${effectiveLessonId}`]
+                ).catch(() => {});
+                if (passedSubmit) {
+                    await RoutesService.unlockSpellbookCardsForChapter(userId, chapterId);
+                }
+            }
+        }
+
+        return {
+            mode,
+            passed: res.passed,
+            category: res.category,
+            summary: res.summary,
+            checks: res.checks,
+            logs: res.logs,
+            execution_time_ms: res.executionTimeMs,
+            challenge_passed: passedSubmit,
+            xp_awarded: xpAwarded,
+            ...(isMultiLesson
+                ? {
+                      lesson_id: effectiveLessonId,
+                      passed_lessons: passedLessons,
+                      total_lessons: lessons.length,
+                      all_lessons_passed: passedSubmit,
+                  }
+                : {}),
+        };
+    }
+
     static async getChapterWithProgress(userId: string, chapterId: string) {
         try {
             const uuidRe =
@@ -124,9 +445,12 @@ export class ChaptersService {
             }
 
             const chapterResult = await pool.query(
-                `SELECT c.*, r.id AS course_id_ref, r.title AS course_title, r.slug AS course_slug
+                `SELECT c.*, r.id AS course_id_ref, r.title AS course_title, r.slug AS course_slug,
+                        lr.slug AS route_slug, lr.title AS route_title,
+                        lr.ui_config AS route_ui_config, lr.safety_disclaimer AS route_safety_disclaimer
                  FROM public.chapters c
                  LEFT JOIN public.courses r ON r.id = c.course_id
+                 LEFT JOIN public.learning_routes lr ON lr.id = r.route_id
                  WHERE c.id = $1`,
                 [chapterId]
             );
@@ -160,7 +484,15 @@ export class ChaptersService {
                 skip_tokens_remaining: user?.skip_tokens_remaining ?? 0,
             };
             const courseView = chapter.course_title
-                ? { id: chapter.course_id, title: chapter.course_title, slug: chapter.course_slug }
+                ? {
+                      id: chapter.course_id,
+                      title: chapter.course_title,
+                      slug: chapter.course_slug,
+                      route_slug: chapter.route_slug || null,
+                      route_title: chapter.route_title || null,
+                      route_ui_config: chapter.route_ui_config || {},
+                      route_safety_disclaimer: chapter.route_safety_disclaimer || null,
+                  }
                 : null;
 
             // Course prerequisites and drip release (server-enforced). Gated chapters get no content
@@ -260,9 +592,10 @@ export class ChaptersService {
         }
     }
 
-    static async getCourseChaptersForUser(userId: string, courseId: string) {
-        const course = await CourseAccessService.loadCourse(courseId);
+    static async getCourseChaptersForUser(userId: string, courseIdOrSlug: string) {
+        const course = await CourseAccessService.loadCourse(courseIdOrSlug);
         if (!course || !(await CourseAccessService.canSeeCourse(userId, course))) throw new Error('Course not found');
+        const courseId = course.id;
         try {
             const chaptersResult = await pool.query(
                 'SELECT * FROM public.chapters WHERE course_id = $1 ORDER BY chapter_number ASC',
@@ -568,30 +901,38 @@ export class ChaptersService {
                 throw progressError || new Error('Progress not found');
             }
 
-            const quizOk = (progress.quiz_score || 0) >= 66;
-            const taskOk = (progress.tasks_completed || 0) >= 1;
+            const stepsResult = await pool.query(
+                'SELECT id, type, content FROM public.steps WHERE chapter_id = $1 ORDER BY step_number ASC',
+                [chapterId]
+            );
+            const stepsList = stepsResult.rows || [];
 
-            if (!quizOk || !taskOk) {
+            const quizOk = (progress.quiz_score || 0) >= 66;
+            const hasChallengeStep = stepsList.some((s: any) => s.type === 'challenge');
+            const hasProjectStep = stepsList.some((s: any) => s.type === 'project_stage');
+            const hasTaskStep = stepsList.some((s: any) => s.type === 'task');
+            const completedStepSet = new Set<string>(Array.isArray(progress.steps_completed) ? progress.steps_completed : []);
+
+            const challengeOk = !hasChallengeStep || progress.challenge_passed === true;
+            const projectOk = !hasProjectStep || stepsList
+                .filter((s: any) => s.type === 'project_stage')
+                .every((s: any) => completedStepSet.has(s.id));
+            const taskOk = hasProjectStep
+                ? projectOk
+                : (progress.tasks_completed || 0) >= 1 || (!hasTaskStep && !hasProjectStep);
+
+            if (!quizOk || !taskOk || !challengeOk) {
                 return {
                     error: 'Conditions not met',
                     quiz_ok: quizOk,
                     task_ok: taskOk,
+                    challenge_ok: challengeOk,
+                    project_ok: projectOk,
                     statusCode: 400,
                 };
             }
 
             const now = new Date().toISOString();
-
-            const { error: completeError } = await supabase
-                .from('user_chapter_progress')
-                .update({
-                    status: 'COMPLETED',
-                    completed_at: now,
-                    updated_at: now,
-                })
-                .eq('id', progress.id);
-
-            if (completeError) throw completeError;
 
             const chapterRow = await pool.query(
                 'SELECT * FROM public.chapters WHERE id = $1',
@@ -602,6 +943,20 @@ export class ChaptersService {
             if (!chapter) {
                 throw new Error('Chapter not found');
             }
+
+            const { error: completeError } = await supabase
+                .from('user_chapter_progress')
+                .update({
+                    status: 'COMPLETED',
+                    content_version: Number(chapter.content_version || 1),
+                    completed_at: now,
+                    updated_at: now,
+                })
+                .eq('id', progress.id);
+
+            if (completeError) throw completeError;
+
+            await RoutesService.unlockSpellbookCardsForChapter(userId, chapterId);
 
             const nextNumber = (chapter.chapter_number || 0) + 1;
 
@@ -634,11 +989,7 @@ export class ChaptersService {
                 nextChapter = next;
             }
 
-            const stepsResult = await pool.query(
-                'SELECT type, content FROM public.steps WHERE chapter_id = $1 ORDER BY step_number ASC',
-                [chapterId]
-            );
-            const celebration = ChaptersService.buildCelebrationMeta(chapter, stepsResult.rows);
+            const celebration = ChaptersService.buildCelebrationMeta(chapter, stepsList);
             const xpReward = celebration.xp;
 
             try {
@@ -697,17 +1048,12 @@ export class ChaptersService {
 
     static async skipUnlockChapter(userId: string, chapterId: string) {
         try {
-            const { data: user, error: userError } = await supabase
-                .from('users')
-                .select('id, skip_tokens_remaining')
-                .eq('id', userId)
-                .single();
-
-            if (userError || !user) {
-                throw userError || new Error('User not found');
-            }
-
-            if (!user.skip_tokens_remaining || user.skip_tokens_remaining <= 0) {
+            const { rows: tokenRows } = await pool.query<{ remaining: number }>(
+                `SELECT public.consume_skip_token($1) AS remaining`,
+                [userId]
+            );
+            const remaining = tokenRows[0]?.remaining ?? -1;
+            if (remaining < 0) {
                 return {
                     error: 'No skip tokens remaining',
                     statusCode: 400,
@@ -715,18 +1061,6 @@ export class ChaptersService {
             }
 
             const now = new Date().toISOString();
-
-            const { error: userUpdateError } = await supabase
-                .from('users')
-                .update({
-                    skip_tokens_remaining: user.skip_tokens_remaining - 1,
-                    updated_at: now,
-                })
-                .eq('id', userId);
-
-            if (userUpdateError) {
-                throw userUpdateError;
-            }
 
             const { data: progress, error: progressError } = await supabase
                 .from('user_chapter_progress')
@@ -803,7 +1137,7 @@ export class ChaptersService {
 
             return {
                 success: true,
-                tokens_remaining: (user.skip_tokens_remaining || 0) - 1,
+                tokens_remaining: remaining,
                 next_chapter: nextChapter,
             };
         } catch (error) {

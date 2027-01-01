@@ -24,13 +24,15 @@ export class SettingsController {
                 'app_quick_actions',
                 'ai_quick_actions',
                 'referral_reward_amount',
+                'referral_min_withdrawal',
                 'catalog_layout',
                 'gamification_config',
                 'hero_title',
                 'hero_subtitle',
                 'primary_color',
                 'trending_categories',
-                'features_json'
+                'features_json',
+                'folio_access_mode',
             ];
 
             const result = await pool.query(

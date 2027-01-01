@@ -1,0 +1,61 @@
+title,description,difficulty,topic,companies,hints,is_premium,time_complexity,space_complexity
+RoboPet Double Coins,"Return twice the number of collected coins (`coins * 2`).
+
+**Example:** See sample test cases in the editor.",easy,Printing & Math,Forge Workshop,Multiply `coins` by `2`.,false,O(1),O(1)
+Snack Pack Share,"Given `slices` and `friends`, return how many slices are LEFT OVER after sharing equally.
+
+**Example:** See sample test cases in the editor.",easy,Printing & Math,Forge Workshop,Use the remainder `%` operator.,false,O(1),O(1)
+Piggy Bank Update,"Start with `saved` coins, add `gift`, subtract `spent`, and return the final balance.
+
+**Example:** See sample test cases in the editor.",easy,Variables,Forge Workshop,Compute `saved + gift - spent`.,false,O(1),O(1)
+Star Sticker Converter,"Each gold sticker equals `5` points and each silver equals `2`. Return total points.
+
+**Example:** See sample test cases in the editor.",easy,Variables,Forge Workshop,Multiply `gold * 5` plus `silver * 2`.,false,O(1),O(1)
+Sum of First N Steps,"Return the sum `1 + 2 + ... + n`. If `n <= 0`, return `0`.
+
+**Example:** See sample test cases in the editor.",easy,For Loops,Forge Workshop,Loop from `1` up to `n` inclusive.,false,O(n),O(1)
+Count Even Tickets,"Count how many numbers between `1` and `n` (inclusive) are even.
+
+**Example:** See sample test cases in the editor.",easy,For Loops,Forge Workshop,Check `i % 2 == 0`.,false,O(n),O(1)
+Rocket Battery Halves,"Count how many times you can halve `power` (integer division by `2`) while `power > 1`.
+
+**Example:** See sample test cases in the editor.",easy,While Loops,Forge Workshop,Use `while power > 1:` and divide by 2 each turn.,false,O(n),O(1)
+Coins To Reach Goal,"Start at `0` coins, earn `daily` per day. Return minimum days to have `>= goal` coins.
+
+**Example:** See sample test cases in the editor.",easy,While Loops,Forge Workshop,Keep adding `daily` while `sum < goal`.,false,O(n),O(1)
+Find Biggest Snack Score,"Return the largest integer in non-empty list `nums`.
+
+**Example:** See sample test cases in the editor.",easy,Lists,Forge Workshop,"Start `best` at `nums[0]`, not `0` (in case all values are negative)!",false,O(n),O(1)
+Count Target Toy,"Return how many times `target` appears inside list `nums`.
+
+**Example:** See sample test cases in the editor.",easy,Lists,Forge Workshop,Walk every element and increase `count` when equal to `target`.,false,O(n),O(1)
+Count Vowels In Pet Name,"Return how many vowels (`a, e, i, o, u`, case-insensitive) sit inside `word`.
+
+**Example:** See sample test cases in the editor.",easy,Strings,Forge Workshop,Convert `word` to lowercase first!,false,O(n),O(1)
+Palindrome Pet Word,"Return `true` if `word` reads the same backwards after lowercasing, else `false`.
+
+**Example:** See sample test cases in the editor.",easy,Strings,Forge Workshop,Lowercase `word` before comparing with its reversed copy.,false,O(n),O(1)
+Count Unique Numbers,"Return how many distinct numbers appear in `nums`.
+
+**Example:** See sample test cases in the editor.",easy,Sets & Tuples,Forge Workshop,A Set removes duplicate items automatically.,false,O(n),O(1)
+Has Duplicate Drops,"Return `true` if ANY number repeats inside `nums`, otherwise `false`.
+
+**Example:** See sample test cases in the editor.",easy,Sets & Tuples,Forge Workshop,Compare `set` size with original list length!,false,O(n),O(1)
+Safe Average Per Kid,"Divide `total` coins by `kids` using whole-number division. If `kids <= 0`, return `0` safely.
+
+**Example:** See sample test cases in the editor.",easy,Error Handling,Forge Workshop,Check `kids <= 0` BEFORE dividing!,false,O(1),O(1)
+Count Strictly Positive Scores,"Return the sum of ONLY positive integers (`> 0`) in `scores`.
+
+**Example:** See sample test cases in the editor.",easy,Error Handling,Forge Workshop,Ignore numbers `<= 0`.,false,O(n),O(1)
+Filter Numbers Above Limit,"Return a new list containing only elements from `nums` strictly greater than `limit` in order.
+
+**Example:** See sample test cases in the editor.",medium,List Shortcuts,Forge Workshop,Keep strictly `x > limit`.,false,O(n),O(1)
+Second Largest Score,"Given `nums` with at least 2 distinct scores, return the SECOND largest value.
+
+**Example:** See sample test cases in the editor.",medium,List Shortcuts,Forge Workshop,"Deduplicate scores first, then pick the 2nd biggest!",false,O(n log n),O(1)
+Clamp Range Bounds,"Keep `val` inside `[low, high]`: return `low` if too small, `high` if too big, else `val`.
+
+**Example:** See sample test cases in the editor.",easy,Testing & Debugging,Forge Workshop,Check `< low` and `> high`!,false,O(1),O(1)
+Check Sorted Order,"Return `true` if every item in `nums` is greater than or equal to the previous one.
+
+**Example:** See sample test cases in the editor.",easy,Testing & Debugging,Forge Workshop,Compare `nums[i] < nums[i - 1]` starting at index 1.,false,O(n),O(1)

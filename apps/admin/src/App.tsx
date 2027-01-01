@@ -40,6 +40,7 @@ const GamificationSettings = lazy(() => import('./pages/GamificationSettings'));
 const AuditLogs = lazy(() => import('./pages/AuditLogs'));
 const Certificates = lazy(() => import('./pages/Certificates'));
 const CMSControl = lazy(() => import('./pages/CMSControl'));
+const PageCMSStudio = lazy(() => import('./pages/PageCMSStudio'));
 const NetworkMonitoring = lazy(() => import('./pages/NetworkMonitoring'));
 const CoursePageCMS = lazy(() => import('./pages/CoursePageCMS'));
 const ContentImport = lazy(() => import('./pages/ContentImport'));
@@ -203,6 +204,7 @@ function App() {
               <Route path="/settings" element={<Settings />} />
               <Route path="/logs" element={<AuditLogs />} />
               <Route path="/cms" element={<CMSControl />} />
+              <Route path="/page-cms" element={<PageCMSStudio />} />
               <Route path="/network" element={<NetworkMonitoring />} />
               <Route path="*" element={<NotFound />} />
             </Route>

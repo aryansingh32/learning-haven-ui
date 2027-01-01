@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-30T21:58:00Z",
+  "title": "Design System: Boot.dev Reference Design System",
+  "extensions": {
+    "colorMeta": {
+      "gold-primary": {
+        "role": "primary",
+        "displayName": "Arcane Gold",
+        "canonical": "#e5ae3c",
+        "tonalRamp": ["#2d2007", "#4a360c", "#6c4f12", "#905a0a", "#cf9f3a", "#e5ae3c", "#f1cc75", "#faebc4"]
+      },
+      "blue-active": {
+        "role": "secondary",
+        "displayName": "Sapphire Orb Active",
+        "canonical": "#5466a0",
+        "tonalRamp": ["#111524", "#1d243b", "#2f3a5c", "#465586", "#5466a0", "#6c7cb2", "#8794c0", "#cbd2e8"]
+      },
+      "surface-body": {
+        "role": "neutral",
+        "displayName": "Slate Stone Body",
+        "canonical": "#252936",
+        "tonalRamp": ["#121620", "#181b26", "#1c1e29", "#202330", "#252936", "#323845", "#4e5564", "#a3b3c7"]
+      },
+      "success-mint": {
+        "role": "semantic",
+        "displayName": "Mint Test Pass",
+        "canonical": "#b4f8ca",
+        "tonalRamp": ["#0b2e19", "#144d2a", "#1e7540", "#32a862", "#59cf89", "#87e7ae", "#b4f8ca", "#e6fdf0"]
+      },
+      "destructive-rose": {
+        "role": "semantic",
+        "displayName": "Rose Assertion Fail",
+        "canonical": "#f58f91",
+        "tonalRamp": ["#2e0405", "#560c0e", "#871b1e", "#b5363a", "#db5d61", "#ec7779", "#f58f91", "#fde3e4"]
+      }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Arcuata Carved Display", "purpose": "Lesson titles and course headers." },
+      "section-heading": { "displayName": "Arcuata Section", "purpose": "Dashboard track titles and dialog headers." },
+      "body": { "displayName": "DM Sans Body", "purpose": "Lesson prose and assignment descriptions." },
+      "meta": { "displayName": "DM Sans Meta", "purpose": "HUD dropdowns, orb counts, and tabs." },
+      "code": { "displayName": "System Monospace", "purpose": "CodeMirror 6 code and console output." }
+    },
+    "shadows": [
+      { "name": "gold-glow", "value": "0 0 14px rgba(229, 174, 60, 0.35)", "purpose": "Halo under completed Progress Orbs and Submit CTA on focus." },
+      { "name": "sapphire-orb", "value": "0 0 16px rgba(84, 102, 160, 0.48)", "purpose": "Halo identifying the currently active Progress Orb." }
+    ],
+    "motion": [
+      { "name": "ease-out-snappy", "value": "cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "Subtle hover lifts, tab switching, and progress orb glow." }
+    ],
+    "breakpoints": [
+      { "name": "md", "value": "768px" },
+      { "name": "lg", "value": "1024px" }
+    ]
+  },
+  "components": [
+    {
+      "name": "Primary Gold Submit Button",
+      "kind": "button",
+      "refersTo": "button-primary-gold",
+      "description": "High-contrast burnished gold action button reserved for Submit, Upgrade, and Continue Learning.",
+      "html": "<button class=\"ds-btn-gold\" type=\"button\">Submit</button>",
+      "css": ".ds-btn-gold { background: #e5ae3c; color: #181b26; border: 1px solid #b79652; border-radius: 8px; padding: 8px 18px; min-height: 40px; font-family: DMSans, sans-serif; font-weight: 700; font-size: 14px; cursor: pointer; transition: background-color 150ms ease, transform 150ms ease; } .ds-btn-gold:hover { background: #dca336; transform: translateY(-1px); } .ds-btn-gold:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }"
+    },
+    {
+      "name": "Secondary Slate Action Button",
+      "kind": "button",
+      "refersTo": "button-secondary-slate",
+      "description": "Low-glare stone button used for non-penalized Run and Solution toggle controls.",
+      "html": "<button class=\"ds-btn-slate\" type=\"button\">Run</button>",
+      "css": ".ds-btn-slate { background: #1c1e29; color: #e8ecf1; border: 1px solid #4e5564; border-radius: 8px; padding: 8px 16px; min-height: 40px; font-family: DMSans, sans-serif; font-weight: 600; font-size: 14px; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease; } .ds-btn-slate:hover { background: #323845; border-color: #606877; } .ds-btn-slate:focus-visible { outline: 2px solid #ffffff; outline-offset: 2px; }"
+    },
+    {
+      "name": "Progress Orb Chain",
+      "kind": "custom",
+      "description": "Connected chapter node rail showing completed gold nodes, sapphire active node, and upcoming dark nodes.",
+      "html": "<nav class=\"ds-orbs\" aria-label=\"Chapter lessons\"><span class=\"ds-orb ds-orb-done\">2</span><span class=\"ds-track ds-track-done\"></span><span class=\"ds-orb ds-orb-done\">3</span><span class=\"ds-track ds-track-done\"></span><span class=\"ds-orb ds-orb-active\">4</span><span class=\"ds-track\"></span><span class=\"ds-orb\">5</span></nav>",
+      "css": ".ds-orbs { display: inline-flex; align-items: center; background: #121620; padding: 8px 14px; border-radius: 9999px; border: 1px solid #3c424f; } .ds-orb { width: 26px; height: 26px; border-radius: 9999px; display: inline-flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 700; color: #a3b3c7; background: #1c1e29; border: 1px solid #4e5564; } .ds-orb-done { background: #e5ae3c; color: #181b26; border-color: #cf9f3a; box-shadow: 0 0 12px rgba(229,174,60,0.35); } .ds-orb-active { background: #5466a0; color: #e8ecf1; border-color: #8794c0; transform: scale(1.12); box-shadow: 0 0 14px rgba(84,102,160,0.5); } .ds-track { width: 22px; height: 2px; background: #323845; } .ds-track-done { background: #e5ae3c; }"
+    },
+    {
+      "name": "Knowledge Dock Segmented Tabs",
+      "kind": "nav",
+      "refersTo": "tab-knowledge-dock",
+      "description": "Three-way reference toggle switching between AI Mentor, unlocked Spellbook summaries, and personal Notes.",
+      "html": "<div class=\"ds-dock-tabs\"><button class=\"ds-dock-tab\">Mentor</button><button class=\"ds-dock-tab ds-dock-tab-active\">Spellbook</button><button class=\"ds-dock-tab\">Notes</button></div>",
+      "css": ".ds-dock-tabs { display: inline-flex; gap: 4px; background: #181b26; padding: 4px; border-radius: 9999px; border: 1px solid #3c424f; } .ds-dock-tab { background: transparent; color: #a3b3c7; border: none; border-radius: 9999px; padding: 6px 14px; font-size: 13px; font-weight: 600; cursor: pointer; } .ds-dock-tab:hover { color: #e8ecf1; } .ds-dock-tab-active { background: #323845; color: #e8ecf1; }"
+    },
+    {
+      "name": "Dashboard Chapter Card",
+      "kind": "card",
+      "refersTo": "card-chapter-slate",
+      "description": "Compact slate chapter summary card with completion counter and thin recessed progress track.",
+      "html": "<div class=\"ds-ch-card\"><div class=\"ds-ch-head\"><span>1. Introduction</span><span class=\"ds-ch-meta\">3 / 11</span></div><div class=\"ds-ch-bar\"><span style=\"width:28%\"></span></div></div>",
+      "css": ".ds-ch-card { background: #1c1e29; border: 1px solid #3c424f; border-radius: 8px; padding: 14px 16px; color: #d7dee6; width: 240px; } .ds-ch-head { display: flex; justify-content: space-between; font-size: 14px; font-weight: 600; margin-bottom: 10px; } .ds-ch-meta { color: #a3b3c7; font-variant-numeric: tabular-nums; } .ds-ch-bar { height: 5px; border-radius: 9999px; background: #121620; overflow: hidden; } .ds-ch-bar span { display: block; height: 100%; background: #5466a0; border-radius: 9999px; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "Arcane Slate & Starlight Workbench",
+    "overview": "Boot.dev builds a dark-mode, tabletop-inspired engineering workbench across recessed indigo-charcoal stone surfaces subtly layered with tactile noise textures. Across both Dashboard and Split Lesson Workspace surfaces, information hierarchy is driven by sharp value separation between recessed inset wells and card slate containers bordered by crisp 1px cool-gray hairlines.",
+    "keyCharacteristics": [
+      "Dark-first layered slate hierarchy with cool misty blue-gray text.",
+      "Crisp carved fantasy display headers juxtaposed against clean geometric prose.",
+      "Glowing gold and sapphire jewel Progress Orbs acting as constant micro-wayfinding.",
+      "Tightly coupled utility clusters and docked reference drawer."
+    ],
+    "rules": [
+      { "name": "The Earned Gold Rule", "body": "Gold accents never decorate inactive chrome; they light up strictly around active momentum.", "section": "colors" },
+      { "name": "The Narrative-vs-Code Split Rule", "body": "Display serif owns section framing and lesson headings; prose and UI controls never use serif.", "section": "typography" }
+    ],
+    "dos": [
+      "Do keep Run clearly adjacent to Submit right between editor and console.",
+      "Do show locked read-only test files and unlocked Spellbook knowledge.",
+      "Do highlight completed progress nodes clearly and light up the forward navigation control once passed."
+    ],
+    "donts": [
+      "Don't copy Boot.dev's fantasy copy, RPG item names, stone textures, or Arcuata-Bold font into Forge.",
+      "Don't scatter saturated primary gold across decorative borders, passive icons, or unselected cards.",
+      "Don't hide essential instructions or failure reasons behind ambiguous status dots."
+    ]
+  }
+}

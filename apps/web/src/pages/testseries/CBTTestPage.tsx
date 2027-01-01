@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { toast } from 'sonner';
-import { Loader2, Clock, CheckCircle2, XCircle, Trophy, ArrowLeft } from 'lucide-react';
+import { Loader2, Clock, CheckCircle2, XCircle, Trophy, ArrowLeft, LayoutGrid } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -11,6 +11,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
@@ -206,7 +207,7 @@ export default function CBTTestPage() {
         <Trophy className="h-12 w-12 mx-auto text-amber-500" />
         <h1 className="text-2xl font-bold">Test Submitted</h1>
         <Card>
-          <CardContent className="pt-6 grid grid-cols-2 gap-4 text-left">
+          <CardContent className="pt-6 grid grid-cols-1 sm:grid-cols-2 gap-4 text-left">
             <div>
               <p className="text-xs text-muted-foreground">Score</p>
               <p className="text-2xl font-bold">{result.score ?? 0} <span className="text-sm font-normal text-muted-foreground">/ {result.totalMarks}</span></p>
@@ -283,32 +284,76 @@ export default function CBTTestPage() {
     {} as Record<string, number>
   );
 
+  const [paletteOpen, setPaletteOpen] = useState(false);
+
+  const renderPaletteBody = () => (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-1.5 text-xs">
+        <div className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-emerald-500" /> Answered ({summary.answered ?? 0})</div>
+        <div className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-rose-500" /> Not Answered ({summary.visited ?? 0})</div>
+        <div className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-purple-300" /> Marked ({summary.marked_for_review ?? 0})</div>
+        <div className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-purple-500" /> Marked &amp; Answered ({summary.answered_marked ?? 0})</div>
+        <div className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-muted border" /> Not Visited</div>
+      </div>
+      <div className="grid grid-cols-5 gap-2">
+        {attempt.questions.map((q, i) => (
+          <button
+            key={q.id}
+            type="button"
+            className={paletteClasses(answers[q.id]?.status, i === currentIndex)}
+            onClick={() => {
+              setCurrentIndex(i);
+              setPaletteOpen(false);
+            }}
+          >
+            {i + 1}
+          </button>
+        ))}
+      </div>
+      <Button className="w-full" variant="destructive" onClick={() => { setPaletteOpen(false); setConfirmSubmitOpen(true); }}>
+        Submit Test
+      </Button>
+    </div>
+  );
+
   return (
-    <div className="flex flex-col h-screen bg-background">
-      {/* Header: title + timer */}
-      <div className="flex items-center justify-between border-b px-6 py-3 bg-card">
-        <h1 className="font-semibold truncate">{attempt.test.title}</h1>
-        <div className={cn('flex items-center gap-2 font-mono text-lg font-bold px-3 py-1 rounded-md', remainingSeconds < 60 ? 'bg-rose-100 text-rose-700' : 'bg-muted')}>
-          <Clock className="h-4 w-4" /> {formatClock(remainingSeconds)}
+    <div className="flex flex-col h-[100dvh] bg-background">
+      {/* Header: title + mobile palette trigger + timer */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b px-4 sm:px-6 py-3 bg-card">
+        <h1 className="font-semibold truncate min-w-0 flex-1">{attempt.test.title}</h1>
+        <div className="flex items-center gap-2 shrink-0">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => setPaletteOpen(true)}
+            className="lg:hidden min-h-10 gap-1.5"
+          >
+            <LayoutGrid className="h-4 w-4" aria-hidden="true" />
+            <span>Palette</span>
+          </Button>
+          <div className={cn('flex items-center gap-2 font-mono text-base sm:text-lg font-bold px-3 py-1 rounded-md', remainingSeconds < 60 ? 'bg-rose-100 text-rose-700' : 'bg-muted')}>
+            <Clock className="h-4 w-4" /> {formatClock(remainingSeconds)}
+          </div>
         </div>
       </div>
 
       <div className="flex flex-1 overflow-hidden">
         {/* Question panel */}
-        <div className="flex-1 overflow-y-auto p-6 space-y-6">
-          <div className="flex items-center justify-between">
+        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <Badge variant="outline">Question {currentIndex + 1} of {attempt.questions.length}</Badge>
             <span className="text-sm text-muted-foreground">
               +{currentQuestion.marks}{currentQuestion.negativeMarks > 0 ? ` / -${currentQuestion.negativeMarks}` : ''} marks
             </span>
           </div>
 
-          <p className="text-lg leading-relaxed whitespace-pre-wrap">{currentQuestion.body}</p>
+          <p className="text-base sm:text-lg leading-relaxed whitespace-pre-wrap">{currentQuestion.body}</p>
 
           {currentQuestion.questionType === 'mcq' && (
             <RadioGroup value={selected[0] ?? ''} onValueChange={toggleMcq} className="space-y-2">
               {currentQuestion.options?.map((opt) => (
-                <label key={opt.id} className="flex items-center gap-3 rounded-md border p-3 cursor-pointer hover:bg-muted/50">
+                <label key={opt.id} className="flex items-center gap-3 rounded-md border p-3 min-h-11 cursor-pointer hover:bg-muted/50">
                   <RadioGroupItem value={opt.id} />
                   <span>{opt.text}</span>
                 </label>
@@ -319,7 +364,7 @@ export default function CBTTestPage() {
           {currentQuestion.questionType === 'msq' && (
             <div className="space-y-2">
               {currentQuestion.options?.map((opt) => (
-                <label key={opt.id} className="flex items-center gap-3 rounded-md border p-3 cursor-pointer hover:bg-muted/50">
+                <label key={opt.id} className="flex items-center gap-3 rounded-md border p-3 min-h-11 cursor-pointer hover:bg-muted/50">
                   <Checkbox checked={selected.includes(opt.id)} onCheckedChange={() => toggleMsq(opt.id)} />
                   <span>{opt.text}</span>
                 </label>
@@ -342,25 +387,21 @@ export default function CBTTestPage() {
           </div>
         </div>
 
-        {/* Palette sidebar */}
-        <div className="w-72 shrink-0 border-l bg-card p-4 overflow-y-auto space-y-4">
-          <div className="grid grid-cols-2 gap-1 text-xs">
-            <div className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-emerald-500" /> Answered ({summary.answered ?? 0})</div>
-            <div className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-rose-500" /> Not Answered ({summary.visited ?? 0})</div>
-            <div className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-purple-300" /> Marked ({summary.marked_for_review ?? 0})</div>
-            <div className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-purple-500" /> Marked & Answered ({summary.answered_marked ?? 0})</div>
-            <div className="flex items-center gap-1.5"><span className="h-3 w-3 rounded-sm bg-muted border" /> Not Visited</div>
-          </div>
-          <div className="grid grid-cols-5 gap-2">
-            {attempt.questions.map((q, i) => (
-              <button key={q.id} className={paletteClasses(answers[q.id]?.status, i === currentIndex)} onClick={() => setCurrentIndex(i)}>
-                {i + 1}
-              </button>
-            ))}
-          </div>
-          <Button className="w-full" variant="destructive" onClick={() => setConfirmSubmitOpen(true)}>Submit Test</Button>
-        </div>
+        {/* Desktop palette sidebar */}
+        <aside className="hidden lg:block w-72 shrink-0 border-l bg-card p-4 overflow-y-auto">
+          {renderPaletteBody()}
+        </aside>
       </div>
+
+      {/* Mobile Question Palette Drawer */}
+      <Sheet open={paletteOpen} onOpenChange={setPaletteOpen}>
+        <SheetContent side="right" className="w-[min(88vw,340px)] overflow-y-auto p-5">
+          <SheetHeader className="mb-4">
+            <SheetTitle>Question Palette</SheetTitle>
+          </SheetHeader>
+          {renderPaletteBody()}
+        </SheetContent>
+      </Sheet>
 
       <AlertDialog open={confirmSubmitOpen} onOpenChange={setConfirmSubmitOpen}>
         <AlertDialogContent>

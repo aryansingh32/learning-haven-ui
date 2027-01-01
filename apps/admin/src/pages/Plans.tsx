@@ -9,9 +9,10 @@ import { Textarea } from '@/components/ui/textarea';
 import { Badge } from '@/components/ui/badge';
 import { Switch } from '@/components/ui/switch';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Link } from 'react-router-dom';
 import {
   Plus, Pencil, Trash2, Loader2, Save, X, CreditCard, Star,
-  Code, Eye, ChevronDown, ChevronUp, Crown, Zap, Check, AlertCircle
+  Code, Eye, ArrowRight, ChevronDown, ChevronUp, Crown, Zap, Check, AlertCircle
 } from 'lucide-react';
 import { useConfirm } from '@/components/ConfirmDialog';
 import { toast } from 'sonner';
@@ -159,20 +160,27 @@ const Plans = () => {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-3xl font-bold tracking-tight">Subscription Plans</h2>
           <p className="text-muted-foreground mt-1">Manage pricing plans, features, and billing intervals</p>
         </div>
-        <Button onClick={() => { setShowCreate(true); setEditingId(null); setForm(EMPTY_FORM); setFormMode('visual'); }}>
-          <Plus className="mr-2 h-4 w-4" /> New Plan
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to="/page-cms?key=pricing_and_billing">
+            <Button variant="outline">
+              Edit Pricing FAQs &amp; Copy <ArrowRight className="ml-2 h-4 w-4" />
+            </Button>
+          </Link>
+          <Button onClick={() => { setShowCreate(true); setEditingId(null); setForm(EMPTY_FORM); setFormMode('visual'); }}>
+            <Plus className="mr-2 h-4 w-4" /> New Plan
+          </Button>
+        </div>
       </div>
 
       {/* Plan Editor */}
       {(showCreate || editingId) && (
         <Card className="border-0 shadow-lg animate-scale-in">
-          <CardHeader className="pb-3 flex flex-row items-center justify-between">
+          <CardHeader className="pb-3 flex flex-wrap flex-row items-center justify-between gap-2">
             <CardTitle className="text-base flex items-center gap-2">
               <CreditCard className="w-4 h-4 text-primary" />
               {editingId ? 'Edit Plan' : 'Create New Plan'}

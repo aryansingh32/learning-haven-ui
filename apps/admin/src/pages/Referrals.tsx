@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -96,6 +96,35 @@ export default function Referrals() {
         is_primary: true
     });
 
+    const { data: settingsData } = useQuery({
+        queryKey: ['admin-settings-referral'],
+        queryFn: adminService.getSettings,
+    });
+    const [rewardInr, setRewardInr] = useState('50');
+    const [minWithdrawalInr, setMinWithdrawalInr] = useState('100');
+
+    useEffect(() => {
+        if (!settingsData) return;
+        const s = typeof settingsData === 'object' ? (settingsData.settings ?? settingsData) : {};
+        if (s.referral_reward_amount !== undefined) setRewardInr(String(s.referral_reward_amount));
+        if (s.referral_min_withdrawal !== undefined) setMinWithdrawalInr(String(s.referral_min_withdrawal));
+    }, [settingsData]);
+
+    const saveRefConfigMut = useMutation({
+        mutationFn: async () => {
+            const res = await adminService.api.put('/admin/referrals/config', {
+                referral_reward_amount: Number(rewardInr),
+                referral_min_withdrawal: Number(minWithdrawalInr),
+            });
+            return res.data;
+        },
+        onSuccess: () => {
+            queryClient.invalidateQueries({ queryKey: ['admin-settings-referral'] });
+            toast.success('Global referral config saved!');
+        },
+        onError: (e: any) => toast.error(e.response?.data?.error || e.message),
+    });
+
     if (isLoading) {
         return <div className="flex justify-center py-20"><Loader2 className="h-8 w-8 animate-spin text-primary" /></div>;
     }
@@ -108,9 +137,10 @@ export default function Referrals() {
             </div>
 
             <Tabs defaultValue="custom" className="w-full">
-                <TabsList className="mb-4">
+                <TabsList className="mb-4 flex-wrap h-auto">
                     <TabsTrigger value="overview">Overview</TabsTrigger>
                     <TabsTrigger value="custom">Custom Codes</TabsTrigger>
+                    <TabsTrigger value="config">Global Config</TabsTrigger>
                 </TabsList>
 
                 <TabsContent value="overview">
@@ -183,6 +213,45 @@ export default function Referrals() {
                                     <p className="text-sm text-muted-foreground py-4 text-center">No custom codes generated yet.</p>
                                 )}
                             </div>
+                        </CardContent>
+                    </Card>
+                </TabsContent>
+
+                <TabsContent value="config" className="space-y-4">
+                    <Card className="border-0 shadow-md">
+                        <CardHeader>
+                            <CardTitle>Global Referral Payout Rules</CardTitle>
+                            <CardDescription>Synced live to the learner Referrals page and UPI withdrawal validator.</CardDescription>
+                        </CardHeader>
+                        <CardContent className="space-y-4">
+                            <div className="grid gap-4 sm:grid-cols-2">
+                                <div className="space-y-2">
+                                    <Label htmlFor="ref-reward-inr">Standard Referral Reward (INR ₹)</Label>
+                                    <Input
+                                        id="ref-reward-inr"
+                                        type="number"
+                                        min={0}
+                                        value={rewardInr}
+                                        onChange={(e) => setRewardInr(e.target.value)}
+                                    />
+                                    <p className="text-xs text-muted-foreground">Credited to referrer wallet when referred user upgrades.</p>
+                                </div>
+                                <div className="space-y-2">
+                                    <Label htmlFor="ref-min-withdraw">Minimum UPI Withdrawal (INR ₹)</Label>
+                                    <Input
+                                        id="ref-min-withdraw"
+                                        type="number"
+                                        min={100}
+                                        value={minWithdrawalInr}
+                                        onChange={(e) => setMinWithdrawalInr(e.target.value)}
+                                    />
+                                    <p className="text-xs text-muted-foreground">Minimum INR threshold (at least ₹100 per DB constraint).</p>
+                                </div>
+                            </div>
+                            <Button onClick={() => saveRefConfigMut.mutate()} disabled={saveRefConfigMut.isPending}>
+                                <Save className="mr-2 h-4 w-4" />
+                                {saveRefConfigMut.isPending ? 'Saving...' : 'Save Global Rules'}
+                            </Button>
                         </CardContent>
                     </Card>
                 </TabsContent>

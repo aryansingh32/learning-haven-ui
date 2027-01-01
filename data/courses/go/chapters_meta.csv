@@ -1,0 +1,43 @@
+roadmap_slug,chapter_number,title,topic_tag,difficulty,est_minutes,story_hook,whatsapp_msg
+go-systems-and-concurrency,1,Say Hi With Go (package main & Println),Go Intro,BEGINNER,900,"Meet Pip the Gopher — mascot of Go!
+
+Go loves keeping things simple: NO semicolons, ONE clean `for` loop, and fast single-program builds.
+
+Let us make Gopher print your Mini Pokedex banner first!",
+go-systems-and-concurrency,2,Magic := Boxes & Zero Values,:= & Types,BEGINNER,960,"Go has a super neat shortcut called **Gopher Eyes `:=`**!
+
+Inside functions, `coins := 25` creates AND labels a variable automatically — AND uninitialized Go boxes NEVER hold mystery `undefined`, they start cleanly at `0`, `false`, or `""""` (**Zero Values**)!",
+go-systems-and-concurrency,3,"Decisions, Guard Clauses & Stage 1",If & Multiple Returns,BEGINNER,1080,"Go `if` statements do NOT need parentheses around conditions: just `if coins >= 10 { ... }`!
+
+Even cooler: Go functions can hand back **TWO results at once** `(answer, ok)` or `(val, err)` — let us master it + Build Stage 1!",
+go-systems-and-concurrency,4,Go Has Only ONE Loop Keyword (for),For Loops,BEGINNER,900,"Surprise! Go does NOT have a `while` keyword!
+
+Why? Because Go’s **`for`** does EVERYTHING: `for i := 1; i <= n; i++`, `for hp > 0 { ... }`, AND `for { ... }` infinite-with-break loops!",
+go-systems-and-concurrency,5,Growing Shelves (Slices & range),Slices,BEGINNER,1020,"In Go, `[3]int` is fixed forever, whereas a **Slice `[]int`** grows anytime with **`xs = append(xs, item)`**!
+
+Plus `for _, val := range xs` visits every item cleanly without touching indexes!",
+go-systems-and-concurrency,6,Name-Tag Maps (map & comma-ok),Go Maps,BEGINNER,1080,"In Go, `m := map[string]int{}` creates a fast hash cubby! Reading a missing key returns `0` cleanly — AND Go’s **`val, ok := m[key]` (comma-ok)** lets you tell a REAL zero apart from a missing key — plus Build Stage 2!",
+go-systems-and-concurrency,7,Cards & Actions (Structs & Methods),Structs,BEGINNER,960,"Go does NOT have `class` or inheritance! Instead, Go builds clean trading cards using **`type Pet struct { Name string; Power int }`** and attaches actions directly to them!",
+go-systems-and-concurrency,8,Pointers Are Spare Keys (& and *),Pointers,INTERMEDIATE,960,"People get scared by the word ""Pointers"" — it is actually super simple!
+
+- **`&box`** means *""Make a spare key pointing to my real box’s shelf address""*
+- **`*key`** means *""Follow that key straight to open the box!""*
+
+AND always check `if p != nil` before opening!",
+go-systems-and-concurrency,9,Friendly Errors & Cleanup (error & defer),Errors & defer,INTERMEDIATE,1080,"Go does NOT use invisible `try / catch` throws! Instead, functions return **errors right alongside answers**: `val, err := doWork()`.
+
+Checking `if err != nil { return ... }` makes EVERY oops impossible to miss — plus `defer` cleans up reliably! Let us build Stage 3 too!",
+go-systems-and-concurrency,10,Small Rules (Implicit Interfaces),Go Interfaces,INTERMEDIATE,960,"Go interfaces are super simple: a type NEVER has to write `implements`!
+
+If a Gopher struct has `Speak() string`, it AUTOMATICALLY fits `type Speaker interface { Speak() string }`!",
+go-systems-and-concurrency,11,JSON Data Bags & Struct Tags,encoding/json,INTERMEDIATE,960,"Whenever your Pokedex talks to web APIs, Go maps lowercase JSON `""poke_name""` straight into Capitalized Go `PokeName` using **backtick struct tags** `` `json:""poke_name""` ``!",
+go-systems-and-concurrency,12,Testing Like a Gopher (Table Checks),Table Tests,INTERMEDIATE,1080,"Go developers test edge cases cleanly using **Table-Driven Checks**: a tidy slice of `{ input, want }` test rows checked inside ONE simple `for` loop — AND Build Stage 4 awaits right after!",
+go-systems-and-concurrency,13,One Helper For Any Type (Go Generics [T]),Go Generics,INTERMEDIATE,960,"Go 1.18+ added clean **Generics** with square brackets `[T any]` or `[T comparable]`!
+
+Now ONE helper like `Contains[T comparable](xs []T, target T) bool` works for strings AND ints alike!",
+go-systems-and-concurrency,14,Team Helpers & Mail Chutes (Goroutines & Channels),Goroutines & Channels,INTERMEDIATE,1020,"What makes Go famous?!
+
+Launching tiny helpers takes TWO letters: **`go work()`**! And instead of fighting over shared boxes, helpers mail answers calmly through a pipe called a **Channel (`ch <- val`)**: *""Share memory by communicating!""*",
+go-systems-and-concurrency,15,Grand Finale: Go Mini Pokedex Service,Go Capstone,INTERMEDIATE,1200,"You started with `fmt.Println(""Mini Pokedex Online!"")` and learned slices, maps, structs, pointers, errors, JSON, generics, AND goroutines!
+
+Now assemble the complete **Go Mini Pokedex Finder & Scorer** and finish Build Stage 5!",

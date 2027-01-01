@@ -265,8 +265,7 @@ export default function BuildChallengePage() {
   const { user } = useAuth();
   const reduce = useReducedMotion();
   const [language, setLanguage] = useState('');
-  const [buildMode, setBuildMode] = useState<'traditional' | 'vibe'>('traditional');
-  const [showModePicker, setShowModePicker] = useState(false);
+  const [buildMode, setBuildMode] = useState<'traditional' | 'vibe' | 'editor'>('traditional');
 
   const { data, refetch, isLoading, isError } = useQuery({
     queryKey: ['build-challenge', slug],
@@ -294,6 +293,7 @@ export default function BuildChallengePage() {
 
   const challenge = data?.challenge;
   const languages = challenge?.languages || [];
+  const showModePicker = Boolean(challenge && ((challenge as any).available_modes?.length ?? 1) > 1);
   const stages = useMemo(
     () => [...(challenge?.stages || [])].sort((a: any, b: any) => a.stage_number - b.stage_number),
     [challenge?.stages]
@@ -310,11 +310,9 @@ export default function BuildChallengePage() {
     if (!challenge) return;
     const modes: string[] = challenge.available_modes || ['traditional'];
     if (modes.length === 1) {
-      setBuildMode(modes[0] as 'traditional' | 'vibe');
-      setShowModePicker(false);
+      setBuildMode(modes[0] as 'traditional' | 'vibe' | 'editor');
     } else {
-      setBuildMode((challenge.default_mode as 'traditional' | 'vibe') || 'traditional');
-      setShowModePicker(true);
+      setBuildMode((challenge.default_mode as 'traditional' | 'vibe' | 'editor') || 'traditional');
     }
   }, [challenge]);
 
@@ -337,7 +335,13 @@ export default function BuildChallengePage() {
   const startMutation = useMutation({
     mutationFn: () => buildHavenService.startChallenge(slug, language, buildMode),
     onSuccess: () => {
-      toast.success(buildMode === 'vibe' ? 'Ready. Start vibe coding!' : 'Repository ready. Let\'s build!');
+      toast.success(
+        buildMode === 'vibe'
+          ? 'Ready. Start vibe coding!'
+          : buildMode === 'editor'
+          ? 'Browser workspace ready. Start building!'
+          : "Repository ready. Let's build!"
+      );
       void refetch();
       navigate(`/projects/${slug}/workspace?language=${encodeURIComponent(language)}&mode=${buildMode}`);
     },
@@ -453,7 +457,7 @@ export default function BuildChallengePage() {
 
         {/* CTA */}
         <div className="mt-8 flex flex-wrap items-center gap-4">
-          {buildMode === 'vibe' ? (
+          {buildMode === 'vibe' || buildMode === 'editor' ? (
             <Button
               size="lg"
               className="bg-primary hover:bg-primary/90 text-primary-foreground shadow-lg shadow-primary/20 px-8"
@@ -469,9 +473,15 @@ export default function BuildChallengePage() {
               {startMutation.isPending ? (
                 <><Loader2 className="mr-2 h-4 w-4 animate-spin" />Setting up…</>
               ) : existingEnrollment ? (
-                <>Resume Vibe Build<ChevronRight className="ml-1 h-4 w-4" /></>
+                <>
+                  {buildMode === 'editor' ? 'Open Browser IDE' : 'Resume Vibe Build'}
+                  <ChevronRight className="ml-1 h-4 w-4" />
+                </>
               ) : (
-                <>Start Vibe Coding<ChevronRight className="ml-1 h-4 w-4" /></>
+                <>
+                  {buildMode === 'editor' ? 'Start in Forge Browser IDE' : 'Start Vibe Coding'}
+                  <ChevronRight className="ml-1 h-4 w-4" />
+                </>
               )}
             </Button>
           ) : !isGithubConnected ? (

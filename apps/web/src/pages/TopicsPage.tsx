@@ -8,6 +8,7 @@ import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { FADE_UP_PROPS, MOTION_DURATION, MOTION_EASE } from "@/lib/motion";
 import { cn } from "@/lib/utils";
 import { PageHeader, ProgressBar } from "@/components/shared";
+import { usePageCms } from "@/hooks/usePageCms";
 import { ProgressRing } from "@/components/ProgressRing";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useApiQuery, useApiMutation } from "@/hooks/useApi";
@@ -70,6 +71,10 @@ const TopicsPage = () => {
   const [expanded, setExpanded] = useState<string | null>(null);
   const [hasInitialized, setHasInitialized] = useState(false);
   const reduce = useReducedMotion();
+  const { content: practiceCms } = usePageCms("practice_and_tests", {
+    practiceTitle: "Practice",
+    practiceDescription: "Build problem-solving muscle topic by topic with the in-app judge.",
+  });
 
   useEffect(() => {
     const t = setTimeout(() => setDebounced(search), 250);
@@ -157,8 +162,8 @@ const TopicsPage = () => {
       <PageHeader
         tone="practise"
         icon={<Code2 className="h-5 w-5 text-reward-text" aria-hidden="true" />}
-        title="Practice"
-        description="Build problem-solving muscle topic by topic with the in-app judge."
+        title={practiceCms.practiceTitle}
+        description={practiceCms.practiceDescription}
       />
 
       {/* Primary anchor: Forge Ink daily focus + milestone/streak context */}

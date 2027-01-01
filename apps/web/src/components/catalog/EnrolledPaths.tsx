@@ -145,7 +145,7 @@ export function EnrolledPaths({ enrollments }: EnrolledPathsProps) {
                 key={enrollment.id}
                 enrollment={enrollment}
                 inGrid
-                onOpen={() => navigate(`/course/${enrollment.courses.id}/chapters`)}
+                onOpen={() => navigate(`/course/${(enrollment.courses as any).slug || enrollment.courses.id}/chapters`)}
               />
             ))}
           </div>
@@ -167,7 +167,7 @@ export function EnrolledPaths({ enrollments }: EnrolledPathsProps) {
               <EnrolledCourseCard
                 key={enrollment.id}
                 enrollment={enrollment}
-                onOpen={() => navigate(`/course/${enrollment.courses.id}/chapters`)}
+                onOpen={() => navigate(`/course/${(enrollment.courses as any).slug || enrollment.courses.id}/chapters`)}
               />
             ))}
           </PlayStoreShelf>

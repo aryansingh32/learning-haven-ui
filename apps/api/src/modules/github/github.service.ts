@@ -350,4 +350,91 @@ export class GitHubService {
     if (!connection?.access_token) return null;
     return this.decryptToken(connection.access_token);
   }
+
+  /**
+   * Push editor snapshot files to a dedicated repository under the authenticated
+   * user's GitHub account (creating the repo on first export if needed).
+   */
+  static async exportFilesToRepo(params: {
+    userId: string;
+    repoName: string;
+    description: string;
+    files: Record<string, string>;
+    commitMessage?: string;
+  }) {
+    const { data: connection } = await supabaseAdmin
+      .from('apprenticeship_github_connections')
+      .select('*')
+      .eq('user_id', params.userId)
+      .eq('is_active', true)
+      .maybeSingle();
+
+    if (!connection?.access_token) {
+      return { exported: false as const, github_connected: false as const };
+    }
+
+    const token = this.decryptToken(connection.access_token);
+    const octokit = new Octokit({ auth: token });
+    const owner = connection.github_username;
+    const safeRepo = slugifyGitHubRepoSegment(params.repoName, 90);
+
+    let repoUrl = `https://github.com/${owner}/${safeRepo}`;
+    try {
+      const existing = await octokit.rest.repos.get({ owner, repo: safeRepo });
+      repoUrl = existing.data.html_url;
+    } catch (err: any) {
+      if (err?.status !== 404) throw err;
+      const created = await octokit.rest.repos.createForAuthenticatedUser({
+        name: safeRepo,
+        private: true,
+        description: params.description,
+        auto_init: true,
+      });
+      repoUrl = created.data.html_url;
+    }
+
+    const entries = Object.entries(params.files || {});
+    let filesPushed = 0;
+    for (const [filePath, content] of entries) {
+      const cleanPath = filePath.replace(/\\/g, '/').replace(/^\/+/, '');
+      if (!cleanPath || cleanPath.includes('..')) continue;
+
+      let sha: string | undefined;
+      try {
+        const existingFile = await octokit.rest.repos.getContent({
+          owner,
+          repo: safeRepo,
+          path: cleanPath,
+        });
+        if (!Array.isArray(existingFile.data) && 'sha' in existingFile.data) {
+          sha = existingFile.data.sha;
+        }
+      } catch {
+        // File does not exist yet
+      }
+
+      await octokit.rest.repos.createOrUpdateFileContents({
+        owner,
+        repo: safeRepo,
+        path: cleanPath,
+        message: params.commitMessage || `Forge snapshot export: ${cleanPath}`,
+        content: Buffer.from(content, 'utf8').toString('base64'),
+        ...(sha ? { sha } : {}),
+      });
+      filesPushed += 1;
+    }
+
+    await supabaseAdmin
+      .from('apprenticeship_github_connections')
+      .update({ last_used_at: new Date().toISOString() })
+      .eq('id', connection.id);
+
+    return {
+      exported: true as const,
+      github_connected: true as const,
+      repo_full_name: `${owner}/${safeRepo}`,
+      repo_url: repoUrl,
+      files_pushed: filesPushed,
+    };
+  }
 }

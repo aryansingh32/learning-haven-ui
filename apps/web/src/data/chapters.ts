@@ -3,12 +3,14 @@ import type { ChapterGate, CoursePrerequisite } from '@/data/learning';
 
 export type StepType =
   | 'story_hook'
+  | 'challenge'
   | 'video'
   | 'doc'
   | 'visualizer'
   | 'practice'
   | 'quiz'
   | 'task'
+  | 'project_stage'
   | 'micro_revision'
   | 'complete';
 
@@ -69,7 +71,7 @@ export type DocBlock =
       id: string;
       type: 'code_runner';
       title?: string;
-      language: 'javascript' | 'html' | 'css' | 'svg' | 'python' | 'java' | 'sql' | 'text';
+      language: 'javascript' | 'html' | 'css' | 'svg' | 'python' | 'java' | 'sql' | 'typescript' | 'go' | 'text';
       code: string;
       expected_output?: string;
       hint?: string;
@@ -77,6 +79,43 @@ export type DocBlock =
       default_open?: boolean;
     }
   | { id: string; type: 'callout'; tone: 'tip' | 'note' | 'warning' | 'key'; title?: string; body: string };
+
+export type ChallengeWorkspaceConfig = {
+  unit_label?: string;
+  show_notes_tab?: boolean;
+  show_short_docs_tab?: boolean;
+  show_contract_tab?: boolean;
+  show_hints_tab?: boolean;
+  show_tutorial_tab?: boolean;
+  allow_solution_reveal?: boolean;
+  show_mac_controls?: boolean;
+  submit_label?: string;
+};
+
+export type ChallengeLessonSpec = {
+  id: string;
+  title: string;
+  summary?: string;
+  concept_tag?: string;
+  doc_md?: string;
+  doc_config?: DocConfig;
+  doc_blocks?: DocBlock[];
+  short_docs_md?: string;
+  tutorial_md?: string;
+  contract_md?: string;
+  assignment_md?: string;
+  hints?: string[];
+  starter_files: Record<string, string>;
+  read_only_files?: string[];
+  has_solution?: boolean;
+  visualizer?: {
+    url?: string;
+    task?: string;
+    notes?: string;
+    title?: string;
+    frames?: VisualizerFrame[];
+  };
+};
 
 export type StepContent = {
   story?: string;
@@ -102,6 +141,23 @@ export type StepContent = {
   pass_rule?: string;
   task_prompt?: string;
   buggy_code?: string;
+  // Interactive challenge step fields
+  challenge_id?: string;
+  language?: string;
+  contract_md?: string;
+  short_docs_md?: string;
+  assignment_md?: string;
+  hints?: string[];
+  tutorial_md?: string;
+  starter_files?: Record<string, string>;
+  read_only_files?: string[];
+  has_solution?: boolean;
+  lessons?: ChallengeLessonSpec[];
+  workspace_config?: ChallengeWorkspaceConfig;
+  // Project stage step fields
+  program_slug?: string;
+  stage_id?: string;
+  stage_number?: number;
   connection_map?: string;
   recall_questions?: string[];
   identity_affirmation?: string;
@@ -144,6 +200,11 @@ export type ChapterProgress = {
   quiz_attempts?: number;
   tasks_completed?: number;
   steps_completed?: string[];
+  challenge_draft?: Record<string, any> | null;
+  challenge_passed?: boolean;
+  challenge_attempts?: number;
+  last_run_category?: string | null;
+  content_version?: number;
   unlocked_at?: string;
   completed_at?: string;
 };
@@ -186,7 +247,15 @@ export type ChapterCelebrationMeta = {
 
 export type ChapterWithProgressResponse = {
   chapter: Chapter;
-  course?: { id: string; title: string; slug?: string } | null;
+  course?: {
+    id: string;
+    title: string;
+    slug?: string;
+    route_slug?: string | null;
+    route_title?: string | null;
+    route_ui_config?: Record<string, any>;
+    route_safety_disclaimer?: string | null;
+  } | null;
   content: {
     steps: ChapterStep[];
   };
@@ -216,6 +285,7 @@ export async function fetchCourse(courseId: string): Promise<any> {
 
 export type CourseChaptersResponse = {
   chapters: unknown[];
+  route?: { slug: string; title: string } | null;
   prerequisites?: CoursePrerequisite[];
   prerequisites_blocked?: boolean;
   prerequisites_exemption?: 'admin' | 'college_assigned' | 'already_started' | null;
@@ -238,10 +308,3 @@ export async function enrollInCourse(courseId: string) {
 export async function fetchChapterWithProgress(chapterId: string): Promise<ChapterWithProgressResponse> {
   return api.get(`/chapters/${chapterId}`);
 }
-
-// Mock Data to fix export errors and keep the app running
-export const communityFeed = [
-  { id: '1', name: 'Rahul S.', action: 'completed Variables & Memory', type: 'completed', time: '2m ago', city: 'Bhopal' },
-  { id: '2', name: 'Ananya P.', action: 'started a 5-day streak', type: 'streak', time: '5m ago', city: 'Pune' },
-  { id: '3', name: 'Ishaan K.', action: 'shared achievement on LinkedIn', type: 'shared', time: '12m ago', city: 'Indore' },
-];

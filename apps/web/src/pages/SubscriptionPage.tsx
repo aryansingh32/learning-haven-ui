@@ -14,6 +14,7 @@ import { api } from '@/services/api.svc';
 import { toast } from 'sonner';
 import { Skeleton } from '@/components/ui/skeleton';
 import { PageHeader, EmptyState } from '@/components/shared';
+import { usePageCms } from '@/hooks/usePageCms';
 import { useCheckout } from '@/features/checkout/CheckoutProvider';
 import { useMagnetic } from '@/components/forge-motion/KineticControls';
 import { MOTION_DURATION, MOTION_EASE } from '@/lib/motion';
@@ -30,6 +31,9 @@ export default function SubscriptionPage() {
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const upgradeBtnRef = useMagnetic<HTMLButtonElement>(0.18, 5);
   const reduce = useReducedMotion();
+  const { content: billingCms } = usePageCms('pricing_and_billing', {
+    subscriptionTitle: 'Billing',
+  });
 
   const { data: subscription, refetch: refetchSub } = useApiQuery<any>(
     ['current-subscription-v2'],
@@ -72,7 +76,7 @@ export default function SubscriptionPage() {
       <PageHeader
         tone="career"
         icon={<CreditCard className="h-5 w-5 text-primary" aria-hidden="true" />}
-        title="Billing"
+        title={billingCms.subscriptionTitle}
         description="Manage your plan, view orders, and download GST invoices."
       />
 

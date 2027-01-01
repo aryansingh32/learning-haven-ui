@@ -2,6 +2,7 @@ import { useRef } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Moon, Sun } from 'lucide-react';
 import { useTheme } from '@/hooks/useTheme';
+import { usePageCms } from '@/hooks/usePageCms';
 import { cn } from '@/lib/utils';
 import { gsap, MOTION_QUERIES, useGSAP } from '@/lib/gsap';
 
@@ -22,6 +23,13 @@ export function ForgeMark({ className }: { className?: string }) {
 
 export function PublicHeader() {
   const { theme, toggleTheme } = useTheme();
+  const { content: shellCms } = usePageCms('site_shell', {
+    brandName: 'Forge',
+    guestNav: {
+      signInLabel: 'Sign in',
+      signUpLabel: 'Start free',
+    },
+  });
   const { pathname } = useLocation();
   const isLanding = pathname === '/';
   const headerRef = useRef<HTMLElement>(null);
@@ -89,7 +97,7 @@ export function PublicHeader() {
           to="/"
           className="inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-1 py-1 font-display text-[22px] font-extrabold tracking-tight text-foreground transition-colors hover:text-spectrum-purple focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-[26px]"
         >
-          <span>Forge</span>
+          <span>{shellCms.brandName}</span>
         </Link>
 
         <nav aria-label="Primary" className="hidden items-center gap-6 text-sm font-medium text-muted-foreground sm:flex">
@@ -131,14 +139,14 @@ export function PublicHeader() {
             to="/signin"
             className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-full px-3 text-xs font-semibold text-foreground underline underline-offset-4 transition-colors hover:text-spectrum-purple focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3.5 sm:text-sm"
           >
-            Sign in
+            {shellCms.guestNav.signInLabel}
           </Link>
 
           <Link
             to="/signup"
             className="inline-flex min-h-10 shrink-0 items-center whitespace-nowrap rounded-full bg-ink px-4 text-xs font-semibold text-ink-foreground shadow-sm transition-transform hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 sm:px-5 sm:text-sm"
           >
-            Start free
+            {shellCms.guestNav.signUpLabel}
           </Link>
         </div>
       </div>

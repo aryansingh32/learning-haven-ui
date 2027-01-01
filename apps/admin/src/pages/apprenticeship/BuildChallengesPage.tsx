@@ -12,6 +12,7 @@ import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } 
 import { CSS } from '@dnd-kit/utilities';
 import { buildHavenAdminApi } from '@/services/build-haven.service';
 import { MarkdownPreview } from '@/components/build-haven/MarkdownPreview';
+import { ModularSplitChallengeBuilder } from '@/components/challenges/ModularSplitChallengeBuilder';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -25,6 +26,10 @@ type TabKey = 'overview' | 'stages' | 'languages' | 'vibe_config' | 'preview' | 
 
 const DEFAULT_STAGE_FORM = {
   stage_number: 1,
+  short_id: '',
+  stage_kind: 'project_stage' as 'project_stage' | 'break_round',
+  access_tier: 'free' as 'free' | 'paid',
+  stage_version: 1,
   title: '',
   difficulty: 'medium',
   description: '',
@@ -41,6 +46,10 @@ const DEFAULT_STAGE_FORM = {
   estimated_minutes: 30,
   verification_type: 'docker_test',
   acceptance_contract_json: '{}',
+  starter_files_json: '{}',
+  solution_files_json: '{}',
+  contract_markdown: '',
+  break_config_json: '{}',
 };
 
 const SUPPORTED_CONTRACT_ACTIONS = new Set([
@@ -132,6 +141,12 @@ function SortableStageRow({
           <Badge variant="outline" className="text-[10px] capitalize">
             {stage.difficulty || 'medium'}
           </Badge>
+          {Array.isArray(stage.acceptance_contract?.lessons) && stage.acceptance_contract.lessons.length > 0 && (
+            <Badge variant="secondary" className="text-[10px]">
+              {stage.acceptance_contract.lessons.length}{' '}
+              {String(stage.acceptance_contract?.workspace_config?.unit_label || 'chapter').toLowerCase()}(s)
+            </Badge>
+          )}
           {!stage.is_active ? <Badge variant="secondary">inactive</Badge> : null}
         </div>
         <p className="mt-1 line-clamp-2 text-xs text-muted-foreground">{stage.test_command || '—'}</p>
@@ -269,6 +284,9 @@ export default function BuildChallengesPage() {
 
     return {
       stage_number: Number(stageForm.stage_number) || 1,
+      ...(stageForm.short_id.trim() ? { short_id: stageForm.short_id.trim() } : {}),
+      stage_kind: stageForm.stage_kind,
+      access_tier: stageForm.access_tier,
       title: stageForm.title.trim(),
       difficulty: stageForm.difficulty,
       description: stageForm.description || null,
@@ -285,6 +303,10 @@ export default function BuildChallengesPage() {
       estimated_minutes: Number(stageForm.estimated_minutes) || 30,
       verification_type: stageForm.verification_type as 'docker_test' | 'contract',
       acceptance_contract,
+      starter_files: parsePlainObjectJson(stageForm.starter_files_json, 'starter_files'),
+      solution_files: parsePlainObjectJson(stageForm.solution_files_json, 'solution_files'),
+      contract_markdown: stageForm.contract_markdown || null,
+      break_config: parsePlainObjectJson(stageForm.break_config_json, 'break_config'),
     };
   };
 
@@ -485,6 +507,10 @@ export default function BuildChallengesPage() {
     const hintsArr = Array.isArray(stage.hints) ? stage.hints : [];
     setStageForm({
       stage_number: stage.stage_number,
+      short_id: stage.short_id || '',
+      stage_kind: (stage.stage_kind as 'project_stage' | 'break_round') || 'project_stage',
+      access_tier: (stage.access_tier as 'free' | 'paid') || 'free',
+      stage_version: Number(stage.stage_version || 1),
       title: stage.title || '',
       difficulty: stage.difficulty || 'medium',
       description: stage.description || '',
@@ -501,6 +527,10 @@ export default function BuildChallengesPage() {
       estimated_minutes: stage.estimated_minutes ?? 30,
       verification_type: stage.verification_type || 'docker_test',
       acceptance_contract_json: JSON.stringify(stage.acceptance_contract || {}, null, 2),
+      starter_files_json: JSON.stringify(stage.starter_files || {}, null, 2),
+      solution_files_json: JSON.stringify(stage.solution_files || {}, null, 2),
+      contract_markdown: stage.contract_markdown || '',
+      break_config_json: JSON.stringify(stage.break_config || {}, null, 2),
     });
     setTab('stages');
   };
@@ -520,7 +550,7 @@ export default function BuildChallengesPage() {
     </button>
   );
 
-  const toggleMode = (mode: 'traditional' | 'vibe', checked: boolean) => {
+  const toggleMode = (mode: 'traditional' | 'vibe' | 'editor', checked: boolean) => {
     setChallengeError('');
     setForm((s) => {
       const nextModes = checked
@@ -861,6 +891,16 @@ export default function BuildChallengesPage() {
                       <input
                         type="checkbox"
                         className="h-4 w-4 rounded"
+                        checked={form.available_modes.includes('editor')}
+                        onChange={(e) => toggleMode('editor', e.target.checked)}
+                      />
+                      Browser Editor
+                      <span className="text-xs text-muted-foreground">(In-browser split IDE + Docker runner)</span>
+                    </label>
+                    <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        className="h-4 w-4 rounded"
                         checked={form.available_modes.includes('traditional')}
                         onChange={(e) => toggleMode('traditional', e.target.checked)}
                       />
@@ -886,6 +926,9 @@ export default function BuildChallengesPage() {
                         value={form.default_mode}
                         onChange={(e) => setForm((s) => ({ ...s, default_mode: e.target.value }))}
                       >
+                        {form.available_modes.includes('editor') && (
+                          <option value="editor">Browser Editor</option>
+                        )}
                         {form.available_modes.includes('traditional') && (
                           <option value="traditional">Traditional</option>
                         )}
@@ -967,13 +1010,36 @@ export default function BuildChallengesPage() {
                   <CardTitle>{editingStageId ? 'Edit stage' : 'Add stage'}</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3">
-                  <div className="grid gap-3 md:grid-cols-2">
+                  <div className="grid gap-3 md:grid-cols-4">
                     <Input
                       type="number"
                       placeholder="Stage number"
                       value={stageForm.stage_number}
                       onChange={(e) => setStageForm((s) => ({ ...s, stage_number: Number(e.target.value) || 1 }))}
                     />
+                    <Input
+                      placeholder="Short ID (PAY1 / BRK1)"
+                      value={stageForm.short_id}
+                      onChange={(e) => setStageForm((s) => ({ ...s, short_id: e.target.value }))}
+                    />
+                    <select
+                      className="rounded-md border bg-background px-3 py-2 text-sm"
+                      value={stageForm.stage_kind}
+                      onChange={(e) => setStageForm((s) => ({ ...s, stage_kind: e.target.value as any }))}
+                    >
+                      <option value="project_stage">project_stage</option>
+                      <option value="break_round">break_round</option>
+                    </select>
+                    <select
+                      className="rounded-md border bg-background px-3 py-2 text-sm"
+                      value={stageForm.access_tier}
+                      onChange={(e) => setStageForm((s) => ({ ...s, access_tier: e.target.value as any }))}
+                    >
+                      <option value="free">free</option>
+                      <option value="paid">paid</option>
+                    </select>
+                  </div>
+                  <div className="grid gap-3 md:grid-cols-[180px_minmax(0,1fr)] items-center">
                     <select
                       className="rounded-md border bg-background px-3 py-2 text-sm"
                       value={stageForm.difficulty}
@@ -983,6 +1049,9 @@ export default function BuildChallengesPage() {
                       <option value="medium">medium</option>
                       <option value="hard">hard</option>
                     </select>
+                    {editingStageId && (
+                      <Badge variant="outline">Stage Version v{stageForm.stage_version}</Badge>
+                    )}
                   </div>
                   <Input placeholder="Title" value={stageForm.title} onChange={(e) => setStageForm((s) => ({ ...s, title: e.target.value }))} />
                   <Textarea
@@ -1147,6 +1216,84 @@ export default function BuildChallengesPage() {
                     value={stageForm.concepts_content}
                     onChange={(e) => setStageForm((s) => ({ ...s, concepts_content: e.target.value }))}
                   />
+                  <div className="rounded-lg border bg-card/50 p-4 space-y-3">
+                    <p className="text-sm font-semibold">Browser IDE Files, Contract &amp; Break Round Config</p>
+                    <Textarea
+                      placeholder="Contract override markdown (optional)"
+                      className="min-h-[80px] text-xs"
+                      value={stageForm.contract_markdown}
+                      onChange={(e) => setStageForm((s) => ({ ...s, contract_markdown: e.target.value }))}
+                    />
+                    <div className="grid gap-3 md:grid-cols-2">
+                      <div className="space-y-1">
+                        <p className="text-xs font-medium text-muted-foreground">starter_files (JSON)</p>
+                        <Textarea
+                          className="min-h-[140px] font-mono text-xs"
+                          value={stageForm.starter_files_json}
+                          onChange={(e) => setStageForm((s) => ({ ...s, starter_files_json: e.target.value }))}
+                        />
+                      </div>
+                      <div className="space-y-1">
+                        <p className="text-xs font-medium text-muted-foreground">solution_files (JSON — hidden until solved or 3+ fails)</p>
+                        <Textarea
+                          className="min-h-[140px] font-mono text-xs"
+                          value={stageForm.solution_files_json}
+                          onChange={(e) => setStageForm((s) => ({ ...s, solution_files_json: e.target.value }))}
+                        />
+                      </div>
+                    </div>
+                    {stageForm.stage_kind === 'break_round' && (
+                      <div className="space-y-1">
+                        <p className="text-xs font-medium text-muted-foreground">break_config (JSON: incidentHeadline, calibratedP95Ms, explainQuestions)</p>
+                        <Textarea
+                          className="min-h-[140px] font-mono text-xs"
+                          value={stageForm.break_config_json}
+                          onChange={(e) => setStageForm((s) => ({ ...s, break_config_json: e.target.value }))}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  {(() => {
+                    let parsedAc: Record<string, any> = {};
+                    try {
+                      parsedAc = JSON.parse(stageForm.acceptance_contract_json || '{}') || {};
+                    } catch {
+                      parsedAc = {};
+                    }
+                    const defaultStageLang =
+                      form.supported_languages
+                        .split(',')
+                        .map((x) => x.trim().toLowerCase())
+                        .find(Boolean) || 'typescript';
+                    return (
+                      <ModularSplitChallengeBuilder
+                        value={{
+                          language: defaultStageLang,
+                          workspace_config: parsedAc.workspace_config,
+                          lessons: Array.isArray(parsedAc.lessons) ? parsedAc.lessons : [],
+                        }}
+                        defaultLanguage={defaultStageLang}
+                        scopeLabel={`Stage ${stageForm.stage_number}`}
+                        onChange={(nextVal) => {
+                          let latestAc: Record<string, any> = {};
+                          try {
+                            latestAc = JSON.parse(stageForm.acceptance_contract_json || '{}') || {};
+                          } catch {
+                            latestAc = {};
+                          }
+                          const updatedAc = {
+                            ...latestAc,
+                            ...(nextVal.workspace_config ? { workspace_config: nextVal.workspace_config } : {}),
+                            ...(Array.isArray(nextVal.lessons) ? { lessons: nextVal.lessons } : {}),
+                          };
+                          setStageForm((s) => ({
+                            ...s,
+                            acceptance_contract_json: JSON.stringify(updatedAc, null, 2),
+                          }));
+                        }}
+                      />
+                    );
+                  })()}
                   <div className="flex gap-2">
                     {editingStageId ? (
                       <>

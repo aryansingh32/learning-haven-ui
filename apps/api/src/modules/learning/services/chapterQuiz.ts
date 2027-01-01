@@ -60,12 +60,42 @@ export function withoutAnswer<T extends StoredQuestion>(q: T): Omit<T, typeof AN
     return copy as Omit<T, typeof ANSWER_FIELDS[number]>;
 }
 
-/** Strips answers from every quiz inside a list of steps (step content is sent to the browser). */
+function stripChallengeSecrets(obj: Record<string, unknown>): Record<string, unknown> {
+    const { evaluation: _eval, solution_files: sol, ...rest } = obj;
+    const hasSolution = Boolean(sol && typeof sol === 'object' && Object.keys(sol).length > 0);
+    return hasSolution ? { ...rest, has_solution: true } : rest;
+}
+
+/** Strips quiz answers AND server-only challenge evaluation/solution files before sending steps to browser. */
 export function stepsWithoutAnswers<S extends { type?: string; content?: unknown }>(steps: S[]): S[] {
     return steps.map((s) => {
         const content = s.content as Record<string, unknown> | null | undefined;
-        if (!content || typeof content !== 'object' || !Array.isArray(content.quiz_questions)) return s;
-        return { ...s, content: { ...content, quiz_questions: (content.quiz_questions as StoredQuestion[]).map(withoutAnswer) } };
+        if (!content || typeof content !== 'object') return s;
+
+        if (Array.isArray(content.quiz_questions)) {
+            return {
+                ...s,
+                content: {
+                    ...content,
+                    quiz_questions: (content.quiz_questions as StoredQuestion[]).map(withoutAnswer),
+                },
+            };
+        }
+
+        const hasChallengeSecrets =
+            (s.type === 'challenge' || s.type === 'task') &&
+            ('evaluation' in content || 'solution_files' in content || Array.isArray(content.lessons));
+        if (hasChallengeSecrets) {
+            const base = stripChallengeSecrets(content);
+            if (Array.isArray(base.lessons)) {
+                base.lessons = (base.lessons as Record<string, unknown>[]).map((lesson) =>
+                    lesson && typeof lesson === 'object' ? stripChallengeSecrets(lesson) : lesson
+                );
+            }
+            return { ...s, content: base };
+        }
+
+        return s;
     });
 }
 

@@ -63,7 +63,8 @@ export class BuildHavenController {
       if (!userId) return res.status(401).json(fail('Unauthorized', 'E_AUTH_401'));
       const language = String(req.body.language || '');
       if (!language) return res.status(400).json(fail('language is required', 'E_BUILD_400'));
-      const buildMode = (req.body.build_mode === 'vibe' ? 'vibe' : 'traditional') as 'traditional' | 'vibe';
+      const rawMode = String(req.body.build_mode || 'traditional');
+      const buildMode = (rawMode === 'vibe' || rawMode === 'editor' ? rawMode : 'traditional') as 'traditional' | 'vibe' | 'editor';
 
       const data = await BuildHavenService.startChallenge(userId, p(req.params.slug), language, buildMode);
       res.json(ok(data));
@@ -392,6 +393,89 @@ export class BuildHavenController {
     } catch (error: any) {
       logger.error('getProgressBadge error:', error);
       res.status(500).send('Internal Server Error');
+    }
+  }
+
+  static async saveEditorDraft(req: Request, res: Response) {
+    try {
+      const userId = (req as AuthRequest).user?.id;
+      if (!userId) return res.status(401).json(fail('Unauthorized', 'E_AUTH_401'));
+      const saved = await BuildHavenService.saveEditorDraft(
+        p(req.params.enrollmentId),
+        userId,
+        req.body.files,
+        req.body.lessonId,
+        req.body.stageId
+      );
+      res.json(ok(saved));
+    } catch (error: any) {
+      res.status(error.statusCode || 400).json(fail(error.message || 'Failed to save draft', 'E_BUILD_DRAFT'));
+    }
+  }
+
+  static async submitEditorStage(req: Request, res: Response) {
+    try {
+      const userId = (req as AuthRequest).user?.id;
+      if (!userId) return res.status(401).json(fail('Unauthorized', 'E_AUTH_401'));
+      const result = await BuildHavenService.submitEditorStage({
+        enrollmentId: p(req.params.enrollmentId),
+        stageId: p(req.params.stageId),
+        userId,
+        files: req.body.files,
+        mode: req.body.mode === 'run' ? 'run' : 'submit',
+        lessonId: req.body.lessonId,
+      });
+      res.json(ok(result));
+    } catch (error: any) {
+      logger.error('submitEditorStage error:', error);
+      const status = error.statusCode === 403 || error.statusCode === 404 || error.statusCode === 429 ? error.statusCode : 400;
+      res.status(status).json(fail(error.message || 'Verification failed', error.code || 'E_BUILD_SUBMIT'));
+    }
+  }
+
+  static async unlockStageSolution(req: Request, res: Response) {
+    try {
+      const userId = (req as AuthRequest).user?.id;
+      if (!userId) return res.status(401).json(fail('Unauthorized', 'E_AUTH_401'));
+      const data = await BuildHavenService.unlockStageSolution(
+        p(req.params.enrollmentId),
+        p(req.params.stageId),
+        userId,
+        req.body?.lessonId
+      );
+      res.json(ok(data));
+    } catch (error: any) {
+      res.status(error.statusCode || 400).json(fail(error.message || 'Cannot unlock solution yet', error.code || 'E_BUILD_SOL'));
+    }
+  }
+
+  static async submitBreakExplain(req: Request, res: Response) {
+    try {
+      const userId = (req as AuthRequest).user?.id;
+      if (!userId) return res.status(401).json(fail('Unauthorized', 'E_AUTH_401'));
+      const data = await BuildHavenService.submitBreakExplain(
+        p(req.params.enrollmentId),
+        p(req.params.stageId),
+        userId,
+        req.body.answers
+      );
+      res.json(ok(data));
+    } catch (error: any) {
+      res.status(error.statusCode || 400).json(fail(error.message || 'Failed to submit explanation', 'E_BUILD_EXPLAIN'));
+    }
+  }
+
+  static async exportSnapshotToGitHub(req: Request, res: Response) {
+    try {
+      const userId = (req as AuthRequest).user?.id;
+      if (!userId) return res.status(401).json(fail('Unauthorized', 'E_AUTH_401'));
+      const data = await BuildHavenService.exportSnapshotToGitHub(
+        p(req.params.enrollmentId),
+        userId
+      );
+      res.json(ok(data));
+    } catch (error: any) {
+      res.status(error.statusCode || 400).json(fail(error.message || 'Failed to export repository', 'E_BUILD_EXPORT'));
     }
   }
 }

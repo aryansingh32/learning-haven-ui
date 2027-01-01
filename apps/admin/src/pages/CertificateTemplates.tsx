@@ -129,7 +129,7 @@ export default function CertificateTemplates() {
                     <Input id={`ct-${k}`} maxLength={k === 'logoUrl' ? 1000 : 160} placeholder={placeholder} value={String(editing.layout[k] ?? '')}
                       onChange={(e) => set(k, e.target.value as never)} /></div>
                 ))}
-                <div className="grid grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   {(['accent', 'background', 'text'] as const).map((k) => (
                     <div key={k} className="space-y-1.5"><Label htmlFor={`ct-${k}`} className="capitalize">{k === 'text' ? 'Text colour' : k}</Label>
                       <Input id={`ct-${k}`} type="color" className="h-9 p-1" value={editing.layout[k] || '#000000'} onChange={(e) => set(k, e.target.value)} /></div>

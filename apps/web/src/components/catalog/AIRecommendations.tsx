@@ -30,7 +30,7 @@ export function AIRecommendations({ recommendations }: AIRecommendationsProps) {
             key={course.id}
             course={course}
             index={i}
-            onClick={() => navigate(`/course/${course.id}/chapters`)}
+            onClick={() => navigate(`/course/${(course as any).slug || course.id}/chapters`)}
           />
         ))}
       </div>

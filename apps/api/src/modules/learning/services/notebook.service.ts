@@ -108,14 +108,18 @@ export class NotebookService {
      * Aggregates everything a learner has produced in a course — per-chapter notes,
      * quiz scores, and submitted task responses — into one notebook, page per chapter.
      */
-    static async getCourseNotebook(userId: string, courseId: string) {
+    static async getCourseNotebook(userId: string, courseIdOrSlug: string) {
+        const access = await CourseAccessService.loadCourse(courseIdOrSlug);
+        if (!access || !(await CourseAccessService.canSeeCourse(userId, access))) {
+            throw new Error('Course not found');
+        }
+        const courseId = access.id;
         const courseResult = await pool.query(
             'SELECT id, title, slug FROM public.courses WHERE id = $1',
             [courseId]
         );
         const course = courseResult.rows[0];
-        const access = course ? await CourseAccessService.loadCourse(courseId) : null;
-        if (!course || !access || !(await CourseAccessService.canSeeCourse(userId, access))) {
+        if (!course) {
             throw new Error('Course not found');
         }
 

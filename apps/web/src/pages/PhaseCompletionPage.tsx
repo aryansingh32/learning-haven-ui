@@ -183,7 +183,7 @@ export default function PhaseCompletionPage() {
           <h3 className="text-lg font-bold text-foreground mb-1">Ready for the next challenge?</h3>
           <p className="text-sm text-muted-foreground mb-4">{nextPhase.title}: {nextPhase.description}</p>
           <button
-            onClick={() => navigate(`/course/${nextPhase.id}/chapters`)}
+            onClick={() => navigate(`/course/${(nextPhase as any).slug || nextPhase.id}/chapters`)}
             className="w-full sm:w-auto px-6 py-3 gradient-golden text-reward-foreground rounded-xl font-bold text-sm shadow-sm hover:opacity-95 transition-opacity"
           >
             Start {nextPhase.title} <ArrowRight className="inline-block ml-2 w-4 h-4" />

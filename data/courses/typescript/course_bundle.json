@@ -1,0 +1,1544 @@
+{
+  "schema_version": "2.0-class5-split-challenge",
+  "course": {
+    "slug": "typescript-type-systems-to-backend",
+    "title": "TypeScript: Smart Labels to Rock-Solid Apps",
+    "subtitle": "Catch typos before code runs with Class-5 analogies, instant compiler checks, and Smart Snack Shop challenges.",
+    "description": "Learn how sticky type labels, unions, interfaces, generics, and safe JSON boundaries make apps rock solid across 15 friendly chapters and 45 interactive lessons.",
+    "difficulty_level": "beginner",
+    "estimated_hours": 18,
+    "is_premium": false,
+    "is_published": true,
+    "program_slug": "typescript-payments-engine",
+    "theme": "Smart Snack Shop & Sticker Club"
+  },
+  "apprenticeship_program": {
+    "slug": "typescript-payments-engine",
+    "title": "Smart Snack Shop Helper in TypeScript",
+    "short_tagline": "Build a typed sticker calculator, snack menu helper, generic leaderboard, wallet guard, and safe JSON receipt maker.",
+    "description": "Five beginner-friendly TypeScript build stages progressing from literal unions to tested JSON boundary parsers.",
+    "difficulty_level": "beginner",
+    "duration_days": 21,
+    "tech_stack": [
+      "TypeScript",
+      "Strict Labels",
+      "Interfaces & Unions",
+      "Generics",
+      "Safe JSON"
+    ],
+    "what_you_build": "A type-safe Snack Shop & Sticker Club helper.",
+    "what_you_learn": "string/number/boolean labels, typed functions, unions, arrays, interfaces, optional ?:, unknown vs any, generics, and runtime validation.",
+    "product_contract": "Strict tsc checks pass cleanly with zero unsafe type escapes."
+  },
+  "build_stages": [
+    {
+      "stage_number": 1,
+      "title": "Sticker Size & Tier Calculator",
+      "difficulty": "easy",
+      "instructions": "Define `type PackSize = \"small\" | \"medium\" | \"large\"` and write `packCoins(size: PackSize, qty: number): number` returning `10`, `15`, or `20` per pack (`0` if `qty <= 0`).",
+      "code_example": "packCoins(\"medium\", 2) // -> 30",
+      "hints": [
+        "Map size to unit price (10/15/20).",
+        "Return `0` if `qty <= 0`."
+      ],
+      "test_command": "stage_1",
+      "docker_test_image": "forge-sandbox-node-ts:v1",
+      "timeout_seconds": 30,
+      "expected_exit_code": 0,
+      "estimated_minutes": 10,
+      "starter_files": {
+        "index.ts": "type PackSize = \"small\" | \"medium\" | \"large\";\nfunction packCoins(size: PackSize, qty: number): number {\n  return 0;\n}\n"
+      },
+      "solution_files": {
+        "index.ts": "type PackSize = \"small\" | \"medium\" | \"large\";\nfunction packCoins(size: PackSize, qty: number): number {\n  if (qty <= 0) return 0;\n  const unit = size === \"small\" ? 10 : size === \"medium\" ? 15 : 20;\n  return unit * qty;\n}\n"
+      },
+      "evaluation": {
+        "mode": "function_tests",
+        "language": "typescript",
+        "entry_file": "index.ts",
+        "fn_name": "packCoins",
+        "run_cases": [
+          {
+            "name": "md",
+            "sent": "packCoins(\"medium\", 2)",
+            "expected": "30",
+            "args": [
+              "medium",
+              2
+            ]
+          },
+          {
+            "name": "zero_qty",
+            "sent": "packCoins(\"large\", 0)",
+            "expected": "0",
+            "args": [
+              "large",
+              0
+            ]
+          }
+        ],
+        "submit_cases": [
+          {
+            "name": "lg",
+            "sent": "packCoins(\"large\", 3)",
+            "expected": "60",
+            "args": [
+              "large",
+              3
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "stage_number": 2,
+      "title": "Typed Snack Card Menu Total",
+      "difficulty": "easy",
+      "instructions": "Define `interface SnackItem { name: string; price: number; discount?: number }` and write `menuTotal(items: readonly SnackItem[]): number` adding `(item.price - (item.discount ?? 0))` per item (min `0` per item).",
+      "code_example": "menuTotal([{ name: \"Bun\", price: 10, discount: 2 }]) // -> 8",
+      "hints": [
+        "Preserve `0` discount with `item.discount ?? 0`.",
+        "Clamp each item cost with `Math.max(0, ...)`."
+      ],
+      "test_command": "stage_2",
+      "docker_test_image": "forge-sandbox-node-ts:v1",
+      "timeout_seconds": 30,
+      "expected_exit_code": 0,
+      "estimated_minutes": 12,
+      "starter_files": {
+        "index.ts": "interface SnackItem { name: string; price: number; discount?: number; }\nfunction menuTotal(items: readonly SnackItem[]): number {\n  return 0;\n}\n"
+      },
+      "solution_files": {
+        "index.ts": "interface SnackItem { name: string; price: number; discount?: number; }\nfunction menuTotal(items: readonly SnackItem[]): number {\n  let t = 0;\n  for (const x of items) t += Math.max(0, x.price - (x.discount ?? 0));\n  return t;\n}\n"
+      },
+      "evaluation": {
+        "mode": "function_tests",
+        "language": "typescript",
+        "entry_file": "index.ts",
+        "fn_name": "menuTotal",
+        "run_cases": [
+          {
+            "name": "mix",
+            "sent": "menuTotal([{name:\"Bun\",price:10,discount:2},{name:\"Tea\",price:5}])",
+            "expected": "13",
+            "args": [
+              [
+                {
+                  "name": "Bun",
+                  "price": 10,
+                  "discount": 2
+                },
+                {
+                  "name": "Tea",
+                  "price": 5
+                }
+              ]
+            ]
+          }
+        ],
+        "submit_cases": [
+          {
+            "name": "over_disc",
+            "sent": "menuTotal([{name:\"Free\",price:5,discount:20}])",
+            "expected": "0",
+            "args": [
+              [
+                {
+                  "name": "Free",
+                  "price": 5,
+                  "discount": 20
+                }
+              ]
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "stage_number": 3,
+      "title": "Generic Sticker Club Leaderboard",
+      "difficulty": "medium",
+      "instructions": "Build generic `topWinnerName<T extends { name: string; points: number }>(players: readonly T[]): string` returning the `name` with highest `points` (or `\"\"` if empty).",
+      "code_example": "topWinnerName([{ name: \"Pip\", points: 40 }]) // -> \"Pip\"",
+      "hints": [
+        "Return `\"\"` when `players.length === 0`.",
+        "Scan once picking strictly higher `.points`."
+      ],
+      "test_command": "stage_3",
+      "docker_test_image": "forge-sandbox-node-ts:v1",
+      "timeout_seconds": 30,
+      "expected_exit_code": 0,
+      "estimated_minutes": 15,
+      "starter_files": {
+        "index.ts": "function topWinnerName<T extends { name: string; points: number }>(players: readonly T[]): string {\n  return \"\";\n}\n"
+      },
+      "solution_files": {
+        "index.ts": "function topWinnerName<T extends { name: string; points: number }>(players: readonly T[]): string {\n  if (players.length === 0) return \"\";\n  let best = players[0];\n  for (const p of players) if (p.points > best.points) best = p;\n  return best.name;\n}\n"
+      },
+      "evaluation": {
+        "mode": "function_tests",
+        "language": "typescript",
+        "entry_file": "index.ts",
+        "fn_name": "topWinnerName",
+        "run_cases": [
+          {
+            "name": "two",
+            "sent": "topWinnerName([{name:\"Ali\",points:12},{name:\"Mia\",points:30}])",
+            "expected": "Mia",
+            "args": [
+              [
+                {
+                  "name": "Ali",
+                  "points": 12
+                },
+                {
+                  "name": "Mia",
+                  "points": 30
+                }
+              ]
+            ]
+          }
+        ],
+        "submit_cases": [
+          {
+            "name": "empty",
+            "sent": "topWinnerName([])",
+            "expected": "",
+            "args": [
+              []
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "stage_number": 4,
+      "title": "Safe Coin Wallet Class & Checker",
+      "difficulty": "medium",
+      "instructions": "Build `class SafeWallet` storing `private coins: number`. Add `deposit(n: number): number`, `spend(n: number): boolean`, and `balance(): number` strictly validating positive amounts!",
+      "code_example": "const w = new SafeWallet(10); w.spend(4); // -> true",
+      "hints": [
+        "Ignore `n <= 0` cleanly.",
+        "Return `false` if `spend(n)` exceeds current balance."
+      ],
+      "test_command": "stage_4",
+      "docker_test_image": "forge-sandbox-node-ts:v1",
+      "timeout_seconds": 30,
+      "expected_exit_code": 0,
+      "estimated_minutes": 15,
+      "starter_files": {
+        "index.ts": "class SafeWallet {\n  private coins: number;\n  constructor(start: number = 0) { this.coins = start > 0 ? start : 0; }\n  deposit(n: number): number { return this.coins; }\n  spend(n: number): boolean { return false; }\n  balance(): number { return this.coins; }\n}\n"
+      },
+      "solution_files": {
+        "index.ts": "class SafeWallet {\n  private coins: number;\n  constructor(start: number = 0) { this.coins = start > 0 ? start : 0; }\n  deposit(n: number): number { if (n > 0) this.coins += n; return this.coins; }\n  spend(n: number): boolean { if (n <= 0 || n > this.coins) return false; this.coins -= n; return true; }\n  balance(): number { return this.coins; }\n}\n"
+      },
+      "evaluation": {
+        "mode": "function_tests",
+        "language": "typescript",
+        "entry_file": "index.ts",
+        "run_cases": [
+          {
+            "name": "ok_spend",
+            "sent": "new SafeWallet(15).spend(5)",
+            "expected": "true",
+            "call_expr": "new SafeWallet(15).spend(5)"
+          },
+          {
+            "name": "over_spend",
+            "sent": "new SafeWallet(5).spend(10)",
+            "expected": "false",
+            "call_expr": "new SafeWallet(5).spend(10)"
+          }
+        ],
+        "submit_cases": [
+          {
+            "name": "dep",
+            "sent": "new SafeWallet(10).deposit(5)",
+            "expected": "15",
+            "call_expr": "new SafeWallet(10).deposit(5)"
+          }
+        ]
+      }
+    },
+    {
+      "stage_number": 5,
+      "title": "Smart Snack Shop Receipt Maker Finale",
+      "difficulty": "hard",
+      "instructions": "Build `parseReceiptJson(rawJson: string, catalog: Record<string, number>): number`: safely parse `rawJson` expecting `Array<{ item: unknown; qty: unknown }>`. Sum valid items (`typeof item === \"string\"`, positive integer `qty`, `catalog[item]` exists), returning `0` on broken JSON!",
+      "code_example": "parseReceiptJson('[{\"item\":\"tea\",\"qty\":2}]', { tea: 5 }) // -> 10",
+      "hints": [
+        "Wrap `JSON.parse` in `try/catch`.",
+        "Check `Array.isArray(parsed)` and verify `qty` is positive integer."
+      ],
+      "test_command": "stage_5",
+      "docker_test_image": "forge-sandbox-node-ts:v1",
+      "timeout_seconds": 30,
+      "expected_exit_code": 0,
+      "estimated_minutes": 15,
+      "starter_files": {
+        "index.ts": "function parseReceiptJson(rawJson: string, catalog: Record<string, number>): number {\n  return 0;\n}\n"
+      },
+      "solution_files": {
+        "index.ts": "function parseReceiptJson(rawJson: string, catalog: Record<string, number>): number {\n  try {\n    const data: unknown = JSON.parse(rawJson);\n    if (!Array.isArray(data)) return 0;\n    let total = 0;\n    for (const row of data) {\n      if (typeof row === \"object\" && row !== null) {\n        const r = row as { item?: unknown; qty?: unknown };\n        if (typeof r.item === \"string\" && typeof r.qty === \"number\" && Number.isInteger(r.qty) && r.qty > 0) {\n          const unit = Object.prototype.hasOwnProperty.call(catalog, r.item) ? (catalog[r.item] ?? 0) : 0;\n          total += unit * r.qty;\n        }\n      }\n    }\n    return total;\n  } catch {\n    return 0;\n  }\n}\n"
+      },
+      "evaluation": {
+        "mode": "function_tests",
+        "language": "typescript",
+        "entry_file": "index.ts",
+        "fn_name": "parseReceiptJson",
+        "run_cases": [
+          {
+            "name": "valid_and_bad",
+            "sent": "parseReceiptJson('[{\"item\":\"tea\",\"qty\":2},{\"item\":\"tea\",\"qty\":-1}]', { tea: 5 })",
+            "expected": "10",
+            "args": [
+              "[{\"item\":\"tea\",\"qty\":2},{\"item\":\"tea\",\"qty\":-1}]",
+              {
+                "tea": 5
+              }
+            ]
+          }
+        ],
+        "submit_cases": [
+          {
+            "name": "bad_json",
+            "sent": "parseReceiptJson(\"{oops\", { tea: 5 })",
+            "expected": "0",
+            "args": [
+              "{oops",
+              {
+                "tea": 5
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "spellbook_cards": [
+    {
+      "slug": "ts-c1-types",
+      "title": "TS Labels: string, number, boolean",
+      "category": "Basics",
+      "summary_md": "Write `: type` on variables or let TS infer from starting values to block accidental mismatches before runtime.",
+      "code_snippet": "const price: number = 12;\nconst tag: string = \"Snack\";",
+      "chapter_number": 1,
+      "language": "typescript",
+      "order_index": 10
+    },
+    {
+      "slug": "ts-c2-fn-types",
+      "title": "Typed Functions & Defaults",
+      "category": "Functions",
+      "summary_md": "Always type parameters and return type: `function fn(a: number, b = 10): number`.",
+      "code_snippet": "function cost(q: number, p: number): number { return q * p; }",
+      "chapter_number": 2,
+      "language": "typescript",
+      "order_index": 20
+    },
+    {
+      "slug": "ts-c3-unions",
+      "title": "Unions (A | B) & Narrowing",
+      "category": "Types",
+      "summary_md": "Lock options with literal unions `\"small\" | \"large\"`, narrow using `typeof`, and guard `null`.",
+      "code_snippet": "if (typeof x === \"number\") return x;",
+      "chapter_number": 3,
+      "language": "typescript",
+      "order_index": 30
+    },
+    {
+      "slug": "ts-c4-arrays",
+      "title": "Typed & Readonly Arrays + Tuples",
+      "category": "Collections",
+      "summary_md": "Protect inputs with `readonly number[]` and fix exact slot shapes via `[string, number]`.",
+      "code_snippet": "const row: readonly [string, number] = [\"Tea\", 10];",
+      "chapter_number": 4,
+      "language": "typescript",
+      "order_index": 40
+    },
+    {
+      "slug": "ts-c5-interfaces",
+      "title": "TS Interfaces & Immutable Updates",
+      "category": "Types",
+      "summary_md": "Shape records with `interface`, lock IDs with `readonly`, and update cleanly via `{ ...x, field }`.",
+      "code_snippet": "interface Snack { readonly id: string; price: number }",
+      "chapter_number": 5,
+      "language": "typescript",
+      "order_index": 50
+    },
+    {
+      "slug": "ts-c6-optional-nullish",
+      "title": "Optional ?: & Nullish ??",
+      "category": "Types",
+      "summary_md": "Mark optional keys `k?: T` and preserve `0` / `false` using `?.` + `??` instead of `||`.",
+      "code_snippet": "const rate = cfg?.shop?.tax ?? 5;",
+      "chapter_number": 6,
+      "language": "typescript",
+      "order_index": 60
+    },
+    {
+      "slug": "ts-c7-unknown",
+      "title": "Safe Boundaries With unknown",
+      "category": "Safety",
+      "summary_md": "Pick `unknown` over `any`, verify arrays with `Array.isArray`, and guard `null` before reading keys.",
+      "code_snippet": "if (typeof x === \"string\") return x.trim();",
+      "chapter_number": 7,
+      "language": "typescript",
+      "order_index": 70
+    },
+    {
+      "slug": "ts-c8-discriminated",
+      "title": "Discriminated Unions & never",
+      "category": "Types",
+      "summary_md": "Stamp variants with a shared `kind` / `ok` literal tag so TypeScript checks every `switch` branch.",
+      "code_snippet": "type Ev = { kind: \"earn\"; n: number } | { kind: \"reset\" };",
+      "chapter_number": 8,
+      "language": "typescript",
+      "order_index": 80
+    },
+    {
+      "slug": "ts-c9-generics",
+      "title": "Generics <T> & Constraints",
+      "category": "Types",
+      "summary_md": "Write reusable typed functions `<T>`, constrain via `extends { ... }`, and type maps with `Record<K, V>`.",
+      "code_snippet": "function first<T>(xs: readonly T[]): T | null { return xs[0] ?? null; }",
+      "chapter_number": 9,
+      "language": "typescript",
+      "order_index": 90
+    },
+    {
+      "slug": "ts-c10-utilities",
+      "title": "Partial, Pick, Omit & Readonly",
+      "category": "Types",
+      "summary_md": "Create patch inputs via `Partial<T>`, select views via `Pick`/`Omit`, and freeze configs via `Readonly<T>`.",
+      "code_snippet": "type Patch = Partial<Omit<Item, \"id\">>;",
+      "chapter_number": 10,
+      "language": "typescript",
+      "order_index": 100
+    },
+    {
+      "slug": "ts-c11-classes",
+      "title": "private Fields, implements & Error Guard",
+      "category": "OOP",
+      "summary_md": "Lock state with `private`, enforce contracts via `implements`, and check `e instanceof Error`.",
+      "code_snippet": "if (e instanceof Error) return e.message;",
+      "chapter_number": 11,
+      "language": "typescript",
+      "order_index": 110
+    },
+    {
+      "slug": "ts-c12-async",
+      "title": "Promise<T> & Settled Results",
+      "category": "Async TS",
+      "summary_md": "Type async functions with `Promise<T>`, bound retries strictly, and handle `fulfilled` vs `rejected` explicitly.",
+      "code_snippet": "async function load(): Promise<number> { return 25; }",
+      "chapter_number": 12,
+      "language": "typescript",
+      "order_index": 120
+    },
+    {
+      "slug": "ts-c13-guards",
+      "title": "Type Predicates (x is Card)",
+      "category": "Safety",
+      "summary_md": "Return `x is T` from validators and filter arrays cleanly while excluding `NaN` via `Number.isFinite`.",
+      "code_snippet": "const isNum = (x: unknown): x is number => typeof x === \"number\" && Number.isFinite(x);",
+      "chapter_number": 13,
+      "language": "typescript",
+      "order_index": 130
+    },
+    {
+      "slug": "ts-c14-erasure",
+      "title": "Type Erasure & Allow-Lists",
+      "category": "Architecture",
+      "summary_md": "Interfaces vanish at runtime: validate `unknown` inputs honestly, pick allow-listed fields, and use integer coins.",
+      "code_snippet": "const cents = Math.round(amount * 100);",
+      "chapter_number": 14,
+      "language": "typescript",
+      "order_index": 140
+    },
+    {
+      "slug": "ts-c15-capstone",
+      "title": "Type-Safe App Engineering",
+      "category": "Capstone",
+      "summary_md": "Compose strict interfaces, unions, `unknown` boundary checks, generics, and non-negative invariants.",
+      "code_snippet": "type Result<T> = { ok: true; data: T } | { ok: false; err: string };",
+      "chapter_number": 15,
+      "language": "typescript",
+      "order_index": 150
+    }
+  ],
+  "problems": [
+    {
+      "slug": "snack-box-coins-per-pound",
+      "title": "Snack Box Coins Per Pound",
+      "description": "Given `packs` and `perPack`, return `packs * perPack` (`0` if negative).",
+      "difficulty": "easy",
+      "topic": "Why Types Help",
+      "chapter_number": 1,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Guard negative counts cleanly."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(1)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function totalCoins(packs, perPack) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def totalCoins(self, packs, perPack):\n        return 0\n",
+        "java": "class Solution {\n    public int totalCoins(int packs, int perPack) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function totalCoins(packs, perPack) {\n  return packs > 0 && perPack > 0 ? packs * perPack : 0;\n}\n",
+        "python": "class Solution:\n    def totalCoins(self, packs, perPack):\n        return packs * perPack if packs > 0 and perPack > 0 else 0\n",
+        "java": "class Solution {\n    public int totalCoins(int packs, int perPack) {\n        return (packs > 0 && perPack > 0) ? packs * perPack : 0;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "packs = 4, perPack = 5",
+          "expected_output": "20",
+          "is_sample": true
+        },
+        {
+          "input": "packs = 0, perPack = 5",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "packs = -2, perPack = 5",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "packs = 7, perPack = 3",
+          "expected_output": "21",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "sticker-remainder-split",
+      "title": "Sticker Remainder Split",
+      "description": "Return leftover stickers when splitting `total` evenly into `bags` (`0` if `bags <= 0`).",
+      "difficulty": "easy",
+      "topic": "Why Types Help",
+      "chapter_number": 1,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Check `bags <= 0` first!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(1)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function leftover(total, bags) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def leftover(self, total, bags):\n        return 0\n",
+        "java": "class Solution {\n    public int leftover(int total, int bags) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function leftover(total, bags) {\n  return bags <= 0 ? 0 : total % bags;\n}\n",
+        "python": "class Solution:\n    def leftover(self, total, bags):\n        return 0 if bags <= 0 else total % bags\n",
+        "java": "class Solution {\n    public int leftover(int total, int bags) {\n        return bags <= 0 ? 0 : total % bags;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "total = 14, bags = 4",
+          "expected_output": "2",
+          "is_sample": true
+        },
+        {
+          "input": "total = 10, bags = 0",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "total = 15, bags = 5",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "total = 9, bags = 2",
+          "expected_output": "1",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "club-tier-checker",
+      "title": "Club Tier Checker",
+      "description": "Return `\"Gold\"` if `pts >= 100`, `\"Silver\"` if `pts >= 50`, else `\"Starter\"`.",
+      "difficulty": "easy",
+      "topic": "Typed Functions",
+      "chapter_number": 2,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Check largest tier first (`>= 100`)."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(1)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function tierOf(pts) {\n  return \"Starter\";\n}\n",
+        "python": "class Solution:\n    def tierOf(self, pts):\n        return \"Starter\"\n",
+        "java": "class Solution {\n    public String tierOf(int pts) {\n        return \"Starter\";\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function tierOf(pts) {\n  if (pts >= 100) return \"Gold\";\n  if (pts >= 50) return \"Silver\";\n  return \"Starter\";\n}\n",
+        "python": "class Solution:\n    def tierOf(self, pts):\n        if pts >= 100: return \"Gold\"\n        if pts >= 50: return \"Silver\"\n        return \"Starter\"\n",
+        "java": "class Solution {\n    public String tierOf(int pts) {\n        if (pts >= 100) return \"Gold\";\n        if (pts >= 50) return \"Silver\";\n        return \"Starter\";\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "pts = 120",
+          "expected_output": "Gold",
+          "is_sample": true
+        },
+        {
+          "input": "pts = 65",
+          "expected_output": "Silver",
+          "is_sample": true
+        },
+        {
+          "input": "pts = 49",
+          "expected_output": "Starter",
+          "is_sample": false
+        },
+        {
+          "input": "pts = 100",
+          "expected_output": "Gold",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "adult-supervision-gate",
+      "title": "Adult Supervision Gate",
+      "description": "Return `true` ONLY when `age >= 10 || withAdult === true`.",
+      "difficulty": "easy",
+      "topic": "Typed Functions",
+      "chapter_number": 2,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Use OR (`||`) neatly!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(1)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function canRide(age, withAdult) {\n  return false;\n}\n",
+        "python": "class Solution:\n    def canRide(self, age, withAdult):\n        return False\n",
+        "java": "class Solution {\n    public boolean canRide(int age, boolean withAdult) {\n        return false;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function canRide(age, withAdult) {\n  return age >= 10 || withAdult === true;\n}\n",
+        "python": "class Solution:\n    def canRide(self, age, withAdult):\n        return age >= 10 or bool(withAdult)\n",
+        "java": "class Solution {\n    public boolean canRide(int age, boolean withAdult) {\n        return age >= 10 || withAdult;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "age = 11, withAdult = false",
+          "expected_output": "true",
+          "is_sample": true
+        },
+        {
+          "input": "age = 7, withAdult = true",
+          "expected_output": "true",
+          "is_sample": true
+        },
+        {
+          "input": "age = 7, withAdult = false",
+          "expected_output": "false",
+          "is_sample": false
+        },
+        {
+          "input": "age = 10, withAdult = false",
+          "expected_output": "true",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "product-of-array",
+      "title": "Product Of Array",
+      "description": "Return the product of all numbers in `nums` (`1` if empty).",
+      "difficulty": "easy",
+      "topic": "Typed Arrays",
+      "chapter_number": 4,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Initialize accumulator `p = 1`."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function productAll(nums) {\n  return 1;\n}\n",
+        "python": "class Solution:\n    def productAll(self, nums):\n        return 1\n",
+        "java": "class Solution {\n    public int productAll(int[] nums) {\n        return 1;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function productAll(nums) {\n  let p = 1;\n  for (const x of nums) p *= x;\n  return p;\n}\n",
+        "python": "class Solution:\n    def productAll(self, nums):\n        p = 1\n        for x in nums: p *= x\n        return p\n",
+        "java": "class Solution {\n    public int productAll(int[] nums) {\n        int p = 1;\n        for (int x : nums) p *= x;\n        return p;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [2, 3, 4]",
+          "expected_output": "24",
+          "is_sample": true
+        },
+        {
+          "input": "nums = []",
+          "expected_output": "1",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [5, 0, 9]",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [7]",
+          "expected_output": "7",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "replace-negatives-with-zero",
+      "title": "Replace Negatives With Zero",
+      "description": "Return a new array replacing any negative number with `0`.",
+      "difficulty": "easy",
+      "topic": "Typed Arrays",
+      "chapter_number": 4,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Return a new transformed list."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function clampZeroList(nums) {\n  return [];\n}\n",
+        "python": "class Solution:\n    def clampZeroList(self, nums):\n        return []\n",
+        "java": "class Solution {\n    public int[] clampZeroList(int[] nums) {\n        return new int[0];\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function clampZeroList(nums) {\n  return nums.map((x) => (x < 0 ? 0 : x));\n}\n",
+        "python": "class Solution:\n    def clampZeroList(self, nums):\n        return [0 if x < 0 else x for x in nums]\n",
+        "java": "class Solution {\n    public int[] clampZeroList(int[] nums) {\n        int[] o = new int[nums.length];\n        for (int i = 0; i < nums.length; i++) o[i] = Math.max(0, nums[i]);\n        return o;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [-3, 5, -1, 2]",
+          "expected_output": "[0, 5, 0, 2]",
+          "is_sample": true
+        },
+        {
+          "input": "nums = []",
+          "expected_output": "[]",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [1, 2]",
+          "expected_output": "[1, 2]",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [-5]",
+          "expected_output": "[0]",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "difference-max-minus-min",
+      "title": "Difference Max Minus Min",
+      "description": "Return `max(nums) - min(nums)` for `nums`, or `0` if fewer than 2 items.",
+      "difficulty": "easy",
+      "topic": "Interfaces",
+      "chapter_number": 5,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Handle arrays of size 0 and 1 safely!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function rangeDiff(nums) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def rangeDiff(self, nums):\n        return 0\n",
+        "java": "class Solution {\n    public int rangeDiff(int[] nums) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function rangeDiff(nums) {\n  return nums.length < 2 ? 0 : Math.max(...nums) - Math.min(...nums);\n}\n",
+        "python": "class Solution:\n    def rangeDiff(self, nums):\n        return 0 if len(nums) < 2 else max(nums) - min(nums)\n",
+        "java": "class Solution {\n    public int rangeDiff(int[] nums) {\n        if (nums.length < 2) return 0;\n        int mn = nums[0], mx = nums[0];\n        for (int x : nums) { if (x < mn) mn = x; if (x > mx) mx = x; }\n        return mx - mn;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [3, 10, 5]",
+          "expected_output": "7",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [9]",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "nums = []",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [4, 4, 4]",
+          "expected_output": "0",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "count-numbers-divisible-by-k",
+      "title": "Count Numbers Divisible By K",
+      "description": "Return count of items in `nums` divisible cleanly by `k` (`k > 0`).",
+      "difficulty": "easy",
+      "topic": "Interfaces",
+      "chapter_number": 5,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Guard `k <= 0` first!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function countDivisible(nums, k) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def countDivisible(self, nums, k):\n        return 0\n",
+        "java": "class Solution {\n    public int countDivisible(int[] nums, int k) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function countDivisible(nums, k) {\n  return k <= 0 ? 0 : nums.filter((x) => x % k === 0).length;\n}\n",
+        "python": "class Solution:\n    def countDivisible(self, nums, k):\n        return 0 if k <= 0 else sum(1 for x in nums if x % k == 0)\n",
+        "java": "class Solution {\n    public int countDivisible(int[] nums, int k) {\n        if (k <= 0) return 0;\n        int c = 0;\n        for (int x : nums) if (x % k == 0) c++;\n        return c;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [3, 5, 6, 9], k = 3",
+          "expected_output": "3",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [1, 2], k = 0",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [], k = 2",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [10, 20, 25], k = 5",
+          "expected_output": "3",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "count-strictly-unique-items",
+      "title": "Count Strictly Unique Items",
+      "description": "Count elements in `nums` that appear ONLY ONCE in the whole array.",
+      "difficulty": "easy",
+      "topic": "unknown vs any",
+      "chapter_number": 7,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Count frequencies first, then count keys with frequency == 1."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function countSingles(nums) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def countSingles(self, nums):\n        return 0\n",
+        "java": "class Solution {\n    public int countSingles(int[] nums) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function countSingles(nums) {\n  const m = new Map();\n  for (const x of nums) m.set(x, (m.get(x) || 0) + 1);\n  let c = 0;\n  for (const v of m.values()) if (v === 1) c++;\n  return c;\n}\n",
+        "python": "class Solution:\n    def countSingles(self, nums):\n        m = {}\n        for x in nums: m[x] = m.get(x, 0) + 1\n        return sum(1 for v in m.values() if v == 1)\n",
+        "java": "class Solution {\n    public int countSingles(int[] nums) {\n        Map<Integer, Integer> m = new HashMap<>();\n        for (int x : nums) m.put(x, m.getOrDefault(x, 0) + 1);\n        int c = 0;\n        for (int v : m.values()) if (v == 1) c++;\n        return c;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [1, 2, 2, 3]",
+          "expected_output": "2",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [5, 5]",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "nums = []",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [7, 8, 9]",
+          "expected_output": "3",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "missing-number-in-sequence",
+      "title": "Missing Number In Sequence",
+      "description": "Array `nums` holds distinct integers from `0..n` missing ONE number. Return that missing number.",
+      "difficulty": "easy",
+      "topic": "unknown vs any",
+      "chapter_number": 7,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Expected sum `0..n` minus actual sum!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function findMissing(nums) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def findMissing(self, nums):\n        return 0\n",
+        "java": "class Solution {\n    public int findMissing(int[] nums) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function findMissing(nums) {\n  const n = nums.length;\n  const exp = (n * (n + 1)) / 2;\n  return exp - nums.reduce((a, b) => a + b, 0);\n}\n",
+        "python": "class Solution:\n    def findMissing(self, nums):\n        n = len(nums)\n        return n * (n + 1) // 2 - sum(nums)\n",
+        "java": "class Solution {\n    public int findMissing(int[] nums) {\n        int n = nums.length, exp = n * (n + 1) / 2, s = 0;\n        for (int x : nums) s += x;\n        return exp - s;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [3, 0, 1]",
+          "expected_output": "2",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [0, 1]",
+          "expected_output": "2",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [1]",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [0]",
+          "expected_output": "1",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "simulate-coin-steps",
+      "title": "Simulate Coin Steps",
+      "description": "Given positive deposits and negative spends in `changes`, apply each left-to-right starting at `0`, never dropping below `0`. Return final balance.",
+      "difficulty": "easy",
+      "topic": "Discriminated Unions",
+      "chapter_number": 8,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Clamp to `>= 0` on EVERY step, not just at the end!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function runBalance(changes) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def runBalance(self, changes):\n        return 0\n",
+        "java": "class Solution {\n    public int runBalance(int[] changes) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function runBalance(changes) {\n  let b = 0;\n  for (const d of changes) b = Math.max(0, b + d);\n  return b;\n}\n",
+        "python": "class Solution:\n    def runBalance(self, changes):\n        b = 0\n        for d in changes: b = max(0, b + d)\n        return b\n",
+        "java": "class Solution {\n    public int runBalance(int[] changes) {\n        int b = 0;\n        for (int d : changes) b = Math.max(0, b + d);\n        return b;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "changes = [10, -15, 5]",
+          "expected_output": "5",
+          "is_sample": true
+        },
+        {
+          "input": "changes = [-4, -2]",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "changes = []",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "changes = [20, -5, 10]",
+          "expected_output": "25",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "count-consecutive-wins",
+      "title": "Count Consecutive Wins",
+      "description": "Given scores (`1` = win, `0` = loss), return the longest streak of `1`s in a row.",
+      "difficulty": "easy",
+      "topic": "Discriminated Unions",
+      "chapter_number": 8,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Reset `cur = 0` on `0`, else add 1."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function bestStreak(games) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def bestStreak(self, games):\n        return 0\n",
+        "java": "class Solution {\n    public int bestStreak(int[] games) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function bestStreak(games) {\n  let cur = 0, best = 0;\n  for (const g of games) { cur = g === 1 ? cur + 1 : 0; if (cur > best) best = cur; }\n  return best;\n}\n",
+        "python": "class Solution:\n    def bestStreak(self, games):\n        cur = best = 0\n        for g in games:\n            cur = cur + 1 if g == 1 else 0\n            if cur > best: best = cur\n        return best\n",
+        "java": "class Solution {\n    public int bestStreak(int[] games) {\n        int cur = 0, best = 0;\n        for (int g : games) { cur = (g == 1) ? cur + 1 : 0; if (cur > best) best = cur; }\n        return best;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "games = [1, 1, 0, 1, 1, 1]",
+          "expected_output": "3",
+          "is_sample": true
+        },
+        {
+          "input": "games = [0, 0]",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "games = []",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "games = [1]",
+          "expected_output": "1",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "move-zeros-to-end",
+      "title": "Move Zeros To End",
+      "description": "Return a new array moving all `0`s to the back while preserving relative order of non-zeros.",
+      "difficulty": "medium",
+      "topic": "Utility Types",
+      "chapter_number": 10,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Collect non-zero items first, then pad remaining zeros!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function moveZeros(nums) {\n  return [];\n}\n",
+        "python": "class Solution:\n    def moveZeros(self, nums):\n        return []\n",
+        "java": "class Solution {\n    public int[] moveZeros(int[] nums) {\n        return new int[0];\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function moveZeros(nums) {\n  const non = nums.filter((x) => x !== 0);\n  return [...non, ...Array(nums.length - non.length).fill(0)];\n}\n",
+        "python": "class Solution:\n    def moveZeros(self, nums):\n        non = [x for x in nums if x != 0]\n        return non + [0] * (len(nums) - len(non))\n",
+        "java": "class Solution {\n    public int[] moveZeros(int[] nums) {\n        int[] o = new int[nums.length];\n        int p = 0;\n        for (int x : nums) if (x != 0) o[p++] = x;\n        return o;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [0, 1, 0, 3, 12]",
+          "expected_output": "[1, 3, 12, 0, 0]",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [0]",
+          "expected_output": "[0]",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [2, 5]",
+          "expected_output": "[2, 5]",
+          "is_sample": false
+        },
+        {
+          "input": "nums = []",
+          "expected_output": "[]",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "check-anagram-words",
+      "title": "Check Anagram Words",
+      "description": "Return `true` if `a` and `b` contain the exact same characters after lowercasing.",
+      "difficulty": "medium",
+      "topic": "Utility Types",
+      "chapter_number": 10,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Sort characters of both lowercased strings!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n log n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function areAnagrams(a, b) {\n  return false;\n}\n",
+        "python": "class Solution:\n    def areAnagrams(self, a, b):\n        return False\n",
+        "java": "class Solution {\n    public boolean areAnagrams(String a, String b) {\n        return false;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function areAnagrams(a, b) {\n  const norm = (s) => s.toLowerCase().split(\"\").sort().join(\"\");\n  return norm(a) === norm(b);\n}\n",
+        "python": "class Solution:\n    def areAnagrams(self, a, b):\n        return sorted(a.lower()) == sorted(b.lower())\n",
+        "java": "class Solution {\n    public boolean areAnagrams(String a, String b) {\n        char[] ca = a.toLowerCase().toCharArray(), cb = b.toLowerCase().toCharArray();\n        Arrays.sort(ca); Arrays.sort(cb);\n        return Arrays.equals(ca, cb);\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "a = \"Listen\", b = \"Silent\"",
+          "expected_output": "true",
+          "is_sample": true
+        },
+        {
+          "input": "a = \"rat\", b = \"car\"",
+          "expected_output": "false",
+          "is_sample": true
+        },
+        {
+          "input": "a = \"\", b = \"\"",
+          "expected_output": "true",
+          "is_sample": false
+        },
+        {
+          "input": "a = \"ab\", b = \"a\"",
+          "expected_output": "false",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "count-greater-elements",
+      "title": "Count Greater Elements",
+      "description": "Count how many items in `nums` are strictly greater than the first element `nums[0]`.",
+      "difficulty": "easy",
+      "topic": "Typed Classes",
+      "chapter_number": 11,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Guard empty `[]` first."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function countAboveFirst(nums) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def countAboveFirst(self, nums):\n        return 0\n",
+        "java": "class Solution {\n    public int countAboveFirst(int[] nums) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function countAboveFirst(nums) {\n  if (!nums.length) return 0;\n  return nums.filter((x) => x > nums[0]).length;\n}\n",
+        "python": "class Solution:\n    def countAboveFirst(self, nums):\n        return 0 if not nums else sum(1 for x in nums if x > nums[0])\n",
+        "java": "class Solution {\n    public int countAboveFirst(int[] nums) {\n        if (nums.length == 0) return 0;\n        int c = 0;\n        for (int x : nums) if (x > nums[0]) c++;\n        return c;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [5, 1, 9, 5, 12]",
+          "expected_output": "2",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [10, 2, 3]",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "nums = []",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [1, 2, 3]",
+          "expected_output": "2",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "binary-search-target-index",
+      "title": "Binary Search Target Index",
+      "description": "Given sorted ascending array `nums`, return index of `target` or `-1` if missing.",
+      "difficulty": "medium",
+      "topic": "Typed Classes",
+      "chapter_number": 11,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Halve search space `[l, r]` each step!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(log n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function findSorted(nums, target) {\n  return -1;\n}\n",
+        "python": "class Solution:\n    def findSorted(self, nums, target):\n        return -1\n",
+        "java": "class Solution {\n    public int findSorted(int[] nums, int target) {\n        return -1;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function findSorted(nums, target) {\n  let l = 0, r = nums.length - 1;\n  while (l <= r) { const m = (l + r) >> 1; if (nums[m] === target) return m; if (nums[m] < target) l = m + 1; else r = m - 1; }\n  return -1;\n}\n",
+        "python": "class Solution:\n    def findSorted(self, nums, target):\n        l, r = 0, len(nums) - 1\n        while l <= r:\n            m = (l + r) // 2\n            if nums[m] == target: return m\n            if nums[m] < target: l = m + 1\n            else: r = m - 1\n        return -1\n",
+        "java": "class Solution {\n    public int findSorted(int[] nums, int target) {\n        int l = 0, r = nums.length - 1;\n        while (l <= r) { int m = l + (r - l) / 2; if (nums[m] == target) return m; if (nums[m] < target) l = m + 1; else r = m - 1; }\n        return -1;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [1, 3, 5, 9, 12], target = 9",
+          "expected_output": "3",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [1, 3, 5], target = 4",
+          "expected_output": "-1",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [], target = 1",
+          "expected_output": "-1",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [7], target = 7",
+          "expected_output": "0",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "valid-balanced-brackets",
+      "title": "Valid Balanced Brackets",
+      "description": "Return `true` if string of `()[]{}` brackets opens and closes in valid nested order.",
+      "difficulty": "medium",
+      "topic": "Type Guards",
+      "chapter_number": 13,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Push opening brackets onto a stack; pop and match closing ones!"
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function validBrackets(s) {\n  return false;\n}\n",
+        "python": "class Solution:\n    def validBrackets(self, s):\n        return False\n",
+        "java": "class Solution {\n    public boolean validBrackets(String s) {\n        return false;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function validBrackets(s) {\n  const st = []; const pairs = { \")\": \"(\", \"]\": \"[\", \"}\": \"{\" };\n  for (const ch of s) { if (ch in pairs) { if (st.pop() !== pairs[ch]) return false; } else st.push(ch); }\n  return st.length === 0;\n}\n",
+        "python": "class Solution:\n    def validBrackets(self, s):\n        st = []\n        pairs = {\")\": \"(\", \"]\": \"[\", \"}\": \"{\"}\n        for ch in s:\n            if ch in pairs:\n                if not st or st.pop() != pairs[ch]: return False\n            else: st.append(ch)\n        return len(st) == 0\n",
+        "java": "class Solution {\n    public boolean validBrackets(String s) {\n        Deque<Character> st = new ArrayDeque<>();\n        for (char c : s.toCharArray()) {\n            if (c == '(' || c == '[' || c == '{') st.push(c);\n            else if (st.isEmpty()) return false;\n            else {\n                char t = st.pop();\n                if ((c == ')' && t != '(') || (c == ']' && t != '[') || (c == '}' && t != '{')) return false;\n            }\n        }\n        return st.isEmpty();\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "s = \"([{}])\"",
+          "expected_output": "true",
+          "is_sample": true
+        },
+        {
+          "input": "s = \"([)]\"",
+          "expected_output": "false",
+          "is_sample": true
+        },
+        {
+          "input": "s = \"\"",
+          "expected_output": "true",
+          "is_sample": false
+        },
+        {
+          "input": "s = \"[\"",
+          "expected_output": "false",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "keep-unique-preserving-order",
+      "title": "Keep Unique Preserving Order",
+      "description": "Return new array keeping first occurrence of each number in order.",
+      "difficulty": "easy",
+      "topic": "Type Guards",
+      "chapter_number": 13,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Use a LinkedHashSet / Set / dict.fromkeys."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function uniqueInOrder(nums) {\n  return [];\n}\n",
+        "python": "class Solution:\n    def uniqueInOrder(self, nums):\n        return []\n",
+        "java": "class Solution {\n    public int[] uniqueInOrder(int[] nums) {\n        return new int[0];\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function uniqueInOrder(nums) {\n  return [...new Set(nums)];\n}\n",
+        "python": "class Solution:\n    def uniqueInOrder(self, nums):\n        return list(dict.fromkeys(nums))\n",
+        "java": "class Solution {\n    public int[] uniqueInOrder(int[] nums) {\n        Set<Integer> s = new LinkedHashSet<>();\n        for (int n : nums) s.add(n);\n        return s.stream().mapToInt(i -> i).toArray();\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [4, 1, 4, 2, 1]",
+          "expected_output": "[4, 1, 2]",
+          "is_sample": true
+        },
+        {
+          "input": "nums = []",
+          "expected_output": "[]",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [9, 9]",
+          "expected_output": "[9]",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [1, 2, 3]",
+          "expected_output": "[1, 2, 3]",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "round-cents-tax-safely",
+      "title": "Round Cents Tax Safely",
+      "description": "Given integer `coins`, add exact 10% rounded nearest whole integer (`Math.round` / `(coins * 10 + 50) / 100` wait: round `coins * 110 / 100`), returning `0` if `coins <= 0`. Note test cases use clean multiples of 10.",
+      "difficulty": "easy",
+      "topic": "Type Erasure",
+      "chapter_number": 14,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Return 0 when `coins <= 0`."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(1)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function addTenPercent(coins) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def addTenPercent(self, coins):\n        return 0\n",
+        "java": "class Solution {\n    public int addTenPercent(int coins) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function addTenPercent(coins) {\n  return coins <= 0 ? 0 : Math.round((coins * 110) / 100);\n}\n",
+        "python": "class Solution:\n    def addTenPercent(self, coins):\n        return 0 if coins <= 0 else int((coins * 110 + 50) // 100)\n",
+        "java": "class Solution {\n    public int addTenPercent(int coins) {\n        return coins <= 0 ? 0 : (int) Math.round(coins * 1.1);\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "coins = 50",
+          "expected_output": "55",
+          "is_sample": true
+        },
+        {
+          "input": "coins = 100",
+          "expected_output": "110",
+          "is_sample": true
+        },
+        {
+          "input": "coins = 0",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "coins = 200",
+          "expected_output": "220",
+          "is_sample": false
+        }
+      ]
+    },
+    {
+      "slug": "count-peaks-above-neighbors",
+      "title": "Count Peaks Above Neighbors",
+      "description": "Count elements strictly larger than BOTH their left and right neighbors (`0 < i < len - 1`).",
+      "difficulty": "easy",
+      "topic": "Type Erasure",
+      "chapter_number": 14,
+      "companies": [
+        "Forge Workshop"
+      ],
+      "hints": [
+        "Loop strictly from `1` up to `nums.length - 2`."
+      ],
+      "is_premium": false,
+      "time_complexity": "O(n)",
+      "space_complexity": "O(1)",
+      "starter_code": {
+        "javascript": "function countPeaks(nums) {\n  return 0;\n}\n",
+        "python": "class Solution:\n    def countPeaks(self, nums):\n        return 0\n",
+        "java": "class Solution {\n    public int countPeaks(int[] nums) {\n        return 0;\n    }\n}\n"
+      },
+      "solution_code": {
+        "javascript": "function countPeaks(nums) {\n  let c = 0;\n  for (let i = 1; i < nums.length - 1; i++) if (nums[i] > nums[i - 1] && nums[i] > nums[i + 1]) c++;\n  return c;\n}\n",
+        "python": "class Solution:\n    def countPeaks(self, nums):\n        return sum(1 for i in range(1, len(nums) - 1) if nums[i] > nums[i - 1] and nums[i] > nums[i + 1])\n",
+        "java": "class Solution {\n    public int countPeaks(int[] nums) {\n        int c = 0;\n        for (int i = 1; i < nums.length - 1; i++) if (nums[i] > nums[i - 1] && nums[i] > nums[i + 1]) c++;\n        return c;\n    }\n}\n"
+      },
+      "test_cases": [
+        {
+          "input": "nums = [1, 5, 2, 8, 3]",
+          "expected_output": "2",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [1, 2, 3]",
+          "expected_output": "0",
+          "is_sample": true
+        },
+        {
+          "input": "nums = [5, 10]",
+          "expected_output": "0",
+          "is_sample": false
+        },
+        {
+          "input": "nums = [2, 9, 2]",
+          "expected_output": "1",
+          "is_sample": false
+        }
+      ]
+    }
+  ],
+  "chapters_summary": [
+    {
+      "chapter_number": 1,
+      "title": "Sticky Labels That Catch Typos (Types)",
+      "topic_tag": "Why Types Help",
+      "est_minutes": 15
+    },
+    {
+      "chapter_number": 2,
+      "title": "Safe Function Stickers (Typed Functions)",
+      "topic_tag": "Typed Functions",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 3,
+      "title": "Exact Choice Lists (Unions & Narrowing)",
+      "topic_tag": "Unions & If",
+      "est_minutes": 18
+    },
+    {
+      "chapter_number": 4,
+      "title": "Typed Arrays & Loops (number[])",
+      "topic_tag": "Typed Arrays",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 5,
+      "title": "Shape Blueprints (Interfaces & Type Cards)",
+      "topic_tag": "Interfaces",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 6,
+      "title": "Optional Fields (?:) & Safe Fallback (??)",
+      "topic_tag": "Optional & ??",
+      "est_minutes": 18
+    },
+    {
+      "chapter_number": 7,
+      "title": "Mystery Bags (unknown vs any)",
+      "topic_tag": "unknown vs any",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 8,
+      "title": "Action Cards With Exact Shapes (Discriminated Unions)",
+      "topic_tag": "Discriminated Unions",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 9,
+      "title": "One Machine for Any Shape (Generics <T>)",
+      "topic_tag": "Generics <T>",
+      "est_minutes": 18
+    },
+    {
+      "chapter_number": 10,
+      "title": "Handy Type Shortcuts (Pick, Partial, Omit)",
+      "topic_tag": "Utility Types",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 11,
+      "title": "Locked Locks & Safe Classes (private)",
+      "topic_tag": "Typed Classes",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 12,
+      "title": "Typed Async Helpers (Promise<T>)",
+      "topic_tag": "Promise<T>",
+      "est_minutes": 18
+    },
+    {
+      "chapter_number": 13,
+      "title": "Custom Rule Checkers (Type Predicates & Branded IDs)",
+      "topic_tag": "Type Guards",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 14,
+      "title": "What Disappears at Runtime (Type Erasure)",
+      "topic_tag": "Type Erasure",
+      "est_minutes": 16
+    },
+    {
+      "chapter_number": 15,
+      "title": "Grand Finale: Smart Snack Shop Engine",
+      "topic_tag": "TS Capstone",
+      "est_minutes": 20
+    }
+  ]
+}

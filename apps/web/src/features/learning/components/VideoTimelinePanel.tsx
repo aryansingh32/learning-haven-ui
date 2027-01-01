@@ -100,12 +100,12 @@ export function VideoTimelinePanel({ events, currentTime, chapterId, chapterTitl
 
   const saveMutation = useMutation({
     mutationFn: (text: string) => appendChapterNoteHighlight(chapterId, text, chapterTitle),
-    onSuccess: () => toast.success('Saved to your notebook'),
+    onSuccess: () => toast.success('Saved to your Forge Folio'),
     onError: (err) => {
       const { denied } = parseEntitlementError(err);
       if (denied) {
-        toast.error('Saving video highlights to your notebook is a Pro feature.', {
-          action: { label: 'Upgrade', onClick: () => checkout.open({ reason: 'Saving video highlights is part of Pro.' }) },
+        toast.error('Forge Folio is currently a Pro feature.', {
+          action: { label: 'Upgrade', onClick: () => checkout.open({ reason: 'Forge Folio is currently unlocked with Pro.' }) },
         });
       } else {
         toast.error('Could not save. Try again.');

@@ -8,6 +8,8 @@ const MISSING = new Set(['42883', '3F000', '42P01']); // undefined function / sc
 
 export interface CourseRow {
     id: string;
+    slug?: string | null;
+    route_id?: string | null;
     is_premium: boolean | null;
     is_published: boolean | null;
     visibility: string | null;
@@ -91,9 +93,16 @@ export class CourseAccessService {
         return { ...chapter, course_id: chapter.course_id, course };
     }
 
-    static async loadCourse(courseId: string): Promise<CourseRow | null> {
+    static async loadCourse(courseIdOrSlug: string): Promise<CourseRow | null> {
+        const clean = (courseIdOrSlug || '').trim();
+        if (!clean) return null;
+        const isUuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(clean);
         const { rows } = await pool.query<CourseRow>(
-            `select id, is_premium, is_published, visibility::text as visibility, deleted_at from public.courses where id = $1`, [courseId]);
+            isUuid
+                ? `select id, slug, route_id, is_premium, is_published, visibility::text as visibility, deleted_at from public.courses where id = $1`
+                : `select id, slug, route_id, is_premium, is_published, visibility::text as visibility, deleted_at from public.courses where id::text = $1 or (slug = $1 and deleted_at is null) limit 1`,
+            [clean]
+        );
         return rows[0] ?? null;
     }
 }

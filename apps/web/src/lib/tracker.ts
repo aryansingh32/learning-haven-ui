@@ -1,3 +1,5 @@
+import { randomUuid } from './utils';
+
 type TrackingEvent = {
   event_type: string;
   event_category?: string;
@@ -98,7 +100,7 @@ class ApprenticeshipTracker {
     const key = 'apprenticeship_session_id';
     const existing = localStorage.getItem(key);
     if (existing) return existing;
-    const next = crypto.randomUUID();
+    const next = randomUuid();
     localStorage.setItem(key, next);
     return next;
   }

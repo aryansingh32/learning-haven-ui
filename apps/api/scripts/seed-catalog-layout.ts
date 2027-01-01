@@ -33,11 +33,11 @@ async function seedSettings() {
                 {
                   "id": "slide1",
                   "title": "Become a Backend Developer",
-                  "subtitle": "Java • Spring Boot • DSA • Real Projects",
-                  "tags": ["Java", "Spring Boot", "DSA", "Projects"],
-                  "stat": "42 courses in path",
+                  "subtitle": "HTTP Contracts • PostgreSQL • Concurrency • Crash Recovery",
+                  "tags": ["HTTP", "PostgreSQL", "Idempotency", "Concurrency"],
+                  "stat": "Guided backend path + live labs",
                   "buttonText": "Start Path",
-                  "buttonLink": "/courses",
+                  "buttonLink": "/routes/backend",
                   "image": "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?q=80&w=700&auto=format&fit=crop",
                   "bgColor": "from-blue-600 to-blue-800"
                 },
@@ -48,8 +48,8 @@ async function seedSettings() {
                   "tags": ["Arrays", "Trees", "Graphs", "DP"],
                   "stat": "Interview-ready in 12 weeks",
                   "buttonText": "Explore DSA",
-                  "buttonLink": "/courses",
-                  "image": "https://images.unsplash.com/photo-1531482615710-2aabfdbf163e?q=80&w=700&auto=format&fit=crop",
+                  "buttonLink": "/topics",
+                  "image": "https://images.unsplash.com/photo-1555066931-4365d14bab8c?q=80&w=700&auto=format&fit=crop",
                   "bgColor": "from-[#020817] to-[#0B1730]"
                 },
                 {

@@ -72,7 +72,7 @@ export function useLearnCourse(courseId?: string, options?: { enabled?: boolean 
   });
 
   const listedCourse = courseId
-    ? phasesQuery.data?.find((p: any) => p.id === courseId)
+    ? phasesQuery.data?.find((p: any) => p.id === courseId || p.slug === courseId)
     : phasesQuery.data?.[0];
 
   // Courses outside the public catalogue (a college's own courses) are loaded on their
@@ -80,12 +80,12 @@ export function useLearnCourse(courseId?: string, options?: { enabled?: boolean 
   const unlistedQuery = useQuery({
     queryKey: ['learn-course', courseId],
     queryFn: () => fetchCourse(courseId!),
-    enabled: enabled && Boolean(courseId) && phasesQuery.isSuccess && !listedCourse,
+    enabled: enabled && Boolean(user) && Boolean(courseId) && phasesQuery.isSuccess && !listedCourse,
     staleTime: 60_000,
     retry: false,
   });
   const activeCourse = listedCourse ?? unlistedQuery.data;
-  const targetCourseId = courseId ?? activeCourse?.id;
+  const targetCourseId = activeCourse?.id ?? courseId;
 
   const chaptersQuery = useQuery({
     queryKey: ['learn-chapters', targetCourseId],
@@ -96,7 +96,7 @@ export function useLearnCourse(courseId?: string, options?: { enabled?: boolean 
       return { chapters: (chapters || []) as CourseChapter[], gate: gate as CourseGateInfo };
     },
     // Fire chapters in parallel when URL provides courseId instead of stalling on /courses.
-    enabled: enabled && Boolean(targetCourseId),
+    enabled: enabled && Boolean(user) && Boolean(targetCourseId),
     staleTime: 30_000,
     retry: (failureCount, error: any) => {
       if (error?.status === 403 || error?.response?.status === 403) return false;

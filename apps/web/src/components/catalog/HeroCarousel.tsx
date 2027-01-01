@@ -65,7 +65,7 @@ export function HeroCarousel({ slides }: Props) {
             <CarouselItem key={slide.id} className="pl-0">
               <div
                 className={cn(
-                  'relative w-full overflow-hidden rounded-none md:rounded-3xl md:mx-auto md:max-w-7xl',
+                  'relative w-full overflow-hidden rounded-2xl md:rounded-3xl',
                   'border border-border/40 shadow-[var(--shadow-card-hover)]',
                   !slide.backgroundImage && 'bg-gradient-to-br',
                   !slide.backgroundImage && (VARIANT_STYLES[slide.variant] || VARIANT_STYLES.primary)
@@ -80,6 +80,7 @@ export function HeroCarousel({ slides }: Props) {
                       alt=""
                       aria-hidden
                       crossOrigin="anonymous"
+                      onError={(e) => { e.currentTarget.style.display = 'none'; }}
                       className="absolute inset-0 w-full h-full object-cover object-center z-0 pointer-events-none select-none"
                     />
                     <div className="absolute inset-0 bg-black/65 md:bg-gradient-to-r md:from-black/90 md:via-black/75 md:to-black/40 z-0" />
@@ -109,9 +110,29 @@ export function HeroCarousel({ slides }: Props) {
                     <Button
                       size="lg"
                       className="mt-2 bg-white text-slate-950 hover:bg-white/90 dark:bg-primary dark:text-primary-foreground dark:hover:bg-primary/90 font-bold rounded-xl shadow-[0_4px_14px_0_rgba(0,0,0,0.25)] dark:shadow-[0_4px_14px_0_hsl(var(--primary)/0.3)] transition-colors"
-                      onClick={() => navigate(slide.buttonLink)}
+                      onClick={() => {
+                        const target = (slide.buttonLink || '').trim();
+                        if (!target) {
+                          navigate('/courses/all');
+                          return;
+                        }
+                        if (/^https?:\/\//i.test(target)) {
+                          window.open(target, '_blank', 'noopener,noreferrer');
+                          return;
+                        }
+                        if (typeof window !== 'undefined' && target === window.location.pathname) {
+                          const el = document.getElementById('browse-courses') || document.getElementById('recommended-paths');
+                          if (el) {
+                            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                            return;
+                          }
+                          navigate('/courses/all');
+                          return;
+                        }
+                        navigate(target);
+                      }}
                     >
-                      {slide.buttonText} <ArrowRight className="ml-2 w-4 h-4" aria-hidden="true" />
+                      {slide.buttonText || 'Explore'} <ArrowRight className="ml-2 w-4 h-4" aria-hidden="true" />
                     </Button>
                   </div>
                   {slide.image && (
@@ -122,6 +143,7 @@ export function HeroCarousel({ slides }: Props) {
                         aria-hidden
                         crossOrigin="anonymous"
                         width={300}
+                        onError={(e) => { e.currentTarget.style.display = 'none'; }}
                         height={220}
                         loading={index === 0 ? 'eager' : 'lazy'}
                         {...{ fetchpriority: index === 0 ? 'high' : 'auto' }}

@@ -6,10 +6,14 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CheckCircle2, Download, Share2 } from "lucide-react";
+import { usePageCms } from "@/hooks/usePageCms";
 import { tracker } from "@/lib/tracker";
 
 export default function ApprenticeshipCertificatePage() {
   const { code = "" } = useParams<{ code: string }>();
+  const { content: careerCms } = usePageCms("careers_and_community", {
+    certificateAuthenticCopy: "This certificate is authentic and was issued by Forge.",
+  });
 
   useEffect(() => {
     tracker.track("certificate_viewed", { code });
@@ -67,7 +71,7 @@ export default function ApprenticeshipCertificatePage() {
           <CheckCircle2 className="h-6 w-6 text-success" />
           <div>
             <h1 className="font-display text-3xl font-extrabold">Verified Certificate</h1>
-            <p className="text-muted-foreground">This certificate is authentic and was issued by Forge.</p>
+            <p className="text-muted-foreground">{careerCms.certificateAuthenticCopy}</p>
           </div>
         </div>
 

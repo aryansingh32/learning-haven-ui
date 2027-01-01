@@ -10,6 +10,8 @@ export interface AdminChapter {
   est_minutes?: number;
   story_hook?: string;
   whatsapp_msg?: string;
+  project_stage_id?: string | null;
+  content_version?: number;
   step_count?: number;
 }
 
